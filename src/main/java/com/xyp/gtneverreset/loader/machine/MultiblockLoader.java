@@ -185,7 +185,8 @@ public final class MultiblockLoader {
                 GTNRMachineID.SingularityDataHub.id,
                 "gtneverreset.singularity_data_hub",
                 StatCollector.translateToLocal("gtnr.machine.singularity_data_hub.name")));
-        if (ModList.CropsNH.isModLoaded()) {
+        boolean registerBreeders = !ModList.GTNotLeisure.isModLoaded();
+        if (registerBreeders && ModList.CropsNH.isModLoaded()) {
             // #tr gtnr.machine.large_crop_breeder.name
             // # Large Crop Breeder
             // # zh_CN 大型作物杂交机
@@ -196,7 +197,7 @@ public final class MultiblockLoader {
                     "gtneverreset.large_crop_breeder",
                     StatCollector.translateToLocal("gtnr.machine.large_crop_breeder.name")));
         }
-        if (ModList.Forestry.isModLoaded()) {
+        if (registerBreeders && ModList.Forestry.isModLoaded()) {
             ItemStack beeCasing = LargeBeeBreeder.getCasingMaterial()
                 .get(1);
             GTUtility.addTexturePage((byte) (LargeBeeBreeder.CASING_TEXTURE_ID >> 7));
