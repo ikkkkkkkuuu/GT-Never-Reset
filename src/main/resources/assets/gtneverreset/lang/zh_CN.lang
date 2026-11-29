@@ -2312,6 +2312,7 @@ gtnr.terminal.quick.hide_full_rows.on=隐藏已满样板行
 gtnr.terminal.quick.hide_full_rows.off=显示全部样板行
 gtnr.terminal.quick.hide_full_rows.detail=保留最后一行已满样板，便于修改
 gtnr.nei.platinum_gate.ring_count=圈数
+gtnr.nei.star_core_stripper.hide_preview=隐藏 3D 预览
 GT5U.gui.text.recipe_result.gtnr_pattern_supply_extraction_failed=样板总成未能从 ME 网络扣除配方原料。
 gtnr.gui.packaged.altar_idle=祭坛：空闲
 gtnr.gui.packaged.altar_running=祭坛：任务进行中或等待回收

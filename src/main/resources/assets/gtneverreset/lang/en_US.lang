@@ -2312,6 +2312,7 @@ gtnr.terminal.quick.hide_full_rows.on=Hide filled pattern rows
 gtnr.terminal.quick.hide_full_rows.off=Show all pattern rows
 gtnr.terminal.quick.hide_full_rows.detail=Keep the last filled row visible for editing
 gtnr.nei.platinum_gate.ring_count=Rings
+gtnr.nei.star_core_stripper.hide_preview=Hide 3D Preview
 GT5U.gui.text.recipe_result.gtnr_pattern_supply_extraction_failed=The pattern hatch could not withdraw the recipe inputs from ME storage.
 gtnr.gui.packaged.altar_idle=Altar: idle
 gtnr.gui.packaged.altar_running=Altar: active job or waiting for return

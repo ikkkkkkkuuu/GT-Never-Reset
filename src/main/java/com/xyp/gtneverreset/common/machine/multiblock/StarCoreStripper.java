@@ -61,6 +61,7 @@ public final class StarCoreStripper extends GTNRMultiBlockBase<StarCoreStripper>
 
     // The bottom is 111 blocks below the controller. Keep the whole preview within the dummy world's build height.
     public static final int PREVIEW_CONTROLLER_Y = 192;
+    public static final String PREVIEW_HIDE_CHANNEL = "hide_preview";
     private static final String PIECE = "main";
     private static final int OFFSET_X = 61, OFFSET_Y = 11, OFFSET_Z = 2;
     private static final Casings CASING = Casings.AdvancedIridiumPlatedMachineCasing;
@@ -78,6 +79,7 @@ public final class StarCoreStripper extends GTNRMultiBlockBase<StarCoreStripper>
                 .buildAndChain(CASING.asElement()));
         return StructureDefinition.<StarCoreStripper>builder()
             .addShape(PIECE, transpose(MultiblockStructureLoader.load("star_core_stripper")))
+            .addChannel(PREVIEW_HIDE_CHANNEL, 1, 1)
             .addElement('X', ports)
             .addElement('A', CASING.asElement())
             .addElement('B', Casings.FusionMachineCasingMKIII.asElement())
