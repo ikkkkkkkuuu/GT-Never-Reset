@@ -336,6 +336,7 @@ public final class FragmentDimensionHatchChecks {
         controller = place(world, new int[] { 0, 0, 0 }, GTNRMachineID.LargeFragmentWorldCollector.id);
         controller.disableWorking();
         collector = (LargeFragmentWorldCollector) controller.getMetaTileEntity();
+        require(collector.isBatchModeEnabled(), "a freshly placed collector has batch mode enabled");
         collector.fixAllIssues();
         collector.construct(new ItemStack(Items.stick), false);
         var casings = ports('X');
