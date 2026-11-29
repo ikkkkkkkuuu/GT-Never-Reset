@@ -20,6 +20,7 @@ import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes
 import com.xyp.gtneverreset.common.recipe.gtneverreset.SatelliteRockBreakingRecipes;
 import com.xyp.gtneverreset.compat.etfuturum.EtFuturumCompat;
 import com.xyp.gtneverreset.config.ChaosConfig;
+import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
@@ -55,7 +56,7 @@ public final class RecipeLoader implements IContentLoader {
     @Override
     public void loadComplete() {
         registerLateRecipes();
-        if (Mods.Forestry.isModLoaded()) BeeBreedingTiers.initialize();
+        if (GTNRItemList.LargeBeeBreeder.hasBeenSet()) BeeBreedingTiers.initialize();
     }
 
     @Override

@@ -86,8 +86,8 @@ public final class AssemblerRecipes {
         registerHadronCatalyticRefineryRecipe();
         registerPetrochemicalPlantRecipe();
         registerPlatinumProcessingPlantRecipe();
-        if (ModList.Forestry.isModLoaded()) registerLargeBeeBreederRecipes();
-        if (ModList.CropsNH.isModLoaded()) registerLargeCropBreederRecipes();
+        if (GTNRItemList.LargeBeeBreeder.hasBeenSet()) registerLargeBeeBreederRecipes();
+        if (GTNRItemList.LargeCropBreeder.hasBeenSet()) registerLargeCropBreederRecipes();
         registerFluxConnectorRecipes();
         registerEndCrystalResonatorRecipes();
         registerSingularityDataHubRecipes();
@@ -572,8 +572,7 @@ public final class AssemblerRecipes {
             .itemInputs(
                 CropsNHItemList.IndustrialFarmController.get(8),
                 CropsNHItemList.cropSticks.get(64),
-                ModList.GTNotLeisure.isModLoaded() ? CropsNHItemList.BrickedAgriculturalCasing.get(1)
-                    : new ItemStack(Blocks.dirt, 64))
+                new ItemStack(Blocks.dirt, 64))
             .fluidInputs(new FluidStack(CropsNHFluids.enrichedFertilizer, 32_000))
             .itemOutputs(GTNRItemList.LargeCropBreeder.get(1))
             .duration(20 * SECONDS)
