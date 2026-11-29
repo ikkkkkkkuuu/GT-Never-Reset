@@ -1037,6 +1037,11 @@ public class AssemblerMatrix extends MTEExtendedPowerMultiBlockBase<AssemblerMat
     }
 
     @Override
+    public boolean isCraftingPatternProvider() {
+        return true;
+    }
+
+    @Override
     public int rows() {
         return inventory.getTerminalRows();
     }
