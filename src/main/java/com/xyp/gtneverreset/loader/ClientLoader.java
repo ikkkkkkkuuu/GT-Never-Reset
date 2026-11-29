@@ -8,6 +8,7 @@ import net.minecraftforge.common.MinecraftForge;
 import com.xyp.gtneverreset.client.VeinMiningInputHandler;
 import com.xyp.gtneverreset.client.event.DisassemblerTooltip;
 import com.xyp.gtneverreset.client.event.WindowsTaskbarButton;
+import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.quantum.QuantumCraftingClientEvents;
 import com.xyp.gtneverreset.client.quantum.RecursivePatternReport;
 import com.xyp.gtneverreset.client.render.FluxConnectorRender;
@@ -57,6 +58,10 @@ public final class ClientLoader {
         if (ModList.BetterQuesting.isModLoaded()) QuestContextMenuRegistry.register(new QuestSkipMenu());
         MinecraftForge.EVENT_BUS.register(new VeinMiningInputHandler());
         MinecraftForge.EVENT_BUS.register(new DisassemblerTooltip());
+        MinecraftForge.EVENT_BUS.register(PatternRoutingPanel.INSTANCE);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(PatternRoutingPanel.INSTANCE);
         FMLCommonHandler.instance()
             .bus()
             .register(new WindowsTaskbarButton());

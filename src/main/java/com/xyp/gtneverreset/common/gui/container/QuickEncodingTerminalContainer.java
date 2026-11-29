@@ -13,31 +13,50 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.xyp.gtneverreset.api.mixinHelper.ITerminalVisibilityToggle;
 import com.xyp.gtneverreset.common.gui.WirelessTerminalGuiHandler;
 import com.xyp.gtneverreset.common.me.InterfaceTerminalLocation;
+import com.xyp.gtneverreset.common.me.PatternRecipeMap;
+import com.xyp.gtneverreset.common.me.routing.CapacityCards;
+import com.xyp.gtneverreset.common.me.routing.ProviderScore;
+import com.xyp.gtneverreset.common.me.routing.RecipeRoutingSearch;
+import com.xyp.gtneverreset.common.me.routing.RecipeRoutingTasks;
+import com.xyp.gtneverreset.common.me.routing.RememberedChoices;
+import com.xyp.gtneverreset.common.me.routing.ae2.GridAccess;
+import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
 import com.xyp.gtneverreset.common.packet.InterfacePatternTarget;
+import com.xyp.gtneverreset.common.packet.NetWorkHandler;
 import com.xyp.gtneverreset.common.packet.RecipeIngredientReplacement;
 import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.packet.StorageFluidRequest;
+import com.xyp.gtneverreset.common.packet.WirelessHighlightPacket;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
+import com.xyp.gtneverreset.common.terminal.RecipePoolMatches;
+import com.xyp.gtneverreset.common.terminal.RecipePoolMatches.Batch;
+import com.xyp.gtneverreset.common.terminal.RecipePoolMatches.Machine;
+import com.xyp.gtneverreset.common.terminal.RecipePoolMatches.Query;
+import com.xyp.gtneverreset.common.terminal.RecipePoolMatches.Status;
 import com.xyp.gtneverreset.common.terminal.TerminalFluidTransactions;
 import com.xyp.gtneverreset.common.terminal.TerminalPatternState;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
 
 import appeng.api.config.PinsRows;
+import appeng.api.config.SecurityPermissions;
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
 import appeng.api.implementations.ICraftingPatternItem;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.events.MENetworkCraftingPatternChange;
+import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.parts.IInterfaceTerminal;
 import appeng.api.parts.IPatternTerminalEx;
 import appeng.api.storage.ITerminalHost;
@@ -80,6 +99,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     public static final int STORAGE_COLUMNS = 6;
     private static final Field TRACKED_BY_ID = findTrackedById();
     private static final Field TRACKED = findField(ContainerInterfaceTerminal.class, "tracked");
+    private static final Method SYNC_INTERFACE_SLOT = findInterfaceSlotSync();
     private static final Field CRAFTING_MATRIX = findField(ContainerPatternTerm.class, "craftingMatrix");
     private static final Field INTERNAL_SIZE = findField(AppEngInternalInventory.class, "size");
     private static final Field INTERNAL_ITEMS = findField(AppEngInternalInventory.class, "inv");
@@ -120,6 +140,11 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     public final ActionHandler<Void> quickEncodeAction;
     public final ActionHandler<Boolean> quickEncodeAndMoveToInventoryAction;
     private final ActionHandler<InterfacePatternTarget> encodeAndPlacePatternAction;
+    private final ActionHandler<Query> queryRecipePoolMatchesAction;
+    private final ActionHandler<Long> uploadRecipePoolMatchAction;
+    private final ActionHandler<Long> extractRecipePoolConflictAction;
+    private final ActionHandler<Long> highlightRecipePoolProviderAction;
+    private final ActionHandler<Batch> recipePoolMatchesAction;
     private final TerminalPatternState patternState;
     private boolean appliedCraftingMode;
     private boolean appliedCraftingModeInitialized;
@@ -128,6 +153,12 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     private boolean nativePinRowsCaptured;
     private boolean encodingWithLogicalInventorySize;
     private ItemStack pendingRecipeUpload;
+
+    private int recipePoolRequestId;
+    private int recipePoolSnapshotId;
+    private RecipePoolMatches recipePoolMatches;
+    private final List<Machine> incomingRecipePoolMatches = new ArrayList<>();
+    private RecipePoolSearch recipePoolSearch;
 
     public QuickEncodingTerminalContainer(InventoryPlayer inventoryPlayer, ITerminalHost host) {
         super(inventoryPlayer, host, true);
@@ -221,6 +252,17 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             int playerPinRows = getDualTerminal().getPlayerPinRows(getPlayerPinsRows().ordinal());
             applyPinRows(packPinRows(craftingPinRows, playerPinRows));
         }
+
+        queryRecipePoolMatchesAction = sync.actionC2S("queryRecipePoolMatches", Query.CODEC)
+            .onServerAction(query -> queueRecipePoolMatches(query, Status.READY));
+        uploadRecipePoolMatchAction = sync.actionC2S("uploadRecipePoolMatch", StreamCodecs.longValue())
+            .onServerAction(this::uploadRecipePoolMatch);
+        extractRecipePoolConflictAction = sync.actionC2S("extractRecipePoolConflict", StreamCodecs.longValue())
+            .onServerAction(this::extractRecipePoolConflict);
+        highlightRecipePoolProviderAction = sync.actionC2S("highlightRecipePoolProvider", StreamCodecs.longValue())
+            .onServerAction(this::highlightRecipePoolProvider);
+        recipePoolMatchesAction = sync.actionS2C("recipePoolMatches", Batch.CODEC)
+            .onClientAction(this::receiveRecipePoolMatches);
 
         interfaceDelegate = new ContainerInterfaceTerminal(inventoryPlayer, (IInterfaceTerminal) host);
     }
@@ -385,6 +427,68 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         encodeAndPlacePatternAction.send(target);
     }
 
+    public ItemStack getEncodedPatternOutput() {
+        return encodedPatternSlot.getStack();
+    }
+
+    public void requestRecipePoolMatches(String poolId, String localizedCategory) {
+        recipePoolMatches = null;
+        incomingRecipePoolMatches.clear();
+        queryRecipePoolMatchesAction.send(new Query(++recipePoolRequestId, poolId, localizedCategory));
+    }
+
+    public RecipePoolMatches getRecipePoolMatches() {
+        return recipePoolMatches;
+    }
+
+    public void requestRecipePoolMatchUpload(int row, boolean extractDuplicates) {
+        if (recipePoolMatches == null || row < 0
+            || row >= recipePoolMatches.machines()
+                .size()
+            || !recipePoolMatches.machines()
+                .get(row)
+                .available())
+            return;
+        recipePoolMatches = null;
+        incomingRecipePoolMatches.clear();
+        uploadRecipePoolMatchAction.send(recipePoolSelection(extractDuplicates ? row | Integer.MIN_VALUE : row));
+    }
+
+    public void requestExtractRecipePoolConflict(int conflict) {
+        if (recipePoolMatches == null || conflict < 0
+            || conflict >= recipePoolMatches.conflicts()
+                .size())
+            return;
+        recipePoolMatches = null;
+        incomingRecipePoolMatches.clear();
+        extractRecipePoolConflictAction.send(recipePoolSelection(conflict));
+    }
+
+    public void requestHighlightRecipePoolProvider(int row, boolean conflict) {
+        if (recipePoolMatches == null || row < 0) return;
+        highlightRecipePoolProviderAction.send(recipePoolSelection(conflict ? row | Integer.MIN_VALUE : row));
+    }
+
+    private long recipePoolSelection(int row) {
+        return (long) recipePoolSnapshotId << 32 | Integer.toUnsignedLong(row);
+    }
+
+    private void receiveRecipePoolMatches(Batch batch) {
+        if (batch.requestId() != recipePoolRequestId) return;
+        RecipePoolMatches result = batch.result();
+        incomingRecipePoolMatches.addAll(result.machines());
+        if (batch.last()) {
+            recipePoolSnapshotId = batch.snapshotId();
+            recipePoolMatches = new RecipePoolMatches(
+                result.poolId(),
+                List.copyOf(incomingRecipePoolMatches),
+                result.conflicts(),
+                result.truncated(),
+                result.status());
+            incomingRecipePoolMatches.clear();
+        }
+    }
+
     public void requestTakeEncodedPattern(boolean shiftToInventory) {
         takeEncodedPatternAction.send(shiftToInventory ? 2 : 0);
     }
@@ -483,7 +587,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     public void doAction(EntityPlayerMP player, InventoryAction action, int slot, long id) {
         if (isInterfaceEntry(id)) {
             if (action == InventoryAction.PICKUP_OR_SET_DOWN
-                && hasDuplicatePattern(trackedPatterns(id), player.inventory.getItemStack())) return;
+                && Patterns.hasDuplicatePattern(trackedPatterns(id), player.inventory.getItemStack())) return;
             interfaceDelegate.doAction(player, action, slot, id);
         } else {
             super.doAction(player, action, slot, id);
@@ -805,6 +909,313 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             && first.isSameType((Object) second);
     }
 
+    private void queueRecipePoolMatches(Query query, Status outcome) {
+        if (!(getPlayerInv().player instanceof EntityPlayerMP player)) return;
+        RecipeRoutingTasks
+            .submit(player, () -> { if (player.openContainer == this) sendRecipePoolMatches(query, outcome); });
+    }
+
+    private void sendRecipePoolMatches(Query query, Status outcome) {
+        recipePoolSearch = null;
+        int requestId = query.requestId();
+        int snapshotId = ++recipePoolSnapshotId;
+        ItemStack pattern = encodedPatternSlot.getStack();
+        IGrid grid = recipePoolGrid();
+        if (outcome == Status.UPLOADED || grid == null
+            || pattern == null
+            || !(pattern.getItem() instanceof ItemEncodedPattern)) {
+            Status status = outcome == Status.UPLOADED ? outcome
+                : pattern == null ? Status.NO_PATTERN : Status.TARGET_UNAVAILABLE;
+            sendRecipePoolResult(requestId, snapshotId, new RecipePoolMatches("", List.of(), false, status));
+            return;
+        }
+        EntityPlayerMP player = (EntityPlayerMP) getPlayerInv().player;
+        String localizedCategory = query.localizedCategory()
+            .length() <= 256 && query.poolId()
+                .equals(PatternRecipeMap.name(pattern)) ? query.localizedCategory() : "";
+        RecipeRoutingTasks.record(player, grid, pattern, localizedCategory);
+        RecipeRoutingSearch.Result result = RecipeRoutingSearch
+            .find(player, grid, pattern, localizedCategory, getDualTerminal());
+        recipePoolSearch = new RecipePoolSearch(query, snapshotId, pattern, pattern.copy(), grid, result);
+        var rows = result.rows()
+            .stream()
+            .map(
+                row -> new Machine(
+                    row.name(),
+                    row.providerName(),
+                    row.icon(),
+                    row.voltage(),
+                    row.dimension(),
+                    row.x(),
+                    row.y(),
+                    row.z(),
+                    row.available(),
+                    row.full(),
+                    row.freeSlots(),
+                    row.flags(),
+                    row.reason(),
+                    row.setup()))
+            .toList();
+        var conflicts = result.conflicts()
+            .stream()
+            .limit(RecipePoolMatches.MAX_CONFLICTS)
+            .map(conflict -> new RecipePoolMatches.Conflict(conflict.name(), conflict.icon()))
+            .toList();
+        Status status = outcome == Status.READY && rows.isEmpty() && result.unformed() ? Status.UNFORMED : outcome;
+        sendRecipePoolResult(
+            requestId,
+            snapshotId,
+            new RecipePoolMatches(result.pool(), rows, conflicts, result.truncated(), status));
+    }
+
+    private void sendRecipePoolResult(int requestId, int snapshotId, RecipePoolMatches result) {
+        List<Machine> machines = result.machines();
+        if (machines.isEmpty()) {
+            recipePoolMatchesAction.send(new Batch(requestId, snapshotId, result, true));
+            return;
+        }
+        for (int offset = 0; offset < machines.size(); offset += Batch.SIZE) {
+            int end = Math.min(offset + Batch.SIZE, machines.size());
+            boolean last = end == machines.size();
+            var batch = new RecipePoolMatches(
+                result.poolId(),
+                machines.subList(offset, end),
+                last ? result.conflicts() : List.of(),
+                result.truncated(),
+                result.status());
+            recipePoolMatchesAction.send(new Batch(requestId, snapshotId, batch, last));
+        }
+    }
+
+    private void uploadRecipePoolMatch(long selection) {
+        RecipePoolSearch search = recipePoolSearchFor(selection);
+        int rowIndex = (int) selection & Integer.MAX_VALUE;
+        if (search == null || rowIndex >= search.result()
+            .rows()
+            .size()) return;
+        var row = search.result()
+            .rows()
+            .get(rowIndex);
+        EntityPlayerMP player = (EntityPlayerMP) getPlayerInv().player;
+        boolean removeDuplicates = (int) selection < 0;
+        if (removeDuplicates && !hasRoomForPatterns(
+            player.inventory,
+            search.result()
+                .conflicts()
+                .stream()
+                .map(RecipeRoutingSearch.Conflict::pattern)
+                .toList())) {
+            queueRecipePoolMatches(search.query(), Status.EXTRACT_FAILED);
+            return;
+        }
+        boolean sent = (row.flags() & ProviderScore.SETUP_CONFLICTS) == 0
+            && GridAccess.isReachableProvider(row.provider(), search.grid(), player)
+            && RecipeRoutingSearch.canPlace(player, search.grid(), search.pattern(), row)
+            && uploadRecipePoolRow(row.provider(), search.pattern(), search.grid(), player);
+        if (sent) {
+            RememberedChoices.remember(
+                player,
+                search.result()
+                    .preferenceKey(),
+                row.provider());
+            if (removeDuplicates) {
+                for (RecipeRoutingSearch.Conflict conflict : search.result()
+                    .conflicts()) extractRecipePoolConflict(player, search.grid(), conflict);
+            }
+        }
+        queueRecipePoolMatches(search.query(), sent ? Status.UPLOADED : Status.TARGET_UNAVAILABLE);
+    }
+
+    private RecipePoolSearch recipePoolSearchFor(long selection) {
+        RecipePoolSearch search = recipePoolSearch;
+        if (search == null || search.snapshotId() != (int) (selection >>> 32) || recipePoolGrid() != search.grid())
+            return null;
+        ItemStack pattern = encodedPatternSlot.getStack();
+        return pattern == search.pattern() && ItemStack.areItemStacksEqual(pattern, search.snapshot()) ? search : null;
+    }
+
+    private boolean uploadRecipePoolRow(IInterfaceViewable provider, ItemStack pattern, IGrid grid,
+        EntityPlayerMP player) {
+        int slot = firstAvailablePatternSlot(provider, pattern);
+        if (slot < 0 && provider.getPatterns() != null
+            && !Patterns.hasDuplicatePattern(provider.getPatterns(), pattern)
+            && CapacityCards.install(provider, grid, getDualTerminal(), player) == CapacityCards.Result.INSTALLED) {
+            slot = firstAvailablePatternSlot(provider, pattern);
+        }
+        if (slot < 0) return false;
+        IInventory inventory = provider.getPatterns();
+        ItemStack inserted = pattern.copy();
+        inserted.stackSize = 1;
+        ItemStack remaining = pattern.stackSize > 1 ? pattern.copy() : null;
+        if (remaining != null) remaining.stackSize--;
+        encodedPatternSlot.putStack(remaining);
+        boolean placed;
+        try {
+            inventory.setInventorySlotContents(slot, inserted);
+        } finally {
+            placed = ItemStack.areItemStacksEqual(inserted, inventory.getStackInSlot(slot));
+            if (!placed) encodedPatternSlot.putStack(pattern);
+        }
+        if (placed) updateRecipePoolInventory(provider, inventory, slot, pattern);
+        return placed;
+    }
+
+    private void extractRecipePoolConflict(long selection) {
+        RecipePoolSearch search = recipePoolSearchFor(selection);
+        int index = (int) selection;
+        if (search == null || index < 0
+            || index >= Math.min(
+                search.result()
+                    .conflicts()
+                    .size(),
+                RecipePoolMatches.MAX_CONFLICTS))
+            return;
+        EntityPlayerMP player = (EntityPlayerMP) getPlayerInv().player;
+        boolean extracted = extractRecipePoolConflict(
+            player,
+            search.grid(),
+            search.result()
+                .conflicts()
+                .get(index));
+        queueRecipePoolMatches(search.query(), extracted ? Status.READY : Status.EXTRACT_FAILED);
+    }
+
+    private boolean extractRecipePoolConflict(EntityPlayerMP player, IGrid grid,
+        RecipeRoutingSearch.Conflict conflict) {
+        var provider = conflict.provider();
+        if (!GridAccess.isReachableProvider(provider, grid, player)) return false;
+        IInventory inventory = provider.getPatterns();
+        if (inventory == null || conflict.slot() < 0 || conflict.slot() >= inventory.getSizeInventory()) return false;
+        ItemStack existing = inventory.getStackInSlot(conflict.slot());
+        if (!ItemStack.areItemStacksEqual(existing, conflict.pattern())) return false;
+        if (!hasRoomForPatterns(player.inventory, List.of(existing))) return false;
+        ItemStack remaining = existing.copy();
+        inventory.setInventorySlotContents(conflict.slot(), null);
+        if (inventory.getStackInSlot(conflict.slot()) != null) return false;
+        try {
+            player.inventory.addItemStackToInventory(remaining);
+        } finally {
+            if (remaining.stackSize > 0) inventory.setInventorySlotContents(conflict.slot(), remaining);
+        }
+        player.inventoryContainer.detectAndSendChanges();
+        updateRecipePoolInventory(provider, inventory, conflict.slot(), existing);
+        return remaining.stackSize < existing.stackSize;
+    }
+
+    private static boolean hasRoomForPatterns(InventoryPlayer inventory, List<ItemStack> patterns) {
+        ItemStack[] slots = new ItemStack[inventory.mainInventory.length];
+        for (int index = 0; index < slots.length; index++) {
+            ItemStack existing = inventory.mainInventory[index];
+            if (existing != null) slots[index] = existing.copy();
+        }
+        for (ItemStack pattern : patterns) {
+            int remaining = pattern.stackSize;
+            int limit = Math.min(inventory.getInventoryStackLimit(), pattern.getMaxStackSize());
+            for (ItemStack slot : slots) {
+                if (remaining == 0) break;
+                if (slot == null || !Platform.isSameItemPrecise(slot, pattern)) continue;
+                int moved = Math.min(remaining, Math.max(0, limit - slot.stackSize));
+                slot.stackSize += moved;
+                remaining -= moved;
+            }
+            for (int index = 0; remaining > 0 && index < slots.length; index++) {
+                if (slots[index] != null) continue;
+                ItemStack entry = pattern.copy();
+                entry.stackSize = Math.min(remaining, limit);
+                slots[index] = entry;
+                remaining -= entry.stackSize;
+            }
+            if (remaining > 0) return false;
+        }
+        return true;
+    }
+
+    private void highlightRecipePoolProvider(long selection) {
+        RecipePoolSearch search = recipePoolSearchFor(selection);
+        if (search == null) return;
+        EntityPlayerMP player = (EntityPlayerMP) getPlayerInv().player;
+        int index = (int) selection;
+        IInterfaceViewable provider;
+        if (index < 0) {
+            index &= Integer.MAX_VALUE;
+            if (index >= Math.min(
+                search.result()
+                    .conflicts()
+                    .size(),
+                RecipePoolMatches.MAX_CONFLICTS)) return;
+            provider = search.result()
+                .conflicts()
+                .get(index)
+                .provider();
+        } else {
+            if (index >= search.result()
+                .rows()
+                .size()) return;
+            provider = search.result()
+                .rows()
+                .get(index)
+                .provider();
+        }
+        if (!GridAccess.isReachableProvider(provider, search.grid(), player)) return;
+        TileEntity tile = provider.getTileEntity();
+        if (tile != null) NetWorkHandler.sendTo(
+            new WirelessHighlightPacket(tile.getWorldObj().provider.dimensionId, tile.xCoord, tile.yCoord, tile.zCoord),
+            player);
+    }
+
+    private void updateRecipePoolInventory(IInterfaceViewable provider, IInventory inventory, int slot,
+        ItemStack pattern) {
+        if (provider instanceof IInterfaceHost host) host.getInterfaceDuality()
+            .updateCraftingList();
+        syncRecipePoolSlot(provider, inventory, slot);
+        interfaceDelegate.scheduleUpdate();
+        queuePatternOutputs(pattern);
+        detectAndSendChanges();
+    }
+
+    private void syncRecipePoolSlot(IInterfaceViewable provider, IInventory inventory, int slot) {
+        if (TRACKED == null || SYNC_INTERFACE_SLOT == null) return;
+        try {
+            var tracked = (Map<?, ?>) TRACKED.get(interfaceDelegate);
+            for (var entry : tracked.entrySet()) {
+                if (!(entry.getKey() instanceof IInterfaceViewable view)) continue;
+                Object tracker = entry.getValue();
+                if (view != provider && readField(tracker, "patterns") != inventory) continue;
+                int slots = readIntField(tracker, "numSlots", -1);
+                // A changed inventory layout needs the native full-row update before the client can receive slots.
+                if (slot >= slots || slots != view.numSlots()
+                    || readIntField(tracker, "rows", -1) != view.rows()
+                    || readIntField(tracker, "rowSize", -1) != view.rowSize()) continue;
+                if (readField(tracker, "id") instanceof Long id) {
+                    SYNC_INTERFACE_SLOT.invoke(interfaceDelegate, tracker, id, slot, inventory.getStackInSlot(slot));
+                }
+            }
+        } catch (ReflectiveOperationException ignored) {}
+    }
+
+    private IGrid recipePoolGrid() {
+        if (!(getPlayerInv().player instanceof EntityPlayerMP player) || player.openContainer != this
+            || !isValidContainer()
+            || !getDualTerminal().rangeCheck()) return null;
+        IGridNode node = getDualTerminal().getActionableNode();
+        if (node == null || !node.isActive()) return null;
+        IGrid grid = node.getGrid();
+        if (grid == null) return null;
+        ISecurityGrid security = grid.getCache(ISecurityGrid.class);
+        return security.hasPermission(player, SecurityPermissions.BUILD)
+            && security.hasPermission(player, SecurityPermissions.CRAFT) ? grid : null;
+    }
+
+    private static int firstAvailablePatternSlot(IInterfaceViewable provider, ItemStack pattern) {
+        IInventory patterns = provider.getPatterns();
+        if (patterns == null || Patterns.hasDuplicatePattern(patterns, pattern)) return -1;
+        int slots = Math.min(provider.numSlots(), patterns.getSizeInventory());
+        for (int slot = 0; slot < slots; slot++) {
+            if (patterns.getStackInSlot(slot) == null && patterns.isItemValidForSlot(slot, pattern)) return slot;
+        }
+        return -1;
+    }
+
     private void placeEncodedPattern(InterfacePatternTarget target) {
         ItemStack pattern = pendingRecipeUpload;
         pendingRecipeUpload = null;
@@ -816,35 +1227,47 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
      * slot. The target id comes from this delegate's own synchronized entry list,
      * so no world-coordinate lookup or cross-dimensional tile access is needed.
      */
-    private void placeEncodedPattern(InterfacePatternTarget target, ItemStack pattern) {
-        if (pattern == null || encodedPatternSlot.getStack() != pattern) return;
+    private boolean placeEncodedPattern(InterfacePatternTarget target, ItemStack pattern) {
+        return placeEncodedPattern(target, pattern, false);
+    }
+
+    private boolean placeEncodedPattern(InterfacePatternTarget target, ItemStack pattern, boolean preserveCursor) {
+        if (pattern == null || pattern.stackSize <= 0 || encodedPatternSlot.getStack() != pattern) return false;
         IInventory patterns = trackedPatterns(target.getEntryId());
         int slot = target.getSlot();
         if (patterns == null || slot < 0
             || slot >= patterns.getSizeInventory()
             || patterns.getStackInSlot(slot) != null
             || !patterns.isItemValidForSlot(slot, pattern)
-            || hasDuplicatePattern(patterns, pattern)) return;
+            || Patterns.hasDuplicatePattern(patterns, pattern)) return false;
 
         InventoryPlayer playerInventory = getPlayerInv();
-        if (!(playerInventory.player instanceof EntityPlayerMP player) || playerInventory.getItemStack() != null)
-            return;
+        if (!(playerInventory.player instanceof EntityPlayerMP player)) return false;
+        ItemStack held = playerInventory.getItemStack();
+        if (held != null && !preserveCursor) return false;
 
         // AE2 updates the real inventory, the tracker's NBT cache and the client slot together.
-        encodedPatternSlot.putStack(null);
-        playerInventory.setItemStack(pattern.copy());
-        interfaceDelegate.doAction(player, InventoryAction.PICKUP_OR_SET_DOWN, slot, target.getEntryId());
-        if (playerInventory.getItemStack() != null) {
-            // AE2 rejected the insertion, so return the pattern to the encoder output.
-            encodedPatternSlot.putStack(playerInventory.getItemStack());
-            playerInventory.setItemStack(null);
-            updateHeld(player);
-            return;
+        ItemStack inserted = pattern.copy();
+        inserted.stackSize = 1;
+        ItemStack remaining = pattern.stackSize > 1 ? pattern.copy() : null;
+        if (remaining != null) remaining.stackSize--;
+        encodedPatternSlot.putStack(remaining);
+        playerInventory.setItemStack(inserted);
+        boolean placed;
+        try {
+            interfaceDelegate.doAction(player, InventoryAction.PICKUP_OR_SET_DOWN, slot, target.getEntryId());
+        } finally {
+            placed = patterns.getStackInSlot(slot) != null;
+            if (!placed) encodedPatternSlot.putStack(pattern);
+            playerInventory.setItemStack(held);
+            if (!placed || held != null) updateHeld(player);
         }
+        if (!placed) return false;
         interfaceDelegate.scheduleUpdate();
         queuePatternOutputs(pattern);
         refreshCraftingAvailability(target);
         detectAndSendChanges();
+        return true;
     }
 
     /**
@@ -866,7 +1289,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         if (!(getPlayerInv().player instanceof EntityPlayerMP player) || !isInterfaceEntry(target.getEntryId())) return;
         IInventory patterns = trackedPatterns(target.getEntryId());
         if (action == InventoryAction.PICKUP_OR_SET_DOWN
-            && hasDuplicatePattern(patterns, player.inventory.getItemStack())) return;
+            && Patterns.hasDuplicatePattern(patterns, player.inventory.getItemStack())) return;
         ItemStack previous = stackAt(patterns, target.getSlot());
         interfaceDelegate.doAction(player, action, target.getSlot(), target.getEntryId());
         interfaceDelegate.scheduleUpdate();
@@ -874,34 +1297,6 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         queuePatternOutputs(previous);
         queuePatternOutputs(stackAt(patterns, target.getSlot()));
         detectAndSendChanges();
-    }
-
-    private static boolean hasDuplicatePattern(IInventory inventory, ItemStack incoming) {
-        if (inventory == null || incoming == null
-            || !(incoming.getItem() instanceof ItemEncodedPattern)
-            || !incoming.hasTagCompound()) return false;
-        NBTTagCompound incomingTag = incoming.getTagCompound();
-        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
-            ItemStack stored = inventory.getStackInSlot(slot);
-            if (Platform.isSameItem(stored, incoming) && stored.hasTagCompound()
-                && haveSamePatternTags(incomingTag, stored.getTagCompound())) return true;
-        }
-        return false;
-    }
-
-    private static boolean haveSamePatternTags(NBTTagCompound incoming, NBTTagCompound stored) {
-        // AE2's crafting pattern identity ignores these two top-level bookkeeping fields.
-        int remaining = stored.func_150296_c()
-            .size();
-        if (stored.hasKey("author")) remaining--;
-        if (stored.hasKey("encodedAt")) remaining--;
-        for (String key : incoming.func_150296_c()) {
-            if (key.equals("author") || key.equals("encodedAt")) continue;
-            var storedTag = stored.getTag(key);
-            if (storedTag == null || !Platform.NBTEqualityTest(incoming.getTag(key), storedTag)) return false;
-            remaining--;
-        }
-        return remaining == 0;
     }
 
     private IInventory trackedPatterns(long entryId) {
@@ -1187,6 +1582,22 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         return findField(ContainerInterfaceTerminal.class, "trackedById");
     }
 
+    private static Method findInterfaceSlotSync() {
+        for (Class<?> type : ContainerInterfaceTerminal.class.getDeclaredClasses()) {
+            if (type.getSimpleName()
+                .equals("InvTracker")) {
+                return findMethod(
+                    ContainerInterfaceTerminal.class,
+                    "syncIfaceSlot",
+                    type,
+                    long.class,
+                    int.class,
+                    ItemStack.class);
+            }
+        }
+        return null;
+    }
+
     private static Field findField(Class<?> owner, String name) {
         try {
             Field field = owner.getDeclaredField(name);
@@ -1197,9 +1608,9 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         }
     }
 
-    private static Method findMethod(Class<?> owner, String name) {
+    private static Method findMethod(Class<?> owner, String name, Class<?>... parameters) {
         try {
-            Method method = owner.getDeclaredMethod(name);
+            Method method = owner.getDeclaredMethod(name, parameters);
             method.setAccessible(true);
             return method;
         } catch (ReflectiveOperationException ignored) {
@@ -1215,6 +1626,9 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             throw new IllegalStateException("Unable to invoke AE2 pattern encoder", exception);
         }
     }
+
+    private record RecipePoolSearch(Query query, int snapshotId, ItemStack pattern, ItemStack snapshot, IGrid grid,
+        RecipeRoutingSearch.Result result) {}
 
     private static final class QuickTerminalPrimaryGui extends PrimaryGui {
 

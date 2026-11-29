@@ -1,0 +1,113 @@
+package com.xyp.gtneverreset.common.me.routing.ae2;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import appeng.api.AEApi;
+import appeng.api.config.SecurityPermissions;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridHost;
+import appeng.api.networking.IGridNode;
+import appeng.api.networking.security.IActionHost;
+import appeng.api.networking.security.ISecurityGrid;
+import appeng.api.util.IInterfaceViewable;
+import appeng.container.implementations.ContainerPatternTerm;
+
+/** The terminal grid, its pattern repeater networks, and the player's access to pattern providers. */
+public final class GridAccess {
+
+    private GridAccess() {}
+
+    public static IGrid gridOf(ContainerPatternTerm term) {
+        Object target = term.getTarget();
+        IGridNode node = target instanceof IActionHost actionHost ? actionHost.getActionableNode() : null;
+        if (node == null && target instanceof IGridHost gridHost) node = gridHost.getGridNode(ForgeDirection.UNKNOWN);
+        return node == null ? null : node.getGrid();
+    }
+
+    public static List<IGrid> linkedGrids(IGrid grid) {
+        return grid == null ? List.of() : PatternRepeaters.reachable(grid);
+    }
+
+    public static List<IInterfaceViewable> patternProviders(IGrid grid, EntityPlayerMP player) {
+        return patternProviders(linkedGrids(grid), player);
+    }
+
+    public static List<IInterfaceViewable> patternProviders(List<IGrid> networks, EntityPlayerMP player) {
+        if (networks.isEmpty() || !canBuild(networks.get(0), player)) return List.of();
+        List<IInterfaceViewable> providers = new ArrayList<>();
+        Set<IInterfaceViewable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        var providerClasses = AEApi.instance()
+            .registries()
+            .interfaceTerminal()
+            .getSupportedClasses();
+        for (IGrid network : networks) {
+            if (!canBuild(network, player)) continue;
+            for (Class<? extends IInterfaceViewable> providerClass : providerClasses) {
+                for (IGridNode listed : network.getMachines(providerClass)) {
+                    if (!(listed.getMachine() instanceof IInterfaceViewable view)) continue;
+                    IInterfaceViewable provider = ProviderCompat.p2pInputOf(view);
+                    if (seen.add(provider) && isReachableProvider(provider, networks, player)) providers.add(provider);
+                }
+            }
+        }
+        return providers;
+    }
+
+    public static boolean isReachableProvider(IInterfaceViewable provider, IGrid terminalGrid, EntityPlayerMP player) {
+        return isReachableProvider(provider, linkedGrids(terminalGrid), player);
+    }
+
+    private static boolean isReachableProvider(IInterfaceViewable provider, List<IGrid> networks,
+        EntityPlayerMP player) {
+        if (networks.isEmpty() || !canBuild(networks.get(0), player)) return false;
+        try {
+            IGridNode node = ProviderCompat.node(provider);
+            return node != null && node.isActive()
+                && node.getMachine() == provider
+                && containsSame(networks, node.getGrid())
+                && canBuild(node.getGrid(), player)
+                && ProviderCompat.isLoaded(provider)
+                && provider.shouldDisplay()
+                && !ProviderCompat.isUnlinkedP2P(provider)
+                && provider.getPatterns() != null;
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isInTerminalNetworks(IInterfaceViewable view, IGrid terminalGrid) {
+        IGridNode node = ProviderCompat.node(view);
+        return node != null && containsSame(linkedGrids(terminalGrid), node.getGrid());
+    }
+
+    public static boolean canBuildAt(IInterfaceViewable view, EntityPlayerMP player) {
+        IGridNode node = ProviderCompat.node(view);
+        return node != null && canBuild(node.getGrid(), player);
+    }
+
+    public static boolean canBuild(IGrid grid, EntityPlayerMP player) {
+        return hasPermission(grid, player, SecurityPermissions.BUILD);
+    }
+
+    public static boolean canExtract(IGrid grid, EntityPlayerMP player) {
+        return hasPermission(grid, player, SecurityPermissions.EXTRACT);
+    }
+
+    private static boolean hasPermission(IGrid grid, EntityPlayerMP player, SecurityPermissions permission) {
+        if (grid == null) return false;
+        ISecurityGrid security = grid.getCache(ISecurityGrid.class);
+        return security == null || security.hasPermission(player, permission);
+    }
+
+    public static boolean containsSame(List<IGrid> grids, IGrid grid) {
+        for (IGrid known : grids) if (known == grid) return true;
+        return false;
+    }
+}

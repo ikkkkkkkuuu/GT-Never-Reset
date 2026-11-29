@@ -121,6 +121,44 @@ public class ClientConfig {
         // # zh_CN 按钮主题
         @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.button_theme")
         public String buttonTheme = "auto";
+
+        @Comment("启用按接口搜索和 Alt 编码直接上传的原有快捷操作")
+        @DefaultBoolean(true)
+        // #tr gtnr.terminal.quick.legacy_auto_upload
+        // # Legacy Auto Upload
+        // # zh_CN 原有自动上传
+        @LangKey("gtnr.terminal.quick.legacy_auto_upload")
+        public boolean legacyAutoUpload = true;
+
+        @Comment("编码样板进入输出槽时自动弹出样板路由侧栏")
+        @DefaultBoolean(true)
+        // #tr gtnr.terminal.quick.auto_open_pattern_routing
+        // # Automatically Open Pattern Routing
+        // # zh_CN 自动打开样板路由
+        @LangKey("gtnr.terminal.quick.auto_open_pattern_routing")
+        public boolean autoOpenPatternRouting = true;
+
+        @Comment("将样板路由侧栏自动贴在终端一侧")
+        @DefaultBoolean(true)
+        public boolean routingPanelDocked = true;
+
+        @DefaultBoolean(false)
+        public boolean routingPreferLeft;
+
+        @Config.DefaultInt(0)
+        public int routingPanelX;
+
+        @Config.DefaultInt(0)
+        public int routingPanelY;
+
+        @Comment("样板路由侧栏显示的机器行数")
+        @Config.DefaultInt(5)
+        @Config.RangeInt(min = 2, max = 20)
+        public int routingPanelRows = 5;
+
+        @Comment("隐藏样板槽已满的路由目标")
+        @DefaultBoolean(false)
+        public boolean routingHideFull;
     }
 
     @Config.Comment("Projector preview: outline connected hatch spots as one shape instead of one box per block")

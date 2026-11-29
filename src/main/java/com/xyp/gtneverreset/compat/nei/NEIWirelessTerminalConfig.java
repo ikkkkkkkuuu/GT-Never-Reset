@@ -1,6 +1,8 @@
 package com.xyp.gtneverreset.compat.nei;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 import net.minecraft.client.gui.inventory.GuiContainer;
 
@@ -11,6 +13,10 @@ import com.xyp.gtneverreset.loader.ConfigLoader;
 
 import codechicken.lib.config.ConfigFile;
 import codechicken.lib.config.ConfigTag;
+import codechicken.nei.ItemPanels;
+import codechicken.nei.NEIClientConfig;
+import codechicken.nei.PanelWidget;
+import codechicken.nei.Widget;
 import codechicken.nei.api.API;
 import codechicken.nei.api.IConfigureNEI;
 import codechicken.nei.api.INEIGuiAdapter;
@@ -48,6 +54,34 @@ public final class NEIWirelessTerminalConfig implements IConfigureNEI {
     @Override
     public String getVersion() {
         return "1";
+    }
+
+    public static void refreshItemPanelLayout() {
+        ItemPanels.itemPanel.getGrid()
+            .onItemsChanged();
+        ItemPanels.bookmarkPanel.getGrid()
+            .onItemsChanged();
+    }
+
+    public static List<int[]> routingPageBars() {
+        List<int[]> result = new ArrayList<>();
+        if (!NEIClientConfig.isEnabled() || NEIClientConfig.isHidden()) return result;
+        addPageBar(result, ItemPanels.itemPanel);
+        if (!NEIClientConfig.isBookmarkPanelHidden()) addPageBar(result, ItemPanels.bookmarkPanel);
+        return result;
+    }
+
+    private static void addPageBar(List<int[]> result, PanelWidget<?> panel) {
+        if (panel == null || panel.w <= 0) return;
+        int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE;
+        for (Widget widget : new Widget[] { panel.pagePrev, panel.pageNext, panel.pageLabel }) {
+            if (widget == null || widget.w <= 0 || widget.h <= 0) continue;
+            x0 = Math.min(x0, widget.x);
+            y0 = Math.min(y0, widget.y);
+            x1 = Math.max(x1, widget.x + widget.w);
+            y1 = Math.max(y1, widget.y + widget.h);
+        }
+        if (x0 < x1 && y0 < y1) result.add(new int[] { x0, y0, x1 - x0, y1 - y0 });
     }
 
     public static void migrateLegacySettings(File configDirectory) {

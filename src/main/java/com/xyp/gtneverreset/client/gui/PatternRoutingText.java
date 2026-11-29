@@ -1,0 +1,151 @@
+package com.xyp.gtneverreset.client.gui;
+
+import net.minecraft.client.resources.I18n;
+
+final class PatternRoutingText {
+
+    private PatternRoutingText() {}
+
+    static String translate(String key, Object... args) {
+        return switch (key) {
+            // #tr gtnr.terminal.routing.panel.button.extract
+            // # Extract
+            // # zh_CN 取出
+            case "patternrouter.button.extract" -> I18n.format("gtnr.terminal.routing.panel.button.extract", args);
+            // #tr gtnr.terminal.routing.panel.conflict.more
+            // # …and %s more
+            // # zh_CN …还有 %s 个
+            case "patternrouter.conflict.more" -> I18n.format("gtnr.terminal.routing.panel.conflict.more", args);
+            // #tr gtnr.terminal.routing.panel.conflict.title
+            // # ⚠ A pattern for this result already exists: %s
+            // # zh_CN ⚠ 已存在该产物的样板：%s
+            case "patternrouter.conflict.title" -> I18n.format("gtnr.terminal.routing.panel.conflict.title", args);
+            // #tr gtnr.terminal.routing.panel.conflict.title.short
+            // # ⚠ Already exists: %s
+            // # zh_CN ⚠ 已存在：%s
+            case "patternrouter.conflict.title.short" -> I18n
+                .format("gtnr.terminal.routing.panel.conflict.title.short", args);
+            // #tr gtnr.terminal.routing.panel.dupes.ask
+            // # This pattern is already in %s place(s). Move the duplicates into your inventory?
+            // # zh_CN 此样板已存在 %s 处。将重复的样板移到背包？
+            case "patternrouter.dupes.ask" -> I18n.format("gtnr.terminal.routing.panel.dupes.ask", args);
+            // #tr gtnr.terminal.routing.panel.dupes.hint
+            // # No: keep them (to run the recipe in parallel). Esc: cancel.
+            // # zh_CN 否：保留（并行运行配方）。Esc：取消。
+            case "patternrouter.dupes.hint" -> I18n.format("gtnr.terminal.routing.panel.dupes.hint", args);
+            // #tr gtnr.terminal.routing.panel.dupes.no
+            // # No
+            // # zh_CN 否
+            case "patternrouter.dupes.no" -> I18n.format("gtnr.terminal.routing.panel.dupes.no", args);
+            // #tr gtnr.terminal.routing.panel.dupes.yes
+            // # Yes
+            // # zh_CN 是
+            case "patternrouter.dupes.yes" -> I18n.format("gtnr.terminal.routing.panel.dupes.yes", args);
+            // #tr gtnr.terminal.routing.panel.note.allfull
+            // # Every fitting interface is full: press ■ in the title to see them.
+            // # zh_CN 所有适用的接口都已满：点击标题中的 ■ 以显示。
+            case "patternrouter.note.allfull" -> I18n.format("gtnr.terminal.routing.panel.note.allfull", args);
+            // #tr gtnr.terminal.routing.panel.note.empty
+            // # No matching interfaces.
+            // # zh_CN 没有适用的接口。
+            case "patternrouter.note.empty" -> I18n.format("gtnr.terminal.routing.panel.note.empty", args);
+            // #tr gtnr.terminal.routing.panel.note.nomatch
+            // # No interface matches the search.
+            // # zh_CN 没有符合搜索的接口。
+            case "patternrouter.note.nomatch" -> I18n.format("gtnr.terminal.routing.panel.note.nomatch", args);
+            // #tr gtnr.terminal.routing.panel.note.nopattern
+            // # Encode a pattern and matching machines will show up here.
+            // # zh_CN 编码一个样板后，这里会显示适用的机器。
+            case "patternrouter.note.nopattern" -> I18n.format("gtnr.terminal.routing.panel.note.nopattern", args);
+            // #tr gtnr.terminal.routing.panel.note.noreply
+            // # The server does not answer. Pattern Router may be missing on the server, or its version there is too
+            // old or too new.
+            // # zh_CN 服务器没有响应。服务器上可能没有安装 Pattern Router，或其版本过旧或过新。
+            case "patternrouter.note.noreply" -> I18n.format("gtnr.terminal.routing.panel.note.noreply", args);
+            // #tr gtnr.terminal.routing.panel.note.unformed
+            // # No machine in the network runs this recipe. Some hatches belong to no formed multiblock: check the
+            // structure.
+            // # zh_CN 网络中没有能执行此配方的机器。部分仓室不属于已成型的多方块结构，请检查结构。
+            case "patternrouter.note.unformed" -> I18n.format("gtnr.terminal.routing.panel.note.unformed", args);
+            // #tr gtnr.terminal.routing.panel.note.waiting
+            // # Looking for machines…
+            // # zh_CN 正在查找机器…
+            case "patternrouter.note.waiting" -> I18n.format("gtnr.terminal.routing.panel.note.waiting", args);
+            // #tr gtnr.terminal.routing.panel.result.extracted
+            // # Old pattern moved to inventory: %s
+            // # zh_CN 旧样板已放入背包：%s
+            case "patternrouter.result.extracted" -> I18n.format("gtnr.terminal.routing.panel.result.extracted", args);
+            // #tr gtnr.terminal.routing.panel.result.gone
+            // # List is outdated, refreshing
+            // # zh_CN 列表已过期，正在刷新
+            case "patternrouter.result.gone" -> I18n.format("gtnr.terminal.routing.panel.result.gone", args);
+            // #tr gtnr.terminal.routing.panel.result.invfull
+            // # Inventory full — pattern not extracted
+            // # zh_CN 背包已满，样板未取出
+            case "patternrouter.result.invfull" -> I18n.format("gtnr.terminal.routing.panel.result.invfull", args);
+            // #tr gtnr.terminal.routing.panel.result.ok
+            // # Uploaded: %s
+            // # zh_CN 已上传：%s
+            case "patternrouter.result.ok" -> I18n.format("gtnr.terminal.routing.panel.result.ok", args);
+            // #tr gtnr.terminal.routing.panel.search.hint
+            // # Search…
+            // # zh_CN 搜索…
+            case "patternrouter.search.hint" -> I18n.format("gtnr.terminal.routing.panel.search.hint", args);
+            // #tr gtnr.terminal.routing.panel.status.busy
+            // # Removing duplicates, wait a moment…
+            // # zh_CN 正在移除重复样板，请稍候…
+            case "patternrouter.status.busy" -> I18n.format("gtnr.terminal.routing.panel.status.busy", args);
+            // #tr gtnr.terminal.routing.panel.status.extracting
+            // # Extracting…
+            // # zh_CN 正在取出…
+            case "patternrouter.status.extracting" -> I18n
+                .format("gtnr.terminal.routing.panel.status.extracting", args);
+            // #tr gtnr.terminal.routing.panel.status.uploading
+            // # Uploading…
+            // # zh_CN 正在上传…
+            case "patternrouter.status.uploading" -> I18n.format("gtnr.terminal.routing.panel.status.uploading", args);
+            // #tr gtnr.terminal.routing.panel.tip.click
+            // # Click to put the pattern here
+            // # zh_CN 点击将样板放到这里
+            case "patternrouter.tip.click" -> I18n.format("gtnr.terminal.routing.panel.tip.click", args);
+            // #tr gtnr.terminal.routing.panel.tip.extract
+            // # Take the old pattern out of this machine into your inventory
+            // # zh_CN 将旧样板从这台机器取到你的背包
+            case "patternrouter.tip.extract" -> I18n.format("gtnr.terminal.routing.panel.tip.extract", args);
+            // #tr gtnr.terminal.routing.panel.tip.hidefull.off
+            // # Hide full interfaces (all capacity cards in)
+            // # zh_CN 隐藏已满的接口（扩容卡已装满）
+            case "patternrouter.tip.hidefull.off" -> I18n.format("gtnr.terminal.routing.panel.tip.hidefull.off", args);
+            // #tr gtnr.terminal.routing.panel.tip.hidefull.on
+            // # Show full interfaces again
+            // # zh_CN 重新显示已满的接口
+            case "patternrouter.tip.hidefull.on" -> I18n.format("gtnr.terminal.routing.panel.tip.hidefull.on", args);
+            // #tr gtnr.terminal.routing.panel.tip.highlight
+            // # Shift+click: highlight in the world
+            // # zh_CN Shift+点击：在世界中高亮显示
+            case "patternrouter.tip.highlight" -> I18n.format("gtnr.terminal.routing.panel.tip.highlight", args);
+            // #tr gtnr.terminal.routing.panel.tip.highlight.conflict
+            // # Click: highlight where the old pattern is
+            // # zh_CN 点击：高亮显示旧样板所在位置
+            case "patternrouter.tip.highlight.conflict" -> I18n
+                .format("gtnr.terminal.routing.panel.tip.highlight.conflict", args);
+            // #tr gtnr.terminal.routing.panel.tip.side.left
+            // # Snap the panel to the left (or drag it by the title)
+            // # zh_CN 将面板贴靠到左侧（或拖动标题移动）
+            case "patternrouter.tip.side.left" -> I18n.format("gtnr.terminal.routing.panel.tip.side.left", args);
+            // #tr gtnr.terminal.routing.panel.tip.side.right
+            // # Snap the panel to the right (or drag it by the title)
+            // # zh_CN 将面板贴靠到右侧（或拖动标题移动）
+            case "patternrouter.tip.side.right" -> I18n.format("gtnr.terminal.routing.panel.tip.side.right", args);
+            // #tr gtnr.terminal.routing.panel.title
+            // # Upload pattern to
+            // # zh_CN 上传样板到
+            case "patternrouter.title" -> I18n.format("gtnr.terminal.routing.panel.title", args);
+            // #tr gtnr.terminal.routing.panel.title.short
+            // # Upload to
+            // # zh_CN 上传到
+            case "patternrouter.title.short" -> I18n.format("gtnr.terminal.routing.panel.title.short", args);
+            default -> I18n.format(key, args);
+        };
+    }
+}

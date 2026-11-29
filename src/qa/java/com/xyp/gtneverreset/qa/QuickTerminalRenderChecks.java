@@ -10,35 +10,64 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import org.lwjgl.input.Keyboard;
 
 import com.glodblock.github.loader.ItemAndBlockHolder;
+import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
+import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
+import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
+import com.xyp.gtneverreset.common.me.PatternRecipeMap;
+import com.xyp.gtneverreset.common.me.routing.CapacityCards;
+import com.xyp.gtneverreset.common.me.routing.ProviderScore;
+import com.xyp.gtneverreset.common.me.routing.RememberedChoices;
+import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
 import com.xyp.gtneverreset.common.packet.InterfacePatternTarget;
+import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
+import com.xyp.gtneverreset.common.terminal.RecipePoolMatches;
+import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
+import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
+import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
 
 import appeng.api.AEApi;
+import appeng.api.config.Actionable;
 import appeng.api.features.IWirelessTermHandler;
+import appeng.api.implementations.ICraftingPatternItem;
+import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.implementations.tiles.IWirelessAccessPoint;
+import appeng.api.networking.security.PlayerSource;
+import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ITerminalHost;
+import appeng.api.storage.data.IAEItemStack;
+import appeng.api.util.IInterfaceViewable;
 import appeng.client.gui.AEBaseGui;
 import appeng.client.gui.IInterfaceTerminalPostUpdate;
 import appeng.client.gui.implementations.GuiInterfaceTerminal;
@@ -51,7 +80,17 @@ import appeng.core.sync.packets.PacketInterfaceTerminalUpdate;
 import appeng.core.sync.packets.PacketInterfaceTerminalUpdate.PacketEntry;
 import appeng.helpers.InventoryAction;
 import appeng.helpers.WirelessTerminalGuiObject;
+import appeng.tile.misc.TileInterface;
 import appeng.tile.networking.TileCreativeEnergyCell;
+import appeng.tile.networking.TileWireless;
+import appeng.tile.storage.TileDrive;
+import appeng.util.item.AEItemStack;
+import codechicken.nei.PositionedStack;
+import codechicken.nei.recipe.GuiCraftingRecipe;
+import codechicken.nei.recipe.GuiOverlayButton;
+import codechicken.nei.recipe.GuiRecipe;
+import codechicken.nei.recipe.RecipePageManager;
+import codechicken.nei.recipe.widget.RecipeWidget;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
@@ -60,7 +99,16 @@ import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.GTValues;
+import gregtech.api.enums.ItemList;
+import gregtech.api.enums.VoltageIndex;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
+import gregtech.api.recipe.RecipeMaps;
+import gregtech.common.items.ItemFluidDisplay;
+import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
+import gregtech.common.tileentities.machines.multi.MTEElectricBlastFurnace;
+import gregtech.nei.GTNEIDefaultHandler;
 
 @Mod(
     modid = "quickterminalrenderqa",
@@ -70,6 +118,10 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class QuickTerminalRenderChecks {
 
     private static final int SCROLL_MODE = 8;
+    private static final int RECIPE_POOL_MODE = 9;
+    private static final int RECIPE_POOL_TARGETS = 6;
+    private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
+    private static final String BACKUP_SUFFIX = " - QA Backup";
     private static final int SCROLL_ENTRIES = 48;
     private static final int SLOTS_PER_ROW = 9;
     private static final boolean NEO_ECO_QA = Boolean.getBoolean("gtnr.quick.terminal.neoeco.qa");
@@ -77,6 +129,23 @@ public final class QuickTerminalRenderChecks {
     private static SuperMTEHatchCraftingInputME provider;
     private volatile List<List<PacketEntry>> updates;
     private volatile Throwable failure;
+    private volatile int recipePoolFixtureStep;
+    private TileWireless recipePoolAccess;
+    private final List<TileInterface> matchingInterfaces = new ArrayList<>();
+    private TileInterface otherPoolInterface;
+    private TileDrive capacityCardDrive;
+    private BaseMetaTileEntity recipePoolBlastFurnace;
+    private MTEHatchCraftingInputME recipePoolPatternBus;
+    private final List<CrossRecipeMEPatternBuffer> namedChambers = new ArrayList<>();
+    private ItemStack namedRoutingPattern;
+    private String exactChamberName;
+    private int expectedUploadZ;
+    private ItemStack expectedUploadedPattern;
+    private ItemStack expectedExtractedPattern;
+    private GuiInterfaceTerminal interfaceListBeforeRouting;
+    private ItemStack expectedRecipeOutput;
+    private boolean dismissedOldSidebar;
+    private int uploadToolbarStep;
     private boolean launched, checked, finished;
     private int ticks, networkTicks, step, frames;
     private int mode = Integer.getInteger("gtnr.quick.terminal.render.mode", 0);
@@ -107,6 +176,10 @@ public final class QuickTerminalRenderChecks {
         if (players.isEmpty()) return;
         try {
             EntityPlayerMP player = (EntityPlayerMP) players.get(0);
+            if (mode == RECIPE_POOL_MODE) {
+                checkRecipePoolServer(player);
+                return;
+            }
             if (provider == null) {
                 var tile = new BaseMetaTileEntity();
                 tile.setWorldObj(player.worldObj);
@@ -257,11 +330,25 @@ public final class QuickTerminalRenderChecks {
             }
             if (failure != null) throw new AssertionError("Server checks failed", failure);
             if (mc.thePlayer == null) return;
-            if (++ticks > 1800) throw new AssertionError("QA timeout");
+            if (++ticks > 1800) {
+                throw new AssertionError(
+                    "QA timeout at mode " + mode
+                        + ", client step "
+                        + step
+                        + ", recipe pool fixture step "
+                        + recipePoolFixtureStep);
+            }
             if (NEO_ECO_QA) {
                 if (++frames >= 8) {
                     frames = 0;
                     checkNeoEcoUploadButtons(mc);
+                }
+                return;
+            }
+            if (mode == RECIPE_POOL_MODE) {
+                if (++frames >= 8) {
+                    frames = 0;
+                    checkRecipePoolClient(mc);
                 }
                 return;
             }
@@ -401,6 +488,1025 @@ public final class QuickTerminalRenderChecks {
         if (target == null || target.getEntryId() != expectedEntry || target.getSlot() != 0) {
             String actual = target == null ? "none" : target.getEntryId() + " slot " + target.getSlot();
             throw new AssertionError("Expected interface " + expectedEntry + " slot 0, got " + actual);
+        }
+    }
+
+    private void checkRecipePoolServer(EntityPlayerMP player) throws Exception {
+        if (recipePoolAccess == null) {
+            World world = player.worldObj;
+            int x = (int) Math.floor(player.posX) + 2;
+            int y = (int) Math.floor(player.posY) + 1;
+            int z = (int) Math.floor(player.posZ);
+            var blocks = AEApi.instance()
+                .definitions()
+                .blocks();
+            placeFixtureBlock(
+                world,
+                x,
+                y,
+                z,
+                blocks.energyCellCreative()
+                    .maybeStack(1)
+                    .get());
+            placeFixtureBlock(
+                world,
+                x - 1,
+                y,
+                z,
+                blocks.wireless()
+                    .maybeStack(1)
+                    .get());
+            recipePoolAccess = (TileWireless) world.getTileEntity(x - 1, y, z);
+            recipePoolAccess.setOrientation(ForgeDirection.WEST, ForgeDirection.UP);
+
+            for (int offset = 0; offset < RECIPE_POOL_TARGETS; offset++) {
+                placeFixtureBlock(
+                    world,
+                    x + 1,
+                    y,
+                    z + offset,
+                    blocks.iface()
+                        .maybeStack(1)
+                        .get());
+                TileInterface target = (TileInterface) world.getTileEntity(x + 1, y, z + offset);
+                target.setSide(ForgeDirection.WEST);
+                ItemList machine = offset == RECIPE_POOL_TARGETS - 1 ? ItemList.Machine_MV_Macerator
+                    : ItemList.Machine_LV_Macerator;
+                placeFixtureMachine(world, x + 2, y, z + offset, machine.get(1));
+                matchingInterfaces.add(target);
+            }
+
+            placeFixtureBlock(
+                world,
+                x,
+                y,
+                z + 1,
+                blocks.iface()
+                    .maybeStack(1)
+                    .get());
+            otherPoolInterface = (TileInterface) world.getTileEntity(x, y, z + 1);
+            otherPoolInterface.setSide(ForgeDirection.NORTH);
+            placeFixtureMachine(world, x, y, z + 2, ItemList.Machine_LV_Compressor.get(1));
+            return;
+        }
+        if (recipePoolFixtureStep == 0) {
+            if (++networkTicks > 240) throw new AssertionError("recipe pool fixture network did not activate");
+            if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
+                || !otherPoolInterface.getProxy()
+                    .isActive()
+                || matchingInterfaces.stream()
+                    .anyMatch(
+                        target -> !target.getProxy()
+                            .isActive()))
+                return;
+
+            checkRoutingSupport(player);
+            ItemStack terminalStack = GTNRItemList.WirelessDualInterfaceTerminal.get(1);
+            ((IWirelessTermHandler) terminalStack.getItem()).setEncryptionKey(
+                terminalStack,
+                String.valueOf(recipePoolAccess.getLocatableSerial()),
+                "Recipe pool matches QA");
+            ((IAEItemPowerStorage) terminalStack.getItem()).injectAEPower(terminalStack, 100000);
+            player.inventory.setInventorySlotContents(0, terminalStack);
+            player.inventoryContainer.detectAndSendChanges();
+            WirelessTerminalSession.open(player, 0, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
+            if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) {
+                throw new AssertionError("linked wireless terminal did not open");
+            }
+            IInventory patterns = encodedPatterns(container);
+            patterns.setInventorySlotContents(
+                0,
+                AEApi.instance()
+                    .definitions()
+                    .materials()
+                    .blankPattern()
+                    .maybeStack(3)
+                    .get());
+            patterns.setInventorySlotContents(1, pattern(7));
+            container.detectAndSendChanges();
+            recipePoolFixtureStep = 1;
+            return;
+        }
+        if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) {
+            throw new AssertionError("wireless terminal closed during recipe pool checks");
+        }
+        IInventory terminalPatterns = encodedPatterns(container);
+        String draftPool = ((DualTerminalGuiObject) container.getPatternTerminal()).getRecipeMapName();
+        switch (recipePoolFixtureStep) {
+            case 1 -> {
+                if (RecipeMaps.maceratorRecipes.unlocalizedName.equals(draftPool)) recipePoolFixtureStep = 2;
+            }
+            case 3 -> {
+                if (terminalPatterns.getStackInSlot(1) != null) return;
+                assertBlankCount(terminalPatterns, 2);
+                for (TileInterface target : matchingInterfaces) {
+                    if (target == matchingInterfaces.get(0)) {
+                        IInventory full = target.getPatterns();
+                        for (int slot = 0; slot < target.numSlots(); slot++) {
+                            if (!ItemStack.areItemStacksEqual(full.getStackInSlot(slot), pattern(10 + slot))) {
+                                throw new AssertionError("the full interface's old patterns changed");
+                            }
+                        }
+                    } else {
+                        assertPatternInventory(
+                            target.getPatterns(),
+                            target.zCoord == expectedUploadZ ? expectedUploadedPattern : null,
+                            "ME interface at z=" + target.zCoord);
+                    }
+                    if (target.zCoord == expectedUploadZ) assertRememberedUpload(player, target);
+                }
+                assertPatternInventory(otherPoolInterface.getPatterns(), null, "compressor ME interface");
+                boolean recoveredOldOutput = false;
+                for (ItemStack stack : player.inventory.mainInventory) {
+                    if (ItemStack.areItemStacksEqual(pattern(7), stack)) recoveredOldOutput = true;
+                }
+                if (!recoveredOldOutput) throw new AssertionError("old output was not recovered in inventory");
+                namedRoutingPattern = expectedUploadedPattern.copy();
+                recipePoolFixtureStep = 4;
+            }
+            case 5 -> {
+                buildRecipePoolBlastFurnace(player.worldObj);
+                recipePoolFixtureStep = 6;
+                networkTicks = 0;
+            }
+            case 6 -> {
+                if (++networkTicks > 240) throw new AssertionError("furnace ME pattern input bus did not activate");
+                if (recipePoolPatternBus.getProxy()
+                    .isActive()) recipePoolFixtureStep = 7;
+            }
+            case 7 -> {
+                if (RecipeMaps.blastFurnaceRecipes.unlocalizedName.equals(draftPool)) recipePoolFixtureStep = 8;
+            }
+            case 9 -> {
+                if (terminalPatterns.getStackInSlot(1) != null) return;
+                assertBlankCount(terminalPatterns, 1);
+                assertPatternInventory(recipePoolPatternBus.getPatterns(), expectedUploadedPattern, "furnace ME bus");
+                assertRememberedUpload(player, recipePoolPatternBus);
+                expectedExtractedPattern = expectedUploadedPattern.copy();
+                recipePoolFixtureStep = 10;
+            }
+            case 11 -> {
+                IInventory oldPatterns = recipePoolPatternBus.getPatterns();
+                for (int slot = 0; slot < oldPatterns.getSizeInventory(); slot++) {
+                    if (oldPatterns.getStackInSlot(slot) != null) return;
+                }
+                assertBlankCount(terminalPatterns, 0);
+                if (!ItemStack.areItemStacksEqual(expectedUploadedPattern, terminalPatterns.getStackInSlot(1))) {
+                    throw new AssertionError("duplicate extraction changed the new output");
+                }
+                int extracted = 0;
+                for (ItemStack stack : player.inventory.mainInventory) {
+                    if (ItemStack.areItemStacksEqual(expectedExtractedPattern, stack)) extracted++;
+                }
+                if (extracted != 1)
+                    throw new AssertionError("expected one older pattern in inventory, found " + extracted);
+                recipePoolFixtureStep = 12;
+            }
+            case 13 -> {
+                if (!checkNetworkCapacityCard(player)) return;
+                recipePoolFixtureStep = 14;
+            }
+            case 15 -> {
+                buildNamedFactory(player);
+                networkTicks = 0;
+                recipePoolFixtureStep = 16;
+            }
+            case 16 -> {
+                if (!connectNamedChambers()) return;
+                var setup = PatternContents.of(namedRoutingPattern, player.worldObj)
+                    .virtualSetup();
+                String key = RememberedChoices.key(RecipeMaps.maceratorRecipes.unlocalizedName, setup, null);
+                RememberedChoices.remember(player, key, namedChambers.get(0));
+                terminalPatterns.setInventorySlotContents(1, namedRoutingPattern.copy());
+                container.detectAndSendChanges();
+                recipePoolFixtureStep = 17;
+            }
+        }
+    }
+
+    private void buildNamedFactory(EntityPlayerMP player) {
+        World world = player.worldObj;
+        // Keep the wireless terminal and power cell. Remove only the unused fixtures to free channels.
+        for (int index = 1; index < RECIPE_POOL_TARGETS - 1; index++) {
+            var tile = matchingInterfaces.get(index);
+            world.setBlockToAir(tile.xCoord, tile.yCoord, tile.zCoord);
+        }
+
+        int x = recipePoolAccess.xCoord;
+        int y = 80;
+        int z = recipePoolAccess.zCoord + 12;
+        var controller = placeFactoryPart(player, x, y, z, GTNRItemList.UniversalJointFactory.get(1));
+        controller.disableWorking();
+        var factory = (UniversalJointFactory) controller.getMetaTileEntity();
+        factory.fixAllIssues();
+        factory.construct(new ItemStack(Items.stick), false);
+        var energy = placeFactoryPart(player, x - 4, y, z, ItemList.Hatch_Energy_HV.get(1));
+        placeFactoryPart(player, x - 3, y, z, ItemList.Hatch_Input_Bus_LV.get(1));
+        placeFactoryPart(player, x - 2, y, z, ItemList.Hatch_Output_Bus_LV.get(1));
+        placeFactoryPart(player, x - 1, y, z, ItemList.Hatch_Maintenance.get(1));
+        placeFactoryPart(player, x + 1, y, z, ItemList.Hatch_Input_LV.get(1));
+        placeFactoryPart(player, x + 2, y, z, ItemList.Hatch_Output_LV.get(1));
+        List<String> names = List.of(REMEMBERED_CHAMBER, exactChamberName + BACKUP_SUFFIX, exactChamberName);
+        for (int index = 0; index < names.size(); index++) {
+            var tile = placeFactoryPart(player, x + 3 + index, y, z, GTNRItemList.CrossRecipeMEPatternBuffer.get(1));
+            var chamber = (CrossRecipeMEPatternBuffer) tile.getMetaTileEntity();
+            chamber.setCustomName(names.get(index));
+            namedChambers.add(chamber);
+        }
+        int mode = factory.getAvailableRecipeMaps()
+            .indexOf(RecipeMaps.maceratorRecipes);
+        if (mode < 0) throw new AssertionError("the named Joint Factory has no macerator mode");
+        factory.setMachineMode(mode);
+        if (!factory.checkStructure(true, controller) || factory.getRecipeMap() != RecipeMaps.maceratorRecipes
+            || !factory.mDualInputHatches.containsAll(namedChambers)) {
+            throw new AssertionError("the Joint Factory did not form with all three actual cross-recipe hatches");
+        }
+        energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
+    }
+
+    private static BaseMetaTileEntity placeFactoryPart(EntityPlayerMP player, int x, int y, int z, ItemStack stack) {
+        BaseMetaTileEntity tile = placeFixtureMachine(player.worldObj, x, y, z, stack);
+        tile.setFrontFacing(ForgeDirection.NORTH);
+        tile.setOwnerName(player.getCommandSenderName());
+        tile.setOwnerUuid(player.getUniqueID());
+        return tile;
+    }
+
+    private boolean connectNamedChambers() throws Exception {
+        if (++networkTicks > 300)
+            throw new AssertionError("named Joint Factory hatches did not connect to the QA grid");
+        var anchor = recipePoolAccess.getActionableNode();
+        for (var chamber : namedChambers) {
+            var node = chamber.getProxy()
+                .getNode();
+            if (node == null || node.getGrid() == null) return false;
+            if (node.getGrid() != anchor.getGrid()) {
+                // Both ends are actual loaded AE nodes. The direct QA link saves a long cable run at y=80.
+                AEApi.instance()
+                    .createGridConnection(node, anchor);
+                return false;
+            }
+            if (!node.isActive()) return false;
+        }
+        return true;
+    }
+
+    private void assertRememberedUpload(EntityPlayerMP player, IInterfaceViewable provider) {
+        var setup = PatternContents.of(expectedUploadedPattern, player.worldObj)
+            .virtualSetup();
+        String key = RememberedChoices.key(PatternRecipeMap.name(expectedUploadedPattern), setup, expectedRecipeOutput);
+        List<RememberedChoices.ProviderKey> found = RememberedChoices.lookup(player, key);
+        if (found.isEmpty() || !found.get(0)
+            .equals(RememberedChoices.providerKey(provider))) {
+            throw new AssertionError("the successful routing action did not remember its actual provider");
+        }
+    }
+
+    private void checkRoutingSupport(EntityPlayerMP player) {
+        String key = RememberedChoices.key(
+            "gtneverreset.qa.recipe_pool",
+            List.of(new ItemStack(Items.stick), new ItemStack(Items.feather)),
+            null);
+        String reordered = RememberedChoices.key(
+            "gtneverreset.qa.recipe_pool",
+            List.of(new ItemStack(Items.feather), new ItemStack(Items.stick)),
+            null);
+        if (!key.equals(reordered) || !RememberedChoices.lookup(player, key)
+            .isEmpty()) {
+            throw new AssertionError("unexpected remembered recipe key before learning");
+        }
+        for (int index = 0; index < 4; index++) RememberedChoices.remember(player, key, matchingInterfaces.get(index));
+        RememberedChoices.remember(player, key, matchingInterfaces.get(0));
+        var expected = List.of(
+            RememberedChoices.providerKey(matchingInterfaces.get(0)),
+            RememberedChoices.providerKey(matchingInterfaces.get(3)),
+            RememberedChoices.providerKey(matchingInterfaces.get(2)));
+        if (!RememberedChoices.lookup(player, key)
+            .equals(expected)) {
+            throw new AssertionError("remembered destinations did not refresh recency within their cap");
+        }
+
+        var grid = recipePoolAccess.getGrid();
+        ItemStack card = AEApi.instance()
+            .definitions()
+            .materials()
+            .cardPatternCapacity()
+            .maybeStack(1)
+            .get();
+        player.inventory.setInventorySlotContents(3, card);
+        int slots = otherPoolInterface.numSlots();
+        if (!CapacityCards.canInstall(otherPoolInterface) || !CapacityCards.canSource(grid, recipePoolAccess, player)
+            || player.inventory.getStackInSlot(3) != card
+            || card.stackSize != 1) {
+            throw new AssertionError("capacity card simulation did not leave the player's source intact");
+        }
+        if (CapacityCards.install(otherPoolInterface, grid, recipePoolAccess, player) != CapacityCards.Result.INSTALLED
+            || player.inventory.getStackInSlot(3) != null
+            || otherPoolInterface.numSlots() <= slots) {
+            throw new AssertionError("capacity card did not expand the actual interface inventory");
+        }
+
+        // This disposable interface is later removed. Clear the test upgrade so it cannot drop into the player.
+        IInventory upgrades = otherPoolInterface.getInterfaceDuality()
+            .getInventoryByName("upgrades");
+        for (int slot = 0; slot < upgrades.getSizeInventory(); slot++) {
+            ItemStack installed = upgrades.getStackInSlot(slot);
+            if (installed != null && card.isItemEqual(installed)) upgrades.setInventorySlotContents(slot, null);
+        }
+
+        TileInterface full = matchingInterfaces.get(0);
+        for (int slot = 0; slot < full.numSlots(); slot++) {
+            full.getPatterns()
+                .setInventorySlotContents(slot, pattern(10 + slot));
+        }
+    }
+
+    private boolean checkNetworkCapacityCard(EntityPlayerMP player) {
+        var definitions = AEApi.instance()
+            .definitions();
+        if (capacityCardDrive == null) {
+            // Swap an unused interface for a drive without exceeding the ad-hoc grid's channel limit.
+            TileInterface unused = matchingInterfaces.get(1);
+            int x = unused.xCoord;
+            int y = unused.yCoord;
+            int z = unused.zCoord;
+            placeFixtureBlock(
+                player.worldObj,
+                x,
+                y,
+                z,
+                definitions.blocks()
+                    .drive()
+                    .maybeStack(1)
+                    .get());
+            capacityCardDrive = (TileDrive) player.worldObj.getTileEntity(x, y, z);
+            capacityCardDrive.getInternalInventory()
+                .setInventorySlotContents(
+                    0,
+                    definitions.items()
+                        .cell1k()
+                        .maybeStack(1)
+                        .get());
+            networkTicks = 0;
+            return false;
+        }
+        if (++networkTicks > 240) throw new AssertionError("fixture drive did not activate");
+        if (!capacityCardDrive.getProxy()
+            .isActive()) return false;
+
+        var grid = recipePoolAccess.getGrid();
+        var storage = grid.<IStorageGrid>getCache(IStorageGrid.class)
+            .getItemInventory();
+        var source = new PlayerSource(player, recipePoolAccess);
+        var card = AEItemStack.create(
+            definitions.materials()
+                .cardPatternCapacity()
+                .maybeStack(1)
+                .get());
+        if (storage.injectItems(card.copy(), Actionable.MODULATE, source) != null) {
+            throw new AssertionError("test card did not enter ME storage");
+        }
+        if (!CapacityCards.canSource(grid, recipePoolAccess, player)
+            || storage.extractItems(card.copy(), Actionable.SIMULATE, source) == null) {
+            throw new AssertionError("capacity card simulation consumed or missed the ME source");
+        }
+        ItemStack cardItem = card.getItemStack();
+        for (ItemStack stack : player.inventory.mainInventory) {
+            if (stack != null && cardItem.isItemEqual(stack))
+                throw new AssertionError("capacity card fallback still had a player source");
+        }
+        var target = matchingInterfaces.get(0);
+        int slots = target.numSlots();
+        var result = CapacityCards.install(target, grid, recipePoolAccess, player);
+        int expanded = target.numSlots();
+        var remaining = storage.extractItems(card.copy(), Actionable.SIMULATE, source);
+        if (result != CapacityCards.Result.INSTALLED || expanded <= slots || remaining != null) {
+            throw new AssertionError(
+                "network capacity card install=" + result
+                    + ", slots "
+                    + slots
+                    + " -> "
+                    + expanded
+                    + ", simulated remaining "
+                    + (remaining == null ? 0 : remaining.getStackSize()));
+        }
+        return true;
+    }
+
+    private void buildRecipePoolBlastFurnace(World world) {
+        // Free the checked compressor's channel before connecting the furnace's native ME bus.
+        world.setBlockToAir(otherPoolInterface.xCoord, otherPoolInterface.yCoord, otherPoolInterface.zCoord);
+        int x = recipePoolAccess.xCoord + 2;
+        int y = recipePoolAccess.yCoord;
+        int z = recipePoolAccess.zCoord - 1;
+        recipePoolBlastFurnace = placeFixtureMachine(world, x, y, z, ItemList.Machine_Multi_BlastFurnace.get(1));
+        recipePoolBlastFurnace.setFrontFacing(ForgeDirection.SOUTH);
+        recipePoolBlastFurnace.disableWorking();
+        var furnace = (MTEElectricBlastFurnace) recipePoolBlastFurnace.getMetaTileEntity();
+        furnace.construct(new ItemStack(Items.stick), false);
+
+        var busTile = placeFixtureMachine(world, x - 1, y, z, ItemList.Hatch_CraftingInput_Bus_ME.get(1));
+        busTile.setFrontFacing(ForgeDirection.SOUTH);
+        recipePoolPatternBus = (MTEHatchCraftingInputME) busTile.getMetaTileEntity();
+        placeFixtureMachine(world, x + 1, y, z, ItemList.Hatch_Energy_MV.get(1)).setFrontFacing(ForgeDirection.SOUTH);
+        placeFixtureMachine(world, x - 1, y, z - 1, ItemList.Hatch_Maintenance.get(1))
+            .setFrontFacing(ForgeDirection.WEST);
+        placeFixtureMachine(world, x + 1, y, z - 1, ItemList.Hatch_Energy_MV.get(1))
+            .setFrontFacing(ForgeDirection.EAST);
+        placeFixtureMachine(world, x - 1, y, z - 2, ItemList.Hatch_Output_Bus_LV.get(1))
+            .setFrontFacing(ForgeDirection.NORTH);
+        placeFixtureMachine(world, x, y, z - 2, ItemList.Hatch_Input_LV.get(1)).setFrontFacing(ForgeDirection.NORTH);
+        placeFixtureMachine(world, x + 1, y, z - 2, ItemList.Hatch_Output_LV.get(1))
+            .setFrontFacing(ForgeDirection.NORTH);
+        placeFixtureMachine(world, x, y + 3, z - 1, ItemList.Hatch_Muffler_LV.get(1)).setFrontFacing(ForgeDirection.UP);
+
+        if (!furnace.checkStructure(true, recipePoolBlastFurnace)) {
+            var errors = new ArrayList<gregtech.api.structure.error.StructureError>();
+            furnace.checkMachine(recipePoolBlastFurnace, null, errors);
+            throw new AssertionError("the real Electric Blast Furnace did not form: " + errors);
+        }
+        if (!furnace.mDualInputHatches.contains(recipePoolPatternBus) || furnace.mEnergyHatches.size() != 2) {
+            throw new AssertionError("the formed furnace did not register its ME bus and both MV energy hatches");
+        }
+    }
+
+    private static IInventory encodedPatterns(QuickEncodingTerminalContainer container) {
+        return container.getPatternTerminal()
+            .getInventoryByName("pattern");
+    }
+
+    private static void placeFixtureBlock(World world, int x, int y, int z, ItemStack stack) {
+        world.setBlock(x, y, z, Block.getBlockFromItem(stack.getItem()), stack.getItemDamage(), 3);
+    }
+
+    private static BaseMetaTileEntity placeFixtureMachine(World world, int x, int y, int z, ItemStack stack) {
+        world.setBlock(x, y, z, GregTechAPI.sBlockMachines, 0, 3);
+        BaseMetaTileEntity machine = (BaseMetaTileEntity) world.getTileEntity(x, y, z);
+        machine.setInitialValuesAsNBT(null, (short) stack.getItemDamage());
+        return machine;
+    }
+
+    private static void assertPatternInventory(IInventory patterns, ItemStack expected, String target) {
+        int count = 0;
+        for (int slot = 0; slot < patterns.getSizeInventory(); slot++) {
+            ItemStack actual = patterns.getStackInSlot(slot);
+            if (actual == null) continue;
+            if (!ItemStack.areItemStacksEqual(expected, actual)) {
+                throw new AssertionError("unexpected pattern inserted at " + target);
+            }
+            count++;
+        }
+        if (count != (expected == null ? 0 : 1)) {
+            throw new AssertionError("incorrect pattern count at " + target + ": " + count);
+        }
+    }
+
+    private void checkRecipePoolClient(Minecraft minecraft) throws Exception {
+        String maceratorPool = RecipeMaps.maceratorRecipes.unlocalizedName;
+        String furnacePool = RecipeMaps.blastFurnaceRecipes.unlocalizedName;
+        if (step == 1 || step == 9) {
+            if (!(minecraft.currentScreen instanceof GuiCraftingRecipe nei)) return;
+            expectedRecipeOutput = transferNeiRecipe(nei, step == 1 ? maceratorPool : furnacePool);
+            if (expectedRecipeOutput != null) step++;
+            return;
+        }
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+        PatternRoutingPanel panel = PatternRoutingPanel.INSTANCE;
+        boolean visible = field(PatternRoutingPanel.class, "visible").getBoolean(panel);
+        Method click = method(QuickEncodingTerminalGui.class, "mouseClicked", int.class, int.class, int.class);
+        Method key = method(QuickEncodingTerminalGui.class, "keyTyped", char.class, int.class);
+        IInventory patterns = encodedPatterns(container);
+        RecipePoolMatches results = container.getRecipePoolMatches();
+
+        switch (step) {
+            case 0 -> {
+                if (recipePoolFixtureStep != 1 || patterns.getStackInSlot(0) == null
+                    || patterns.getStackInSlot(1) == null) return;
+                ClientConfig.wirelessTerminal.routingHideFull = false;
+                assertBlankCount(patterns, 3);
+                if (visible) {
+                    if (dismissedOldSidebar) throw new AssertionError("the old output reopened its dismissed sidebar");
+                    key.invoke(terminal, '\0', Keyboard.KEY_ESCAPE);
+                    dismissedOldSidebar = true;
+                    return;
+                }
+                openNeiRecipe(maceratorPool);
+            }
+            case 2 -> {
+                if (recipePoolFixtureStep != 2) return;
+                assertBlankCount(patterns, 3);
+                if (visible || !ItemStack.areItemStacksEqual(pattern(7), patterns.getStackInSlot(1))) {
+                    throw new AssertionError(
+                        "ordinary NEI transfer changed the old output or opened the upload sidebar");
+                }
+                container.requestTakeEncodedPattern(true);
+            }
+            case 3 -> {
+                if (patterns.getStackInSlot(1) != null) return;
+                assertBlankCount(patterns, 3);
+                checkUploadToolbarBeforeEncode(terminal, click);
+                clickEncode(terminal, click);
+            }
+            case 4 -> {
+                if (patterns.getStackInSlot(1) == null
+                    || !checkUploadToolbarAfterEncode(terminal, click, patterns, results, visible)) return;
+                if (!visible || results == null) return;
+                expectedUploadedPattern = assertEncodedRecipe(patterns, minecraft.theWorld, maceratorPool, 2);
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                if (!maceratorPool.equals(results.poolId()) || results.machines()
+                    .stream()
+                    .filter(RecipePoolMatches.Machine::available)
+                    .count() != RECIPE_POOL_TARGETS - 1) {
+                    throw new AssertionError("expected five eligible macerators and one full target, got " + results);
+                }
+                for (TileInterface target : matchingInterfaces) {
+                    var machine = results.machines()
+                        .stream()
+                        .filter(row -> row.x() == target.xCoord && row.y() == target.yCoord && row.z() == target.zCoord)
+                        .findFirst()
+                        .orElseThrow(() -> new AssertionError("missing matching macerator at " + target.zCoord));
+                    boolean full = target == matchingInterfaces.get(0);
+                    if (machine.full() != full || machine.available() == full) {
+                        throw new AssertionError("incorrect eligibility for " + machine);
+                    }
+                    boolean mv = target == matchingInterfaces.get(RECIPE_POOL_TARGETS - 1);
+                    var expected = mv ? ItemList.Machine_MV_Macerator : ItemList.Machine_LV_Macerator;
+                    assertIconAndVoltage(machine, expected.get(1), mv ? VoltageIndex.MV : VoltageIndex.LV);
+                }
+                screenshot("recipe-pool-matches");
+                GuiButton firstRow = panelButtons(panel, "rows").get(0);
+                method(QuickEncodingTerminalGui.class, "mouseWheelEvent", int.class, int.class, int.class)
+                    .invoke(terminal, firstRow.xPosition + 8, firstRow.yPosition + 3, -1);
+                if (field(PatternRoutingPanel.class, "scrollTarget").getFloat(panel) <= 0) {
+                    throw new AssertionError("wheel did not move the routing viewport");
+                }
+            }
+            case 5 -> {
+                float scroll = field(PatternRoutingPanel.class, "scrollPx").getFloat(panel);
+                if (scroll != field(PatternRoutingPanel.class, "scrollTarget").getFloat(panel)) return;
+                screenshot("recipe-pool-scrolled");
+                TileInterface full = matchingInterfaces.get(0);
+                int fullIndex = machineIndexAt(results, full.xCoord, full.yCoord, full.zCoord);
+                var filter = (GuiButton) field(PatternRoutingPanel.class, "hideFull").get(panel);
+                clickButton(terminal, filter, click);
+                if (visibleRoutingEntries(panel).contains(fullIndex)) {
+                    throw new AssertionError("Hide full did not remove the full target from the list");
+                }
+                clickButton(terminal, filter, click);
+                if (!visibleRoutingEntries(panel).contains(fullIndex)) {
+                    throw new AssertionError("clearing Hide full did not restore the target");
+                }
+                TileInterface mv = matchingInterfaces.get(RECIPE_POOL_TARGETS - 1);
+                int machineIndex = machineIndexAt(results, mv.xCoord, mv.yCoord, mv.zCoord);
+                expectedUploadZ = mv.zCoord;
+                var search = (GuiTextField) field(PatternRoutingPanel.class, "search").get(panel);
+                click.invoke(terminal, search.xPosition + 3, search.yPosition + 3, 0);
+                if (!search.isFocused()) throw new AssertionError("click did not focus the upload sidebar search");
+                typeRecipePoolSearch(terminal, key, "MV");
+                List<Integer> filtered = visibleRoutingEntries(panel);
+                if (!List.of(machineIndex)
+                    .equals(filtered)) {
+                    throw new AssertionError(
+                        "voltage search for MV wrote '" + search.getText() + "' and showed rows " + filtered);
+                }
+                if (field(PatternRoutingPanel.class, "scrollTarget").getFloat(panel) != 0) {
+                    throw new AssertionError("search did not clamp scroll to the filtered range");
+                }
+            }
+            case 6 -> {
+                screenshot("recipe-pool-filtered");
+                recipePoolFixtureStep = 3;
+                TileInterface mv = matchingInterfaces.get(RECIPE_POOL_TARGETS - 1);
+                interfaceListBeforeRouting = embeddedInterfaceList(terminal);
+                assertEmbeddedPattern(terminal, mv, null);
+                clickPanelRow(terminal, panel, click, machineIndexAt(results, mv.xCoord, mv.yCoord, mv.zCoord));
+            }
+            case 7 -> {
+                if (recipePoolFixtureStep != 4 || patterns.getStackInSlot(1) != null || results == null) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+                assertEmbeddedPattern(
+                    terminal,
+                    matchingInterfaces.get(RECIPE_POOL_TARGETS - 1),
+                    expectedUploadedPattern);
+                if (!visibleRoutingEntries(panel).isEmpty()) {
+                    throw new AssertionError("upload sidebar retained targets after its output was transferred");
+                }
+                assertBlankCount(patterns, 2);
+                screenshot("recipe-pool-uploaded");
+                recipePoolFixtureStep = 5;
+            }
+            case 8 -> {
+                if (recipePoolFixtureStep != 7) return;
+                openNeiRecipe(furnacePool);
+            }
+            case 10 -> {
+                if (recipePoolFixtureStep != 8) return;
+                assertBlankCount(patterns, 2);
+                if (!visibleRoutingEntries(panel).isEmpty() || patterns.getStackInSlot(1) != null) {
+                    throw new AssertionError(
+                        "furnace NEI transfer opened the sidebar or encoded before clicking Encode");
+                }
+                clickEncode(terminal, click);
+            }
+            case 11 -> {
+                if (!visible || results == null || patterns.getStackInSlot(1) == null) return;
+                expectedUploadedPattern = assertEncodedRecipe(patterns, minecraft.theWorld, furnacePool, 1);
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                if (!furnacePool.equals(results.poolId()) || results.machines()
+                    .stream()
+                    .filter(RecipePoolMatches.Machine::available)
+                    .count() != 1) {
+                    throw new AssertionError("expected one eligible Electric Blast Furnace, got " + results);
+                }
+                var bus = recipePoolPatternBus.getLocation();
+                int furnaceIndex = machineIndexAt(results, bus.x, bus.y, bus.z);
+                var furnace = results.machines()
+                    .get(furnaceIndex);
+                if (!furnace.available()) throw new AssertionError("the formed furnace row is unavailable");
+                assertIconAndVoltage(furnace, ItemList.Machine_Multi_BlastFurnace.get(1), VoltageIndex.MV);
+                screenshot("recipe-pool-multiblock");
+                interfaceListBeforeRouting = embeddedInterfaceList(terminal);
+                recipePoolFixtureStep = 9;
+                clickPanelRow(terminal, panel, click, furnaceIndex);
+            }
+            case 12 -> {
+                if (recipePoolFixtureStep != 10 || patterns.getStackInSlot(1) != null || results == null) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+                assertEmbeddedPattern(terminal, recipePoolPatternBus, expectedUploadedPattern);
+                if (!visibleRoutingEntries(panel).isEmpty()) {
+                    throw new AssertionError("furnace upload left actionable routing rows for an empty slot");
+                }
+                assertBlankCount(patterns, 1);
+                screenshot("recipe-pool-multiblock-uploaded");
+                System.out.println(
+                    "[quick-terminal-render-qa] verified real NEI import, encode, and singleblock/multiblock transfers");
+                clickEncode(terminal, click);
+            }
+            case 13 -> {
+                if (!visible || results == null || patterns.getStackInSlot(1) == null) return;
+                expectedUploadedPattern = assertEncodedRecipe(patterns, minecraft.theWorld, furnacePool, 0);
+                if (results.conflicts()
+                    .size() != 1) {
+                    throw new AssertionError("expected the existing furnace pattern in conflicts: " + results);
+                }
+            }
+            case 14 -> {
+                GuiButton extract = panelButtons(panel, "extractButtons").get(0);
+                if (!extract.visible) return;
+                screenshot("recipe-pool-conflicts");
+                interfaceListBeforeRouting = embeddedInterfaceList(terminal);
+                assertEmbeddedPattern(terminal, recipePoolPatternBus, expectedExtractedPattern);
+                recipePoolFixtureStep = 11;
+                clickButton(terminal, extract, click);
+            }
+            case 15 -> {
+                if (recipePoolFixtureStep != 12 || results == null) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                assertEmbeddedPattern(terminal, recipePoolPatternBus, null);
+                if (!visible || !results.conflicts()
+                    .isEmpty() || !ItemStack.areItemStacksEqual(expectedUploadedPattern, patterns.getStackInSlot(1))) {
+                    throw new AssertionError("the extracted conflict did not refresh the sidebar with its new output");
+                }
+                recipePoolFixtureStep = 13;
+            }
+            case 16 -> {
+                if (recipePoolFixtureStep != 14) return;
+                var search = (GuiTextField) field(PatternRoutingPanel.class, "search").get(panel);
+                if (!search.getText()
+                    .isEmpty()) {
+                    if (!search.getVisible()) throw new AssertionError("retained search could not be cleared");
+                    click.invoke(terminal, search.xPosition + 3, search.yPosition + 3, 0);
+                    search.setCursorPositionEnd();
+                    for (int size = search.getText()
+                        .length(); size > 0; size--) {
+                        key.invoke(terminal, '\b', Keyboard.KEY_BACK);
+                    }
+                    if (!search.getText()
+                        .isEmpty()) throw new AssertionError("retained search did not clear");
+                    key.invoke(terminal, '\0', Keyboard.KEY_RETURN);
+                }
+                exactChamberName = I18n.format(RecipeMaps.maceratorRecipes.getDefaultRecipeCategory().unlocalizedName);
+                recipePoolFixtureStep = 15;
+            }
+            case 17 -> {
+                if (recipePoolFixtureStep != 17 || !visible
+                    || results == null
+                    || !maceratorPool.equals(results.poolId())) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                assertNamedRouting(panel, results);
+            }
+            case 18 -> {
+                screenshot("recipe-pool-named-chambers");
+                assertLegacyShortcutGate(terminal, click);
+                System.out.println(
+                    "[quick-terminal-render-qa] PASS routing, live slots, duplicate extraction, cards, and named chambers");
+                finish(null);
+            }
+        }
+        step++;
+    }
+
+    private static void checkUploadToolbarBeforeEncode(QuickEncodingTerminalGui terminal, Method click)
+        throws Exception {
+        GuiButton legacy = uploadToolbarButton(terminal, "legacyUploadButton");
+        GuiButton router = uploadToolbarButton(terminal, "routingUploadButton");
+        GuiButton switching = uploadToolbarButton(terminal, "switchToCraftingButton");
+        if (!legacy.visible || !router.visible
+            || !switching.visible
+            || legacy.xPosition != switching.xPosition
+            || router.xPosition != switching.xPosition
+            || legacy.yPosition + 18 != router.yPosition
+            || router.yPosition + 18 != switching.yPosition) {
+            throw new AssertionError("upload toggles are not together immediately above the crafting switch");
+        }
+
+        assertUploadSettings(true, true);
+        screenshot("recipe-pool-toolbar-defaults");
+        clickButton(terminal, legacy, click);
+        assertUploadSettings(false, true);
+        clickButton(terminal, router, click);
+        assertUploadSettings(false, false);
+    }
+
+    private boolean checkUploadToolbarAfterEncode(QuickEncodingTerminalGui terminal, Method click, IInventory patterns,
+        RecipePoolMatches results, boolean visible) throws Exception {
+        GuiButton router = uploadToolbarButton(terminal, "routingUploadButton");
+        switch (uploadToolbarStep) {
+            case 0 -> {
+                assertUploadSettings(false, false);
+                if (visible)
+                    throw new AssertionError("encoding opened the routing sidebar while automatic display was off");
+                assertBlankCount(patterns, 2);
+                expectedUploadedPattern = patterns.getStackInSlot(1)
+                    .copy();
+                screenshot("recipe-pool-toolbar-off");
+                clickButton(terminal, router, click);
+                assertUploadSettings(false, true);
+            }
+            case 1 -> {
+                if (!visible || results == null || results.status() != RecipePoolMatches.Status.READY) return false;
+                assertUploadSettings(false, true);
+                clickButton(terminal, router, click);
+                assertUploadSettings(false, false);
+            }
+            case 2 -> {
+                if (visible) throw new AssertionError("turning the routing toggle off did not close its open sidebar");
+                clickButton(terminal, uploadToolbarButton(terminal, "legacyUploadButton"), click);
+                assertUploadSettings(true, false);
+                clickButton(terminal, router, click);
+                assertUploadSettings(true, true);
+            }
+            case 3 -> {
+                if (!visible || results == null || results.status() != RecipePoolMatches.Status.READY) return false;
+                assertUploadSettings(true, true);
+                assertUnchangedToolbarPattern(patterns);
+                return true;
+            }
+        }
+        assertUnchangedToolbarPattern(patterns);
+        uploadToolbarStep++;
+        return false;
+    }
+
+    private static void assertLegacyShortcutGate(QuickEncodingTerminalGui terminal, Method click) throws Exception {
+        // Exercise the NEI shortcut's normal GUI entry with an empty draft that cannot encode or consume a pattern.
+        var probe = new RecipeTransferPayload(false, true, 4, false, null, null);
+        Field pending = field(QuickEncodingTerminalGui.class, "pendingAutoPlace");
+        GuiButton legacy = uploadToolbarButton(terminal, "legacyUploadButton");
+        terminal.transferRecipe(probe, "QA legacy shortcut probe");
+        if (!pending.getBoolean(terminal)) throw new AssertionError("the enabled legacy NEI route was not scheduled");
+        clickButton(terminal, legacy, click);
+        assertUploadSettings(false, true);
+        if (pending.getBoolean(terminal)) throw new AssertionError("disabling the legacy toggle left a route pending");
+        terminal.transferRecipe(probe, "QA legacy shortcut probe");
+        if (pending.getBoolean(terminal)) throw new AssertionError("the disabled legacy toggle scheduled a new upload");
+        clickButton(terminal, legacy, click);
+        assertUploadSettings(true, true);
+    }
+
+    private static GuiButton uploadToolbarButton(QuickEncodingTerminalGui terminal, String name) throws Exception {
+        return (GuiButton) field(QuickEncodingTerminalGui.class, name).get(terminal);
+    }
+
+    private static void assertUploadSettings(boolean legacy, boolean router) {
+        var settings = ClientConfig.wirelessTerminal;
+        if (settings.legacyAutoUpload != legacy || settings.autoOpenPatternRouting != router) {
+            throw new AssertionError(
+                "unexpected upload toggles: legacy=" + settings.legacyAutoUpload
+                    + ", routing="
+                    + settings.autoOpenPatternRouting);
+        }
+    }
+
+    private void assertUnchangedToolbarPattern(IInventory patterns) {
+        if (!ItemStack.areItemStacksEqual(expectedUploadedPattern, patterns.getStackInSlot(1))) {
+            throw new AssertionError("changing a toolbar setting modified the encoded pattern");
+        }
+        assertBlankCount(patterns, 2);
+    }
+
+    private void assertNamedRouting(PatternRoutingPanel panel, RecipePoolMatches results) throws Exception {
+        List<String> names = List.of(REMEMBERED_CHAMBER, exactChamberName + BACKUP_SUFFIX, exactChamberName);
+        var visibleEntries = (List<?>) field(PatternRoutingPanel.class, "entries").get(panel);
+        int rememberedIndex = -1;
+        for (int index = 0; index < namedChambers.size(); index++) {
+            var position = namedChambers.get(index)
+                .getLocation();
+            int rowIndex = machineIndexAt(results, position.x, position.y, position.z);
+            var row = results.machines()
+                .get(rowIndex);
+            String expected = names.get(index);
+            if (!row.available() || !expected.equals(row.providerName())) {
+                throw new AssertionError("named chamber lost its identity or eligibility: " + row);
+            }
+            assertIconAndVoltage(row, GTNRItemList.UniversalJointFactory.get(1), VoltageIndex.HV);
+            int panelIndex = visibleRoutingEntries(panel).indexOf(rowIndex);
+            if (panelIndex < 0) throw new AssertionError("sidebar omitted named chamber " + expected);
+            Object entry = visibleEntries.get(panelIndex);
+            Object providerName = field(entry.getClass(), "providerName").get(entry);
+            if (!expected.equals(providerName)) {
+                throw new AssertionError("sidebar did not render the chamber name separately: " + providerName);
+            }
+            if (index == 0) {
+                rememberedIndex = rowIndex;
+                if ((row.flags() & ProviderScore.REMEMBERED) == 0) {
+                    throw new AssertionError("the competing named chamber was not remembered");
+                }
+            } else if (index == 2 && (rowIndex != 0 || rowIndex >= rememberedIndex || panelIndex != 0)) {
+                throw new AssertionError("the exact recipe-pool name did not outrank the remembered chamber");
+            }
+        }
+    }
+
+    private static GuiInterfaceTerminal embeddedInterfaceList(QuickEncodingTerminalGui terminal) throws Exception {
+        return (GuiInterfaceTerminal) field(QuickEncodingTerminalGui.class, "interfaceTerminal").get(terminal);
+    }
+
+    private void assertEmbeddedPattern(QuickEncodingTerminalGui terminal, IInterfaceViewable provider,
+        ItemStack expected) throws Exception {
+        GuiInterfaceTerminal embedded = embeddedInterfaceList(terminal);
+        if (embedded != interfaceListBeforeRouting) {
+            throw new AssertionError("the interface list was reopened to refresh routed patterns");
+        }
+        var location = provider.getLocation();
+        Object master = field(GuiInterfaceTerminal.class, "masterList").get(embedded);
+        var entries = (Map<?, ?>) field(master.getClass(), "list").get(master);
+        String label = "client interface at " + location;
+        for (Object entry : entries.values()) {
+            Class<?> type = entry.getClass();
+            if (field(type, "x").getInt(entry) != location.x || field(type, "y").getInt(entry) != location.y
+                || field(type, "z").getInt(entry) != location.z
+                || field(type, "dim").getInt(entry) != location.getDimension()) continue;
+            var inventory = (IInventory) method(type, "getInventory").invoke(entry);
+            assertPatternInventory(inventory, expected, label);
+            if (field(type, "numItems").getInt(entry) != (expected == null ? 0 : 1)) {
+                throw new AssertionError("wrong occupancy in the embedded " + label);
+            }
+            return;
+        }
+        throw new AssertionError("missing embedded " + label);
+    }
+
+    private static void openNeiRecipe(String pool) {
+        if (!GuiCraftingRecipe.openRecipeGui(pool)) throw new AssertionError("NEI could not open " + pool);
+    }
+
+    private static ItemStack transferNeiRecipe(GuiCraftingRecipe nei, String pool) throws Exception {
+        var pages = (RecipePageManager) field(GuiRecipe.class, "handlerPages").get(nei);
+        for (var widget : pages.getCurrentPageWidgets()) {
+            if (!(widget instanceof RecipeWidget recipe)) continue;
+            var ref = recipe.getRecipeHandlerRef();
+            if (!(ref.handler instanceof GTNEIDefaultHandler gt) || !pool.equals(gt.getRecipeMap().unlocalizedName)) {
+                continue;
+            }
+            List<PositionedStack> outputs = new ArrayList<>(ref.handler.getOtherStacks(ref.recipeIndex));
+            PositionedStack primary = ref.handler.getResultStack(ref.recipeIndex);
+            if (primary != null) outputs.add(0, primary);
+            ItemStack sample = null;
+            for (PositionedStack output : outputs) {
+                if (output != null && output.item != null
+                    && output.item.stackSize > 0
+                    && !(output.item.getItem() instanceof ItemFluidDisplay)) {
+                    sample = output.item.copy();
+                    break;
+                }
+            }
+            if (sample == null) continue;
+            for (var button : recipe.getRecipeButtons()) {
+                if (button instanceof GuiOverlayButton overlay && overlay.enabled) {
+                    overlay.mouseReleased(overlay.xPosition + 1, overlay.yPosition + 1);
+                    return sample;
+                }
+            }
+            throw new AssertionError("NEI transfer button is unavailable for " + pool);
+        }
+        return null;
+    }
+
+    private static void clickEncode(QuickEncodingTerminalGui terminal, Method click) throws Exception {
+        var button = (GuiButton) field(QuickEncodingTerminalGui.class, "encodeButton").get(terminal);
+        if (!button.visible || !button.enabled) throw new AssertionError("normal Encode button is unavailable");
+        click.invoke(terminal, button.xPosition + 3, button.yPosition + 3, 0);
+    }
+
+    private static void assertBlankCount(IInventory patterns, int expected) {
+        ItemStack blank = patterns.getStackInSlot(0);
+        int count = blank == null ? 0 : blank.stackSize;
+        if (count != expected) throw new AssertionError("expected " + expected + " blank patterns, got " + count);
+    }
+
+    private ItemStack assertEncodedRecipe(IInventory patterns, World world, String pool, int blankCount) {
+        assertBlankCount(patterns, blankCount);
+        ItemStack stack = patterns.getStackInSlot(1);
+        if (!pool.equals(PatternRecipeMap.name(stack)) || !(stack.getItem() instanceof ICraftingPatternItem encoded)) {
+            throw new AssertionError("Encode did not create a fresh pattern for " + pool);
+        }
+        var details = encoded.getPatternForItem(stack, world);
+        if (details != null) {
+            for (var output : details.getAEOutputs()) {
+                if (output instanceof IAEItemStack item && expectedRecipeOutput.isItemEqual(item.getItemStack())
+                    && item.getStackSize() == expectedRecipeOutput.stackSize) return stack.copy();
+            }
+        }
+        throw new AssertionError(
+            "the new pattern does not produce the actual NEI recipe output " + expectedRecipeOutput);
+    }
+
+    private static int machineIndexAt(RecipePoolMatches results, int x, int y, int z) {
+        for (int index = 0; index < results.machines()
+            .size(); index++) {
+            var machine = results.machines()
+                .get(index);
+            if (machine.x() == x && machine.y() == y && machine.z() == z) return index;
+        }
+        throw new AssertionError("missing routing row at " + x + ", " + y + ", " + z);
+    }
+
+    private static void clickPanelRow(QuickEncodingTerminalGui terminal, PatternRoutingPanel panel, Method click,
+        int index) throws Exception {
+        int wanted = visibleRoutingEntries(panel).indexOf(index);
+        if (wanted < 0) throw new AssertionError("the selected routing row is filtered out");
+        for (GuiButton button : panelButtons(panel, "rows")) {
+            if (!button.visible) continue;
+            int slot = field(button.getClass(), "slot").getInt(button);
+            int at = (int) method(PatternRoutingPanel.class, "rowIndex", int.class).invoke(panel, slot);
+            if (at == wanted) {
+                clickButton(terminal, button, click);
+                return;
+            }
+        }
+        throw new AssertionError("the selected routing row is outside the viewport");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<GuiButton> panelButtons(PatternRoutingPanel panel, String name) throws Exception {
+        return (List<GuiButton>) field(PatternRoutingPanel.class, name).get(panel);
+    }
+
+    private static List<Integer> visibleRoutingEntries(PatternRoutingPanel panel) throws Exception {
+        var entries = (List<?>) field(PatternRoutingPanel.class, "entries").get(panel);
+        var indexes = new ArrayList<Integer>();
+        for (Object entry : entries) indexes.add(field(entry.getClass(), "index").getInt(entry));
+        return indexes;
+    }
+
+    private static void clickButton(QuickEncodingTerminalGui terminal, GuiButton button, Method click)
+        throws Exception {
+        if (!button.visible || !button.enabled) throw new AssertionError("routing control is unavailable");
+        click.invoke(terminal, button.xPosition + 8, button.yPosition + 3, 0);
+    }
+
+    private static void assertIconAndVoltage(RecipePoolMatches.Machine machine, ItemStack icon, int tier) {
+        if (machine.icon() == null || !icon.isItemEqual(machine.icon())) {
+            throw new AssertionError("incorrect machine icon for " + machine.name());
+        }
+        if (machine.voltage() != GTValues.V[tier]) {
+            throw new AssertionError(
+                "expected " + GTValues.V[tier] + " EU/t at " + machine.name() + ", got " + machine.voltage());
+        }
+    }
+
+    private static void typeRecipePoolSearch(QuickEncodingTerminalGui terminal, Method key, String text)
+        throws Exception {
+        if (Loader.isModLoaded("lwjgl3ify")) {
+            // LWJGL3ify routes text through a separate input event, then the Minecraft text field consumes it.
+            Class<?> event = Class.forName("me.eigenraven.lwjgl3ify.api.InputEvents$TextEvent");
+            Class<?> handler = Class.forName("me.eigenraven.lwjgl3ify.client.TextFieldHandler");
+            handler.getMethod("onTextInput", event)
+                .invoke(
+                    null,
+                    event.getConstructor(String.class)
+                        .newInstance(text));
+            key.invoke(terminal, text.charAt(0), Keyboard.KEY_NONE);
+            return;
+        }
+        for (char character : text.toCharArray()) key.invoke(terminal, character, Keyboard.KEY_NONE);
+    }
+
+    private static void assertRecipePoolStatus(RecipePoolMatches results, RecipePoolMatches.Status expected) {
+        if (results.status() != expected) {
+            throw new AssertionError("expected recipe pool status " + expected + ", got " + results.status());
         }
     }
 
