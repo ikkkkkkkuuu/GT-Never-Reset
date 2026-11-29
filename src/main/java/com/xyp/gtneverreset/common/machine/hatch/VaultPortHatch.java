@@ -31,7 +31,6 @@ import appeng.api.networking.events.MENetworkPowerStatusChange;
 import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.MachineSource;
-import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ICellContainer;
 import appeng.api.storage.IMEInventory;
 import appeng.api.storage.IMEInventoryHandler;
@@ -183,16 +182,6 @@ public class VaultPortHatch extends MTEHatch
     public void updateValidGridProxySides() {
         AENetworkProxy proxy = getProxy();
         if (proxy != null) proxy.setValidSides(EnumSet.complementOf(EnumSet.of(ForgeDirection.UNKNOWN)));
-    }
-
-    public IStorageGrid getNetworkStorageFor(EntityPlayer player) {
-        AENetworkProxy proxy = getProxy();
-        if (controller == null || proxy == null || !proxy.isActive()) return null;
-        try {
-            if (proxy.getSecurity()
-                .hasPermission(player, SecurityPermissions.EXTRACT)) return proxy.getStorage();
-        } catch (GridAccessException ignored) {}
-        return null;
     }
 
     public boolean canConfigureStoragePriority(EntityPlayer player) {
