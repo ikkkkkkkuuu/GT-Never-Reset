@@ -133,6 +133,11 @@ public interface MultiblockTooltipSource {
         return null;
     }
 
+    /** Derive the casing range when every hatch can replace any position of one shared casing material. */
+    default boolean usesSharedCasingForAllHatches() {
+        return false;
+    }
+
     /**
      * Describes a recorded casing minimum shared by several materials or varying with the structure size. Returning
      * localized lines keeps that minimum separate from individual material ranges; an empty list assigns it to the

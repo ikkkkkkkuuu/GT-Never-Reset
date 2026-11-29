@@ -25,6 +25,7 @@ import gregtech.api.enums.TierEU;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipeConstants;
 import gregtech.api.util.recipe.Scanning;
+import gtPlusPlus.core.fluids.GTPPFluids;
 import gtPlusPlus.core.material.MaterialMisc;
 import gtPlusPlus.core.material.MaterialsAlloy;
 import gtPlusPlus.core.material.MaterialsElements;
@@ -68,6 +69,7 @@ public final class AssemblyLineRecipes {
         registerSatelliteUpgrades();
         registerStarCoreStripper();
         registerMegaElectricBlastFurnace();
+        registerGtlQuantumComputer();
         if (!ChaosConfig.enableBottleInChaos) return;
         registerChaosPhotonUpgrades();
         registerChaosGenerators();
@@ -133,6 +135,25 @@ public final class AssemblyLineRecipes {
             GTNRItemList.MegaElectricBlastFurnace.get(1),
             20 * 60 * 5,
             (int) TierEU.RECIPE_UIV);
+    }
+
+    private static void registerGtlQuantumComputer() {
+        TTRecipeAdder.addResearchableAssemblylineRecipe(
+            CustomItemList.rack_Hatch.get(1),
+            128_000,
+            128,
+            (int) TierEU.RECIPE_UV,
+            2,
+            new Object[] { CustomItemList.Machine_Multi_Computer.get(1), CustomItemList.eM_Computer_Bus.get(16),
+                ItemList.Field_Generator_UHV.get(4), ItemList.Sensor_UHV.get(8), ItemList.Emitter_UHV.get(8),
+                new Object[] { OrePrefixes.circuit.get(Materials.UHV), 8 },
+                GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.Infinity, 4),
+                GTOreDictUnificator.get(OrePrefixes.wireGt04, Materials.SuperconductorUHV, 16) },
+            new FluidStack[] { MaterialsAlloy.INDALLOY_140.getFluidStack(9_216),
+                new FluidStack(GTPPFluids.Cryotheum, 16_000) },
+            GTNRItemList.GtlQuantumComputer.get(1),
+            20 * 60 * 2,
+            (int) TierEU.RECIPE_UHV);
     }
 
     private static void registerChaosCasings() {
