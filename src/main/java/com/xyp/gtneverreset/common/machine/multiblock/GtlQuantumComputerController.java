@@ -11,7 +11,9 @@ import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofCoil;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -208,7 +210,7 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
     private MTEHatchDataOutput dataOutput;
     private QuantumResearchOperatingPoint operatingPoint;
     private int configuredCircuit;
-    private int effectiveTemperature;
+    private int coilTemperature;
     private long computationThisPeriod;
 
     public GtlQuantumComputerController(int id, String name, String regionalName) {
@@ -289,7 +291,7 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
         super.onStructureCheckFinished(tile);
         if (mMachine) return;
         operatingPoint = null;
-        effectiveTemperature = 0;
+        coilTemperature = 0;
         computationThisPeriod = 0;
         setRunning(false);
     }
@@ -349,13 +351,10 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
     private void updateOperatingPoint() {
         ItemStack stack = getControllerSlot();
         int circuit = GTUtility.isAnyIntegratedCircuit(stack) ? stack.getItemDamage() : 0;
-        long minHeat = HeatingCoilLevel.LV.getHeat();
-        long maxHeat = HeatingCoilLevel.MAX.getHeat();
-        int temperature = 1 + (int) ((coil.getHeat() - minHeat) * (QuantumResearchOperatingPoint.MAX_TEMPERATURE - 1)
-            / (maxHeat - minHeat));
-        if (configuredCircuit == circuit && effectiveTemperature == temperature) return;
+        int temperature = (int) coil.getHeat();
+        if (configuredCircuit == circuit && coilTemperature == temperature) return;
         configuredCircuit = circuit;
-        effectiveTemperature = temperature;
+        coilTemperature = temperature;
         operatingPoint = circuit >= QuantumResearchOperatingPoint.MIN_CIRCUIT
             && circuit <= QuantumResearchOperatingPoint.MAX_CIRCUIT
                 ? QuantumResearchOperatingPoint.fromSettings(temperature, circuit)
@@ -435,11 +434,11 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
         long output = mMaxProgresstime > 0 ? point.computationPerTick() : 0;
         return new String[] {
             // #tr gtnr.machine.gtl_quantum_computer.scan_settings
-            // # Effective coil temperature %s K · Circuit number %s
-            // # zh_CN 线圈有效温度 %s K · 编程电路号 %s
+            // # Coil temperature %s K · Circuit number %s
+            // # zh_CN 线圈温度 %s K · 编程电路号 %s
             IGregTechDeviceInformation.encode(
                 "gtnr.machine.gtl_quantum_computer.scan_settings",
-                formatNumber(effectiveTemperature),
+                formatNumber(coilTemperature),
                 configuredCircuit),
             // #tr gtnr.machine.gtl_quantum_computer.scan_computation
             // # Output %s computation/t (%s CW/t configured)
@@ -476,10 +475,11 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
 
     @Override
     public Map<String, Object> getTooltipVars() {
-        BigInteger lowestSettingEnergy = QuantumResearchOperatingPoint
-            .fromSettings(1, QuantumResearchOperatingPoint.MIN_CIRCUIT)
-            .energyPerTick();
+        int minTemperature = (int) HeatingCoilLevel.LV.getHeat();
+        var lowestSetting = QuantumResearchOperatingPoint
+            .fromSettings(minTemperature, QuantumResearchOperatingPoint.MIN_CIRCUIT);
         return Map.ofEntries(
+            Map.entry("minTemperature", formatNumber(minTemperature)),
             Map.entry("maxTemperature", formatNumber(QuantumResearchOperatingPoint.MAX_TEMPERATURE)),
             Map.entry("minCircuit", QuantumResearchOperatingPoint.MIN_CIRCUIT),
             Map.entry("maxCircuit", QuantumResearchOperatingPoint.MAX_CIRCUIT),
@@ -488,17 +488,18 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
             Map.entry("minCw", formatNumber(QuantumResearchOperatingPoint.MIN_CW)),
             Map.entry("maxCw", formatNumber(QuantumResearchOperatingPoint.MAX_CW)),
             Map.entry("minEnergy", formatNumber(QuantumResearchOperatingPoint.MIN_ENERGY)),
-            Map.entry("maxEnergyExponent", QuantumResearchOperatingPoint.MAX_ENERGY_EXPONENT),
+            Map.entry("maxEnergy", String.format(Locale.ROOT, "%,d", QuantumResearchOperatingPoint.MAX_ENERGY)),
             Map.entry(
                 "energyCoefficient",
-                String.format(Locale.ROOT, "%.5f", QuantumResearchOperatingPoint.ENERGY_COEFFICIENT)),
+                BigDecimal.valueOf(QuantumResearchOperatingPoint.ENERGY_COEFFICIENT)
+                    .round(new MathContext(10))
+                    .toString()
+                    .replace("E", " × 10^")),
             Map.entry(
                 "energyIntercept",
                 String.format(Locale.ROOT, "%.9f", QuantumResearchOperatingPoint.ENERGY_INTERCEPT)),
-            Map.entry(
-                "lowestSettingEnergy",
-                String.format(Locale.ROOT, "%.3e", lowestSettingEnergy.doubleValue())
-                    .replace("e+", " × 10^")));
+            Map.entry("lowestSettingCw", formatNumber(lowestSetting.cwPerTick())),
+            Map.entry("lowestSettingEnergy", formatNumber(lowestSetting.energyPerTick())));
     }
 
     @Override
