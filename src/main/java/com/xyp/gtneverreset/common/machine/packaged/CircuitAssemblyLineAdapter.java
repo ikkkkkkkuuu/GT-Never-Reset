@@ -47,6 +47,11 @@ public final class CircuitAssemblyLineAdapter implements PackagedCoreRegistry.Ad
     }
 
     @Override
+    public boolean supportsFluidInputs() {
+        return true;
+    }
+
+    @Override
     public ItemStack dispatch(TileEntityPackagedProvider provider, PackagedTarget target,
         ICraftingPatternDetails pattern, InventoryCrafting ingredients) {
         MTECircuitAssemblyLine line = machine(target.resolve(provider.getWorldObj()));

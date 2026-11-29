@@ -1,5 +1,8 @@
 package com.xyp.gtneverreset.common.block.blocks.tile;
 
+import static appeng.util.item.AEFluidStackType.FLUID_STACK_TYPE;
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -44,6 +47,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.crafting.ICraftingProviderHelper;
 import appeng.api.networking.events.MENetworkCraftingPatternChange;
 import appeng.api.networking.security.MachineSource;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.IInterfaceViewable;
 import appeng.helpers.ICustomNameObject;
 import appeng.me.GridAccessException;
@@ -854,6 +858,14 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
     @Override
     public ItemStack getSelfRep() {
         return getVisualRepresentation();
+    }
+
+    @Override
+    public IAEStackType<?>[] getSupportedStackTypes() {
+        var adapter = PackagedCoreRegistry.get(inventory[CORE]);
+        return adapter != null && adapter.supportsFluidInputs()
+            ? new IAEStackType<?>[] { ITEM_STACK_TYPE, FLUID_STACK_TYPE }
+            : IInterfaceViewable.super.getSupportedStackTypes();
     }
 
     /** Remote terminals cannot reach the return inventory or core. */

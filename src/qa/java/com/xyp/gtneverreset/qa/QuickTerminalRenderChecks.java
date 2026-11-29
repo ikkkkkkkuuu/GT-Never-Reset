@@ -26,18 +26,23 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
 
 import org.lwjgl.input.Keyboard;
 
 import com.glodblock.github.loader.ItemAndBlockHolder;
 import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
+import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
+import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
@@ -84,6 +89,7 @@ import appeng.tile.misc.TileInterface;
 import appeng.tile.networking.TileCreativeEnergyCell;
 import appeng.tile.networking.TileWireless;
 import appeng.tile.storage.TileDrive;
+import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.GuiCraftingRecipe;
@@ -119,6 +125,7 @@ public final class QuickTerminalRenderChecks {
 
     private static final int SCROLL_MODE = 8;
     private static final int RECIPE_POOL_MODE = 9;
+    private static final int FLUID_PROVIDER_MODE = 10;
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -131,6 +138,8 @@ public final class QuickTerminalRenderChecks {
     private volatile Throwable failure;
     private volatile int recipePoolFixtureStep;
     private TileWireless recipePoolAccess;
+    private final List<TileEntityPackagedProvider> fluidRoutingProviders = new ArrayList<>();
+    private TileEntityOverloadedProvider overloadedProvider;
     private final List<TileInterface> matchingInterfaces = new ArrayList<>();
     private TileInterface otherPoolInterface;
     private TileDrive capacityCardDrive;
@@ -178,6 +187,10 @@ public final class QuickTerminalRenderChecks {
             EntityPlayerMP player = (EntityPlayerMP) players.get(0);
             if (mode == RECIPE_POOL_MODE) {
                 checkRecipePoolServer(player);
+                return;
+            }
+            if (mode == FLUID_PROVIDER_MODE) {
+                checkFluidProviderServer(player);
                 return;
             }
             if (provider == null) {
@@ -352,6 +365,10 @@ public final class QuickTerminalRenderChecks {
                 }
                 return;
             }
+            if (mode == FLUID_PROVIDER_MODE) {
+                checkFluidProviderClient(mc);
+                return;
+            }
             if (updates == null) return;
             if (gui == null) {
                 AEConfig.instance.showOnlyInterfacesWithFreeSlotsInInterfaceTerminal = mode == 1 || mode == 5;
@@ -491,6 +508,174 @@ public final class QuickTerminalRenderChecks {
         }
     }
 
+    private void checkFluidProviderServer(EntityPlayerMP player) {
+        if (recipePoolAccess == null) {
+            World world = player.worldObj;
+            int x = (int) Math.floor(player.posX) + 2;
+            int y = (int) Math.floor(player.posY) + 1;
+            int z = (int) Math.floor(player.posZ);
+            var blocks = AEApi.instance()
+                .definitions()
+                .blocks();
+            placeFixtureBlock(
+                world,
+                x,
+                y,
+                z,
+                blocks.energyCellCreative()
+                    .maybeStack(1)
+                    .get());
+            placeFixtureBlock(
+                world,
+                x - 1,
+                y,
+                z,
+                blocks.wireless()
+                    .maybeStack(1)
+                    .get());
+            recipePoolAccess = (TileWireless) world.getTileEntity(x - 1, y, z);
+            recipePoolAccess.setOrientation(ForgeDirection.WEST, ForgeDirection.UP);
+
+            String category = StatCollector
+                .translateToLocal(RecipeMaps.assemblylineVisualRecipes.getDefaultRecipeCategory().unlocalizedName);
+            fluidRoutingProviders.add(placePackagedProvider(world, x, y, z - 1, category + " · 无核心", null));
+            fluidRoutingProviders.add(
+                placePackagedProvider(
+                    world,
+                    x,
+                    y,
+                    z + 1,
+                    category + " · 奥术工作台",
+                    GTNRItemList.ArcaneWorkbenchCore.get(1)));
+            fluidRoutingProviders
+                .add(placePackagedProvider(world, x + 1, y, z, category, GTNRItemList.AssemblyLineCore.get(1)));
+            placeFixtureBlock(world, x, y + 1, z, GTNRItemList.OverloadedWirelessPatternProvider.get(1));
+            overloadedProvider = (TileEntityOverloadedProvider) world.getTileEntity(x, y + 1, z);
+            overloadedProvider.setCustomName(category + " · 过载");
+            return;
+        }
+        if (recipePoolFixtureStep == 0) {
+            if (++networkTicks > 240) throw new AssertionError("fluid provider fixture network did not activate");
+            if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
+                || !overloadedProvider.getProxy()
+                    .isActive()
+                || fluidRoutingProviders.stream()
+                    .anyMatch(
+                        target -> !target.getProxy()
+                            .isActive()))
+                return;
+
+            expectedUploadedPattern = fluidRoutingPattern();
+            if (!PatternContents.of(expectedUploadedPattern, player.worldObj)
+                .hasFluidInputs()) {
+                throw new AssertionError("the fixture pattern did not encode its native fluid");
+            }
+            var container = openFixtureTerminal(player, "Fluid provider QA");
+            encodedPatterns(container).setInventorySlotContents(1, expectedUploadedPattern.copy());
+            container.detectAndSendChanges();
+            recipePoolFixtureStep = 1;
+            return;
+        }
+        if (recipePoolFixtureStep == 1 && player.openContainer instanceof QuickEncodingTerminalContainer container
+            && container.getEncodedPatternOutput() == null) {
+            for (int index = 0; index < fluidRoutingProviders.size(); index++) {
+                var provider = fluidRoutingProviders.get(index);
+                assertPatternInventory(
+                    provider.getPatterns(),
+                    index == 2 ? expectedUploadedPattern : null,
+                    provider.getName());
+            }
+            assertPatternInventory(overloadedProvider.getPatterns(), null, overloadedProvider.getName());
+            recipePoolFixtureStep = 2;
+        }
+    }
+
+    private static TileEntityPackagedProvider placePackagedProvider(World world, int x, int y, int z, String name,
+        ItemStack core) {
+        placeFixtureBlock(world, x, y, z, GTNRItemList.WirelessPackagedPatternProvider.get(1));
+        var tile = (TileEntityPackagedProvider) world.getTileEntity(x, y, z);
+        tile.setCustomName(name);
+        if (core != null) tile.setInventorySlotContents(TileEntityPackagedProvider.CORE, core);
+        return tile;
+    }
+
+    private static ItemStack fluidRoutingPattern() {
+        ItemStack pattern = AEApi.instance()
+            .definitions()
+            .items()
+            .encodedUltimatePattern()
+            .maybeStack(1)
+            .get();
+        var tag = new NBTTagCompound();
+        var inputs = new NBTTagList();
+        inputs.appendTag(
+            AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 1000))
+                .toNBTGeneric());
+        var outputs = new NBTTagList();
+        outputs.appendTag(
+            AEItemStack.create(new ItemStack(Items.stick))
+                .toNBTGeneric());
+        tag.setTag("in", inputs);
+        tag.setTag("out", outputs);
+        pattern.setTagCompound(tag);
+        PatternRecipeMap.write(pattern, RecipeMaps.assemblylineVisualRecipes.unlocalizedName);
+        return pattern;
+    }
+
+    private void checkFluidProviderClient(Minecraft minecraft) throws Exception {
+        ClientConfig.wirelessTerminal.autoOpenPatternRouting = true;
+        ClientConfig.wirelessTerminal.routingHideFull = false;
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+        var results = container.getRecipePoolMatches();
+        if (results == null) return;
+        if (step == 0) {
+            PatternRoutingPanel panel = PatternRoutingPanel.INSTANCE;
+            if (++frames < 8 || !field(PatternRoutingPanel.class, "visible").getBoolean(panel)) return;
+            assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+            if (results.machines()
+                .size() != 4) {
+                throw new AssertionError("expected four named wireless providers, got " + results);
+            }
+            var empty = fluidRoutingProviders.get(0);
+            var itemOnly = fluidRoutingProviders.get(1);
+            var assembly = fluidRoutingProviders.get(2);
+            int assemblyRow = machineIndexAt(results, assembly.xCoord, assembly.yCoord, assembly.zCoord);
+            assertFluidRoutingRow(results, machineIndexAt(results, empty.xCoord, empty.yCoord, empty.zCoord), false);
+            assertFluidRoutingRow(
+                results,
+                machineIndexAt(results, itemOnly.xCoord, itemOnly.yCoord, itemOnly.zCoord),
+                false);
+            assertFluidRoutingRow(results, assemblyRow, true);
+            assertFluidRoutingRow(
+                results,
+                machineIndexAt(
+                    results,
+                    overloadedProvider.xCoord,
+                    overloadedProvider.yCoord,
+                    overloadedProvider.zCoord),
+                true);
+            screenshot("fluid-provider-routing");
+            Method click = method(QuickEncodingTerminalGui.class, "mouseClicked", int.class, int.class, int.class);
+            clickPanelRow(terminal, panel, click, assemblyRow);
+            step++;
+        } else if (recipePoolFixtureStep == 2) {
+            assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+            if (container.getEncodedPatternOutput() != null) return;
+            screenshot("fluid-provider-uploaded");
+            System.out.println("[quick-terminal-render-qa] PASS wireless provider fluid routing and storage");
+            finish(null);
+        }
+    }
+
+    private static void assertFluidRoutingRow(RecipePoolMatches results, int index, boolean acceptsFluid) {
+        var row = results.machines()
+            .get(index);
+        if (row.available() != acceptsFluid || ((row.flags() & ProviderScore.NO_FLUIDS) == 0) != acceptsFluid) {
+            throw new AssertionError("incorrect fluid routing eligibility for " + row);
+        }
+    }
+
     private void checkRecipePoolServer(EntityPlayerMP player) throws Exception {
         if (recipePoolAccess == null) {
             World world = player.worldObj;
@@ -561,18 +746,7 @@ public final class QuickTerminalRenderChecks {
                 return;
 
             checkRoutingSupport(player);
-            ItemStack terminalStack = GTNRItemList.WirelessDualInterfaceTerminal.get(1);
-            ((IWirelessTermHandler) terminalStack.getItem()).setEncryptionKey(
-                terminalStack,
-                String.valueOf(recipePoolAccess.getLocatableSerial()),
-                "Recipe pool matches QA");
-            ((IAEItemPowerStorage) terminalStack.getItem()).injectAEPower(terminalStack, 100000);
-            player.inventory.setInventorySlotContents(0, terminalStack);
-            player.inventoryContainer.detectAndSendChanges();
-            WirelessTerminalSession.open(player, 0, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
-            if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) {
-                throw new AssertionError("linked wireless terminal did not open");
-            }
+            var container = openFixtureTerminal(player, "Recipe pool matches QA");
             IInventory patterns = encodedPatterns(container);
             patterns.setInventorySlotContents(
                 0,
@@ -682,6 +856,20 @@ public final class QuickTerminalRenderChecks {
                 recipePoolFixtureStep = 17;
             }
         }
+    }
+
+    private QuickEncodingTerminalContainer openFixtureTerminal(EntityPlayerMP player, String name) {
+        ItemStack stack = GTNRItemList.WirelessDualInterfaceTerminal.get(1);
+        ((IWirelessTermHandler) stack.getItem())
+            .setEncryptionKey(stack, String.valueOf(recipePoolAccess.getLocatableSerial()), name);
+        ((IAEItemPowerStorage) stack.getItem()).injectAEPower(stack, 100000);
+        player.inventory.setInventorySlotContents(0, stack);
+        player.inventoryContainer.detectAndSendChanges();
+        WirelessTerminalSession.open(player, 0, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
+        if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) {
+            throw new AssertionError("linked wireless terminal did not open");
+        }
+        return container;
     }
 
     private void buildNamedFactory(EntityPlayerMP player) {
