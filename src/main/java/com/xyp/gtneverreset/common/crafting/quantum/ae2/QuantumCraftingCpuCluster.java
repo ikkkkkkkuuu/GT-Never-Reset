@@ -39,11 +39,12 @@ import appeng.tile.crafting.TileCraftingTile;
 public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
 
     // Native processing mediums accept one craft per push, even with effectively unlimited accelerators.
-    private static final int MAX_DISPATCHES_PER_TICK = 1024;
+    public static final int MAX_DISPATCHES_PER_TICK = 1024;
 
     private static final String NBT_VARIANT_BUDGETS = "gtng:variantBudgets";
     private final VariantBudgets variantBudgets = new VariantBudgets();
     private final VariantBudgets stagedVariantBudgets = new VariantBudgets();
+    private long lastOperationTick = Long.MIN_VALUE;
 
     @Nullable
     private QuantumComputer virtualCPUOwner = null;
@@ -226,6 +227,7 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
      */
     @Override
     public void updateCraftingLogic(final IGrid grid, final IEnergyGrid eg, final CraftingGridCache cc) {
+        this.lastOperationTick = Long.MIN_VALUE;
         if (this.virtualCPUOwner == null) {
             super.updateCraftingLogic(grid, eg, cc);
             return;
@@ -285,12 +287,20 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
         this.usedOps[2] = this.usedOps[1];
         this.usedOps[1] = this.usedOps[0];
         this.usedOps[0] = started - this.remainingOperations;
+        this.lastOperationTick = getServerTick();
 
         this.knownBusyMediums.clear();
 
         if (this.remainingOperations > 0 && !this.somethingChanged) {
             this.waiting = true;
         }
+    }
+
+    public int getRecentlyUsedOperations(long serverTick) {
+        // GUI synchronization can run before AE updates its CPUs for the current tick.
+        return !this.isComplete && !this.isDestroyed
+            && this.lastOperationTick >= serverTick - 1
+            && this.lastOperationTick <= serverTick ? this.usedOps[0] : 0;
     }
 
     @Override

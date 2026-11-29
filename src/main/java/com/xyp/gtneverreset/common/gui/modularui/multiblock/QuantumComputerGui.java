@@ -15,6 +15,7 @@ import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widgets.ListWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingCpuCluster;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 
 import gregtech.api.util.GTUtility;
@@ -24,9 +25,7 @@ public class QuantumComputerGui extends GTNRMultiBlockBaseGui<QuantumComputer> {
     private static final String WIDTH_SYNC_KEY = "quantumComputerWidth";
     private static final String HEIGHT_SYNC_KEY = "quantumComputerHeight";
     private static final String DEPTH_SYNC_KEY = "quantumComputerDepth";
-    private static final String MAXIMUM_PARALLEL_SYNC_KEY = "quantumComputerMaximumParallel";
     private static final String USED_PARALLEL_SYNC_KEY = "quantumComputerUsedParallel";
-    private static final String MAXIMUM_STORAGE_SYNC_KEY = "quantumComputerMaximumStorage";
     private static final String USED_STORAGE_SYNC_KEY = "quantumComputerUsedStorage";
     private static final String CUSTOM_NAME_SYNC_KEY = "quantumComputerCustomName";
     private static final String AE_ACTIVE_SYNC_KEY = "quantumComputerAeActive";
@@ -45,18 +44,8 @@ public class QuantumComputerGui extends GTNRMultiBlockBaseGui<QuantumComputer> {
             .syncValue(HEIGHT_SYNC_KEY, new IntSyncValue(multiblock::getHeightForGui, multiblock::setHeightFromGui));
         syncManager
             .syncValue(DEPTH_SYNC_KEY, new IntSyncValue(multiblock::getDepthForGui, multiblock::setDepthFromGui));
-        syncManager.syncValue(
-            MAXIMUM_PARALLEL_SYNC_KEY,
-            new IntSyncValue(multiblock::getMaximumParallelForGui, multiblock::setMaximumParallelFromGui));
-        syncManager.syncValue(
-            USED_PARALLEL_SYNC_KEY,
-            new IntSyncValue(multiblock::getUsedParallelForGui, multiblock::setUsedParallelFromGui));
-        syncManager.syncValue(
-            MAXIMUM_STORAGE_SYNC_KEY,
-            new LongSyncValue(multiblock::getMaximumStorageForGui, multiblock::setMaximumStorageFromGui));
-        syncManager.syncValue(
-            USED_STORAGE_SYNC_KEY,
-            new LongSyncValue(multiblock::getUsedStorageForGui, multiblock::setUsedStorageFromGui));
+        syncManager.syncValue(USED_PARALLEL_SYNC_KEY, new IntSyncValue(multiblock::getUsedParallel));
+        syncManager.syncValue(USED_STORAGE_SYNC_KEY, new LongSyncValue(multiblock::getUsedBytes));
         syncManager.syncValue(
             CUSTOM_NAME_SYNC_KEY,
             new StringSyncValue(multiblock::getCustomNameForGui, multiblock::setCustomName).allowC2S());
@@ -73,9 +62,7 @@ public class QuantumComputerGui extends GTNRMultiBlockBaseGui<QuantumComputer> {
         IntSyncValue widthSyncer = syncManager.findSyncHandler(WIDTH_SYNC_KEY, IntSyncValue.class);
         IntSyncValue heightSyncer = syncManager.findSyncHandler(HEIGHT_SYNC_KEY, IntSyncValue.class);
         IntSyncValue depthSyncer = syncManager.findSyncHandler(DEPTH_SYNC_KEY, IntSyncValue.class);
-        IntSyncValue maximumParallelSyncer = syncManager.findSyncHandler(MAXIMUM_PARALLEL_SYNC_KEY, IntSyncValue.class);
         IntSyncValue usedParallelSyncer = syncManager.findSyncHandler(USED_PARALLEL_SYNC_KEY, IntSyncValue.class);
-        LongSyncValue maximumStorageSyncer = syncManager.findSyncHandler(MAXIMUM_STORAGE_SYNC_KEY, LongSyncValue.class);
         LongSyncValue usedStorageSyncer = syncManager.findSyncHandler(USED_STORAGE_SYNC_KEY, LongSyncValue.class);
 
         return new ListWidget<>().fullWidth()
@@ -105,11 +92,11 @@ public class QuantumComputerGui extends GTNRMultiBlockBaseGui<QuantumComputer> {
                 IKey.dynamic(
                     () -> StatCollector.translateToLocalFormatted(
                         // #tr gtnr.compact.machine.quantum_computer.info.1
-                        // # Co-processors: %s total, %s used
-                        // # zh_CN 合成协处理器：共 %s，已用 %s
+                        // # Craft ops/t: %s/job max, %s used
+                        // # zh_CN 调度/刻：每单上限 %s，合计已用 %s
                         "gtnr.compact.machine.quantum_computer.info.1",
-                        GTUtility.formatShortenedLong(maximumParallelSyncer.getIntValue()),
-                        GTUtility.formatShortenedLong(usedParallelSyncer.getIntValue())))
+                        QuantumCraftingCpuCluster.MAX_DISPATCHES_PER_TICK,
+                        usedParallelSyncer.getIntValue()))
                     .asWidget()
                     .textAlign(Alignment.CenterLeft)
                     .color(Color.WHITE.main)
@@ -118,10 +105,9 @@ public class QuantumComputerGui extends GTNRMultiBlockBaseGui<QuantumComputer> {
                 IKey.dynamic(
                     () -> StatCollector.translateToLocalFormatted(
                         // #tr gtnr.compact.machine.quantum_computer.info.2
-                        // # Storage: %s total, %s used
-                        // # zh_CN 合成存储：共 %s，已用 %s
+                        // # Crafting storage: unlimited, %s used
+                        // # zh_CN 合成存储：无限，已用 %s
                         "gtnr.compact.machine.quantum_computer.info.2",
-                        GTUtility.formatShortenedLong(maximumStorageSyncer.getLongValue()),
                         GTUtility.formatShortenedLong(usedStorageSyncer.getLongValue())))
                     .asWidget()
                     .textAlign(Alignment.CenterLeft)

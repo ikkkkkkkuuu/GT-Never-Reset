@@ -51,18 +51,18 @@ public final class AssemblerMatrixTasks {
         Deque<IAEItemStack> batchOutputs = new ArrayDeque<>();
         IAEItemStack[] patternInputs = direPattern.getInputs();
         try {
-            for (int slot = 0; slot < table.getSizeInventory(); slot++) {
-                ItemStack stack = table.getStackInSlot(slot);
-                if (stack != null) {
+            if (!largeInventory.gtnr$areMatrixRemaindersHandledByCpu()) {
+                for (int slot = 0; slot < table.getSizeInventory(); slot++) {
+                    ItemStack stack = table.getStackInSlot(slot);
+                    if (stack == null) continue;
                     ItemStack containerItem = containerResolver.apply(stack);
-                    if (containerItem != null) {
-                        IAEItemStack patternInput = slot < patternInputs.length ? patternInputs[slot] : null;
-                        long containerAmount = patternInput == null ? assemblerSize
-                            : multiplyStackSize(patternInput.getStackSize(), assemblerSize);
-                        batchInputs.add(
-                            AEItemStack.create(containerItem)
-                                .setStackSize(containerAmount));
-                    }
+                    if (containerItem == null) continue;
+                    IAEItemStack patternInput = slot < patternInputs.length ? patternInputs[slot] : null;
+                    long containerAmount = patternInput == null ? assemblerSize
+                        : multiplyStackSize(patternInput.getStackSize(), assemblerSize);
+                    batchInputs.add(
+                        AEItemStack.create(containerItem)
+                            .setStackSize(containerAmount));
                 }
             }
             for (IAEItemStack output : patternDetails.getCondensedOutputs()) {
@@ -99,6 +99,10 @@ public final class AssemblerMatrixTasks {
 
     public boolean hasBatch() {
         return !batch.isEmpty();
+    }
+
+    public void queueReturn(IAEItemStack remainder) {
+        returns.addLast(remainder);
     }
 
     public void sendReturns(UnaryOperator<IAEItemStack> insert) {
