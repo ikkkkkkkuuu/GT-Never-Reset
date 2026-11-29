@@ -1,18 +1,18 @@
 给研究站等 TecTech 机器提供算力。
 
 {green:{bold:算力}}
-线圈等级和编程电路号各占一半。两项越高，算力越高。
-白铜线圈按 1 K 算，永恒线圈按 {green:{var:maxTemperature} K} 算，中间按等级均分。
+线圈温度和编程电路号各占算力增量的一半。
+使用线圈的实际温度，白铜为 {green:{var:minTemperature} K}，永恒为 {green:{var:maxTemperature} K}。
 在控制器界面右下角放入编程电路，将{green:编程电路号设为 {var:minCircuit}–{var:maxCircuit}}。
 {white:C = {var:minCw} + ({var:maxCw} − {var:minCw}) × (T / {var:maxTemperature} + S / {var:maxCircuit}) / 2}
-T 是线圈的有效温度（K），S 是编程电路号。C 以 CW/t 计，向下取整。
+T 是线圈温度（K），S 是编程电路号。C 以 CW/t 计，向下取整。
 {green:1 CW/t = {var:computationPerCw} GTNH 算力/t}
 
 {gold:{bold:无线供电}}
 电费从控制器所有者的无线电网扣除。
-{white:log10(E) = A / C + B}，其中 A ≈ {var:energyCoefficient}，B ≈ {var:energyIntercept}。E 向上取整，单位为 EU/t。
-按公式，{var:minCw} CW/t 对应 {var:minEnergy} EU/t。满档耗电 {yellow:10^{var:maxEnergyExponent} EU/t}。
-最低配置（白铜线圈、编程电路号 {var:minCircuit}）也约需 {yellow:{var:lowestSettingEnergy} EU/t}。
+{white:log10(E) = A × C + B}，其中 A ≈ {var:energyCoefficient}，B ≈ {var:energyIntercept}。E 向上取整，单位为 EU/t。
+理论下限为 {var:minCw} CW/t、{var:minEnergy} EU/t，满档耗电 {yellow:{var:maxEnergy} EU/t}。
+最低配置为白铜线圈、编程电路号 {var:minCircuit}，产出 {green:{var:lowestSettingCw} CW/t}，耗电 {yellow:{var:lowestSettingEnergy} EU/t}。
 
 {aqua:{bold:冷却液}}
 从输入仓消耗极寒之凛冰。每 {aqua:{var:cwPerLiter} CW/t 消耗 1 L/t}。{red:缺电或缺冷却液就停止产出。}

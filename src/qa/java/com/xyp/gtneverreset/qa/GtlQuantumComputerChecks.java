@@ -68,7 +68,12 @@ public final class GtlQuantumComputerChecks {
     private static final int[] ORIGIN = { 0, 82, 0 };
     private static final int COOLANT_SUPPLY = 384_000;
     private static final int FUNDED_TICKS = 90;
-    private static final int CIRCUIT = 8;
+    private static final int CIRCUIT = 1;
+    private static final int CUPRONICKEL_HEAT = 1_801;
+    private static final int ETERNAL_HEAT = 13_501;
+    private static final int MIN_CW = 1_024;
+    private static final long MIN_ENERGY = 122_880L;
+    private static final long MAX_ENERGY = 8_246_337_208_320L;
     private static final ForgeDirection FRONT = ForgeDirection.NORTH;
 
     private final StringBuilder report = new StringBuilder();
@@ -306,7 +311,7 @@ public final class GtlQuantumComputerChecks {
         owner = player.getUniqueID();
         WirelessNetworkManager.strongCheckOrAddUser(owner);
         verifyOperatingPoints();
-        operatingPoint = point(invokeStatic("fromSettings", new Class<?>[] { int.class, int.class }, 1, CIRCUIT));
+        operatingPoint = expectedOperatingPoint(CUPRONICKEL_HEAT, CIRCUIT);
         var world = player.worldObj;
         var shape = MultiblockStructureLoader.load("gtl_quantum_computer");
         long occupied = Arrays.stream(shape)
@@ -473,38 +478,41 @@ public final class GtlQuantumComputerChecks {
 
     private void verifyOperatingPoints() throws ReflectiveOperationException {
         Class<?>[] settings = { int.class, int.class };
-        Class<?>[] computation = { int.class };
-        OperatingPoint minimum = point(invokeStatic("fromComputation", computation, 1024));
-        OperatingPoint maximum = point(invokeStatic("fromSettings", settings, 96_000, 8));
+        OperatingPoint minimum = point(invokeStatic("fromComputation", new Class<?>[] { int.class }, MIN_CW));
+        OperatingPoint maximum = point(invokeStatic("fromSettings", settings, ETERNAL_HEAT, 8));
         require(
-            minimum.cw() == 1024 && minimum.energy()
-                .equals(BigInteger.valueOf(Integer.MAX_VALUE)),
-            "The lower energy endpoint is exactly 2,147,483,647 EU/t");
+            minimum.cw() == MIN_CW && minimum.energy()
+                .equals(BigInteger.valueOf(MIN_ENERGY)),
+            "The lower energy endpoint is exactly 122,880 EU/t at 1,024 CW/t");
         require(
             maximum.cw() == Integer.MAX_VALUE && maximum.energy()
-                .equals(BigInteger.TEN.pow(20)),
-            "The upper energy endpoint is exactly 10^20 EU/t");
+                .equals(BigInteger.valueOf(MAX_ENERGY)),
+            "The upper energy endpoint is exactly 8,246,337,208,320 EU/t at 2,147,483,647 CW/t");
         require(maximum.computation() == 16L * Integer.MAX_VALUE, "Maximum TecTech computation preserves all 64 bits");
 
-        for (int temperature : new int[] { 1, 48_000, 96_000 }) {
+        for (int temperature : new int[] { CUPRONICKEL_HEAT, 7_201, ETERNAL_HEAT }) {
             for (int circuit : new int[] { 1, 4, 8 }) {
-                OperatingPoint point = point(invokeStatic("fromSettings", settings, temperature, circuit));
-                int expected = (int) (1024
-                    + (Integer.MAX_VALUE - 1024L) * (temperature * 8L + circuit * 96_000L) / (2L * 8 * 96_000));
-                double minLog = Math.log10(Integer.MAX_VALUE);
-                double fraction = (1.0 / 1024 - 1.0 / expected) / (1.0 / 1024 - 1.0 / Integer.MAX_VALUE);
-                double expectedLog = minLog + fraction * (20 - minLog);
+                OperatingPoint actual = point(invokeStatic("fromSettings", settings, temperature, circuit));
                 require(
-                    point.cw() == expected && point.computation() == 16L * expected
-                        && Math.abs(
-                            Math.log10(
-                                point.energy()
-                                    .doubleValue())
-                                - expectedLog)
-                            < 1e-12,
+                    actual.equals(expectedOperatingPoint(temperature, circuit)),
                     "Both formulas match at " + temperature + " K and circuit " + circuit);
             }
         }
+        require(
+            point(invokeStatic("fromSettings", settings, CUPRONICKEL_HEAT, 1))
+                .equals(new OperatingPoint(277_453_122, 4_439_249_952L, BigInteger.valueOf(1_260_932))),
+            "Cupronickel and circuit 1 produce 277,453,122 CW/t at 1,260,932 EU/t");
+    }
+
+    private static OperatingPoint expectedOperatingPoint(int temperature, int circuit) {
+        long cwRange = (long) Integer.MAX_VALUE - MIN_CW;
+        double coilShare = temperature / (double) ETERNAL_HEAT;
+        double circuitShare = circuit / 8.0;
+        int cw = MIN_CW + (int) Math.floor(cwRange * (coilShare + circuitShare) / 2);
+        double position = (cw - MIN_CW) / (double) cwRange;
+        double energyRatio = MAX_ENERGY / (double) MIN_ENERGY;
+        long eut = (long) Math.ceil(MIN_ENERGY * Math.pow(energyRatio, position));
+        return new OperatingPoint(cw, 16L * cw, BigInteger.valueOf(eut));
     }
 
     @SubscribeEvent
