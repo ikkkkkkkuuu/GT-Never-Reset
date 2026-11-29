@@ -1661,6 +1661,7 @@ GT5U.gui.text.recipe_result.gtnr_quantum_no_output_owner=请由玩家放置无�
 gtnr.machine.gtl_quantum_computer.scan_settings=线圈有效温度 %s K · 电路配置 %s
 gtnr.machine.gtl_quantum_computer.scan_computation=当前产出 %s 算力/t（设定 %s CW/t）
 gtnr.machine.gtl_quantum_computer.scan_energy=所需无线供电 %s EU/t
+gtnr.machine.gtl_quantum_computer.recipe_type=TecTech 算力供应
 gtnr.machine.hadron_catalytic_refinery.recipe_type=流体加工 / 跨配方线程
 GT5U.gui.text.recipe_result.gtnr_bee_breeder_missing_seed=所选蜂种尚未存入种库。
 GT5U.gui.text.recipe_result.gtnr_bee_breeder_missing_drone=物种档案中缺少必要亲本！

@@ -357,6 +357,8 @@ public final class StructureTooltipReader {
                 else casingRequirements.addAll(lines);
             }
             applyCasingMinimum(data.blocks(), inferred);
+            if (data.source()
+                .usesSharedCasingForAllHatches()) applyHatchLimitsToCasing(data);
         }
         data.blocks()
             .sort(
@@ -389,7 +391,10 @@ public final class StructureTooltipReader {
     }
 
     private static BlockLine blockLine(BlockGroup group, List<String> names) {
-        return new BlockLine(count(group.minimum, group.total()), names, group.tiered && group.materialNames.isEmpty());
+        return new BlockLine(
+            count(group.minimum, group.total() - group.requiredHatchReplacements),
+            names,
+            group.tiered && group.materialNames.isEmpty());
     }
 
     private static List<String> cumulativeCasingRequirements(ShapeData data) {
@@ -547,8 +552,12 @@ public final class StructureTooltipReader {
                 HatchGroup hatch = hatches.computeIfAbsent(key, ignored -> new HatchGroup());
                 hatch.keys.add(key);
                 hatch.order = Math.min(hatch.order, hatchOrder(key));
-                if (replacementNames.isEmpty()) hatch.dedicated.addAll(element.getValue());
-                else hatch.replaces.addAll(replacementNames);
+                if (replacementNames.isEmpty()) {
+                    hatch.dedicated.addAll(element.getValue());
+                } else {
+                    hatch.replaces.addAll(replacementNames);
+                    if (source.usesSharedCasingForAllHatches()) hatch.replacementPositions.addAll(element.getValue());
+                }
             }
         }
     }
@@ -570,6 +579,40 @@ public final class StructureTooltipReader {
         if (minimums.isEmpty()) return;
         BlockGroup target = casingMinimumTarget(blocks, minimums);
         target.minimum = Math.max(target.minimum, minimums.get(0));
+    }
+
+    private static void applyHatchLimitsToCasing(ShapeData data) {
+        List<BlockGroup> replaceable = data.blocks()
+            .stream()
+            .filter(group -> group.replaceable > 0)
+            .toList();
+        if (replaceable.size() != 1 || data.hatches()
+            .isEmpty()) return;
+        BlockGroup casing = replaceable.get(0);
+        for (HatchGroup hatch : data.hatches()
+            .values()) {
+            if (!hatch.dedicated.isEmpty() || hatch.replacementPositions.size() != casing.replaceable) return;
+        }
+
+        Set<String> covered = new HashSet<>();
+        int minimumHatches = 0;
+        int maximumHatches = 0;
+        for (HatchRule rule : data.rules()) {
+            if (rule.perLayer() != 0 || rule.max() > casing.replaceable - maximumHatches
+                || !Collections.disjoint(covered, rule.keys())) return;
+            covered.addAll(rule.keys());
+            minimumHatches += rule.min();
+            maximumHatches += rule.max();
+        }
+        if (!covered.equals(
+            data.hatches()
+                .keySet()))
+            return;
+
+        int minimumCasings = Math.max(casing.minimum, casing.total() - maximumHatches);
+        if (minimumCasings > casing.total() - minimumHatches) return;
+        casing.minimum = minimumCasings;
+        casing.requiredHatchReplacements = minimumHatches;
     }
 
     private static BlockGroup casingMinimumTarget(Iterable<BlockGroup> blocks, List<Integer> minimums) {
@@ -826,6 +869,7 @@ public final class StructureTooltipReader {
         private int fixed;
         private int replaceable;
         private int minimum;
+        private int requiredHatchReplacements;
 
         private BlockGroup(MaterialKey key) {
             this.names = key.names();
@@ -843,6 +887,7 @@ public final class StructureTooltipReader {
         private final Set<String> keys = new LinkedHashSet<>();
         private final Set<String> replaces = new LinkedHashSet<>();
         private final Set<Position> dedicated = new LinkedHashSet<>();
+        private final Set<Position> replacementPositions = new HashSet<>();
         private int order = Integer.MAX_VALUE;
 
         private HatchGroup() {}

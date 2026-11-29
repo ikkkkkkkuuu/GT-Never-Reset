@@ -13,6 +13,7 @@ import static gregtech.api.util.GTStructureUtility.ofFrame;
 
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -80,8 +81,8 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
 
     private static final String PIECE = "main";
     private static final int OFFSET_X = 74, OFFSET_Y = 67, OFFSET_Z = 68;
-    private static final String DATA_OUTPUT_KEY = "GT5U.MBTT.OutputData";
-    private static final String WIRELESS_OUTPUT_KEY = "GT5U.MBTT.WirelessComputationOutput";
+    private static final String DATA_OUTPUT_KEY = "gt.blockmachines.hatch.dataout.tier.07.name";
+    private static final String WIRELESS_OUTPUT_KEY = "gt.blockmachines.hatch.dataout.wireless.tier.12.name";
     private static final String COOLANT_INPUT_KEY = "GT5U.MBTT.InputHatch";
     private static final int DATA_PERIOD = 20;
     private static final int PUBLISH_PHASE = (CommonValues.MOVE_AT + DATA_PERIOD - 1) % DATA_PERIOD;
@@ -271,6 +272,11 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
     }
 
     @Override
+    public boolean usesSharedCasingForAllHatches() {
+        return true;
+    }
+
+    @Override
     public void clearHatches() {
         super.clearHatches();
         coolantInput = null;
@@ -457,7 +463,10 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
 
     @Override
     public String getTooltipMachineType() {
-        return getLocalName();
+        // #tr gtnr.machine.gtl_quantum_computer.recipe_type
+        // # TecTech Computation
+        // # zh_CN TecTech 算力供应
+        return StatCollector.translateToLocal("gtnr.machine.gtl_quantum_computer.recipe_type");
     }
 
     @Override
@@ -467,17 +476,29 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
 
     @Override
     public Map<String, Object> getTooltipVars() {
-        return Map.of(
-            "maxTemperature",
-            formatNumber(QuantumResearchOperatingPoint.MAX_TEMPERATURE),
-            "minCircuit",
-            QuantumResearchOperatingPoint.MIN_CIRCUIT,
-            "maxCircuit",
-            QuantumResearchOperatingPoint.MAX_CIRCUIT,
-            "computationPerCw",
-            QuantumResearchOperatingPoint.COMPUTATION_PER_CW,
-            "cwPerLiter",
-            formatNumber(QuantumResearchOperatingPoint.CW_PER_LITER));
+        BigInteger lowestSettingEnergy = QuantumResearchOperatingPoint
+            .fromSettings(1, QuantumResearchOperatingPoint.MIN_CIRCUIT)
+            .energyPerTick();
+        return Map.ofEntries(
+            Map.entry("maxTemperature", formatNumber(QuantumResearchOperatingPoint.MAX_TEMPERATURE)),
+            Map.entry("minCircuit", QuantumResearchOperatingPoint.MIN_CIRCUIT),
+            Map.entry("maxCircuit", QuantumResearchOperatingPoint.MAX_CIRCUIT),
+            Map.entry("computationPerCw", QuantumResearchOperatingPoint.COMPUTATION_PER_CW),
+            Map.entry("cwPerLiter", formatNumber(QuantumResearchOperatingPoint.CW_PER_LITER)),
+            Map.entry("minCw", formatNumber(QuantumResearchOperatingPoint.MIN_CW)),
+            Map.entry("maxCw", formatNumber(QuantumResearchOperatingPoint.MAX_CW)),
+            Map.entry("minEnergy", formatNumber(QuantumResearchOperatingPoint.MIN_ENERGY)),
+            Map.entry("maxEnergyExponent", QuantumResearchOperatingPoint.MAX_ENERGY_EXPONENT),
+            Map.entry(
+                "energyCoefficient",
+                String.format(Locale.ROOT, "%.5f", QuantumResearchOperatingPoint.ENERGY_COEFFICIENT)),
+            Map.entry(
+                "energyIntercept",
+                String.format(Locale.ROOT, "%.9f", QuantumResearchOperatingPoint.ENERGY_INTERCEPT)),
+            Map.entry(
+                "lowestSettingEnergy",
+                String.format(Locale.ROOT, "%.3e", lowestSettingEnergy.doubleValue())
+                    .replace("e+", " × 10^")));
     }
 
     @Override

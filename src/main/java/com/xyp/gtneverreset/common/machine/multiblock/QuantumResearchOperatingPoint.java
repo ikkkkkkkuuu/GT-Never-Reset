@@ -11,13 +11,16 @@ record QuantumResearchOperatingPoint(int cwPerTick, BigInteger energyPerTick) {
     static final int MAX_CIRCUIT = 8;
     static final int COMPUTATION_PER_CW = 16;
     static final int CW_PER_LITER = 1_000_000;
+    static final int MIN_CW = 1_024;
+    static final int MAX_CW = Integer.MAX_VALUE;
+    static final BigInteger MIN_ENERGY = BigInteger.valueOf(Integer.MAX_VALUE);
+    static final int MAX_ENERGY_EXPONENT = 20;
 
-    private static final int MIN_CW = 1_024;
-    private static final int MAX_CW = Integer.MAX_VALUE;
-    private static final BigInteger MIN_ENERGY = BigInteger.valueOf(Integer.MAX_VALUE);
-    private static final BigInteger MAX_ENERGY = BigInteger.TEN.pow(20);
-    private static final double MIN_LOG_ENERGY = StrictMath.log10(Integer.MAX_VALUE);
-    private static final double MAX_LOG_ENERGY = 20;
+    private static final BigInteger MAX_ENERGY = BigInteger.TEN.pow(MAX_ENERGY_EXPONENT);
+    private static final double MIN_LOG_ENERGY = StrictMath.log10(MIN_ENERGY.doubleValue());
+    // Fit log10(E) = A / CW + B to the two energy endpoints.
+    static final double ENERGY_COEFFICIENT = (MIN_LOG_ENERGY - MAX_ENERGY_EXPONENT) / (1.0 / MIN_CW - 1.0 / MAX_CW);
+    static final double ENERGY_INTERCEPT = MAX_ENERGY_EXPONENT - ENERGY_COEFFICIENT / MAX_CW;
 
     static QuantumResearchOperatingPoint fromSettings(int temperatureKelvin, int circuit) {
         int temperature = Math.max(1, Math.min(MAX_TEMPERATURE, temperatureKelvin));
@@ -34,7 +37,7 @@ record QuantumResearchOperatingPoint(int cwPerTick, BigInteger energyPerTick) {
 
         // Normalize 1/CW between the two energy endpoints, then interpolate log10(EU/t).
         double inverseFraction = (MAX_CW - cwPerTick) * (double) MIN_CW / ((long) cwPerTick * (MAX_CW - MIN_CW));
-        double logEnergy = MAX_LOG_ENERGY - (MAX_LOG_ENERGY - MIN_LOG_ENERGY) * inverseFraction;
+        double logEnergy = MAX_ENERGY_EXPONENT - (MAX_ENERGY_EXPONENT - MIN_LOG_ENERGY) * inverseFraction;
         BigInteger energy = BigDecimal.valueOf(StrictMath.pow(10, logEnergy))
             .setScale(0, RoundingMode.CEILING)
             .toBigIntegerExact();
