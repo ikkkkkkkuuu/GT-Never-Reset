@@ -131,7 +131,13 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
                 GTStructureChannels.HEATING_COIL.use(
                     activeCoils(
                         ofCoil((machine, level) -> { machine.mCoilLevel = level; }, machine -> machine.mCoilLevel))))
-            .addElement('M', Muffler.newAny(MONAZITE_HULL.getTextureId(), 2))
+            .addElement(
+                'M',
+                Muffler.newAnyOrCasing(
+                    MONAZITE_HULL.getTextureId(),
+                    2,
+                    MONAZITE_HULL.getBlock(),
+                    MONAZITE_HULL.getBlockMeta()))
             .addElement('N', NETHERITE_HULL.asElement())
             .addElement(
                 'Q',
@@ -146,6 +152,13 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
                     NETHERITE_HULL.asElement()))
             .addElement('S', STAINLESS.asElement())
             .addElement('U', UHV_RIM.asElement())
+            .addElement(
+                'V',
+                Muffler.newAnyOrCasing(
+                    RARE_EARTH_HULL.getTextureId(),
+                    2,
+                    RARE_EARTH_HULL.getBlock(),
+                    RARE_EARTH_HULL.getBlockMeta()))
             .addElement('#', isAir())
             .build();
     }
@@ -370,9 +383,9 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
         private static final CheckRecipeResult NEEDS_RARE_EARTH_RING = SimpleCheckRecipeResult
             .ofFailure("gtnr.platinum_gate.needs_rare_earth_ring");
         // #tr GT5U.gui.text.recipe_result.gtnr.platinum_gate.needs_monazite_ring
-        // # Requires the monazite ring
-        // # zh_CN 需要独居石处理环
-        private static final CheckRecipeResult NEEDS_MONAZITE_RING = SimpleCheckRecipeResult
+        // # Requires the third ring
+        // # zh_CN 需要第三圈
+        private static final CheckRecipeResult NEEDS_THIRD_RING = SimpleCheckRecipeResult
             .ofFailure("gtnr.platinum_gate.needs_monazite_ring");
         // #tr GT5U.gui.text.recipe_result.gtnr.platinum_gate.needs_netherite_ring
         // # Requires the netherite ring
@@ -396,7 +409,7 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
             int needed = recipe.getMetadataOrDefault(PlatinumProcessingRecipes.RING_REQUIREMENT, 1);
             if (getRingCount() < needed) return switch (needed) {
                 case 2 -> NEEDS_RARE_EARTH_RING;
-                case 3 -> NEEDS_MONAZITE_RING;
+                case 3 -> NEEDS_THIRD_RING;
                 default -> NEEDS_NETHERITE_RING;
             };
             int furnaceHeat = recipe.getMetadataOrDefault(COIL_HEAT, 0);

@@ -173,7 +173,7 @@ public final class PlatinumProcessingRecipes {
         }
         registerFamily(2, PlatinumProcessingRecipes::rareEarth);
         registerFamily(2, PlatinumProcessingRecipes::indium);
-        registerFamily(3, PlatinumProcessingRecipes::monazite);
+        registerFamily(2, PlatinumProcessingRecipes::monazite);
         registerFamily(3, PlatinumProcessingRecipes::polybenzimidazole);
         if (Mods.EtFuturumRequiem.isModLoaded()) registerFamily(4, PlatinumProcessingRecipes::netherite);
         for (RefiningRecipe recipe : FuelRefiningRecipeSource.naquadahFuels()) {
