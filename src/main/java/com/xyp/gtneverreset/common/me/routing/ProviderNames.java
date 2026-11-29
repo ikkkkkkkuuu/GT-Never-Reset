@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import net.minecraft.util.StatCollector;
-import net.minecraft.util.StringUtils;
 
 /** Matching a renamed provider against the NEI tab title ("Fluid Solidifier"). */
 final class ProviderNames {
@@ -43,6 +42,7 @@ final class ProviderNames {
     /** Words are compared by this many first letters, so word endings don't matter. */
     private static final int COMPARED_PREFIX = 5;
 
+    private static final Pattern FORMATTING_CODES = Pattern.compile("(?i)\u00A7[0-9A-FK-OR]");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
 
     private ProviderNames() {}
@@ -66,7 +66,10 @@ final class ProviderNames {
     }
 
     private static String normalize(String name) {
-        String plain = Normalizer.normalize(StringUtils.stripControlCodes(name), Normalizer.Form.NFKC);
+        String plain = Normalizer.normalize(
+            FORMATTING_CODES.matcher(name)
+                .replaceAll(""),
+            Normalizer.Form.NFKC);
         return WHITESPACE.matcher(plain)
             .replaceAll(" ")
             .trim()
