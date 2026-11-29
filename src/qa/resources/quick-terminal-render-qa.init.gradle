@@ -1,5 +1,6 @@
 // Run with: gradlew.bat -I src/qa/resources/quick-terminal-render-qa.init.gradle :runClient17 --no-configuration-cache
 // Add -Dgtnr.quick.terminal.render.mode=9 to verify recipe pool matching and pattern transfers.
+// Add -Dgtnr.quick.terminal.render.mode=10 to check fluid pattern uploads to wireless providers.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.15-dev.jar to check the real addon's upload buttons.
 gradle.projectsEvaluated {
@@ -14,7 +15,8 @@ gradle.projectsEvaluated {
     def fixture = sorting ? 'WirelessTerminalSortingChecks' : 'QuickTerminalRenderChecks'
     def directoryName = neoEcoJar != null ? 'neoeco-terminal-buttons-qa'
         : sorting ? 'wireless-terminal-sorting-qa'
-        : renderMode == '9' ? 'quick-terminal-recipe-pool-qa' : 'quick-terminal-render-qa'
+        : renderMode == '9' ? 'quick-terminal-recipe-pool-qa'
+        : renderMode == '10' ? 'quick-terminal-fluid-provider-qa' : 'quick-terminal-render-qa'
     def marker = neoEcoJar != null ? 'gtnr.quick.terminal.neoeco.qa'
         : sorting ? 'gtnr.quick.terminal.sorting.qa' : 'gtnr.quick.terminal.render.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)

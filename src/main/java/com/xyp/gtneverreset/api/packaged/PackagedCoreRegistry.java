@@ -49,6 +49,11 @@ public final class PackagedCoreRegistry {
 
         boolean accepts(TileEntity target);
 
+        /** Whether this core accepts AE2 fluid stacks as pattern ingredients. */
+        default boolean supportsFluidInputs() {
+            return false;
+        }
+
         ItemStack dispatch(TileEntityPackagedProvider provider, PackagedTarget target, ICraftingPatternDetails pattern,
             InventoryCrafting ingredients);
 

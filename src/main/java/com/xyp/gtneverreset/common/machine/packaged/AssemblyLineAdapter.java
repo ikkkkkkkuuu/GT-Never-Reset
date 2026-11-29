@@ -58,6 +58,11 @@ public final class AssemblyLineAdapter implements PackagedCoreRegistry.Adapter {
     }
 
     @Override
+    public boolean supportsFluidInputs() {
+        return true;
+    }
+
+    @Override
     public int maxInFlight() {
         return advanced ? 17 : 2;
     }
