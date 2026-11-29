@@ -14,6 +14,7 @@ import appeng.api.storage.data.IAEItemStack;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
 import appeng.util.item.ItemList;
+import gregtech.api.items.MetaGeneratedTool;
 import lombok.Getter;
 
 public class DireCraftingPatternDetails implements ICraftingPatternDetails {
@@ -21,6 +22,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
     public static final String SERIALIZED_MULTIPLIER = "gtngMatrixMultiplier";
 
     private final ItemStack pattern;
+    private final ICraftingPatternDetails reusableToolRecipe;
     private final IAEItemStack[] inputs;
     private IAEItemStack[] condensedInputs;
     private final long[] baseInputSizes;
@@ -31,6 +33,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
 
     public DireCraftingPatternDetails(ItemStack is) {
         pattern = is;
+        reusableToolRecipe = null;
 
         if (is.hasTagCompound()) {
             inputs = new IAEItemStack[81];
@@ -65,6 +68,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
         if (pattern.hasTagCompound()) pattern.getTagCompound()
             .removeTag(SERIALIZED_MULTIPLIER);
         inputs = copyStacks(is.getInputs());
+        reusableToolRecipe = is.isCraftable() && canReuseTools(inputs) ? is : null;
         baseInputSizes = captureStackSizes(inputs);
         var list = new ItemList();
         for (IAEItemStack ii : inputs) {
@@ -96,6 +100,25 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
             if (output == null) continue;
             output.setStackSize(multiplyStackSize(baseOutputSizes[i], this.multiply));
         }
+    }
+
+    public static boolean isReusableTool(ItemStack stack) {
+        if (stack == null || stack.getItem() == null) return false;
+        Item item = stack.getItem();
+        return (item instanceof MetaGeneratedTool || stack.isItemStackDamageable())
+            && item.hasContainerItem(stack.copy());
+    }
+
+    private static boolean canReuseTools(IAEItemStack[] inputs) {
+        // AE simulates the crafting remainders in a 3x3 grid, using one item per occupied slot.
+        if (inputs.length > 9) return false;
+        boolean hasReusableTool = false;
+        for (IAEItemStack input : inputs) {
+            if (input == null) continue;
+            if (input.getStackSize() != 1) return false;
+            if (!hasReusableTool) hasReusableTool = isReusableTool(input.getItemStack());
+        }
+        return hasReusableTool;
     }
 
     private static IAEItemStack[] copyStacks(IAEItemStack[] stacks) {
@@ -162,12 +185,12 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
 
     @Override
     public boolean isValidItemForSlot(int slotIndex, ItemStack itemStack, World world) {
-        return false;
+        return isCraftable() && reusableToolRecipe.isValidItemForSlot(slotIndex, itemStack, world);
     }
 
     @Override
     public boolean isCraftable() {
-        return false;
+        return reusableToolRecipe != null && multiply == 1;
     }
 
     @Override
@@ -192,7 +215,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
 
     @Override
     public boolean canSubstitute() {
-        return false;
+        return isCraftable() && reusableToolRecipe.canSubstitute();
     }
 
     @Override
@@ -202,7 +225,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
 
     @Override
     public ItemStack getOutput(InventoryCrafting craftingInv, World world) {
-        return null;
+        return isCraftable() ? reusableToolRecipe.getOutput(craftingInv, world) : null;
     }
 
     @Override

@@ -13,6 +13,9 @@ public class MixinInventoryCrafting implements LargeInventoryCrafting {
     @Unique
     private long gtnr$assembler = 1L;
 
+    @Unique
+    private boolean gtnr$matrixRemaindersHandledByCpu;
+
     @Override
     public void gtnr$setAssemblerSize(long value) {
         gtnr$assembler = value;
@@ -21,5 +24,15 @@ public class MixinInventoryCrafting implements LargeInventoryCrafting {
     @Override
     public long gtnr$getAssemblerSize() {
         return gtnr$assembler;
+    }
+
+    @Override
+    public void gtnr$setMatrixRemaindersHandledByCpu(boolean handledByCpu) {
+        gtnr$matrixRemaindersHandledByCpu = handledByCpu;
+    }
+
+    @Override
+    public boolean gtnr$areMatrixRemaindersHandledByCpu() {
+        return gtnr$matrixRemaindersHandledByCpu;
     }
 }

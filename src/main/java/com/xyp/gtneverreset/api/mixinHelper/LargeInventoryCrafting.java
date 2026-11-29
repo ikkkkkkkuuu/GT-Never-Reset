@@ -19,4 +19,9 @@ public interface LargeInventoryCrafting {
      * @return positive dispatch craft count; ordinary crafting inventories default to one
      */
     long gtnr$getAssemblerSize();
+
+    /** Lets the CPU process the crafting event and take ownership of the matrix's crafting remainders. */
+    void gtnr$setMatrixRemaindersHandledByCpu(boolean handledByCpu);
+
+    boolean gtnr$areMatrixRemaindersHandledByCpu();
 }

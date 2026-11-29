@@ -94,8 +94,6 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
     public QuantumCraftingCpuCluster virtualCPU = null;
     private AENetworkProxy gridProxy;
 
-    public long usedStorage = 0;
-    public int usedParallel = 0;
     private boolean wasActive = false;
 
     private IStructureDefinition<QuantumComputer> structureDefinition;
@@ -441,38 +439,6 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
         this.depth = depth;
     }
 
-    public int getMaximumParallelForGui() {
-        return maximumParallel;
-    }
-
-    public void setMaximumParallelFromGui(int maximumParallel) {
-        this.maximumParallel = maximumParallel;
-    }
-
-    public int getUsedParallelForGui() {
-        return getUsedParallel();
-    }
-
-    public void setUsedParallelFromGui(int usedParallel) {
-        this.usedParallel = usedParallel;
-    }
-
-    public long getMaximumStorageForGui() {
-        return getMaximumStorage();
-    }
-
-    public void setMaximumStorageFromGui(long maximumStorage) {
-        this.maximumStorage = maximumStorage;
-    }
-
-    public long getUsedStorageForGui() {
-        return getUsedBytes();
-    }
-
-    public void setUsedStorageFromGui(long usedStorage) {
-        this.usedStorage = usedStorage;
-    }
-
     public String getCustomNameForGui() {
         return hasCustomName() ? customName : "";
     }
@@ -585,17 +551,23 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
     }
 
     public long getUsedBytes() {
-        if (enabledSingularityCore) return 0;
         long storage = 0;
         for (final CraftingCPUCluster cpu : cpus) {
-            storage += cpu.getAvailableStorage();
+            final long used = cpu.getUsedStorage();
+            if (used > Long.MAX_VALUE - storage) return Long.MAX_VALUE;
+            storage += used;
         }
-        usedStorage = storage;
-        return usedStorage;
+        return storage;
     }
 
     public int getUsedParallel() {
-        return (int) Math.min(Integer.MAX_VALUE, (long) cpus.size() * Integer.MAX_VALUE);
+        if (!isActive()) return 0;
+        final long serverTick = CraftingCPUCluster.getServerTick();
+        long used = 0;
+        for (final QuantumCraftingCpuCluster cpu : cpus) {
+            used += cpu.getRecentlyUsedOperations(serverTick);
+        }
+        return (int) Math.min(Integer.MAX_VALUE, used);
     }
 
     @Override

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import net.minecraft.inventory.InventoryCrafting;
+import net.minecraft.item.ItemStack;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -45,11 +46,15 @@ import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.crafting.ICraftingMedium;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.networking.energy.IEnergyGrid;
+import appeng.api.networking.security.BaseActionSource;
+import appeng.api.networking.security.MachineSource;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.crafting.MECraftingInventory;
 import appeng.me.cache.CraftingGridCache;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.diagnostics.CraftingDiagnosticSessionId;
+import appeng.util.item.AEItemStack;
 
 @Mixin(value = CraftingCPUCluster.class, remap = false)
 public abstract class MixinCraftingCPUCluster {
@@ -65,6 +70,12 @@ public abstract class MixinCraftingCPUCluster {
 
     @Shadow
     protected CraftingCPUCluster.finalOutput finalOutput;
+
+    @Shadow
+    protected MachineSource machineSrc;
+
+    @Shadow
+    protected abstract void postChange(IAEStack<?> change, BaseActionSource source);
 
     /**
      * Starts one dispatch context after AE resolves every medium registered for the pattern.
@@ -209,9 +220,20 @@ public abstract class MixinCraftingCPUCluster {
         dispatchRef.set(null);
         BatchDispatchState context = contextRef.get();
         if (context == null || !context.isPlannedBatch()) {
-            if (craftingInventory instanceof LargeInventoryCrafting largeInventory)
-                largeInventory.gtnr$setAssemblerSize(1);
-            return gtnr$pushAndObserve(medium, details, craftingInventory, original, dispatchRef);
+            if (!(craftingInventory instanceof LargeInventoryCrafting largeInventory)) {
+                return gtnr$pushAndObserve(medium, details, craftingInventory, original, dispatchRef);
+            }
+            largeInventory.gtnr$setAssemblerSize(1);
+            boolean handleRemainders = medium instanceof AssemblerMatrix
+                && details instanceof DireCraftingPatternDetails
+                && details.isCraftable()
+                && !(finalOutput.isFakeCrafting() && finalOutput.isFinalPattern(details));
+            largeInventory.gtnr$setMatrixRemaindersHandledByCpu(handleRemainders);
+            try {
+                return gtnr$pushAndObserve(medium, details, craftingInventory, original, dispatchRef);
+            } finally {
+                largeInventory.gtnr$setMatrixRemaindersHandledByCpu(false);
+            }
         }
         if (context.isRejected()) return false;
         if (!(craftingInventory instanceof LargeInventoryCrafting largeInventory)) {
@@ -246,6 +268,32 @@ public abstract class MixinCraftingCPUCluster {
         if (!context.mediumStrategy()
             .isPatternBuffer()) this.remainingOperations = remaining;
         return true;
+    }
+
+    /** Keeps a surviving tool available for the next matrix handoff in the same CPU tick. */
+    @WrapOperation(
+        method = "executeCrafting",
+        at = @At(
+            value = "INVOKE",
+            target = "Lappeng/util/Platform;getContainerItem(Lnet/minecraft/item/ItemStack;)Lnet/minecraft/item/ItemStack;"),
+        require = 1)
+    private ItemStack gtnr$returnMatrixTool(ItemStack input, Operation<ItemStack> original,
+        @Local(name = "medium") ICraftingMedium medium, @Local(name = "details") ICraftingPatternDetails details) {
+        if (!(medium instanceof AssemblerMatrix matrix) || !(details instanceof DireCraftingPatternDetails)
+            || !details.isCraftable()) return original.call(input);
+
+        boolean reuseTool = DireCraftingPatternDetails.isReusableTool(input);
+        ItemStack remainder = original.call(input);
+        if (remainder == null || remainder.stackSize <= 0) return null;
+
+        IAEItemStack remainingItem = AEItemStack.create(remainder);
+        if (reuseTool && input.getItem() == remainder.getItem() && !finalOutput.isFinalOutput(remainingItem)) {
+            inventory.injectItems(remainingItem, Actionable.MODULATE);
+            postChange(remainingItem, machineSrc);
+            return null;
+        }
+        matrix.queueCraftingReturn(remainingItem);
+        return remainder;
     }
 
     /**
@@ -383,7 +431,8 @@ public abstract class MixinCraftingCPUCluster {
     @Unique
     private static boolean gtnr$isCompatiblePair(ICraftingPatternDetails details, ICraftingMedium medium,
         boolean quantumCpu) {
-        return (details instanceof DireCraftingPatternDetails && medium instanceof AssemblerMatrix)
+        return (details instanceof DireCraftingPatternDetails && !details.isCraftable()
+            && medium instanceof AssemblerMatrix)
             || (medium instanceof TileEntityOverloadedProvider provider && provider.supportsBatchCrafting(details))
             || (quantumCpu && medium instanceof SuperMTEHatchCraftingInputME
                 && !details.isCraftable()
