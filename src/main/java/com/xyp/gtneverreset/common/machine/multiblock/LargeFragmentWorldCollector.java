@@ -365,11 +365,6 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
     }
 
     @Override
-    public boolean supportsBatchMode() {
-        return false;
-    }
-
-    @Override
     public boolean supportsMachineModeSwitch() {
         return false;
     }
