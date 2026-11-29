@@ -9,6 +9,7 @@ import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.BottleInChaos;
 import com.xyp.gtneverreset.common.machine.multiblock.CatalyticReformerController;
+import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeCropBreeder;
@@ -156,6 +157,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.QuantumComputer.id,
                 "gtneverreset.quantum_computer",
                 StatCollector.translateToLocal("gtnr.machine.quantum_computer.name")));
+        // #tr gtnr.machine.gtl_quantum_computer.name
+        // # Quantum Research Computer
+        // # zh_CN 量子研究计算机
+        register(
+            GTNRItemList.GtlQuantumComputer,
+            new GtlQuantumComputerController(
+                GTNRMachineID.GtlQuantumComputer.id,
+                "gtneverreset.gtl_quantum_computer",
+                StatCollector.translateToLocal("gtnr.machine.gtl_quantum_computer.name")));
         // #tr gtnr.machine.assembler_matrix.name
         // # Assembler Matrix
         // # zh_CN 装配矩阵
