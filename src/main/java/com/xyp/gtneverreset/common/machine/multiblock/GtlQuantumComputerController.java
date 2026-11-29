@@ -93,8 +93,8 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
         .custom(Mods.GregTech.resourceDomain, "iconsets/EM_COMPUTER_ACTIVE");
     private static final CheckRecipeResult COMPUTING = SimpleCheckRecipeResult.ofSuccess("computing");
     // #tr GT5U.gui.text.recipe_result.gtnr_quantum_invalid_circuit
-    // # Insert an integrated circuit configured to 1–8.
-    // # zh_CN 请插入配置为 1–8 的集成电路。
+    // # Insert a programmable circuit set to number 1–8.
+    // # zh_CN 请放入编程电路，并将编程电路号设为 1–8。
     private static final CheckRecipeResult INVALID_CIRCUIT = SimpleCheckRecipeResult
         .ofFailure("gtnr_quantum_invalid_circuit");
     // #tr GT5U.gui.text.recipe_result.gtnr_quantum_no_coolant
@@ -435,8 +435,8 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
         long output = mMaxProgresstime > 0 ? point.computationPerTick() : 0;
         return new String[] {
             // #tr gtnr.machine.gtl_quantum_computer.scan_settings
-            // # Effective coil temperature %s K · Circuit %s
-            // # zh_CN 线圈有效温度 %s K · 电路配置 %s
+            // # Effective coil temperature %s K · Circuit number %s
+            // # zh_CN 线圈有效温度 %s K · 编程电路号 %s
             IGregTechDeviceInformation.encode(
                 "gtnr.machine.gtl_quantum_computer.scan_settings",
                 formatNumber(effectiveTemperature),
