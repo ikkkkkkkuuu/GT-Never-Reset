@@ -38,6 +38,7 @@ import gregtech.api.interfaces.IOutputHatchTransaction;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.util.GTUtility;
 import gregtech.common.tileentities.machines.outputme.base.MTEHatchOutputMEBase;
+import gregtech.common.tileentities.machines.outputme.util.AECacheCounter;
 
 /**
  * Composes the same native GT output providers used by the maximum-capacity ME bus and hatch.
@@ -158,6 +159,11 @@ public final class PatternMEOutput {
     public void load(NBTTagCompound tag) {
         items.loadCache(tag.getTagList("patternMEItemOutput", 10));
         fluids.loadCache(tag.getTagList("patternMEFluidOutput", 10));
+    }
+
+    /** Reports physical capacity only for the canonical, unfiltered pattern fluid destination. */
+    public static long getFluidOutputSpace(IOutputHatch hatch) {
+        return hatch instanceof FluidOutput output ? output.getPhysicalSpace() : 0;
     }
 
     /** Appends the shared product-output behavior to each input variant's existing tooltip. */
@@ -398,36 +404,56 @@ public final class PatternMEOutput {
         }
 
         public boolean storePartial(FluidStack stack, boolean simulate) {
-            IAEFluidStack input = AEFluidStack.create(stack);
+            int offered = (int) Math.min(stack.amount, getPhysicalSpace());
+            if (offered <= 0) return false;
+            IAEFluidStack input = AEFluidStack.create(stack)
+                .setStackSize(offered);
             fluids.storePartial(input, simulate);
-            stack.amount = (int) input.getStackSize();
+            stack.amount -= offered - (int) input.getStackSize();
             return stack.amount == 0;
+        }
+
+        private long getPhysicalSpace() {
+            return Math.max(0, fluids.getPhysicalSpace());
         }
     }
 
-    /** Fluid transaction keeps recipe simulations isolated from the persistent product cache. */
+    /** Keeps one staged amount per fluid identity without modifying the provider during simulation. */
     private final class FluidTransaction implements IOutputHatchTransaction {
 
-        private final Pending<IAEFluidStack> pending = new Pending<>(fluids);
+        private final AECacheCounter<GTUtility.FluidId> pending = new AECacheCounter<>();
+        private final long availableSpace = Math.max(0, fluids.getPhysicalSpace());
+        private boolean committed;
 
         public IOutputHatch getHatch() {
             return fluidOutput;
         }
 
         public boolean hasAvailableSpace() {
-            return pending.hasSpace();
+            return pending.getTotal() < availableSpace;
         }
 
         public boolean storePartial(GTUtility.FluidId id, @Nonnull FluidStack stack, long total, long perParallel) {
-            if (!pending.insert(AEFluidStack.create(stack))) return false;
-            stack.amount = 0;
+            if (committed) throw new IllegalStateException("Output transaction already committed");
+            int amount = (int) Math.min(stack.amount, availableSpace - pending.getTotal());
+            if (amount <= 0) return false;
+            pending.insert(id, amount);
+            stack.amount -= amount;
             return true;
         }
 
         public void complete(GTUtility.FluidId id) {}
 
         public void commit() {
-            pending.commit();
+            if (committed) throw new IllegalStateException("Output transaction already committed");
+            committed = true;
+            if (pending.isEmpty()) return;
+            pending.iterateAll(
+                (id, amount) -> fluids.addToCache(
+                    AEFluidStack.create(id.getFluidStack())
+                        .setStackSize(amount)));
+            fluids.updateLastInputTick();
+            markDirty.run();
         }
     }
 }
