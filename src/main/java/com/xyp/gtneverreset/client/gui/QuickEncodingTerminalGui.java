@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
@@ -196,9 +197,12 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private GuiImgButton pinStateButton;
     private ModeButton craftingModeButton;
     private ModeButton processing4ModeButton;
-    private CompactTerminalSwitchButton switchToCraftingButton;
     private InterfaceSearchButton fillSearchButton;
     private InterfaceSuffixButton appendSuffixButton;
+    private UploadToggleButton legacyUploadButton;
+    private UploadToggleButton routingUploadButton;
+    private CompactTerminalSwitchButton switchToCraftingButton;
+    private List<GuiButton> interfaceSettingButtons = List.of();
     private GuiTabButton craftingStatusButton;
     private RightEncodingButton encodeButton;
     private boolean initializedOnce;
@@ -280,16 +284,36 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         buttonList.add(processing4ModeButton);
         buttonList.add(encodeButton);
 
+        fillSearchButton = new InterfaceSearchButton();
+        buttonList.add(fillSearchButton);
+        appendSuffixButton = new InterfaceSuffixButton();
+        buttonList.add(appendSuffixButton);
+        // #tr gtnr.terminal.quick.legacy_auto_upload.detail
+        // # Use the interface search and Alt+Encode upload shortcuts
+        // # zh_CN 启用按接口搜索和 Alt+编码直接上传的快捷操作
+        legacyUploadButton = new UploadToggleButton(
+            ActionItems.ENCODE,
+            () -> ClientConfig.wirelessTerminal.legacyAutoUpload,
+            "gtnr.terminal.quick.legacy_auto_upload",
+            "gtnr.terminal.quick.legacy_auto_upload.detail");
+        buttonList.add(legacyUploadButton);
+        // #tr gtnr.terminal.quick.auto_open_pattern_routing.detail
+        // # Show the destination list when an encoded pattern reaches the output slot
+        // # zh_CN 编码样板进入输出槽后自动显示接收端列表
+        routingUploadButton = new UploadToggleButton(
+            ActionItems.HIGHLIGHT_INTERFACE,
+            () -> ClientConfig.wirelessTerminal.autoOpenPatternRouting,
+            "gtnr.terminal.quick.auto_open_pattern_routing",
+            "gtnr.terminal.quick.auto_open_pattern_routing.detail");
+        buttonList.add(routingUploadButton);
+        interfaceSettingButtons = List
+            .of(appendSuffixButton, fillSearchButton, legacyUploadButton, routingUploadButton);
         // #tr gtnr.tooltip.switch_to_crafting_terminal
         // # Switch to Wireless Crafting Terminal
         // # zh_CN 切换到无线合成终端
         switchToCraftingButton = new CompactTerminalSwitchButton(
             StatCollector.translateToLocal("gtnr.tooltip.switch_to_crafting_terminal"));
         buttonList.add(switchToCraftingButton);
-        fillSearchButton = new InterfaceSearchButton();
-        buttonList.add(fillSearchButton);
-        appendSuffixButton = new InterfaceSuffixButton();
-        buttonList.add(appendSuffixButton);
 
         craftingStatusButton = new GuiTabButton(0, 0, 2 + 11 * 16, GuiText.CraftingStatus.getLocal(), itemRender);
         craftingStatusButton.setHideEdge(13);
@@ -605,14 +629,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             button.yPosition = y;
             y += 18;
         }
-        if (appendSuffixButton != null) {
-            appendSuffixButton.xPosition = interfaceColumnX;
-            appendSuffixButton.yPosition = y;
-            y += 18;
-        }
-        if (fillSearchButton != null) {
-            fillSearchButton.xPosition = interfaceColumnX;
-            fillSearchButton.yPosition = y;
+        for (GuiButton button : interfaceSettingButtons) {
+            button.xPosition = interfaceColumnX;
+            button.yPosition = y;
             y += 18;
         }
         if (switchToCraftingButton != null) {
@@ -781,7 +800,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         interfaceTerminal.clearHighlight();
         pendingInterfaceSearch = interfaceSearch;
         pendingTargetSelectionTicks = 0;
-        pendingAutoPlace = interfaceSearch != null && payload.shouldEncode();
+        pendingAutoPlace = ClientConfig.wirelessTerminal.legacyAutoUpload && interfaceSearch != null
+            && payload.shouldEncode();
         Arrays.fill(patternScrollRows, 0);
         patternContainer.requestRecipeTransfer(payload);
         layoutPatternExtension();
@@ -941,7 +961,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
 
         pendingTargetSelectionTicks = 0;
-        if (pendingAutoPlace) patternContainer.requestPlaceEncodedPattern(target);
+        if (routesImportedPatternAutomatically()) patternContainer.requestPlaceEncodedPattern(target);
         pendingAutoPlace = false;
     }
 
@@ -1027,6 +1047,20 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             ConfigLoader.saveClient();
             return;
         }
+        if (button == legacyUploadButton) {
+            var settings = ClientConfig.wirelessTerminal;
+            settings.legacyAutoUpload = !settings.legacyAutoUpload;
+            if (!settings.legacyAutoUpload) pendingAutoPlace = false;
+            ConfigLoader.saveClient();
+            return;
+        }
+        if (button == routingUploadButton) {
+            var settings = ClientConfig.wirelessTerminal;
+            settings.autoOpenPatternRouting = !settings.autoOpenPatternRouting;
+            if (!settings.autoOpenPatternRouting) PatternRoutingPanel.INSTANCE.hide();
+            ConfigLoader.saveClient();
+            return;
+        }
         if (button == pinStateButton) {
             int craftingRows = patternContainer.craftingPinRowsSync.get();
             int playerRows = patternContainer.playerPinRowsSync.get();
@@ -1073,7 +1107,10 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         if (button == encodeButton) {
             pendingAutoPlace = false;
             InterfacePatternTarget target = interfaceTerminal.highlightedTarget();
-            if (isAltDown() && !isShiftKeyDown() && !isCtrlKeyDown() && target != null) {
+            if (ClientConfig.wirelessTerminal.legacyAutoUpload && target != null
+                && isAltDown()
+                && !isShiftKeyDown()
+                && !isCtrlKeyDown()) {
                 patternContainer.requestEncodeAndPlacePattern(target);
             } else if (isShiftKeyDown()) {
                 patternContainer.quickEncodeAndMoveToInventoryAction.send(isCtrlKeyDown());
@@ -1112,14 +1149,19 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) {
+        if (isOverRecipePoolPopup(mouseX, mouseY)) {
+            suppressExtensionVanillaClick(button);
+            super.mouseClicked(mouseX, mouseY, button);
+            return;
+        }
         if (ModList.AE2ConvenienceFeatures.isModLoaded()) layoutItemPanelSlots();
         currentMouseX = mouseX;
         currentMouseY = mouseY;
         draggedStorageSlots.clear();
         storageShiftDrag = false;
         if (button == 0 || button == 1) {
-            for (GuiButton settingButton : new GuiButton[] { fillSearchButton, appendSuffixButton }) {
-                if (settingButton == null || !settingButton.mousePressed(mc, mouseX, mouseY)) continue;
+            for (GuiButton settingButton : interfaceSettingButtons) {
+                if (!settingButton.mousePressed(mc, mouseX, mouseY)) continue;
                 settingButton.func_146113_a(mc.getSoundHandler());
                 interfaceSettingClickButton = button;
                 actionPerformed(settingButton);
@@ -1309,7 +1351,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
-        if (button == interfaceSettingClickButton) return;
+        if (button == interfaceSettingClickButton) {
+            return;
+        }
         if (draggingPatternScrollBar >= 0 && button == 0) {
             dragPatternScrollBar(mouseY);
             return;
@@ -1370,6 +1414,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     protected boolean mouseWheelEvent(int mouseX, int mouseY, int wheel) {
+        if (PatternRoutingPanel.INSTANCE.onWheel(this, mouseX, mouseY, wheel)) return true;
         if (ModList.AE2ConvenienceFeatures.isModLoaded()) layoutItemPanelSlots();
         if (isShiftKeyDown() && QuickTerminalRecipeTransferHandler.cycleRecipeIngredient(this, wheel)) return true;
         int patternSide = patternScrollSide(mouseX, mouseY, false);
@@ -1499,17 +1544,38 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     protected void keyTyped(char character, int key) {
+        if (PatternRoutingPanel.INSTANCE.onKey(this, character, key)) return;
         if (interfaceTerminal.handleSearchKey(character, key)) return;
         super.keyTyped(character, key);
     }
 
+    private boolean isOverRecipePoolPopup(int mouseX, int mouseY) {
+        return PatternRoutingPanel.INSTANCE.overlaps(this, mouseX, mouseY, 1, 1);
+    }
+
+    int routingRightEdge() {
+        return guiLeft + PATTERN_PANEL_X + PATTERN_PANEL_WIDTH + 4;
+    }
+
+    int routingLeftEdge() {
+        int edge = guiLeft + ITEM_PANEL_X - 4;
+        for (GuiButton button : storageButtons) edge = Math.min(edge, button.xPosition - 4);
+        return edge;
+    }
+
+    boolean routesImportedPatternAutomatically() {
+        return pendingAutoPlace && ClientConfig.wirelessTerminal.legacyAutoUpload;
+    }
+
     @Override
     public boolean isOverTextField(int mouseX, int mouseY) {
+        if (isOverRecipePoolPopup(mouseX, mouseY)) return false;
         return super.isOverTextField(mouseX, mouseY) || interfaceTerminal.isOverTextField(mouseX, mouseY);
     }
 
     @Override
     public ItemStack getHoveredStack() {
+        if (isOverRecipePoolPopup(currentMouseX, currentMouseY)) return null;
         if (isInsideInterfacePanel(currentMouseX, currentMouseY)) {
             return interfaceTerminal.isInsideViewport(currentMouseX, currentMouseY)
                 ? interfaceTerminal.getHoveredStack()
@@ -1520,7 +1586,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     public VirtualMESlot getVirtualMESlotUnderMouse() {
-        return isInsideInterfacePanel(currentMouseX, currentMouseY) ? null : super.getVirtualMESlotUnderMouse();
+        return isOverRecipePoolPopup(currentMouseX, currentMouseY)
+            || isInsideInterfacePanel(currentMouseX, currentMouseY) ? null : super.getVirtualMESlotUnderMouse();
     }
 
     private boolean isInsideInterfacePanel(int mouseX, int mouseY) {
@@ -1529,6 +1596,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     public void setTextFieldValue(String displayName, int mouseX, int mouseY, ItemStack stack) {
+        if (isOverRecipePoolPopup(mouseX, mouseY)) return;
         if (interfaceTerminal.isOverTextField(mouseX, mouseY)) {
             interfaceTerminal.setSearchFieldValue(displayName, mouseX, mouseY, stack);
         } else {
@@ -1549,8 +1617,19 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     public boolean hideItemPanelSlot(int x, int y, int width, int height) {
+        if (PatternRoutingPanel.INSTANCE.overlaps(this, x, y, width, height)) return true;
+        int buttonColumnHeight = switchToCraftingButton == null ? ySize
+            : Math.max(ySize, switchToCraftingButton.yPosition + switchToCraftingButton.height - guiTop);
         if (intersects(x, y, width, height, guiLeft, guiTop, xSize, ySize)
-            || intersects(x, y, width, height, guiLeft + BUTTON_COLUMN_X, guiTop, BUTTON_COLUMN_WIDTH, ySize)
+            || intersects(
+                x,
+                y,
+                width,
+                height,
+                guiLeft + BUTTON_COLUMN_X,
+                guiTop,
+                BUTTON_COLUMN_WIDTH,
+                buttonColumnHeight)
             || intersects(
                 x,
                 y,
@@ -1798,6 +1877,49 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
     }
 
+    private static final class UploadToggleButton extends GuiImgButton {
+
+        private final BooleanSupplier isOn;
+        private final String titleKey;
+        private final String detailKey;
+
+        private UploadToggleButton(ActionItems icon, BooleanSupplier isOn, String titleKey, String detailKey) {
+            super(0, 0, Settings.ACTIONS, icon);
+            this.isOn = isOn;
+            this.titleKey = titleKey;
+            this.detailKey = detailKey;
+        }
+
+        @Override
+        public void drawButton(Minecraft minecraft, int mouseX, int mouseY) {
+            if (!visible) return;
+            super.drawButton(minecraft, mouseX, mouseY);
+            drawRect(xPosition + 11, yPosition + 11, xPosition + 15, yPosition + 15, 0xFF30343C);
+            drawRect(
+                xPosition + 12,
+                yPosition + 12,
+                xPosition + 14,
+                yPosition + 14,
+                isOn.getAsBoolean() ? 0xFF74DA87 : 0xFFF17575);
+        }
+
+        @Override
+        public String getMessage() {
+            boolean on = isOn.getAsBoolean();
+            // #tr gtnr.terminal.quick.upload_toggle.on
+            // # Enabled
+            // # zh_CN 已开启
+            String enabled = StatCollector.translateToLocal("gtnr.terminal.quick.upload_toggle.on");
+            // #tr gtnr.terminal.quick.upload_toggle.off
+            // # Disabled
+            // # zh_CN 已关闭
+            String disabled = StatCollector.translateToLocal("gtnr.terminal.quick.upload_toggle.off");
+            String status = on ? EnumChatFormatting.GREEN + enabled : EnumChatFormatting.RED + disabled;
+            return StatCollector.translateToLocal(
+                titleKey) + "\n" + status + "\n" + EnumChatFormatting.GRAY + StatCollector.translateToLocal(detailKey);
+        }
+    }
+
     private static final class InterfaceSuffixButton extends GuiTabButton {
 
         private static final ResourceLocation ICONS = ModList.GTNeverReset
@@ -1938,6 +2060,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         @Override
         public String getMessage() {
+            if (!ClientConfig.wirelessTerminal.legacyAutoUpload) return super.getMessage();
             return super.getMessage() + "\n"
             // #tr gtnr.terminal.quick.encode_alt_upload
             // # Alt-click to encode and upload the pattern

@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -101,22 +102,17 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
             }
             IAEStack<?>[] outputs = crafting ? new IAEStack<?>[DualTerminalGuiObject.PATTERN_SLOT_COUNT]
                 : collectStacks(transferOutputs);
+            String recipeMap = recipe instanceof GTNEIDefaultHandler gt
+                ? PatternRecipeMap.nameForImport(gt.getRecipeMap())
+                : null;
             boolean hasInterchangeableInputs = hasInterchangeableInputs(recipeInputs, crafting);
-            boolean encode = (shift || isAltDown()) && !hasInterchangeableInputs;
+            boolean shortcut = recipeMap == null ? shift : GuiScreen.isShiftKeyDown();
+            boolean encode = (shortcut || isAltDown()) && !hasInterchangeableInputs;
 
             // GT-Never-Reset has one processing layout: every processing recipe is
             // transferred as 4x4, while crafting recipes keep their shaped 3x3 positions.
             terminal.transferRecipe(
-                new RecipeTransferPayload(
-                    crafting,
-                    encode,
-                    4,
-                    false,
-                    inputs,
-                    outputs,
-                    arcaneLayout,
-                    recipe instanceof GTNEIDefaultHandler gt ? PatternRecipeMap.nameForImport(gt.getRecipeMap())
-                        : null),
+                new RecipeTransferPayload(crafting, encode, 4, false, inputs, outputs, arcaneLayout, recipeMap),
                 interfaceSearch);
             lastRecipeInputs = new ArrayList<>(recipeInputs);
         } catch (RuntimeException | LinkageError failure) {

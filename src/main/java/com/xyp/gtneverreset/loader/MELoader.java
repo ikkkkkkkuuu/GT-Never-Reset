@@ -9,6 +9,7 @@ import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.me.ChatComponentInterfaceNameSuffix;
+import com.xyp.gtneverreset.common.me.routing.RecipeRoutingTasks;
 import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.AEApi;
@@ -18,6 +19,9 @@ public final class MELoader implements IContentLoader {
 
     @Override
     public void init() {
+        FMLCommonHandler.instance()
+            .bus()
+            .register(RecipeRoutingTasks.INSTANCE);
         if (!ModList.AE2ConvenienceFeatures.isModLoaded()) {
             FMLCommonHandler.instance()
                 .bus()
@@ -42,5 +46,6 @@ public final class MELoader implements IContentLoader {
     @Override
     public void serverStopped() {
         CraftingCompletionService.clear();
+        RecipeRoutingTasks.clear();
     }
 }
