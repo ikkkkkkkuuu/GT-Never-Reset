@@ -1657,6 +1657,7 @@ GT5U.gui.text.recipe_result.gtnr.catalytic_reformer.muffler_obstructed=Muffler e
 GT5U.gui.text.recipe_result.gtnr_quantum_invalid_circuit=Insert an integrated circuit configured to 1–8.
 GT5U.gui.text.recipe_result.gtnr_quantum_no_coolant=Insufficient Gelid Cryotheum
 GT5U.gui.text.recipe_result.gtnr_quantum_no_wireless_eu=Insufficient energy in the machine owner's wireless network
+GT5U.gui.text.recipe_result.gtnr_quantum_no_output_owner=Place the wireless computation output hatch with a player to bind its team.
 gtnr.machine.gtl_quantum_computer.scan_settings=Effective coil temperature %s K · Circuit %s
 gtnr.machine.gtl_quantum_computer.scan_computation=Output %s computation/t (%s CW/t configured)
 gtnr.machine.gtl_quantum_computer.scan_energy=Required wireless power %s EU/t

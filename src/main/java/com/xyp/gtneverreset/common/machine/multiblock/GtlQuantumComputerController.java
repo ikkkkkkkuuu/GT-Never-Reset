@@ -64,11 +64,13 @@ import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.IGTHatchAdder;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.common.WirelessComputationPacket;
 import gregtech.common.blocks.ItemMachines;
 import gregtech.common.misc.WirelessNetworkManager;
 import gtPlusPlus.core.fluids.GTPPFluids;
 import tectech.mechanics.dataTransport.QuantumDataPacket;
 import tectech.thing.metaTileEntity.hatch.MTEHatchDataOutput;
+import tectech.thing.metaTileEntity.hatch.MTEHatchWirelessComputationOutput;
 import tectech.util.CommonValues;
 
 @IMetaTileEntity.SkipGenerateName
@@ -79,6 +81,7 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
     private static final String PIECE = "main";
     private static final int OFFSET_X = 74, OFFSET_Y = 67, OFFSET_Z = 68;
     private static final String DATA_OUTPUT_KEY = "GT5U.MBTT.OutputData";
+    private static final String WIRELESS_OUTPUT_KEY = "GT5U.MBTT.WirelessComputationOutput";
     private static final String COOLANT_INPUT_KEY = "GT5U.MBTT.InputHatch";
     private static final int DATA_PERIOD = 20;
     private static final int PUBLISH_PHASE = (CommonValues.MOVE_AT + DATA_PERIOD - 1) % DATA_PERIOD;
@@ -102,6 +105,11 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
     // # zh_CN 机器所有者的无线电网电量不足
     private static final CheckRecipeResult NO_WIRELESS_EU = SimpleCheckRecipeResult
         .ofFailure("gtnr_quantum_no_wireless_eu");
+    // #tr GT5U.gui.text.recipe_result.gtnr_quantum_no_output_owner
+    // # Place the wireless computation output hatch with a player to bind its team.
+    // # zh_CN 请由玩家放置无线算力输出仓，以绑定所属队伍。
+    private static final CheckRecipeResult NO_OUTPUT_OWNER = SimpleCheckRecipeResult
+        .ofFailure("gtnr_quantum_no_output_owner");
 
     private static IStructureDefinition<GtlQuantumComputerController> createStructure() {
         ItemStack netherStarBlock = GTOreDictUnificator.get(OrePrefixes.block, Materials.NetherStar, 1);
@@ -117,6 +125,11 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
                         GtlQuantumComputerController::addDataOutput,
                         machine -> machine.dataOutput != null,
                         DATA_OUTPUT_KEY),
+                    hatch(
+                        MTEHatchWirelessComputationOutput.class,
+                        GtlQuantumComputerController::addDataOutput,
+                        machine -> machine.dataOutput != null,
+                        WIRELESS_OUTPUT_KEY),
                     hatch(
                         MTEHatchInput.class,
                         GtlQuantumComputerController::addCoolantInput,
@@ -251,7 +264,8 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
     public void collectTooltipStructureRequirements(List<StructureError> errors) {
         checkHatchExact(errors, Maintenance, 1);
         StructureTooltipHooks.onCheckHatchKeys(this, 0, 1, COOLANT_INPUT_KEY);
-        if (!StructureTooltipHooks.onCheckHatchKeys(this, 1, 1, DATA_OUTPUT_KEY) && dataOutput == null) {
+        if (!StructureTooltipHooks.onCheckHatchKeys(this, 1, 1, DATA_OUTPUT_KEY, WIRELESS_OUTPUT_KEY)
+            && dataOutput == null) {
             errors.add(StructureErrors.of("GT5U.gui.text.structure_error.missing_data_output_hatch"));
         }
     }
@@ -284,19 +298,37 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
         }
 
         updateOperatingPoint();
-        CheckRecipeResult result = !tile.isAllowedToWork() ? CheckRecipeResultRegistry.NO_RECIPE
-            : operatingPoint == null ? INVALID_CIRCUIT : payForTick(tile.getOwnerUuid());
+        IGregTechTileEntity wirelessOutput = dataOutput instanceof MTEHatchWirelessComputationOutput
+            ? dataOutput.getBaseMetaTileEntity()
+            : null;
+        CheckRecipeResult result = checkAndPayForTick(tile, wirelessOutput);
         setCheckRecipeResult(result);
         boolean running = result.wasSuccessful();
         setRunning(running);
 
-        int phase = MinecraftServer.getServer()
-            .getTickCounter() % DATA_PERIOD;
+        int serverTick = MinecraftServer.getServer()
+            .getTickCounter();
+        int phase = serverTick % DATA_PERIOD;
         if (running) {
             doRandomMaintenanceDamage();
             mProgresstime = (phase + DATA_PERIOD - PUBLISH_PHASE - 1) % DATA_PERIOD;
-            computationThisPeriod += operatingPoint.computationPerTick();
         }
+
+        if (wirelessOutput != null) {
+            computationThisPeriod = 0;
+            if (running) {
+                // The native output hatch repeats queued packets until its next transfer. Upload each paid tick once.
+                WirelessComputationPacket.enableWirelessNetWork(wirelessOutput);
+                WirelessComputationPacket
+                    .uploadData(wirelessOutput.getOwnerUuid(), operatingPoint.computationPerTick(), serverTick);
+            }
+        } else {
+            publishWiredOutput(tile, phase, running);
+        }
+    }
+
+    private void publishWiredOutput(IGregTechTileEntity tile, int phase, boolean running) {
+        if (running) computationThisPeriod += operatingPoint.computationPerTick();
         if (phase != PUBLISH_PHASE || computationThisPeriod == 0) return;
 
         // A TecTech packet supplies a per-tick rate for a whole period. Publish only paid computation,
@@ -324,7 +356,13 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
                 : null;
     }
 
-    private CheckRecipeResult payForTick(UUID owner) {
+    private CheckRecipeResult checkAndPayForTick(IGregTechTileEntity tile, IGregTechTileEntity wirelessOutput) {
+        if (!tile.isAllowedToWork()) return CheckRecipeResultRegistry.NO_RECIPE;
+        if (operatingPoint == null) return INVALID_CIRCUIT;
+        if (wirelessOutput != null) {
+            UUID outputOwner = wirelessOutput.getOwnerUuid();
+            if (outputOwner == null || outputOwner.equals(GTUtility.defaultUuid)) return NO_OUTPUT_OWNER;
+        }
         if (coolantInput == null || !coolantInput.isValid()) return NO_COOLANT;
         int liters = operatingPoint.coolantToDrain(coolantCredit);
         FluidStack available = coolantInput.getFluid();
@@ -332,6 +370,7 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
             && (available == null || available.getFluid() != GTPPFluids.Cryotheum || available.amount < liters)) {
             return NO_COOLANT;
         }
+        UUID owner = tile.getOwnerUuid();
         BigInteger energy = operatingPoint.energyPerTick();
         if (owner == null || !WirelessNetworkManager.addEUToGlobalEnergyMap(owner, energy.negate())) {
             return NO_WIRELESS_EU;
@@ -356,9 +395,12 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
     }
 
     private boolean addDataOutput(IGregTechTileEntity tile, int texture) {
-        if (dataOutput != null || !matchesHatch(tile.getMetaTileEntity(), MTEHatchDataOutput.class)) return false;
-        dataOutput = (MTEHatchDataOutput) tile.getMetaTileEntity();
+        IMetaTileEntity hatch = tile.getMetaTileEntity();
+        boolean wireless = matchesHatch(hatch, MTEHatchWirelessComputationOutput.class);
+        if (dataOutput != null || (!wireless && !matchesHatch(hatch, MTEHatchDataOutput.class))) return false;
+        dataOutput = (MTEHatchDataOutput) hatch;
         dataOutput.updateTexture(texture);
+        if (wireless) dataOutput.providePacket(null);
         return true;
     }
 

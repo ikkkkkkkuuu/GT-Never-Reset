@@ -1657,6 +1657,7 @@ GT5U.gui.text.recipe_result.gtnr.catalytic_reformer.muffler_obstructed=消声仓
 GT5U.gui.text.recipe_result.gtnr_quantum_invalid_circuit=请插入配置为 1–8 的集成电路。
 GT5U.gui.text.recipe_result.gtnr_quantum_no_coolant=极寒之凛冰不足
 GT5U.gui.text.recipe_result.gtnr_quantum_no_wireless_eu=机器所有者的无线电网电量不足
+GT5U.gui.text.recipe_result.gtnr_quantum_no_output_owner=请由玩家放置无线算力输出仓，以绑定所属队伍。
 gtnr.machine.gtl_quantum_computer.scan_settings=线圈有效温度 %s K · 电路配置 %s
 gtnr.machine.gtl_quantum_computer.scan_computation=当前产出 %s 算力/t（设定 %s CW/t）
 gtnr.machine.gtl_quantum_computer.scan_energy=所需无线供电 %s EU/t

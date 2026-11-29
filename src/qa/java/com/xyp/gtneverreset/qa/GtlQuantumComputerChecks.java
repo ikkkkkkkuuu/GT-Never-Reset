@@ -44,12 +44,16 @@ import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.util.AssemblyLineUtils;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTUtility;
+import gregtech.common.WirelessComputationPacket;
 import gregtech.common.misc.WirelessNetworkManager;
+import gregtech.common.misc.spaceprojects.SpaceProjectManager;
 import gtPlusPlus.core.fluids.GTPPFluids;
 import tectech.recipe.TecTechRecipeMaps;
 import tectech.thing.CustomItemList;
 import tectech.thing.metaTileEntity.hatch.MTEHatchDataInput;
 import tectech.thing.metaTileEntity.hatch.MTEHatchEnergyMulti;
+import tectech.thing.metaTileEntity.hatch.MTEHatchWirelessComputationInput;
+import tectech.thing.metaTileEntity.hatch.MTEHatchWirelessComputationOutput;
 import tectech.thing.metaTileEntity.multi.MTEResearchStation;
 
 @Mod(
@@ -73,7 +77,11 @@ public final class GtlQuantumComputerChecks {
     private MTEResearchStation researchStation;
     private MTEHatchInput coolant;
     private MTEHatchDataInput receiver;
-    private UUID owner;
+    private MTEHatchWirelessComputationOutput wirelessOutput;
+    private MTEHatchWirelessComputationInput wirelessReceiver, outsideReceiver;
+    private UUID owner, broadcastOwner;
+    private long wirelessComputationDownloaded;
+    private boolean fullWirelessPacket, outsideWirelessPacket, auditWireless;
     private BigInteger initialEnergy;
     private OperatingPoint operatingPoint;
     private int stage, stageTicks, menuTicks, frames, structureFrames;
@@ -110,10 +118,11 @@ public final class GtlQuantumComputerChecks {
             if (receiver.q != null && receiver.q.getContent() == operatingPoint.computation()) {
                 fullPacketReceived = true;
             }
+            observeWirelessOutput();
             int observationTicks = switch (stage) {
                 case 0 -> 120;
                 case 5 -> FUNDED_TICKS + 75;
-                case 8 -> 90;
+                case 14 -> 90;
                 default -> 45;
             };
             if (++stageTicks >= observationTicks) {
@@ -208,15 +217,83 @@ public final class GtlQuantumComputerChecks {
                 WirelessNetworkManager.setUserEU(owner, initialEnergy.multiply(BigInteger.TEN));
             }
             case 7 -> {
-                require(fullPacketReceived && controllerTile.isActive(), "Refilling coolant restores full output");
+                require(
+                    fullPacketReceived && controllerTile.isActive(),
+                    "Refilling coolant restores full wired output");
+                prepareWirelessHatches(player.worldObj);
+            }
+            case 8 -> {
+                require(
+                    computer.checkStructure(true, controllerTile),
+                    "The GTL computer forms with the native wireless output hatch");
+                verifyMixedOutputLimit(player.worldObj);
+                coolant.setFillableStack(new FluidStack(GTPPFluids.Cryotheum, COOLANT_SUPPLY));
+                WirelessNetworkManager.setUserEU(owner, initialEnergy);
+                controllerTile.enableWorking();
+            }
+            case 9 -> {
+                requireIdle("An ownerless wireless output cannot consume EU or coolant", COOLANT_SUPPLY);
+                require(
+                    !fullWirelessPacket && !outsideWirelessPacket,
+                    "An ownerless wireless output publishes no data");
+                wirelessOutput.getBaseMetaTileEntity()
+                    .setOwnerUuid(broadcastOwner);
+            }
+            case 10 -> {
+                require(
+                    fullWirelessPacket,
+                    "A native wireless input owned by a teammate receives the full per-tick computation");
+                require(
+                    !outsideWirelessPacket && receiver.q == null,
+                    "The controller owner's separate team and the wired receiver get none of the wireless data");
+                auditWireless = true;
+                wirelessReceiver.setRequiredComputation(0);
+                wirelessReceiver.setContents(null);
+                initialEnergy = operatingPoint.energy()
+                    .subtract(BigInteger.ONE);
+                WirelessNetworkManager.setUserEU(owner, initialEnergy);
+            }
+            case 11 -> {
+                // At most the last paid tick can remain in the native double buffer.
+                require(
+                    WirelessNetworkManager.getUserEU(owner)
+                        .equals(initialEnergy) && !controllerTile.isActive()
+                        && wirelessComputationDownloaded <= operatingPoint.computation(),
+                    "A wireless output with a one-EU shortfall publishes no excess data");
+                wirelessComputationDownloaded = 0;
+                WirelessNetworkManager.setUserEU(owner, operatingPoint.energy());
+            }
+            case 12 -> {
+                require(
+                    WirelessNetworkManager.getUserEU(owner)
+                        .signum() == 0 && !controllerTile.isActive()
+                        && wirelessComputationDownloaded == operatingPoint.computation()
+                        && wirelessOutput.q == null,
+                    "Exactly one paid tick reaches the native GTNH wireless network with no repeats");
+                require(
+                    WirelessComputationPacket.getPacketByUserId(broadcastOwner).wirelessEnabled,
+                    "The team network stays enabled when this producer runs out of EU");
+                wirelessComputationDownloaded = 0;
+                coolant.setFillableStack(null);
+                initialEnergy = operatingPoint.energy()
+                    .multiply(BigInteger.valueOf(FUNDED_TICKS));
+                WirelessNetworkManager.setUserEU(owner, initialEnergy);
+            }
+            case 13 -> {
+                requireIdle("An empty coolant input spends no EU with the wireless output installed", 0);
+                require(wirelessComputationDownloaded == 0, "An empty coolant input publishes no wireless computation");
+                auditWireless = false;
+                coolant.setFillableStack(new FluidStack(GTPPFluids.Cryotheum, COOLANT_SUPPLY));
+                WirelessNetworkManager.setUserEU(owner, initialEnergy.multiply(BigInteger.TEN));
+                wirelessReceiver.setRequiredComputation(operatingPoint.computation());
                 player.playerNetServerHandler.setPlayerLocation(132, 193, -128, 45, 23);
                 awaitingStructureScreenshot = true;
             }
-            case 8 -> {
+            case 14 -> {
                 require(structureCaptured, "The full GTL structure was captured in the running client");
                 player.playerNetServerHandler.setPlayerLocation(2.5, ORIGIN[1] + 2.5, -3.5, 32, 22);
             }
-            case 9 -> {
+            case 15 -> {
                 require(controllerTile.isActive(), "The GTL computer keeps running through structure capture");
                 computer.onRightclick(controllerTile, player, FRONT, 0.5F, 0.5F, 0.5F);
                 ready = true;
@@ -342,6 +419,56 @@ public final class GtlQuantumComputerChecks {
             outputFacing);
         holder.setInventorySlotContents(0, recipe.mResearchItem.copy());
         tile.setInventorySlotContents(researchStation.getControllerSlotIndex(), ItemList.Tool_DataStick.get(1));
+    }
+
+    private void prepareWirelessHatches(World world) {
+        controllerTile.disableWorking();
+        var outputPosition = position(computer.getExtendedFacing(), ORIGIN, -6, 0, 6);
+        var output = place(world, outputPosition, CustomItemList.dataOut_Wireless_Hatch.get(1), ForgeDirection.EAST);
+        output.setOwnerUuid(GTUtility.defaultUuid);
+        wirelessOutput = (MTEHatchWirelessComputationOutput) output.getMetaTileEntity();
+
+        broadcastOwner = UUID.randomUUID();
+        UUID teamMember = UUID.randomUUID();
+        SpaceProjectManager.checkOrCreateTeam(broadcastOwner);
+        SpaceProjectManager.putInTeam(teamMember, broadcastOwner);
+        wirelessReceiver = placeWirelessReceiver(world, 18, teamMember);
+        outsideReceiver = placeWirelessReceiver(world, 24, owner);
+        WirelessComputationPacket.enableWirelessNetWork(outsideReceiver.getBaseMetaTileEntity());
+    }
+
+    private MTEHatchWirelessComputationInput placeWirelessReceiver(World world, int x, UUID receiverOwner) {
+        var tile = place(world, new int[] { x, ORIGIN[1], 6 }, CustomItemList.dataIn_Wireless_Hatch.get(1), FRONT);
+        tile.setOwnerUuid(receiverOwner);
+        var hatch = (MTEHatchWirelessComputationInput) tile.getMetaTileEntity();
+        hatch.setRequiredComputation(operatingPoint.computation());
+        return hatch;
+    }
+
+    private void verifyMixedOutputLimit(World world) {
+        var spare = position(computer.getExtendedFacing(), ORIGIN, -1, 0, 1);
+        place(world, spare, CustomItemList.dataOut_Hatch.get(1), FRONT);
+        require(
+            !computer.checkStructure(true, controllerTile),
+            "One wired and one wireless output together prevent formation");
+        var casing = Casings.HighPowerCasing;
+        world.setBlock(spare[0], spare[1], spare[2], casing.getBlock(), casing.getBlockMeta(), 3);
+        require(computer.checkStructure(true, controllerTile), "Removing the extra wired output restores formation");
+    }
+
+    private void observeWirelessOutput() {
+        if (wirelessReceiver == null) return;
+        if (wirelessReceiver.q != null && wirelessReceiver.q.getContent() == operatingPoint.computation()) {
+            fullWirelessPacket = true;
+        }
+        if (outsideReceiver.q != null) outsideWirelessPacket = true;
+        if (auditWireless) {
+            wirelessComputationDownloaded += WirelessComputationPacket.downloadData(
+                broadcastOwner,
+                Long.MAX_VALUE,
+                MinecraftServer.getServer()
+                    .getTickCounter());
+        }
     }
 
     private void verifyOperatingPoints() throws ReflectiveOperationException {
