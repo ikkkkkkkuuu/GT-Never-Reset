@@ -35,6 +35,7 @@ import codechicken.nei.PositionedStack;
 import codechicken.nei.api.IOverlayHandler;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.StackInfo;
+import gregtech.api.recipe.RecipeMaps;
 import gregtech.common.items.ItemFluidDisplay;
 import gregtech.common.items.ItemIntegratedCircuit;
 import gregtech.nei.GTNEIDefaultHandler;
@@ -102,11 +103,15 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
             }
             IAEStack<?>[] outputs = crafting ? new IAEStack<?>[DualTerminalGuiObject.PATTERN_SLOT_COUNT]
                 : collectStacks(transferOutputs);
-            String recipeMap = recipe instanceof GTNEIDefaultHandler gt
-                ? PatternRecipeMap.nameForImport(gt.getRecipeMap())
-                : null;
+            String recipeMap = null;
+            boolean shortcut = shift;
+            if (recipe instanceof GTNEIDefaultHandler gt) {
+                recipeMap = PatternRecipeMap.nameForImport(gt.getRecipeMap());
+                shortcut = GuiScreen.isShiftKeyDown();
+            } else if ("smelting".equals(recipe.getOverlayIdentifier())) {
+                recipeMap = PatternRecipeMap.nameForImport(RecipeMaps.furnaceRecipes);
+            }
             boolean hasInterchangeableInputs = hasInterchangeableInputs(recipeInputs, crafting);
-            boolean shortcut = recipeMap == null ? shift : GuiScreen.isShiftKeyDown();
             boolean encode = (shortcut || isAltDown()) && !hasInterchangeableInputs;
 
             // GT-Never-Reset has one processing layout: every processing recipe is
