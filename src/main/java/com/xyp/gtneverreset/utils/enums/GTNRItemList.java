@@ -13,18 +13,6 @@ import gregtech.api.util.GTUtility;
 
 public enum GTNRItemList implements IItemContainer {
 
-    ChaosCriticalPhoton,
-    GravitationalLens,
-    BallLightningUpgradeChip,
-    WhiteDwarfMold_Ingot,
-    SwelegfyrUpgradeChip,
-    ChaosPrototypeProtocol,
-    ChaosCapacityTier1,
-    ChaosCapacityTier2,
-    ChaosCapacityTier3,
-    ChaosCapacityTier4,
-    ChaosCapacityTier5,
-
     VeinMiningPickaxe,
 
     ItemWirelessConnector,
@@ -43,8 +31,6 @@ public enum GTNRItemList implements IItemContainer {
     WirelessComputationCard,
     WildcardPattern,
     StableEndCrystal,
-    ChaosCredential,
-    ChaosStructureModule,
     AluminiumSulfateDust,
     Zsm5Plate,
 
@@ -83,7 +69,6 @@ public enum GTNRItemList implements IItemContainer {
     UniversalJointFactory,
     HadronCatalyticRefinery,
     CatalyticReformer,
-    BottleInChaos,
     QuantumComputer,
     AssemblerMatrix,
     SingularityDataHub,
@@ -107,7 +92,6 @@ public enum GTNRItemList implements IItemContainer {
     MEOutputAssembly,
     VaultPortHatch,
     MEDataAccessHatch,
-    ChaosCredentialHatch,
     FragmentDimensionHatch,
 
     StaticParallelControllerT1,

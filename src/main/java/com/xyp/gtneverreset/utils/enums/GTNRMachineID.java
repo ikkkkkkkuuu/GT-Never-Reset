@@ -12,7 +12,6 @@ public enum GTNRMachineID {
     LargeBeeBreeder(29405),
     LargeCropBreeder(29406),
     UniversalJointFactory(29407),
-    BottleInChaos(29408),
     StarCoreStripper(29409),
     HadronCatalyticRefinery(29410),
     MetalFormingSatelliteMkI(29411),
@@ -114,7 +113,6 @@ public enum GTNRMachineID {
     ThreadControllerT6(29561),
     ThreadControllerT7(29562),
     ThreadControllerT8(29563),
-    ChaosCredentialHatch(29564),
     FragmentDimensionHatch(29565),
     // 预留：29566–29599（34 个）。
     // endregion
