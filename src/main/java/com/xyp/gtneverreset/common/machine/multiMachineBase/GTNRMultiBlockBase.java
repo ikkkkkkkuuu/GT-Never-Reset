@@ -280,12 +280,19 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (!result.wasSuccessful()) return result;
             long eut = logic.getCalculatedEut();
             if (eut < 0 || !logic.canCommitInputs()) return CheckRecipeResultRegistry.INTERNAL_ERROR;
-            CheckRecipeResult inputResult = RecipeThreadInputPreflight.check(this, logic);
-            if (!inputResult.wasSuccessful()) return inputResult;
+            boolean nativeInputs = usesRecipeInputTransactions();
+            if (nativeInputs) {
+                CheckRecipeResult inputResult = RecipeThreadInputPreflight.check(this, logic);
+                if (!inputResult.wasSuccessful()) return inputResult;
+            }
             long eutLimit = availableThreadPower();
             if (eut > eutLimit) return CheckRecipeResultRegistry.insufficientPower(eut);
             RecipeThreadTask task = logic.createThreadTask(slot);
             if (!logic.commitInputs()) return CheckRecipeResultRegistry.INTERNAL_ERROR;
+            if (!nativeInputs) {
+                CheckRecipeResult startResult = logic.commitInternalInputs(task);
+                if (!startResult.wasSuccessful()) return startResult;
+            }
             committed = true;
             threadTasks.put(slot, task);
             pendingTask = task;
@@ -453,14 +460,14 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
 
     @Override
     public void startRecipeProcessing() {
-        super.startRecipeProcessing();
+        if (usesRecipeInputTransactions()) super.startRecipeProcessing();
         pendingTask = null;
     }
 
     @Override
     public void endRecipeProcessing() {
         try {
-            super.endRecipeProcessing();
+            if (usesRecipeInputTransactions()) super.endRecipeProcessing();
             if (pendingTask != null && !getCheckRecipeResult().wasSuccessful()) {
                 threadTasks.remove(pendingTask.getThread());
                 markDirty();
@@ -797,19 +804,23 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         lEUt = paused ? 0 : -usedThreadPower();
         mProgresstime = 0;
         mMaxProgresstime = 0;
-        if (!paused) {
-            int total = getTotalRecipeThreads();
-            for (RecipeThreadTask task : threadTasks.values()) {
-                if (task.getThread() < total && !task.isFinished()) {
-                    mProgresstime = task.getProgress();
-                    mMaxProgresstime = task.getDuration();
-                    break;
-                }
-            }
+        RecipeThreadTask displayed = getDisplayedRecipeThread();
+        if (displayed != null) {
+            mProgresstime = displayed.getProgress();
+            mMaxProgresstime = displayed.getDuration();
         }
         for (ParameterModuleHatch module : parameterModules) {
             module.setWorking(mMaxProgresstime > 0);
         }
+    }
+
+    protected final RecipeThreadTask getDisplayedRecipeThread() {
+        if (paused) return null;
+        int total = getTotalRecipeThreads();
+        for (RecipeThreadTask task : threadTasks.values()) {
+            if (task.getThread() < total && !task.isFinished()) return task;
+        }
+        return null;
     }
 
     @Override
@@ -864,6 +875,11 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     /** Read live; subclasses may derive this from items, modules or structure state. */
     public int getMaxRecipeThreads() {
         return 1;
+    }
+
+    /** Disable when the controller itself owns and commits all recipe inputs. */
+    protected boolean usesRecipeInputTransactions() {
+        return true;
     }
 
     public final int getTotalRecipeThreads() {

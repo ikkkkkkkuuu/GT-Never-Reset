@@ -12,7 +12,7 @@ public enum GTNRMachineID {
     LargeBeeBreeder(29405),
     LargeCropBreeder(29406),
     UniversalJointFactory(29407),
-    StarCoreStripper(29409),
+    ArcaneStarChart(29409),
     HadronCatalyticRefinery(29410),
     MetalFormingSatelliteMkI(29411),
     MetalFormingSatelliteMkII(29412),

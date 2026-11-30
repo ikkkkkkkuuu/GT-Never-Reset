@@ -61,7 +61,7 @@ public enum GTNRItemList implements IItemContainer {
     AssemblySatelliteMkII,
     AssemblySatelliteMkIII,
     AssemblySatelliteMkIV,
-    StarCoreStripper,
+    ArcaneStarChart,
     LargeFragmentWorldCollector,
     LargeOreProcessor,
     LargeFurnace,

@@ -6,6 +6,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
+import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
@@ -22,7 +23,6 @@ import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantControll
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
-import com.xyp.gtneverreset.common.machine.multiblock.StarCoreStripper;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -54,15 +54,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.LargeFragmentWorldCollector.id,
                 "gtneverreset.large_fragment_world_collector",
                 StatCollector.translateToLocal("gtnr.machine.large_fragment_world_collector.name")));
-        // #tr gtnr.machine.star_core_stripper.name
-        // # Star Core Stripper
-        // # zh_CN 星核剥离装置
+        // #tr gtnr.machine.arcane_star_chart.name
+        // # Arcanic Astrograph
+        // # zh_CN 奥术星图
         register(
-            GTNRItemList.StarCoreStripper,
-            new StarCoreStripper(
-                GTNRMachineID.StarCoreStripper.id,
-                "gtneverreset.star_core_stripper",
-                StatCollector.translateToLocal("gtnr.machine.star_core_stripper.name")));
+            GTNRItemList.ArcaneStarChart,
+            new ArcaneStarChartController(
+                GTNRMachineID.ArcaneStarChart.id,
+                "gtneverreset.arcane_star_chart",
+                StatCollector.translateToLocal("gtnr.machine.arcane_star_chart.name")));
         // #tr gtnr.machine.large_ore_processor.name
         // # Large Ore Processor
         // # zh_CN 大型矿石处理机

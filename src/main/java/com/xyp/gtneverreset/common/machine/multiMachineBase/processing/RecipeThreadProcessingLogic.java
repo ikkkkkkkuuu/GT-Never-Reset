@@ -12,6 +12,7 @@ import com.xyp.gtneverreset.common.me.MERecipeFluidStack;
 
 import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.recipe.check.CheckRecipeResult;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.OverclockCalculator;
 import gregtech.api.util.ParallelHelper;
@@ -77,9 +78,18 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
             getCalculatedEut(),
             Math.max(1, getDuration()),
             Math.max(1, getCurrentParallels()),
-            new RecipeThreadOutputs(getOutputItems(), getOutputFluids()),
+            createThreadOutputs(),
             getThreadOverclockSettings(),
             getThreadStation());
+    }
+
+    protected RecipeThreadOutputs createThreadOutputs() {
+        return new RecipeThreadOutputs(getOutputItems(), getOutputFluids());
+    }
+
+    /** Commits controller-owned inputs for machines whose recipes do not use native input transactions. */
+    public CheckRecipeResult commitInternalInputs(RecipeThreadTask task) {
+        return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
     protected RecipeThreadTask.OverclockSettings getThreadOverclockSettings() {
