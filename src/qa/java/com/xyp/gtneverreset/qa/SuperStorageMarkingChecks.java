@@ -44,6 +44,8 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.api.util.GTRecipe;
 
 /** Opens the real stocking bus/hatch GUIs and verifies mark slots through native click and drag paths. */
 @Mod(
@@ -160,6 +162,7 @@ public final class SuperStorageMarkingChecks {
                 require(
                     extracted != null && extracted.getStackSize() == EXTERNAL_LAVA_EXTRACTION,
                     "another ME consumer removes 250 million mB of lava");
+                verifyLongRecipeDebit(player.worldObj);
                 serverHatch.updateInformationSlot(1);
                 acknowledged = 11;
             }
@@ -167,6 +170,64 @@ public final class SuperStorageMarkingChecks {
             failure = error;
             finish(error);
         }
+    }
+
+    private void verifyLongRecipeDebit(World world) throws Exception {
+        int parallel = 60;
+        int perRecipe = 50_000_000;
+        long consumed = (long) parallel * perRecipe;
+        long stocked = INITIAL_LAVA - EXTERNAL_LAVA_EXTRACTION;
+        var source = new BaseActionSource();
+        var request = AEFluidStack.create(new FluidStack(FluidRegistry.LAVA, 1))
+            .setStackSize(Long.MAX_VALUE);
+        var storage = serverHatch.getProxy()
+            .getStorage()
+            .getFluidInventory();
+        var controllerTile = new BaseMetaTileEntity();
+        controllerTile.setWorldObj(world);
+        controllerTile.setInitialValuesAsNBT(null, (short) GTNRMachineID.UniversalJointFactory.id);
+        var controller = (MTEMultiBlockBase) controllerTile.getMetaTileEntity();
+        ItemStack[] items = { new ItemStack(Items.clay_ball, parallel) };
+        var recipe = new GTRecipe(
+            false,
+            new ItemStack[] { new ItemStack(Items.clay_ball) },
+            new ItemStack[] { new ItemStack(Items.brick) },
+            null,
+            null,
+            null,
+            null,
+            null,
+            new FluidStack[] { new FluidStack(FluidRegistry.LAVA, perRecipe) },
+            null,
+            20,
+            8,
+            0);
+        serverHatch.startRecipeProcessing();
+        try {
+            FluidStack[] fluids = serverHatch.getStoredFluids();
+            require(recipe.maxParallelCalculatedByInputs(parallel, fluids, items) == parallel, "GT matches long stock");
+            recipe.consumeInput(parallel, fluids, items);
+            require(
+                storage.extractItems(request, Actionable.SIMULATE, source)
+                    .getStackSize() == stocked,
+                "stocking hatch defers the long debit until settlement");
+        } finally {
+            require(
+                serverHatch.endRecipeProcessing(controller)
+                    .wasSuccessful(),
+                "long stocking hatch settlement");
+        }
+        require(
+            storage.extractItems(request, Actionable.SIMULATE, source)
+                .getStackSize() == stocked - consumed,
+            "stocking hatch debits exactly three billion mB");
+        require(
+            storage.injectItems(
+                request.copy()
+                    .setStackSize(consumed),
+                Actionable.MODULATE,
+                source) == null,
+            "restore fixture stock for the availability view");
     }
 
     @SubscribeEvent

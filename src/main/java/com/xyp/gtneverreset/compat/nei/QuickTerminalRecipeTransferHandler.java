@@ -77,7 +77,7 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
                 ? retainSupportedNonConsumables(namedInputs)
                 : namedInputs;
             List<Ingredient<?>> transferOutputs = TerminalRecipeIngredients
-                .outputs(recipe, recipeIndex, useOtherStacks(recipe));
+                .outputs(recipe, recipeIndex, useAllRecipeResults(recipe));
             if (!crafting) {
                 if (terminal.shouldCombine()) {
                     transferInputs = TerminalRecipeIngredients.compress(transferInputs);
@@ -165,7 +165,7 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
         return "crafting".equals(identifier) || "crafting2x2".equals(identifier);
     }
 
-    private static boolean useOtherStacks(IRecipeHandler recipe) {
+    private static boolean useAllRecipeResults(IRecipeHandler recipe) {
         String identifier = recipe.getOverlayIdentifier();
         return !"smelting".equals(identifier) && !"brewing".equals(identifier);
     }

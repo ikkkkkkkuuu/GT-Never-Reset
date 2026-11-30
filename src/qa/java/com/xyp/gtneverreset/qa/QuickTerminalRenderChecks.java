@@ -815,6 +815,9 @@ public final class QuickTerminalRenderChecks {
 
     private void checkPanelLayoutClient(Minecraft minecraft) throws Exception {
         if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        if (minecraft.thePlayer.openContainer != terminal.inventorySlots) {
+            throw new AssertionError("the embedded interface replaced the active terminal container");
+        }
         Object itemPanel = field(QuickEncodingTerminalGui.class, "itemPanel").get(terminal);
         Object patternPanel = field(QuickEncodingTerminalGui.class, "patternPanel").get(terminal);
         Object interfacePanel = field(QuickEncodingTerminalGui.class, "interfacePanel").get(terminal);

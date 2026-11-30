@@ -31,7 +31,12 @@ public final class ModernNonCellRecipes {
             .duration(24 * SECONDS)
             .eut(RECIPE_LV)
             .addTo(GTNRRecipeMaps.MODERN_CHEMICAL_RECIPES);
-        FluidContainerRecipeConverter
-            .convertRecipes(RecipeMaps.centrifugeRecipes, GTNRRecipeMaps.MODERN_CENTRIFUGE_RECIPES, 2, 6, 1, 6);
+        FluidContainerRecipeConverter.convertRecipes(
+            RecipeMaps.centrifugeRecipes,
+            GTNRRecipeMaps.MODERN_CENTRIFUGE_RECIPES,
+            2,
+            GTNRRecipeMaps.MODERN_CENTRIFUGE_ITEM_OUTPUTS,
+            1,
+            6);
     }
 }

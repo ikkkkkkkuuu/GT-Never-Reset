@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui.InterfacePatternRows;
@@ -14,6 +15,7 @@ import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui.InterfaceRowFilt
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui.InterfaceViewport;
 
 import appeng.client.gui.implementations.GuiInterfaceTerminal;
+import appeng.container.implementations.ContainerInterfaceTerminal;
 import appeng.tile.inventory.AppEngInternalInventory;
 
 @Mixin(value = GuiInterfaceTerminal.class, remap = false)
@@ -21,6 +23,27 @@ public abstract class InterfaceTerminalViewportMixin {
 
     @Shadow
     private int viewHeight;
+
+    // The embedded panel shares the outer terminal's window and inventory layout.
+    @WrapOperation(
+        method = { "updateLayout", "drawBG" },
+        at = @At(
+            value = "INVOKE",
+            target = "Lappeng/container/implementations/ContainerInterfaceTerminal;getToolboxSize()I"),
+        require = 2)
+    private int toolboxSize(ContainerInterfaceTerminal container, Operation<Integer> original) {
+        return (Object) this instanceof InterfaceRowFilter ? 0 : original.call(container);
+    }
+
+    @ModifyExpressionValue(
+        method = "drawEntry",
+        at = @At(
+            value = "FIELD",
+            target = "Lappeng/client/gui/implementations/GuiInterfaceTerminal$InterfaceTerminalEntry;hasUpgrades:Z"),
+        require = 2)
+    private boolean supportsInlineUpgrades(boolean hasUpgrades) {
+        return hasUpgrades && !((Object) this instanceof InterfaceRowFilter);
+    }
 
     @WrapOperation(
         method = "drawViewport",

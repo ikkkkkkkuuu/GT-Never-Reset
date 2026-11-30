@@ -48,14 +48,16 @@ final class TerminalRecipeIngredients {
         return ingredients;
     }
 
-    static List<Ingredient<?>> outputs(IRecipeHandler recipe, int index, boolean includeOther) {
-        List<PositionedStack> stacks = new ArrayList<>();
-        PositionedStack result = recipe.getResultStack(index);
-        if (result != null) stacks.add(result);
-        if (includeOther && !isThaumcraft(recipe.getOverlayIdentifier())) {
-            stacks.addAll(safeList(recipe.getOtherStacks(index)));
+    static List<Ingredient<?>> outputs(IRecipeHandler recipe, int index, boolean allResults) {
+        boolean thaumcraft = isThaumcraft(recipe.getOverlayIdentifier());
+        List<PositionedStack> stacks;
+        if (allResults && !thaumcraft) {
+            stacks = safeList(recipe.getResultStacks(index));
+        } else {
+            PositionedStack result = recipe.getResultStack(index);
+            stacks = result == null ? List.of() : List.of(result);
         }
-        return collect(stacks, isThaumcraft(recipe.getOverlayIdentifier()), positioned -> positioned.item);
+        return collect(stacks, thaumcraft, positioned -> positioned.item);
     }
 
     static List<ItemStack> inputAlternatives(PositionedStack positioned) {
