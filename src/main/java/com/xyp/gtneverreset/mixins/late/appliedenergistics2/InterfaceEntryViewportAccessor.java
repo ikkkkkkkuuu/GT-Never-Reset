@@ -8,4 +8,7 @@ public interface InterfaceEntryViewportAccessor {
 
     @Accessor("rowSize")
     int getRowSize();
+
+    @Accessor("dispY")
+    void gtnr$setDisplayY(int y);
 }

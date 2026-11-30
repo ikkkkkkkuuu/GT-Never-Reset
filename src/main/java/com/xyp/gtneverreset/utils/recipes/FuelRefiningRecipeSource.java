@@ -21,7 +21,7 @@ import gregtech.api.util.GTRecipeBuilder;
 import gtPlusPlus.core.fluids.GTPPFluids;
 import gtPlusPlus.core.material.MaterialsElements;
 
-/** Fuel formulas shared by the Bottled Chaos and Platinum Gate recipe maps. */
+/** Rocket fuel and naquadah fuel formulas for the Platinum Gate recipe maps. */
 public final class FuelRefiningRecipeSource {
 
     private FuelRefiningRecipeSource() {}

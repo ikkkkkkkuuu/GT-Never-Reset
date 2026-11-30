@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.qa;
 
+import java.awt.Point;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -33,6 +34,7 @@ import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
@@ -75,14 +77,19 @@ import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ITerminalHost;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.IInterfaceViewable;
 import appeng.client.gui.AEBaseGui;
 import appeng.client.gui.IInterfaceTerminalPostUpdate;
 import appeng.client.gui.implementations.GuiInterfaceTerminal;
+import appeng.client.gui.implementations.GuiMEMonitorable;
 import appeng.client.gui.implementations.GuiPatternTerm;
+import appeng.client.gui.slots.VirtualMEMonitorableSlot;
 import appeng.client.gui.widgets.GuiScrollbar;
 import appeng.client.gui.widgets.MEGuiTextField;
 import appeng.container.implementations.ContainerInterfaceTerminal;
+import appeng.container.slot.AppEngSlot;
+import appeng.container.slot.SlotRestrictedInput;
 import appeng.core.AEConfig;
 import appeng.core.sync.packets.PacketInterfaceTerminalUpdate;
 import appeng.core.sync.packets.PacketInterfaceTerminalUpdate.PacketEntry;
@@ -133,6 +140,7 @@ public final class QuickTerminalRenderChecks {
     private static final int SCROLL_MODE = 8;
     private static final int RECIPE_POOL_MODE = 9;
     private static final int FLUID_PROVIDER_MODE = 10;
+    private static final int PANEL_LAYOUT_MODE = 11;
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -145,7 +153,12 @@ public final class QuickTerminalRenderChecks {
     private volatile List<List<PacketEntry>> updates;
     private volatile Throwable failure;
     private volatile int recipePoolFixtureStep;
+    private volatile int panelLayoutFixtureStep;
     private TileWireless recipePoolAccess;
+    private TileDrive panelLayoutDrive;
+    private TileInterface panelLayoutInterface;
+    private PanelLayout savedItemLayout;
+    private PanelLayout savedPatternLayout;
     private final List<TileEntityPackagedProvider> fluidRoutingProviders = new ArrayList<>();
     private TileEntityOverloadedProvider overloadedProvider;
     private final List<TileInterface> matchingInterfaces = new ArrayList<>();
@@ -199,6 +212,10 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == FLUID_PROVIDER_MODE) {
                 checkFluidProviderServer(player);
+                return;
+            }
+            if (mode == PANEL_LAYOUT_MODE) {
+                checkPanelLayoutServer(player);
                 return;
             }
             if (provider == null) {
@@ -357,7 +374,9 @@ public final class QuickTerminalRenderChecks {
                         + ", client step "
                         + step
                         + ", recipe pool fixture step "
-                        + recipePoolFixtureStep);
+                        + recipePoolFixtureStep
+                        + ", panel layout fixture step "
+                        + panelLayoutFixtureStep);
             }
             if (NEO_ECO_QA) {
                 if (++frames >= 8) {
@@ -375,6 +394,13 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == FLUID_PROVIDER_MODE) {
                 checkFluidProviderClient(mc);
+                return;
+            }
+            if (mode == PANEL_LAYOUT_MODE) {
+                if (++frames >= 8) {
+                    frames = 0;
+                    checkPanelLayoutClient(mc);
+                }
                 return;
             }
             if (updates == null) return;
@@ -453,17 +479,7 @@ public final class QuickTerminalRenderChecks {
                 }
                 var search = (MEGuiTextField) field(GuiInterfaceTerminal.class, "searchFieldOutputs").get(embedded);
                 search.setText(new ItemStack(Items.stick).getDisplayName());
-                var packet = new PacketInterfaceTerminalUpdate();
-                for (int id = 1; id <= SCROLL_ENTRIES; id++) {
-                    var items = new NBTTagList();
-                    items.appendTag(pattern(id).writeToNBT(new NBTTagCompound()));
-                    for (int slot = 1; slot < SLOTS_PER_ROW; slot++) items.appendTag(new NBTTagCompound());
-                    packet.addNewEntry(id, "QA Scroll " + id, true)
-                        .setTerminalVisible(true)
-                        .setSupportedStackTypes(provider.getSupportedStackTypes())
-                        .setItems(1, SLOTS_PER_ROW, SLOTS_PER_ROW, items);
-                }
-                terminal.postUpdate(commands(packet), PacketInterfaceTerminalUpdate.CLEAR_ALL_BIT);
+                seedInterfaceScrollRows(terminal, provider.getSupportedStackTypes());
             }
             case 1 -> {
                 assertPatternTarget(embedded, slotX, firstRowY, 1);
@@ -505,6 +521,21 @@ public final class QuickTerminalRenderChecks {
                 finish(null);
             }
         }
+    }
+
+    private static void seedInterfaceScrollRows(IInterfaceTerminalPostUpdate terminal, IAEStackType<?>[] stackTypes)
+        throws Exception {
+        var packet = new PacketInterfaceTerminalUpdate();
+        for (int id = 1; id <= SCROLL_ENTRIES; id++) {
+            var items = new NBTTagList();
+            items.appendTag(pattern(id).writeToNBT(new NBTTagCompound()));
+            for (int slot = 1; slot < SLOTS_PER_ROW; slot++) items.appendTag(new NBTTagCompound());
+            packet.addNewEntry(id, "QA Scroll " + id, true)
+                .setTerminalVisible(true)
+                .setSupportedStackTypes(stackTypes)
+                .setItems(1, SLOTS_PER_ROW, SLOTS_PER_ROW, items);
+        }
+        terminal.postUpdate(commands(packet), PacketInterfaceTerminalUpdate.CLEAR_ALL_BIT);
     }
 
     private static void assertPatternTarget(Object embedded, int x, int y, long expectedEntry) throws Exception {
@@ -688,6 +719,546 @@ public final class QuickTerminalRenderChecks {
             throw new AssertionError("incorrect fluid routing eligibility for " + row);
         }
     }
+
+    private void checkPanelLayoutServer(EntityPlayerMP player) {
+        if (recipePoolAccess == null) {
+            World world = player.worldObj;
+            int x = (int) Math.floor(player.posX) + 2;
+            int y = (int) Math.floor(player.posY) + 1;
+            int z = (int) Math.floor(player.posZ);
+            var definitions = AEApi.instance()
+                .definitions();
+            var blocks = definitions.blocks();
+            placeFixtureBlock(
+                world,
+                x,
+                y,
+                z,
+                blocks.energyCellCreative()
+                    .maybeStack(1)
+                    .get());
+            placeFixtureBlock(
+                world,
+                x - 1,
+                y,
+                z,
+                blocks.wireless()
+                    .maybeStack(1)
+                    .get());
+            recipePoolAccess = (TileWireless) world.getTileEntity(x - 1, y, z);
+            recipePoolAccess.setOrientation(ForgeDirection.WEST, ForgeDirection.UP);
+            placeFixtureBlock(
+                world,
+                x + 1,
+                y,
+                z,
+                blocks.drive()
+                    .maybeStack(1)
+                    .get());
+            panelLayoutDrive = (TileDrive) world.getTileEntity(x + 1, y, z);
+            panelLayoutDrive.getInternalInventory()
+                .setInventorySlotContents(
+                    0,
+                    definitions.items()
+                        .cell1k()
+                        .maybeStack(1)
+                        .get());
+            placeFixtureBlock(
+                world,
+                x,
+                y,
+                z + 1,
+                blocks.iface()
+                    .maybeStack(1)
+                    .get());
+            panelLayoutInterface = (TileInterface) world.getTileEntity(x, y, z + 1);
+            return;
+        }
+        if (panelLayoutFixtureStep == 0) {
+            if (++networkTicks > 240) throw new AssertionError("panel layout fixture network did not activate");
+            if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
+                || !panelLayoutDrive.getProxy()
+                    .isActive()
+                || !panelLayoutInterface.getProxy()
+                    .isActive())
+                return;
+            var storage = recipePoolAccess.getGrid()
+                .<IStorageGrid>getCache(IStorageGrid.class)
+                .getItemInventory();
+            var source = new PlayerSource(player, recipePoolAccess);
+            if (storage.injectItems(AEItemStack.create(new ItemStack(Items.iron_ingot, 7)), Actionable.MODULATE, source)
+                != null) {
+                throw new AssertionError("iron did not enter the panel layout fixture storage");
+            }
+            panelLayoutInterface.getInterfaceDuality()
+                .getPatterns()
+                .setInventorySlotContents(0, pattern(7));
+            player.inventory.setInventorySlotContents(2, new ItemStack(Items.flint, 3));
+            var container = openFixtureTerminal(player, "Panel layout QA");
+            encodedPatterns(container).setInventorySlotContents(0, blankPattern());
+            container.detectAndSendChanges();
+            panelLayoutFixtureStep = 1;
+        } else if (panelLayoutFixtureStep == 2 || panelLayoutFixtureStep == 3) {
+            ItemStack installed = panelLayoutInterface.getInterfaceDuality()
+                .getPatterns()
+                .getStackInSlot(0);
+            boolean reinserted = ItemStack.areItemStacksEqual(pattern(7), installed);
+            if (panelLayoutFixtureStep == 2 && reinserted) panelLayoutFixtureStep = 3;
+            if (panelLayoutFixtureStep == 3 && !reinserted) {
+                throw new AssertionError("a stray click removed the reinserted pattern from its real interface");
+            }
+        } else if (panelLayoutFixtureStep == 4 && player.openContainer == player.inventoryContainer) {
+            WirelessTerminalSession.open(player, 0, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
+            panelLayoutFixtureStep = 5;
+        }
+    }
+
+    private void checkPanelLayoutClient(Minecraft minecraft) throws Exception {
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        Object itemPanel = field(QuickEncodingTerminalGui.class, "itemPanel").get(terminal);
+        Object patternPanel = field(QuickEncodingTerminalGui.class, "patternPanel").get(terminal);
+        Object interfacePanel = field(QuickEncodingTerminalGui.class, "interfacePanel").get(terminal);
+        var itemLayout = panelLayout(itemPanel);
+        var patternLayout = panelLayout(patternPanel);
+        switch (step) {
+            case 0 -> {
+                if (findFixtureStorageSlot(terminal, false) == null) return;
+                screenshot("panel-layout-default");
+                int centerX = terminal.getGuiLeft();
+                int centerY = terminal.getGuiTop();
+                int itemDeltaY = itemLayout.y() >= 12 ? -12 : 12;
+                int patternDeltaY = patternLayout.y() >= 12 ? -12 : 12;
+                dragPanel(terminal, itemPanel, -14, itemDeltaY);
+                assertPanelMove(itemLayout, panelLayout(itemPanel), -14, itemDeltaY);
+                assertUnchangedPanel(patternLayout, patternPanel);
+                dragPanel(terminal, patternPanel, 14, patternDeltaY);
+                assertPanelMove(patternLayout, panelLayout(patternPanel), 14, patternDeltaY);
+                var movedItemLayout = panelLayout(itemPanel);
+                assertPanelMove(itemLayout, movedItemLayout, -14, itemDeltaY);
+
+                var movedPatternLayout = panelLayout(patternPanel);
+                zoomPanel(terminal, itemPanel, -1);
+                if (panelLayout(itemPanel).scale() >= movedItemLayout.scale()) {
+                    throw new AssertionError("the storage panel did not shrink");
+                }
+                assertUnchangedPanel(movedPatternLayout, patternPanel);
+                var shrunkItemLayout = panelLayout(itemPanel);
+                zoomPanel(terminal, patternPanel, 1);
+                if (panelLayout(patternPanel).scale() <= movedPatternLayout.scale()) {
+                    throw new AssertionError("the pattern panel did not grow");
+                }
+                assertUnchangedPanel(shrunkItemLayout, itemPanel);
+                var grownPatternLayout = panelLayout(patternPanel);
+                assertStoragePanelOverlap(terminal, itemPanel);
+                assertUnchangedPanel(shrunkItemLayout, itemPanel);
+                assertUnchangedPanel(grownPatternLayout, patternPanel);
+
+                assertPanelScale(interfacePanel, 1.0F);
+                for (int tick = 0; tick < 2; tick++) {
+                    float previousScale = panelScale(interfacePanel);
+                    zoomPanel(terminal, interfacePanel, 1);
+                    if (panelScale(interfacePanel) <= previousScale) {
+                        throw new AssertionError("the central panel grip did not zoom above " + previousScale);
+                    }
+                    assertUnchangedPanel(shrunkItemLayout, itemPanel);
+                    assertUnchangedPanel(grownPatternLayout, patternPanel);
+                }
+                zoomPanel(terminal, interfacePanel, -1);
+                zoomPanel(terminal, interfacePanel, -1);
+                assertPanelScale(interfacePanel, 1.0F);
+                assertUnchangedPanel(shrunkItemLayout, itemPanel);
+                assertUnchangedPanel(grownPatternLayout, patternPanel);
+
+                savedItemLayout = zoomPanelToMinimum(terminal, itemPanel);
+                assertUnchangedPanel(grownPatternLayout, patternPanel);
+                savedPatternLayout = zoomPanelToMinimum(terminal, patternPanel);
+                assertUnchangedPanel(savedItemLayout, itemPanel);
+                assertPanelScale(interfacePanel, 1.0F);
+                if (terminal.getGuiLeft() != centerX || terminal.getGuiTop() != centerY) {
+                    throw new AssertionError("moving or scaling a floating panel shifted the central terminal");
+                }
+                var previousCenter = interfacePanelCenter(terminal, interfacePanel);
+                zoomToMinimum(terminal, interfacePanel);
+                var scaledCenter = interfacePanelCenter(terminal, interfacePanel);
+                if (Math.abs(previousCenter.x - scaledCenter.x) > 1
+                    || Math.abs(previousCenter.y - scaledCenter.y) > 1) {
+                    throw new AssertionError("zooming the central panel shifted its center");
+                }
+                assertUnchangedPanel(savedItemLayout, itemPanel);
+                assertUnchangedPanel(savedPatternLayout, patternPanel);
+                step++;
+            }
+            case 1 -> {
+                screenshot("panel-layout-adjusted");
+                clickStorageSlot(terminal, itemPanel, false);
+                step++;
+            }
+            case 2 -> {
+                ItemStack held = minecraft.thePlayer.inventory.getItemStack();
+                if (held == null) return;
+                if (held.getItem() != Items.iron_ingot || held.stackSize != 7) {
+                    throw new AssertionError("transformed storage slot returned the wrong stack: " + held);
+                }
+                clickStorageSlot(terminal, itemPanel, true);
+                step++;
+            }
+            case 3 -> {
+                if (minecraft.thePlayer.inventory.getItemStack() != null) return;
+                searchInterfaceOutput(terminal, interfacePanel);
+                step++;
+            }
+            case 4 -> {
+                clickPlayerSlot(terminal, interfacePanel, 2);
+                step++;
+            }
+            case 5 -> {
+                ItemStack held = minecraft.thePlayer.inventory.getItemStack();
+                if (held == null) return;
+                if (held.getItem() != Items.flint || held.stackSize != 3) {
+                    throw new AssertionError("transformed player slot returned the wrong stack: " + held);
+                }
+                clickPlayerSlot(terminal, interfacePanel, 2);
+                step++;
+            }
+            case 6 -> {
+                if (minecraft.thePlayer.inventory.getItemStack() != null) return;
+                clickInterfacePattern(terminal, interfacePanel);
+                step++;
+            }
+            case 7 -> {
+                ItemStack held = minecraft.thePlayer.inventory.getItemStack();
+                if (held == null) return;
+                if (!ItemStack.areItemStacksEqual(pattern(7), held)) {
+                    throw new AssertionError("transformed interface slot returned the wrong pattern: " + held);
+                }
+                panelLayoutFixtureStep = 2;
+                clickInterfacePattern(terminal, interfacePanel);
+                step++;
+            }
+            case 8 -> {
+                if (panelLayoutFixtureStep != 3 || minecraft.thePlayer.inventory.getItemStack() != null) return;
+                var unscaled = firstInterfacePatternPosition(embeddedInterface(terminal));
+                terminal.drawScreen(unscaled.x, unscaled.y, 0);
+                clickAt(terminal, unscaled);
+                step++;
+            }
+            case 9 -> {
+                if (minecraft.thePlayer.inventory.getItemStack() != null) {
+                    throw new AssertionError("a click at the unscaled pattern coordinates picked up an item");
+                }
+                seedInterfaceScrollRows(
+                    terminal,
+                    panelLayoutInterface.getInterfaceDuality()
+                        .getSupportedStackTypes());
+                step++;
+            }
+            case 10 -> {
+                scrollAfterPatternInsert(terminal, interfacePanel);
+                step++;
+            }
+            case 11 -> {
+                if (minecraft.thePlayer.inventory.getItemStack() != null) {
+                    throw new AssertionError("a click before the scrolled list redrew picked up an item");
+                }
+                Object embedded = embeddedInterface(terminal);
+                var row = firstInterfacePatternPosition(embedded);
+                var position = mapPanelPoint(interfacePanel, row.x, row.y);
+                terminal.drawScreen(position.x, position.y, 0);
+                assertPatternTarget(embedded, row.x, row.y, 21);
+                screenshot("panel-layout-scrolled-after-insert");
+                clickBlankPattern(terminal, patternPanel);
+                step++;
+            }
+            case 12 -> {
+                ItemStack held = minecraft.thePlayer.inventory.getItemStack();
+                if (held == null) return;
+                if (!blankPattern().isItemEqual(held)) {
+                    throw new AssertionError("transformed blank pattern slot returned the wrong stack: " + held);
+                }
+                gui = terminal;
+                minecraft.thePlayer.closeScreen();
+                panelLayoutFixtureStep = 4;
+                step++;
+            }
+            case 13 -> {
+                if (panelLayoutFixtureStep != 5 || terminal == gui) return;
+                assertUnchangedPanel(savedItemLayout, itemPanel);
+                assertUnchangedPanel(savedPatternLayout, patternPanel);
+                assertPanelScale(interfacePanel, 0.5F);
+                assertPanelLayoutsOnDisk();
+                screenshot("panel-layout-reopened");
+                System.out.println(
+                    "[quick-terminal-render-qa] PASS panel zoom, central search, insertion, scrolled hitboxes and reopen");
+                finish(null);
+            }
+        }
+    }
+
+    private static ItemStack blankPattern() {
+        return AEApi.instance()
+            .definitions()
+            .materials()
+            .blankPattern()
+            .maybeStack(1)
+            .get();
+    }
+
+    private static PanelLayout panelLayout(Object panel) throws Exception {
+        Class<?> type = panel.getClass();
+        return new PanelLayout(field(type, "x").getInt(panel), field(type, "y").getInt(panel), panelScale(panel));
+    }
+
+    private static float panelScale(Object panel) throws Exception {
+        return (float) method(panel.getClass(), "scale").invoke(panel);
+    }
+
+    private static void assertPanelScale(Object panel, float expected) throws Exception {
+        float actual = panelScale(panel);
+        if (actual != expected) throw new AssertionError("expected panel scale " + expected + ", got " + actual);
+    }
+
+    private static void assertPanelMove(PanelLayout before, PanelLayout after, int deltaX, int deltaY) {
+        var expected = new PanelLayout(before.x() + deltaX, before.y() + deltaY, before.scale());
+        if (!expected.equals(after)) {
+            throw new AssertionError("panel drag expected " + expected + ", got " + after);
+        }
+    }
+
+    private static void assertUnchangedPanel(PanelLayout expected, Object panel) throws Exception {
+        var current = panelLayout(panel);
+        if (!expected.equals(current)) {
+            throw new AssertionError("panel layout expected " + expected + ", got " + current);
+        }
+    }
+
+    private static void assertPanelLayoutsOnDisk() {
+        var config = new Configuration(new File("config/GTNeverReset/client.cfg"));
+        config.load();
+        assertPanelLayoutOnDisk(config, "item_panel", ClientConfig.wirelessTerminal.itemPanel);
+        assertPanelLayoutOnDisk(config, "pattern_panel", ClientConfig.wirelessTerminal.patternPanel);
+        var centralScale = config.getCategory("client.wireless_terminal")
+            .get("interface_panel_scale_percent");
+        if (centralScale == null || centralScale.getInt() != 50) {
+            throw new AssertionError("incorrect saved central panel scale");
+        }
+    }
+
+    private static void assertPanelLayoutOnDisk(Configuration config, String panel,
+        ClientConfig.WirelessTerminal.PanelLayout layout) {
+        var category = config.getCategory("client.wireless_terminal." + panel);
+        if (layout.scalePercent != 50 || !category.containsKey("positioned")
+            || !category.get("positioned")
+                .getBoolean()
+            || !category.containsKey("scale_percent")
+            || category.get("scale_percent")
+                .getInt() != layout.scalePercent
+            || !category.containsKey("x")
+            || Math.abs(
+                category.get("x")
+                    .getDouble() - layout.x)
+                > 0.0001
+            || !category.containsKey("y")
+            || Math.abs(
+                category.get("y")
+                    .getDouble() - layout.y)
+                > 0.0001) {
+            throw new AssertionError("missing or incorrect saved layout for " + panel);
+        }
+    }
+
+    private static void dragPanel(QuickEncodingTerminalGui terminal, Object panel, int deltaX, int deltaY)
+        throws Exception {
+        int x = (int) method(panel.getClass(), "handleX").invoke(panel) + 2;
+        int y = (int) method(panel.getClass(), "handleY").invoke(panel) + 2;
+        var guiType = QuickEncodingTerminalGui.class;
+        method(guiType, "mouseClicked", int.class, int.class, int.class).invoke(terminal, x, y, 0);
+        method(guiType, "mouseClickMove", int.class, int.class, int.class, long.class)
+            .invoke(terminal, x + deltaX, y + deltaY, 0, 100L);
+        method(guiType, "mouseMovedOrUp", int.class, int.class, int.class).invoke(terminal, x + deltaX, y + deltaY, 0);
+    }
+
+    private static void zoomPanel(QuickEncodingTerminalGui terminal, Object panel, int direction) throws Exception {
+        var grip = panelGrip(panel);
+        var wheel = method(QuickEncodingTerminalGui.class, "mouseWheelEvent", int.class, int.class, int.class);
+        if (!(boolean) wheel.invoke(terminal, grip.x + 2, grip.y + 2, direction)) {
+            throw new AssertionError("the panel grip did not consume a wheel step");
+        }
+    }
+
+    private static Point panelGrip(Object panel) throws Exception {
+        return new Point(
+            (int) method(panel.getClass(), "handleX").invoke(panel),
+            (int) method(panel.getClass(), "handleY").invoke(panel));
+    }
+
+    private static PanelLayout zoomPanelToMinimum(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        zoomToMinimum(terminal, panel);
+        return panelLayout(panel);
+    }
+
+    private static void zoomToMinimum(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        for (int attempts = 0; attempts < 20 && panelScale(panel) > 0.5F; attempts++) {
+            zoomPanel(terminal, panel, -1);
+        }
+        assertPanelScale(panel, 0.5F);
+        var minimumGrip = panelGrip(panel);
+        zoomPanel(terminal, panel, -1);
+        assertPanelScale(panel, 0.5F);
+        if (!minimumGrip.equals(panelGrip(panel))) throw new AssertionError("panel moved below its zoom limit");
+    }
+
+    private static VirtualMEMonitorableSlot[] storageSlots(QuickEncodingTerminalGui terminal) throws Exception {
+        return (VirtualMEMonitorableSlot[]) field(GuiMEMonitorable.class, "monitorableSlots").get(terminal);
+    }
+
+    private static VirtualMEMonitorableSlot findFixtureStorageSlot(QuickEncodingTerminalGui terminal, boolean deposit)
+        throws Exception {
+        for (var slot : storageSlots(terminal)) {
+            if (slot.isHidden()) continue;
+            var stack = slot.getAEStack();
+            boolean matches = deposit ? stack == null
+                : stack instanceof IAEItemStack item && item.getItemStack()
+                    .getItem() == Items.iron_ingot;
+            if (matches) return slot;
+        }
+        return null;
+    }
+
+    private static void assertStoragePanelOverlap(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        var slot = storageSlots(terminal)[0];
+        var before = panelSlotPosition(terminal, panel, slot.getX(), slot.getY());
+        int deltaX = terminal.getGuiLeft() + 20 - before.x;
+        dragPanel(terminal, panel, deltaX, 0);
+        var overCenter = panelSlotPosition(terminal, panel, slot.getX(), slot.getY());
+        if (overCenter.x != before.x + deltaX || overCenter.y < terminal.getGuiTop()) {
+            throw new AssertionError("fixture storage slot did not move over the central terminal");
+        }
+        terminal.drawScreen(overCenter.x, overCenter.y, 0);
+        if (terminal.getVirtualMESlotUnderMouse() != slot) {
+            throw new AssertionError("storage slot did not receive hover over the central terminal");
+        }
+        dragPanel(terminal, panel, -deltaX, 0);
+    }
+
+    private static void clickStorageSlot(QuickEncodingTerminalGui terminal, Object panel, boolean deposit)
+        throws Exception {
+        var slot = findFixtureStorageSlot(terminal, deposit);
+        if (slot == null)
+            throw new AssertionError(deposit ? "missing empty storage slot" : "missing fixture iron slot");
+        clickPanelSlot(terminal, panel, slot.getX(), slot.getY(), slot);
+    }
+
+    private static void clickBlankPattern(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        for (Object value : terminal.inventorySlots.inventorySlots) {
+            if (value instanceof SlotRestrictedInput slot
+                && slot.getItemType() == SlotRestrictedInput.PlacableItemType.BLANK_PATTERN) {
+                clickPanelSlot(terminal, panel, slot.xDisplayPosition, slot.yDisplayPosition, null);
+                return;
+            }
+        }
+        throw new AssertionError("missing blank pattern slot");
+    }
+
+    private static Object embeddedInterface(QuickEncodingTerminalGui terminal) throws Exception {
+        return field(QuickEncodingTerminalGui.class, "interfaceTerminal").get(terminal);
+    }
+
+    private static Point interfacePanelCenter(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        Object embedded = embeddedInterface(terminal);
+        int width = (int) method(embedded.getClass(), "guiWidth").invoke(embedded);
+        int height = (int) method(embedded.getClass(), "guiHeight").invoke(embedded);
+        return mapPanelPoint(panel, terminal.getGuiLeft() + width / 2, terminal.getGuiTop() + height / 2);
+    }
+
+    private static void searchInterfaceOutput(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        var search = (MEGuiTextField) field(GuiInterfaceTerminal.class, "searchFieldOutputs")
+            .get(embeddedInterface(terminal));
+        clickAt(terminal, mapPanelPoint(panel, search.x + 8, search.y + search.h / 2));
+        if (!search.isFocused()) throw new AssertionError("the scaled interface output search did not get focus");
+        String query = new ItemStack(Items.stick).getDisplayName();
+        var keyTyped = method(QuickEncodingTerminalGui.class, "keyTyped", char.class, int.class);
+        typeRecipePoolSearch(terminal, keyTyped, query);
+        if (!query.equals(search.getText())) {
+            throw new AssertionError(
+                "the scaled interface output search did not receive the query: " + search.getText());
+        }
+    }
+
+    private static void clickPlayerSlot(QuickEncodingTerminalGui terminal, Object panel, int inventoryIndex)
+        throws Exception {
+        for (Object value : terminal.inventorySlots.inventorySlots) {
+            if (value instanceof AppEngSlot slot && slot.isPlayerSide() && slot.getSlotIndex() == inventoryIndex) {
+                clickPanelSlot(terminal, panel, slot.xDisplayPosition, slot.yDisplayPosition, null);
+                return;
+            }
+        }
+        throw new AssertionError("missing player inventory slot " + inventoryIndex);
+    }
+
+    private static void clickInterfacePattern(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        Object embedded = embeddedInterface(terminal);
+        var row = firstInterfacePatternPosition(embedded);
+        var position = mapPanelPoint(panel, row.x, row.y);
+        terminal.drawScreen(position.x, position.y, 0);
+        var target = (InterfacePatternTarget) method(embedded.getClass(), "patternSlotAt", int.class, int.class)
+            .invoke(embedded, row.x, row.y);
+        if (target == null || target.getSlot() != 0) {
+            throw new AssertionError("the output search did not reveal the fixture interface's first pattern slot");
+        }
+        clickAt(terminal, position);
+    }
+
+    private static Point firstInterfacePatternPosition(Object embedded) throws Exception {
+        Class<?> type = embedded.getClass();
+        int left = (int) method(type, "left").invoke(embedded);
+        int top = (int) method(type, "top").invoke(embedded) + GuiInterfaceTerminal.HEADER_HEIGHT;
+        return new Point(
+            left + GuiInterfaceTerminal.VIEW_LEFT + GuiInterfaceTerminal.VIEW_WIDTH - SLOTS_PER_ROW * 18 + 8,
+            top + 18);
+    }
+
+    private static void scrollAfterPatternInsert(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        Object embedded = embeddedInterface(terminal);
+        var row = firstInterfacePatternPosition(embedded);
+        var position = mapPanelPoint(panel, row.x, row.y);
+        terminal.drawScreen(position.x, position.y, 0);
+        assertPatternTarget(embedded, row.x, row.y, 1);
+        var wheel = method(QuickEncodingTerminalGui.class, "mouseWheelEvent", int.class, int.class, int.class);
+        for (int i = 0; i < 52; i++) wheel.invoke(terminal, position.x, position.y, -120);
+        if (method(embedded.getClass(), "patternSlotAt", int.class, int.class).invoke(embedded, row.x, row.y) != null) {
+            throw new AssertionError("the unredrawn list still accepts a stale pattern hit after scrolling");
+        }
+        clickAt(terminal, position);
+    }
+
+    private static void clickPanelSlot(QuickEncodingTerminalGui terminal, Object panel, int relativeX, int relativeY,
+        VirtualMEMonitorableSlot expectedStorageSlot) throws Exception {
+        var position = panelSlotPosition(terminal, panel, relativeX, relativeY);
+        terminal.drawScreen(position.x, position.y, 0);
+        if (expectedStorageSlot != null && terminal.getVirtualMESlotUnderMouse() != expectedStorageSlot) {
+            throw new AssertionError("pointer did not hit the transformed storage slot");
+        }
+        clickAt(terminal, position);
+    }
+
+    private static void clickAt(QuickEncodingTerminalGui terminal, Point position) throws Exception {
+        var guiType = QuickEncodingTerminalGui.class;
+        method(guiType, "mouseClicked", int.class, int.class, int.class).invoke(terminal, position.x, position.y, 0);
+        method(guiType, "mouseMovedOrUp", int.class, int.class, int.class).invoke(terminal, position.x, position.y, 0);
+    }
+
+    private static Point panelSlotPosition(QuickEncodingTerminalGui terminal, Object panel, int relativeX,
+        int relativeY) throws Exception {
+        return mapPanelPoint(panel, terminal.getGuiLeft() + relativeX + 8, terminal.getGuiTop() + relativeY + 8);
+    }
+
+    private static Point mapPanelPoint(Object panel, int logicalX, int logicalY) throws Exception {
+        int x = (int) method(panel.getClass(), "screenX", int.class).invoke(panel, logicalX);
+        int y = (int) method(panel.getClass(), "screenY", int.class).invoke(panel, logicalY);
+        return new Point(x, y);
+    }
+
+    private record PanelLayout(int x, int y, float scale) {}
 
     private void checkRecipePoolServer(EntityPlayerMP player) throws Exception {
         if (recipePoolAccess == null) {

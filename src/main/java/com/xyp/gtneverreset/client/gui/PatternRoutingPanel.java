@@ -458,8 +458,8 @@ public final class PatternRoutingPanel {
     @SubscribeEvent
     public void onAction(GuiScreenEvent.ActionPerformedEvent.Pre e) {
         if (e.gui != gui || gui == null) return;
+        if (!ownsButton(e.button)) return;
         int id = e.button.id;
-        if (id < BASE_ID || id > BASE_ID + 200) return;
         e.setCanceled(true);
         if (clickClosedDialog) return; // the click that closed the question presses nothing else
         if (actionPending) {
@@ -634,6 +634,10 @@ public final class PatternRoutingPanel {
 
     public boolean overlaps(GuiContainer g, int x, int y, int w, int h) {
         return g == gui && visible && x < px + pw && x + w > px && y < py + ph && y + h > py;
+    }
+
+    public boolean ownsButton(GuiButton button) {
+        return button.id >= BASE_ID && button.id <= BASE_ID + 200;
     }
 
     // ------------------------------------------------------------------ layout
