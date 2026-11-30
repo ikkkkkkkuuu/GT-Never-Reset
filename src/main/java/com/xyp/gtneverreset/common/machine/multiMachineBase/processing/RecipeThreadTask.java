@@ -89,7 +89,11 @@ public final class RecipeThreadTask {
     }
 
     public void advance() {
-        if (!isFinished()) progress++;
+        advance(1);
+    }
+
+    public void advance(int ticks) {
+        progress += Math.min(ticks, duration - progress);
     }
 
     public boolean accelerate(long voltageLimit, long sparePower) {

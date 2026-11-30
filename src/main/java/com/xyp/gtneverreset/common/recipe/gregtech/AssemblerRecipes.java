@@ -85,6 +85,7 @@ public final class AssemblerRecipes {
         registerUniversalJointFactoryRecipe();
         registerHadronCatalyticRefineryRecipe();
         registerPetrochemicalPlantRecipe();
+        registerWoodChemicalPlantRecipe();
         registerPlatinumProcessingPlantRecipe();
         if (GTNRItemList.LargeBeeBreeder.hasBeenSet()) registerLargeBeeBreederRecipes();
         if (GTNRItemList.LargeCropBreeder.hasBeenSet()) registerLargeCropBreederRecipes();
@@ -528,6 +529,24 @@ public final class AssemblerRecipes {
             .itemOutputs(GTNRItemList.PetrochemicalPlant.get(1))
             .duration(30 * SECONDS)
             .eut(TierEU.RECIPE_EV)
+            .addTo(assemblerRecipes);
+    }
+
+    private static void registerWoodChemicalPlantRecipe() {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                ItemList.PyrolyseOven.get(2),
+                ItemList.Distillation_Tower.get(4),
+                new Object[] { OrePrefixes.circuit.get(Materials.LuV), 16 },
+                ItemList.Emitter_LuV.get(4),
+                GTOreDictUnificator.get(OrePrefixes.pipeHuge, Materials.StainlessSteel, 8),
+                ItemList.Electric_Pump_IV.get(8),
+                ItemList.Casing_Chemically_Inert.get(16),
+                GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.StainlessSteel, 32))
+            .fluidInputs(Materials.SolderingAlloy.getMolten(1_296))
+            .itemOutputs(GTNRItemList.WoodChemicalPlant.get(1))
+            .duration(20 * SECONDS)
+            .eut(TierEU.RECIPE_LuV)
             .addTo(assemblerRecipes);
     }
 

@@ -17,6 +17,7 @@ import com.xyp.gtneverreset.common.gui.recipe.FragmentWorldCollectionFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.PlatinumGateRecipeFrontend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.ChaosRecipeBackend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.WoodChemicalPlantBackend;
 import com.xyp.gtneverreset.config.ChaosConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
@@ -99,6 +100,21 @@ public final class GTNRRecipeMaps {
         .progressBarMUI2(GTGuiTextures.PROGRESSBAR_ARROW_MULTIPLE)
         .frontend(LargeNEIFrontend::new)
         .neiHandlerInfo(builder -> builder.setDisplayStack(GTNRItemList.PetrochemicalPlant.get(1)))
+        .build();
+
+    public static final RecipeMap<WoodChemicalPlantBackend> WOOD_CHEMICAL_PLANT_RECIPES = RecipeMapBuilder
+        // #tr gtnr.recipe.wood_chemical_plant
+        // # Wood Chemical Plant
+        // # zh_CN 木化工厂
+        .of("gtnr.recipe.wood_chemical_plant", WoodChemicalPlantBackend::new)
+        .maxIO(2, 2, 1, 16)
+        .progressBar(GTUITextures.PROGRESSBAR_ARROW_MULTIPLE)
+        .progressBarMUI2(GTGuiTextures.PROGRESSBAR_ARROW_MULTIPLE)
+        .frontend(LargeNEIFrontend::new)
+        .neiHandlerInfo(
+            builder -> builder.setDisplayStack(GTNRItemList.WoodChemicalPlant.get(1))
+                .setHeight(166)
+                .setMaxRecipesPerPage(1))
         .build();
 
     public static final RecipeMap<RecipeMapBackend> CHAOS_CREDENTIAL_RECIPES = ChaosConfig.enableBottleInChaos

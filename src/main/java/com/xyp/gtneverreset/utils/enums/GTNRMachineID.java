@@ -39,7 +39,8 @@ public enum GTNRMachineID {
     PetrochemicalPlant(29432),
     PlatinumProcessingPlant(29433),
     GtlQuantumComputer(29434),
-    // 预留：29435–29499（65 个）。
+    WoodChemicalPlant(29435),
+    // 预留：29436–29499（64 个）。
     // endregion
 
     // region 舱室

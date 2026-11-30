@@ -18,6 +18,7 @@ import com.xyp.gtneverreset.common.recipe.gtneverreset.OreProcessingRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.SatelliteRockBreakingRecipes;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.WoodChemicalPlantRecipes;
 import com.xyp.gtneverreset.compat.etfuturum.EtFuturumCompat;
 import com.xyp.gtneverreset.config.ChaosConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -94,6 +95,7 @@ public final class RecipeLoader implements IContentLoader {
         ModernNonCellRecipes.registerLateRecipes();
         PlatinumProcessingRecipes.register();
         PetrochemicalPlantRecipes.register();
+        WoodChemicalPlantRecipes.register();
         FragmentWorldCollectorRecipes.scheduleRecipes();
         DisassemblerRecipes.register();
         if (ChaosConfig.enableBottleInChaos) {

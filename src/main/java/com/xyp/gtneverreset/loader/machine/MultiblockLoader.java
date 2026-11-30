@@ -26,6 +26,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.StarCoreStripper;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
+import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
 import com.xyp.gtneverreset.config.ChaosConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
@@ -139,6 +140,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.PetrochemicalPlant.id,
                 "gtneverreset.petrochemical_plant",
                 StatCollector.translateToLocal("gtnr.machine.petrochemical_plant.name")));
+        // #tr gtnr.machine.wood_chemical_plant.name
+        // # Wood Chemical Plant
+        // # zh_CN 木化工厂
+        register(
+            GTNRItemList.WoodChemicalPlant,
+            new WoodChemicalPlantController(
+                GTNRMachineID.WoodChemicalPlant.id,
+                "gtneverreset.wood_chemical_plant",
+                StatCollector.translateToLocal("gtnr.machine.wood_chemical_plant.name")));
         // #tr gtnr.machine.platinum_processing_plant.name
         // # Platinum Gate
         // # zh_CN 铂德之门
