@@ -82,7 +82,7 @@ public final class UniversalWandSearch {
             if (position.length == 0) continue;
             int x = position[0], y = position[1], z = position[2];
             if (!enhanced && !visited.add(key(x, y, z))) continue;
-            if (!matcher.matches(x, y, z)) continue;
+            if (!available.matches(x, y, z) || !matcher.matches(x, y, z)) continue;
             found++;
             if (!enhanced) frontier.addLast(position);
             result.accept(x, y, z);

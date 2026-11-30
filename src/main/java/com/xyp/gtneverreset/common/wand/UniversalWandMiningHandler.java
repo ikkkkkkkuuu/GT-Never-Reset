@@ -2,7 +2,6 @@ package com.xyp.gtneverreset.common.wand;
 
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +32,7 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
+import com.xyp.gtneverreset.compat.serverutilities.ServerUtilitiesClaims;
 import com.xyp.gtneverreset.config.UniversalWandConfig;
 
 import cpw.mods.fml.common.eventhandler.EventPriority;
@@ -44,7 +44,7 @@ import gregtech.common.blocks.GTBlockOre;
 /** Server-side bounded chain mining using the vanilla player harvest lifecycle. */
 public final class UniversalWandMiningHandler {
 
-    private static final Map<World, Set<BackfillPosition>> PENDING_BACKFILL = new HashMap<>();
+    private static final Map<World, Map<BackfillPosition, EntityPlayerMP>> PENDING_BACKFILL = new HashMap<>();
 
     public static final int PREVIEW_MAX_BLOCKS = 65536;
 
@@ -67,11 +67,12 @@ public final class UniversalWandMiningHandler {
             world.getBlockMetadata(x, y, z),
             isGtOre(world, x, y, z),
             isGtSmallOre(world, x, y, z),
-            Math.min(PREVIEW_MAX_BLOCKS, ItemUniversalWand.getMaxMiningCount(stack)));
+            Math.min(PREVIEW_MAX_BLOCKS, ItemUniversalWand.getMaxMiningCount(stack)),
+            world::blockExists);
     }
 
     private static UniversalWandSearch createSearch(World world, int x, int y, int z, ItemStack stack, Block target,
-        int metadata, boolean gtOreTarget, boolean targetSmall, int maxBlocks) {
+        int metadata, boolean gtOreTarget, boolean targetSmall, int maxBlocks, UniversalWandSearch.Matcher available) {
         boolean includeSmall = ItemUniversalWand.isGtSmallChainEnabled(stack);
         return new UniversalWandSearch(
             x,
@@ -80,9 +81,8 @@ public final class UniversalWandMiningHandler {
             Math.max(0, maxBlocks - 1),
             ItemUniversalWand.isEnhancedChain(stack),
             ItemUniversalWand.getEnhancedChainRadius(stack),
-            (px, py, pz) -> world.blockExists(px, py, pz)
-                && matchesTarget(world, px, py, pz, target, metadata, gtOreTarget, targetSmall, includeSmall),
-            world::blockExists);
+            (px, py, pz) -> matchesTarget(world, px, py, pz, target, metadata, gtOreTarget, targetSmall, includeSmall),
+            available);
     }
 
     private static final Map<UUID, Long> KEY_LAST_HELD = new ConcurrentHashMap<>();
@@ -206,8 +206,8 @@ public final class UniversalWandMiningHandler {
                 && chain.world == world
                 && chain.stack == wand
                 && (ACTIVE.get() || isOrigin(chain))) {
-                PENDING_BACKFILL.computeIfAbsent(world, ignored -> new HashSet<>())
-                    .add(new BackfillPosition(x, y, z));
+                PENDING_BACKFILL.computeIfAbsent(world, ignored -> new HashMap<>())
+                    .put(new BackfillPosition(x, y, z), player);
             }
             if (previous == null) HARVEST.remove();
             else HARVEST.set(previous);
@@ -323,6 +323,7 @@ public final class UniversalWandMiningHandler {
             || task.world.getBlock(x, y, z)
                 .getBlockHardness(task.world, x, y, z) < 0
             || !player.canPlayerEdit(x, y, z, 1, task.stack)
+            || !task.world.canMineBlock(player, x, y, z)
             || MinecraftServer.getServer()
                 .isBlockProtected((WorldServer) task.world, x, y, z, player))
             return false;
@@ -382,6 +383,10 @@ public final class UniversalWandMiningHandler {
             || scope.z != event.z
             || ItemUniversalWand.isProtectionMode(stack)
             || event.block.getBlockHardness(world, event.x, event.y, event.z) < 0) return;
+        if (ServerUtilitiesClaims.isBlockEditDenied(player, event.x, event.y, event.z)) {
+            event.setCanceled(true);
+            return;
+        }
         UniversalWandSearch search = createSearch(
             world,
             event.x,
@@ -392,7 +397,8 @@ public final class UniversalWandMiningHandler {
             world.getBlockMetadata(event.x, event.y, event.z),
             isGtOre(world, event.x, event.y, event.z),
             isGtSmallOre(world, event.x, event.y, event.z),
-            ItemUniversalWand.getMaxMiningCount(stack));
+            ItemUniversalWand.getMaxMiningCount(stack),
+            (x, y, z) -> world.blockExists(x, y, z) && !ServerUtilitiesClaims.isBlockEditDenied(player, x, y, z));
         TASKS.putIfAbsent(player.getUniqueID(), new MiningTask(player, stack, search, event.x, event.y, event.z));
     }
 
@@ -646,12 +652,18 @@ public final class UniversalWandMiningHandler {
 
     private static void flushBackfill() {
         PENDING_BACKFILL.forEach((world, positions) -> {
-            for (BackfillPosition position : positions) {
+            positions.forEach((position, player) -> {
                 if (world.blockExists(position.x, position.y, position.z)
-                    && world.isAirBlock(position.x, position.y, position.z)) {
+                    && world.isAirBlock(position.x, position.y, position.z)
+                    && !ServerUtilitiesClaims.isBlockPlacementDenied(
+                        player,
+                        world.provider.dimensionId,
+                        position.x,
+                        position.z,
+                        Blocks.stone)) {
                     world.setBlock(position.x, position.y, position.z, Blocks.stone, 0, 3);
                 }
-            }
+            });
         });
         PENDING_BACKFILL.clear();
     }

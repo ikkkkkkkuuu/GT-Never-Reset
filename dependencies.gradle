@@ -80,6 +80,7 @@ dependencies {
     implementation("org.ow2.asm:asm-commons:9.8")
 
     devOnlyNonPublishable(elytraModpackVersion.gtnhdev("ForestryMC") as String)
+    devOnlyNonPublishable(elytraModpackVersion.gtnhdev("ServerUtilities") as String) { transitive = false }
     runtimeOnlyNonPublishable(elytraModpackVersion.gtnhdev("Galacticraft") as String)
     runtimeOnlyNonPublishable(elytraModpackVersion.gtnhdev("Galaxy-Space-GTNH") as String)
     runtimeOnlyNonPublishable(elytraModpackVersion.gtnhdev("gendustry") as String)
