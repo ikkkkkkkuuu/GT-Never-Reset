@@ -54,8 +54,6 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             if (FMLLaunchHandler.side()
                 .isClient() && loadedMods.contains("blockrenderer6343")) {
                 mixins.add("blockrenderer.PlatinumGatePreviewSliderMixin");
-                mixins.add("blockrenderer.StarCorePreviewPlacementMixin");
-                mixins.add("blockrenderer.StarCorePreviewSceneMixin");
             }
             PatternRecipeCallTransformer.register();
             mixins.add("gregtech.ProjectorItemMachinesMixin");

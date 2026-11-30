@@ -52,6 +52,21 @@ public final class RecipeThreadOutputs {
         return false;
     }
 
+    public static RecipeThreadOutputs scaled(ItemStack[] items, long[] itemAmounts, FluidStack[] fluids,
+        long[] fluidAmounts, int multiplier) {
+        RecipeThreadOutputs outputs = new RecipeThreadOutputs(items, fluids);
+        BigInteger scale = BigInteger.valueOf(multiplier);
+        for (int i = 0; i < items.length; i++) {
+            if (items[i] != null) outputs.itemAmounts[i] = BigInteger.valueOf(itemAmounts[i])
+                .multiply(scale);
+        }
+        for (int i = 0; i < fluids.length; i++) {
+            if (fluids[i] != null) outputs.fluidAmounts[i] = BigInteger.valueOf(fluidAmounts[i])
+                .multiply(scale);
+        }
+        return outputs;
+    }
+
     public boolean hasFluidOutput(FluidStack stack) {
         for (int i = 0; i < fluids.length; i++) {
             if (fluids[i] != null && fluidAmounts[i].signum() > 0 && fluids[i].isFluidEqual(stack)) return true;

@@ -410,6 +410,38 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         }
     }
 
+    /** Withdraws directly into a controller buffer while preserving this hatch's fluid stock limits. */
+    public long drainToControllerBuffer(FluidStack fluid, long amount) {
+        if (processingRecipe || amount <= 0) return 0;
+        Slot slot = getMatchingSlot(fluid, false);
+        if (slot == null) return 0;
+        try {
+            IMEMonitor<IAEFluidStack> inventory = getProxy().getStorage()
+                .getFluidInventory();
+            long offered = controllerBufferOffer(slot, available(inventory, slot.config));
+            if (offered <= 0) return 0;
+            IAEFluidStack request = AEFluidStack.create(slot.config)
+                .setStackSize(Math.min(amount, offered));
+            IAEFluidStack extracted = inventory.extractItems(request, Actionable.MODULATE, actionSource());
+            return extracted == null ? 0 : extracted.getStackSize();
+        } catch (GridAccessException ignored) {
+            return 0;
+        }
+    }
+
+    /** Applies the slot's stock rules to an inventory amount after planned withdrawals. */
+    public long getControllerBufferOffer(FluidStack fluid, long stored) {
+        if (processingRecipe) return 0;
+        Slot slot = getMatchingSlot(fluid, false);
+        return slot == null ? 0 : controllerBufferOffer(slot, stored);
+    }
+
+    private long controllerBufferOffer(Slot slot, long stored) {
+        int index = Arrays.asList(slots)
+            .indexOf(slot);
+        return getPolicy(index).offeredLong(stored, limitedMode, fixedMode);
+    }
+
     @Override
     public void startRecipeProcessing() {
         if (processingRecipe) return;

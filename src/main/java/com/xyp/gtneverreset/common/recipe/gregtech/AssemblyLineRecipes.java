@@ -38,36 +38,12 @@ public final class AssemblyLineRecipes {
 
     private AssemblyLineRecipes() {}
 
-    private static void registerStarCoreStripper() {
-        GTValues.RA.stdBuilder()
-            .metadata(RESEARCH_ITEM, GTNRItemList.FragmentWorldCollector.get(1))
-            .metadata(SCANNING, new Scanning(20 * 60, TierEU.RECIPE_UV))
-            .itemInputs(
-                GTNRItemList.FragmentWorldCollector.get(4),
-                ItemList.Hull_MAX.get(8),
-                ItemList.Field_Generator_UHV.get(16),
-                ItemList.Sensor_UHV.get(16),
-                ItemList.Emitter_UHV.get(16),
-                ItemList.Electric_Pump_UHV.get(16),
-                ItemList.Robot_Arm_UHV.get(16),
-                ItemList.Electric_Motor_UHV.get(16),
-                new Object[] { OrePrefixes.circuit.get(Materials.UHV), 16 },
-                Materials.Neutronium.getPlates(64),
-                ItemList.Casing_Advanced_Iridium.get(64),
-                ItemList.Casing_Fusion_Coil.get(32))
-            .fluidInputs(Materials.SolderingAlloy.getMolten(18432))
-            .itemOutputs(GTNRItemList.StarCoreStripper.get(1))
-            .duration(4800)
-            .eut(TierEU.RECIPE_UHV)
-            .addTo(GTRecipeConstants.AssemblyLine);
-    }
-
     public static void register() {
         spacetimeAssemblyLineUnit();
         registerLightHunterStation();
         registerSatelliteFactories();
         registerSatelliteUpgrades();
-        registerStarCoreStripper();
+        registerArcaneStarChart();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
         if (!ChaosConfig.enableBottleInChaos) return;
@@ -107,6 +83,27 @@ public final class AssemblyLineRecipes {
             .requireMods(Mods.AppliedEnergistics2, Mods.AE2FluidCraft, Mods.OpenComputers)
             .addTo(GTRecipeConstants.AssemblyLine);
 
+    }
+
+    private static void registerArcaneStarChart() {
+        GTValues.RA.stdBuilder()
+            .metadata(RESEARCH_ITEM, ItemList.Field_Generator_UHV.get(1))
+            .metadata(SCANNING, new Scanning(20 * 60, TierEU.RECIPE_UHV))
+            .itemInputs(
+                ItemList.Hull_UEV.get(4),
+                ItemList.Field_Generator_UEV.get(8),
+                ItemList.Sensor_UEV.get(16),
+                ItemList.Emitter_UEV.get(16),
+                new Object[] { OrePrefixes.circuit.get(Materials.UEV), 16 },
+                GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.Infinity, 8),
+                ItemList.Casing_Advanced_Iridium.get(32),
+                ItemList.Casing_Fusion_Coil.get(16),
+                GTOreDictUnificator.get(OrePrefixes.wireGt08, Materials.SuperconductorUEV, 16))
+            .fluidInputs(MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(18_432))
+            .itemOutputs(GTNRItemList.ArcaneStarChart.get(1))
+            .duration(20 * 60 * 4)
+            .eut(TierEU.RECIPE_UEV)
+            .addTo(GTRecipeConstants.AssemblyLine);
     }
 
     private static void registerMegaElectricBlastFurnace() {

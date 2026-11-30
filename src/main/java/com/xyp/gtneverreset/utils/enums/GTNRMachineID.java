@@ -13,7 +13,7 @@ public enum GTNRMachineID {
     LargeCropBreeder(29406),
     UniversalJointFactory(29407),
     BottleInChaos(29408),
-    StarCoreStripper(29409),
+    ArcaneStarChart(29409),
     HadronCatalyticRefinery(29410),
     MetalFormingSatelliteMkI(29411),
     MetalFormingSatelliteMkII(29412),
