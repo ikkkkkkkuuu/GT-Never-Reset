@@ -34,6 +34,14 @@ public class ScreenThemeConfig {
 
     @Config.Comment("DEFAULT: ModularUI 2 default, AE2_LIGHT: AE2 light, AE2_DARK: AE2 dark, AE2_DARK_PURPLE: AE2 dark with purple highlights")
     @Config.DefaultEnum("AE2_LIGHT")
+    // #tr gtneverreset.gui.config.general.screen_theme.wirelessComputationCard
+    // # Wireless computation card
+    // # zh_CN 无线算力卡
+    @Config.LangKey("gtneverreset.gui.config.general.screen_theme.wirelessComputationCard")
+    public static ScreenTheme wirelessComputationCard = ScreenTheme.AE2_LIGHT;
+
+    @Config.Comment("DEFAULT: ModularUI 2 default, AE2_LIGHT: AE2 light, AE2_DARK: AE2 dark, AE2_DARK_PURPLE: AE2 dark with purple highlights")
+    @Config.DefaultEnum("AE2_LIGHT")
     // #tr gtneverreset.gui.config.general.screen_theme.wildcardPattern
     // # Wildcard pattern
     // # zh_CN 通配符样板

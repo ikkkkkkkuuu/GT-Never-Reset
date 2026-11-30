@@ -40,6 +40,7 @@ public enum GTNRItemList implements IItemContainer {
     WirelessDualInterfaceTerminal,
     WirelessFrequencyCard,
     WirelessPowerCard,
+    WirelessComputationCard,
     WildcardPattern,
     StableEndCrystal,
     ChaosCredential,

@@ -73,6 +73,12 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             }
             mixins.add("gregtech.ToolCraftingDurabilityMixin");
             mixins.add("gregtech.WirelessPowerReceiverMixin");
+            mixins.add("gregtech.wireless.WirelessComputationConnectorMixin");
+            mixins.add("gregtech.wireless.WirelessComputationInputMixin");
+            mixins.add("gregtech.wireless.WirelessComputationModuleAccessor");
+            mixins.add("gregtech.wireless.WirelessComputationOutputMixin");
+            mixins.add("gregtech.wireless.WirelessComputationRemovalMixin");
+            mixins.add("gregtech.wireless.WirelessComputationUsageAccessor");
             if (loadedMods.contains(ModList.ModIds.MATTER_MANIPULATOR)) {
                 mixins.add("matterManipulator.MixinPendingBlockWirelessPower");
                 mixins.add("matterManipulator.MixinPendingBuildWirelessPower");

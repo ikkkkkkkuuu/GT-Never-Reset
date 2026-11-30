@@ -125,6 +125,10 @@ public final class CraftingTableRecipes {
             ItemList.Sensor_LV.get(1),
             ItemList.Emitter_LV.get(1),
             ItemList.Circuit_Basic.get(1));
+        GTModHandler.addShapelessCraftingRecipe(
+            GTNRItemList.WirelessComputationCard.get(1),
+            new Object[] { GTNRItemList.WirelessPowerCard.get(1), ItemList.Sensor_ZPM.get(1),
+                ItemList.Emitter_ZPM.get(1), OrePrefixes.circuit.get(Materials.ZPM) });
         registerWildcardPatternRecipes();
         registerAdvancedIORecipes();
         registerStockIOInterfaceRecipes();

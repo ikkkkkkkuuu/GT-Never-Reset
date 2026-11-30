@@ -251,6 +251,11 @@ localContract('checkWirelessPowerContracts',
     description = 'Checks wireless power accounting limits, persistence and device ownership.'
 }
 
+localContract('checkWirelessComputationContracts',
+    'com.xyp.gtneverreset.common.wireless.WirelessComputationContracts') {
+    description = 'Checks wireless computation priorities, receiver limits and equal allocation.'
+}
+
 // A running LaunchClassLoader keeps ZIP offsets. Rebuilding its JAR in place corrupts lazy class loads.
 // Give each game process its own copies, outside build/ so even clean cannot remove live inputs.
 afterEvaluate {

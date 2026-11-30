@@ -14,6 +14,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.xyp.gtneverreset.common.wireless.WirelessComputationEndpoint;
+import com.xyp.gtneverreset.common.wireless.WirelessComputationNetwork;
 import com.xyp.gtneverreset.common.wireless.WirelessControllerContext;
 import com.xyp.gtneverreset.common.wireless.WirelessControllerVersion;
 import com.xyp.gtneverreset.common.wireless.WirelessHatchOwner;
@@ -33,6 +35,10 @@ public abstract class MixinWirelessHatchOwner implements WirelessHatchOwner {
         if (controller == null || !(controller instanceof WirelessControllerVersion versioned)) return;
         if (gtnr$owners == null) gtnr$owners = new WeakHashMap<>();
         gtnr$owners.put(controller, versioned.wirelessFrequency$version());
+        if ((Object) this instanceof WirelessComputationEndpoint && WirelessControllerContext.current() == controller) {
+            IGregTechTileEntity base = ((MTEHatch) (Object) this).getBaseMetaTileEntity();
+            if (base != null && WirelessComputationNetwork.supports(base)) versioned.gtnr$recordOpticalHatch(base);
+        }
     }
 
     @Override
