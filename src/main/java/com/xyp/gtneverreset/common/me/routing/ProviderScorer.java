@@ -15,6 +15,9 @@ import net.minecraft.util.IChatComponent;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
+import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
+import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
+import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
 import com.xyp.gtneverreset.common.me.routing.ae2.ProviderCompat;
 import com.xyp.gtneverreset.common.me.routing.machine.AssemblyLineData;
@@ -71,6 +74,23 @@ public final class ProviderScorer {
             return s;
         }
         MachineModes modes = MachineLocator.recipeMapsFed(view);
+        RecipeMap<?> chamberMap = assignedFactoryPool(view, modes);
+        s.chamberPoolRestricted = chamberMap != null;
+        if (modes.isEmpty()) {
+            s.feedsUnformedMultiblock = MachineLocator.feedsUnformedMultiblock(view);
+            s.machineSeen = s.chamberPoolRestricted;
+            return s;
+        }
+        s.machineSeen = true;
+        if (chamberMap != null) {
+            // The cooling shortcut looks up a different output but still routes the original pattern.
+            RecipeMap<?> patternMap = wanted != null ? wanted
+                : PatternRecipeMap.resolve(PatternRecipeMap.name(pattern));
+            if (patternMap != null && patternMap != chamberMap) return s;
+            Set<RecipeMap<?>> selected = Set.of(chamberMap);
+            modes.current.retainAll(selected);
+            modes.otherModes.retainAll(selected);
+        }
         Collection<RecipeMap<?>> maps = modes.current;
         if (wanted != null && !maps.contains(wanted) && GTNeverReset.LOG.isDebugEnabled()) {
             GTNeverReset.LOG.debug(
@@ -82,11 +102,6 @@ public final class ProviderScorer {
                 MachineDiagnostics.names(maps),
                 wanted.unlocalizedName);
         }
-        if (modes.isEmpty()) {
-            s.feedsUnformedMultiblock = MachineLocator.feedsUnformedMultiblock(view);
-            return s;
-        }
-        s.machineSeen = true;
         MachineInventory machine = MachineInventory.of(view, modes.all());
         if (GTNeverReset.LOG.isDebugEnabled()) logMachine(s, view, maps, machine);
         // AE2 captions only CRIBs; for other providers show what the machine is set up with ([5], mold, lens).
@@ -111,6 +126,18 @@ public final class ProviderScorer {
         scoreLimits(s, modes, contents, machine);
         s.primaryMachine = primaryMachine(modes.machines, s.matchedMap);
         return s;
+    }
+
+    private static RecipeMap<?> assignedFactoryPool(IInterfaceViewable view, MachineModes modes) {
+        if (!(view instanceof CrossRecipeMEPatternBuffer chamber)) return null;
+        RecipeMap<?> assigned = PatternRecipeMap.resolve(chamber.getAssignedTerminalRecipeMap());
+        if (assigned == null) return null;
+        List<? extends IMetaTileEntity> machines = modes.isEmpty() ? chamber.getConnectedControllers() : modes.machines;
+        for (IMetaTileEntity machine : machines) {
+            if (machine instanceof UniversalJointFactory factory && factory.getAvailableRecipeMaps()
+                .contains(assigned)) return assigned;
+        }
+        return null;
     }
 
     private static IGregTechTileEntity primaryMachine(List<IMetaTileEntity> machines, RecipeMap<?> map) {

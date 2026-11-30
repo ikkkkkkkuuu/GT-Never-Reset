@@ -118,7 +118,7 @@ public final class RecipeRoutingSearch {
             for (ProviderScore score : scored) {
                 if (ProviderNames.matchesExact(score.name, recipeNames)) exactNames.add(score);
                 int rememberedIndex = previous.indexOf(RememberedChoices.providerKey(score.view));
-                if (rememberedIndex >= 0) {
+                if (rememberedIndex >= 0 && (!score.chamberPoolRestricted || score.has(ProviderScore.RECIPE_MATCH))) {
                     score.flags |= ProviderScore.REMEMBERED;
                     rememberedPositions.put(score, rememberedIndex);
                 }

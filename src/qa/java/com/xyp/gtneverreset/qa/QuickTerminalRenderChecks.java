@@ -129,6 +129,7 @@ public final class QuickTerminalRenderChecks {
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
+    private static final String ALIASED_CHAMBER = "QA Chamber Alias";
     private static final int SCROLL_ENTRIES = 48;
     private static final int SLOTS_PER_ROW = 9;
     private static final boolean NEO_ECO_QA = Boolean.getBoolean("gtnr.quick.terminal.neoeco.qa");
@@ -851,9 +852,20 @@ public final class QuickTerminalRenderChecks {
                     .virtualSetup();
                 String key = RememberedChoices.key(RecipeMaps.maceratorRecipes.unlocalizedName, setup, null);
                 RememberedChoices.remember(player, key, namedChambers.get(0));
+                RememberedChoices.remember(player, key, namedChambers.get(1));
+                namedChambers.get(1)
+                    .getPatterns()
+                    .setInventorySlotContents(0, namedRoutingPattern.copy());
                 terminalPatterns.setInventorySlotContents(1, namedRoutingPattern.copy());
                 container.detectAndSendChanges();
                 recipePoolFixtureStep = 17;
+            }
+            case 18 -> {
+                ItemStack inferred = namedRoutingPattern.copy();
+                PatternRecipeMap.write(inferred, null);
+                terminalPatterns.setInventorySlotContents(1, inferred);
+                container.detectAndSendChanges();
+                recipePoolFixtureStep = 19;
             }
         }
     }
@@ -894,12 +906,12 @@ public final class QuickTerminalRenderChecks {
         placeFactoryPart(player, x - 1, y, z, ItemList.Hatch_Maintenance.get(1));
         placeFactoryPart(player, x + 1, y, z, ItemList.Hatch_Input_LV.get(1));
         placeFactoryPart(player, x + 2, y, z, ItemList.Hatch_Output_LV.get(1));
-        List<String> names = List.of(REMEMBERED_CHAMBER, exactChamberName + BACKUP_SUFFIX, exactChamberName);
+        List<String> names = List
+            .of(REMEMBERED_CHAMBER, exactChamberName + BACKUP_SUFFIX, exactChamberName, ALIASED_CHAMBER);
         for (int index = 0; index < names.size(); index++) {
-            var tile = placeFactoryPart(player, x + 3 + index, y, z, GTNRItemList.CrossRecipeMEPatternBuffer.get(1));
-            var chamber = (CrossRecipeMEPatternBuffer) tile.getMetaTileEntity();
-            chamber.setCustomName(names.get(index));
-            namedChambers.add(chamber);
+            int offset = index == 3 ? -5 : 3 + index;
+            var tile = placeFactoryPart(player, x + offset, y, z, GTNRItemList.CrossRecipeMEPatternBuffer.get(1));
+            namedChambers.add((CrossRecipeMEPatternBuffer) tile.getMetaTileEntity());
         }
         int mode = factory.getAvailableRecipeMaps()
             .indexOf(RecipeMaps.maceratorRecipes);
@@ -907,7 +919,20 @@ public final class QuickTerminalRenderChecks {
         factory.setMachineMode(mode);
         if (!factory.checkStructure(true, controller) || factory.getRecipeMap() != RecipeMaps.maceratorRecipes
             || !factory.mDualInputHatches.containsAll(namedChambers)) {
-            throw new AssertionError("the Joint Factory did not form with all three actual cross-recipe hatches");
+            throw new AssertionError("the Joint Factory did not form with its four cross-recipe hatches");
+        }
+        namedChambers.get(1)
+            .setTerminalRecipeMap(RecipeMaps.compressorRecipes.unlocalizedName);
+        namedChambers.get(2)
+            .setTerminalRecipeMap(RecipeMaps.maceratorRecipes.unlocalizedName);
+        namedChambers.get(3)
+            .setTerminalRecipeMap(RecipeMaps.maceratorRecipes.unlocalizedName);
+        for (int index = 0; index < names.size(); index++) namedChambers.get(index)
+            .setCustomName(names.get(index));
+        if (!RecipeMaps.compressorRecipes.unlocalizedName.equals(
+            namedChambers.get(1)
+                .getTerminalRecipeMap())) {
+            throw new AssertionError("the different-pool fixture chamber was not configured");
         }
         energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
     }
@@ -1382,13 +1407,29 @@ public final class QuickTerminalRenderChecks {
                     || results == null
                     || !maceratorPool.equals(results.poolId())) return;
                 assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
-                assertNamedRouting(panel, results);
+                assertNamedRouting(panel, results, true);
             }
             case 18 -> {
                 screenshot("recipe-pool-named-chambers");
+                recipePoolFixtureStep = 18;
+            }
+            case 19 -> {
+                ItemStack output = patterns.getStackInSlot(1);
+                if (recipePoolFixtureStep != 19 || !visible
+                    || output == null
+                    || PatternRecipeMap.name(output) != null
+                    || results == null
+                    || !results.poolId()
+                        .isEmpty())
+                    return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                assertNamedRouting(panel, results, false);
+            }
+            case 20 -> {
+                screenshot("recipe-pool-inferred-chambers");
                 assertLegacyShortcutGate(terminal, click);
                 System.out.println(
-                    "[quick-terminal-render-qa] PASS routing, live slots, duplicate extraction, cards, and named chambers");
+                    "[quick-terminal-render-qa] PASS routing, live slots, duplicate extraction, cards, and chamber pool filtering");
                 finish(null);
             }
         }
@@ -1494,13 +1535,32 @@ public final class QuickTerminalRenderChecks {
         assertBlankCount(patterns, 2);
     }
 
-    private void assertNamedRouting(PatternRoutingPanel panel, RecipePoolMatches results) throws Exception {
-        List<String> names = List.of(REMEMBERED_CHAMBER, exactChamberName + BACKUP_SUFFIX, exactChamberName);
+    private void assertNamedRouting(PatternRoutingPanel panel, RecipePoolMatches results, boolean annotated)
+        throws Exception {
+        List<String> names = List
+            .of(REMEMBERED_CHAMBER, exactChamberName + BACKUP_SUFFIX, exactChamberName, ALIASED_CHAMBER);
+        var unrelated = matchingInterfaces.get(0);
+        machineIndexAt(results, unrelated.xCoord, unrelated.yCoord, unrelated.zCoord);
         var visibleEntries = (List<?>) field(PatternRoutingPanel.class, "entries").get(panel);
         int rememberedIndex = -1;
         for (int index = 0; index < namedChambers.size(); index++) {
             var position = namedChambers.get(index)
                 .getLocation();
+            if (index == 1) {
+                if (results.machines()
+                    .stream()
+                    .anyMatch(row -> row.x() == position.x && row.y() == position.y && row.z() == position.z)) {
+                    throw new AssertionError("the Compressor-configured chamber appeared in Macerator routing");
+                }
+                if (results.conflicts()
+                    .stream()
+                    .noneMatch(
+                        conflict -> names.get(1)
+                            .equals(conflict.name()))) {
+                    throw new AssertionError("filtering the chamber hid its existing same-output pattern");
+                }
+                continue;
+            }
             int rowIndex = machineIndexAt(results, position.x, position.y, position.z);
             var row = results.machines()
                 .get(rowIndex);
@@ -1518,10 +1578,10 @@ public final class QuickTerminalRenderChecks {
             }
             if (index == 0) {
                 rememberedIndex = rowIndex;
-                if ((row.flags() & ProviderScore.REMEMBERED) == 0) {
+                if (annotated && (row.flags() & ProviderScore.REMEMBERED) == 0) {
                     throw new AssertionError("the competing named chamber was not remembered");
                 }
-            } else if (index == 2 && (rowIndex != 0 || rowIndex >= rememberedIndex || panelIndex != 0)) {
+            } else if (annotated && index == 2 && (rowIndex != 0 || rowIndex >= rememberedIndex || panelIndex != 0)) {
                 throw new AssertionError("the exact recipe-pool name did not outrank the remembered chamber");
             }
         }
