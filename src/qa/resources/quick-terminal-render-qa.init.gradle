@@ -1,6 +1,7 @@
 // Run with: gradlew.bat -I src/qa/resources/quick-terminal-render-qa.init.gradle :runClient17 --no-configuration-cache
 // Add -Dgtnr.quick.terminal.render.mode=9 to verify recipe pool matching and pattern transfers.
 // Add -Dgtnr.quick.terminal.render.mode=10 to check fluid pattern uploads to wireless providers.
+// Add -Dgtnr.quick.terminal.render.mode=11 to check wireless terminal panel movement, zoom and saved layout.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.15-dev.jar to check the real addon's upload buttons.
 gradle.projectsEvaluated {
@@ -16,7 +17,8 @@ gradle.projectsEvaluated {
     def directoryName = neoEcoJar != null ? 'neoeco-terminal-buttons-qa'
         : sorting ? 'wireless-terminal-sorting-qa'
         : renderMode == '9' ? 'quick-terminal-recipe-pool-qa'
-        : renderMode == '10' ? 'quick-terminal-fluid-provider-qa' : 'quick-terminal-render-qa'
+        : renderMode == '10' ? 'quick-terminal-fluid-provider-qa'
+        : renderMode == '11' ? 'quick-terminal-panel-layout-qa' : 'quick-terminal-render-qa'
     def marker = neoEcoJar != null ? 'gtnr.quick.terminal.neoeco.qa'
         : sorting ? 'gtnr.quick.terminal.sorting.qa' : 'gtnr.quick.terminal.render.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
@@ -51,6 +53,9 @@ gradle.projectsEvaluated {
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
+            if (renderMode == '11') {
+                java.nio.file.Files.deleteIfExists(new File(workingDir, 'config/GTNeverReset/client.cfg').toPath())
+            }
             if (sorting) {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, 'config/AppliedEnergistics2/InvTweaksTree.txt').toPath())
             }
@@ -61,7 +66,8 @@ gradle.projectsEvaluated {
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             }
             new File(workingDir, 'options.txt').setText(
-                'lang:zh_CN\nguiScale:3\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
+                'lang:zh_CN\nguiScale:3\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n'
+                    + (renderMode == '11' ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
             if (System.getProperty('os.name').startsWith('Windows')) {
                 def helper = new File(output, 'HideQuickTerminalRenderClient.ps1')

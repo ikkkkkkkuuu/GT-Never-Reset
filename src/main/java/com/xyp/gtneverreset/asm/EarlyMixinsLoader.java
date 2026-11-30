@@ -52,6 +52,7 @@ public final class EarlyMixinsLoader implements IFMLLoadingPlugin, IEarlyMixinLo
             mixins.addAll(
                 List.of(
                     "minecraft.MixinNetHandlerPlayClientProjector",
+                    "client.AccessorGuiContainer",
                     "client.UniversalWandBreakDelayMixin",
                     "client.UniversalWandBlockReachMixin",
                     "client.UniversalWandDeathStatusMixin",
