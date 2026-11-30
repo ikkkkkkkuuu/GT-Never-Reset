@@ -38,7 +38,7 @@ dependencies {
     api(elytraModpackVersion.gtnhdev('GTNHLib') as String) { transitive = false }
     api(elytraModpackVersion.gtnhdev('ModularUI2') as String) { transitive = false }
     runtimeOnly(elytraModpackVersion.gtnhdev('Baubles-Expanded') as String) { transitive = false }
-    implementation('com.github.GTNewHorizons:GTNHExtLib:1.0.5') { transitive = false }
+    implementation(elytraModpackVersion.gtnh('GTNHExtLib') as String) { transitive = false }
     implementation('it.unimi.dsi:fastutil:8.5.18')
     implementation('org.joml:joml:1.10.8') { transitive = false }
     compileOnly(elytraModpackVersion.gtnhdev('Angelica') as String) { transitive = false }
