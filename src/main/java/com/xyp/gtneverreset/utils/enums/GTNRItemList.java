@@ -78,6 +78,7 @@ public enum GTNRItemList implements IItemContainer {
     PlatinumProcessingPlant,
     GtlQuantumComputer,
     WoodChemicalPlant,
+    LifeGenerator,
 
     SuperMTEHatchCraftingInputME,
     CircuitMEPatternBuffer,

@@ -16,6 +16,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.LargeFragmentWorldCollecto
 import com.xyp.gtneverreset.common.machine.multiblock.LargeFurnace;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeOreProcessor;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeSteelKilnController;
+import com.xyp.gtneverreset.common.machine.multiblock.LifeGeneratorController;
 import com.xyp.gtneverreset.common.machine.multiblock.LightHunterSpaceStation;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
@@ -126,6 +127,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.WoodChemicalPlant.id,
                 "gtneverreset.wood_chemical_plant",
                 StatCollector.translateToLocal("gtnr.machine.wood_chemical_plant.name")));
+        // #tr gtnr.machine.life_generator.name
+        // # Dandelifeon Generator
+        // # zh_CN 启命英牌发电机
+        register(
+            GTNRItemList.LifeGenerator,
+            new LifeGeneratorController(
+                GTNRMachineID.LifeGenerator.id,
+                "gtneverreset.life_generator",
+                StatCollector.translateToLocal("gtnr.machine.life_generator.name")));
         // #tr gtnr.machine.platinum_processing_plant.name
         // # Platinum Gate
         // # zh_CN 铂德之门

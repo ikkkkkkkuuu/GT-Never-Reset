@@ -73,6 +73,7 @@ public final class AssemblerRecipes {
         registerSuperAdvancedMEInputRecipes();
         registerModuleHatchRecipes();
         registerLargeFurnaceRecipes();
+        registerLifeGeneratorRecipe();
         registerUniversalJointFactoryRecipe();
         registerHadronCatalyticRefineryRecipe();
         registerPetrochemicalPlantRecipe();
@@ -400,6 +401,22 @@ public final class AssemblerRecipes {
             .duration(400)
             .eut(30)
             .addTo(RecipeMaps.assemblerRecipes);
+    }
+
+    private static void registerLifeGeneratorRecipe() {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                ItemList.Hull_UV.get(1),
+                ItemList.Sensor_UV.get(1),
+                ItemList.Emitter_UV.get(2),
+                ItemList.Cover_WirelessActivityDetector.get(1),
+                ItemList.Casing_SolidSteel.get(4),
+                new Object[] { OrePrefixes.circuit.get(Materials.UV), 4 })
+            .fluidInputs(Materials.SolderingAlloy.getMolten(1440))
+            .itemOutputs(GTNRItemList.LifeGenerator.get(1))
+            .duration(60 * SECONDS)
+            .eut(TierEU.RECIPE_UV)
+            .addTo(assemblerRecipes);
     }
 
     private static void registerUniversalJointFactoryRecipe() {
