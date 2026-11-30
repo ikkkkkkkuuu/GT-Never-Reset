@@ -12,6 +12,7 @@ import net.minecraft.world.chunk.EmptyChunk;
 
 import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
+import com.xyp.gtneverreset.common.projector.ProjectorBlockRemoval;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
@@ -29,7 +30,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 @SideOnly(Side.CLIENT)
 public class ProjectorCheck {
 
-    public static final byte UNKNOWN = 0, CORRECT = 1, MISSING = 2, WRONG = 3, UNLOADED = 4;
+    public static final byte UNKNOWN = 0, CORRECT = 1, MISSING = 2, WRONG = 3, UNLOADED = 4, KEPT = 5;
     private static final int SCAN_PER_TICK = 16384, RECHECK_TICKS = 20, FULL_SCAN_TICKS = 600;
 
     public ProjectorStructure structure;
@@ -37,7 +38,7 @@ public class ProjectorCheck {
     public int originX, originY, originZ;
     public byte[] status = new byte[0];
     public int[] worldX = new int[0], worldY = new int[0], worldZ = new int[0];
-    public int correct, missing, wrong, unloaded;
+    public int correct, missing, wrong, unloaded, kept;
     public boolean scanned;
     public int revision;
     private World world;
@@ -63,7 +64,7 @@ public class ProjectorCheck {
         byChunk.clear();
         dirty.clear();
         machineCells.clear();
-        correct = missing = wrong = unloaded = 0;
+        correct = missing = wrong = unloaded = kept = 0;
         scanned = false;
     }
 
@@ -89,16 +90,28 @@ public class ProjectorCheck {
             cursor = 0;
             scanned = false;
         } else if (ticks % RECHECK_TICKS == 0) {
-            // Block changes arrive through the notifiers, but a GT machine's id comes with its tile entity data later.
+            // Tile data may arrive later than blocks and can change a controller's facing in place.
             for (int i = 0; i < machineCells.size(); i++) {
                 int cell = machineCells.getInt(i);
-                if (status[cell] != CORRECT) evaluate(cell);
+                if (status[cell] != CORRECT || structure.machines[cell] == structure.settings.machine()) evaluate(cell);
             }
         }
     }
 
     public boolean isComplete() {
         return scanned && status.length > 0 && missing == 0 && wrong == 0 && unloaded == 0;
+    }
+
+    public boolean buildable() {
+        return missing > 0 || wrong > kept;
+    }
+
+    public boolean hasOnlyKeptObstacles() {
+        return scanned && unloaded == 0 && kept > 0 && !buildable();
+    }
+
+    public boolean isObstacle(int cell) {
+        return status[cell] == WRONG || status[cell] == KEPT;
     }
 
     public int cellAt(int x, int y, int z) {
@@ -212,6 +225,10 @@ public class ProjectorCheck {
             case CORRECT -> correct += delta;
             case MISSING -> missing += delta;
             case WRONG -> wrong += delta;
+            case KEPT -> {
+                wrong += delta;
+                kept += delta;
+            }
             case UNLOADED -> unloaded += delta;
             default -> {}
         }
@@ -223,16 +240,40 @@ public class ProjectorCheck {
         Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
         if (chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return UNLOADED;
         Block block = chunk.getBlock(x & 15, y, z & 15);
-        if (cell >= structure.size) return block.isAir(world, x, y, z) ? CORRECT : WRONG;
-        boolean free = block.isAir(world, x, y, z) || block.isReplaceable(world, x, y, z);
+        boolean air = block.isAir(world, x, y, z);
+        if (cell >= structure.size) return air ? CORRECT : obstacle(x, y, z);
         int meta = chunk.getBlockMetadata(x & 15, y, z & 15);
+        boolean free = air || block.isReplaceable(world, x, y, z);
         if (structure.blocks[cell] == Blocks.air) {
             Choice choice = structure.choiceAt(cell);
-            if (choice == null || free) return CORRECT;
-            return matches(cell, block, meta, x, y, z) ? CORRECT : WRONG;
+            return choice == null || free || matches(cell, block, meta, x, y, z) ? CORRECT : obstacle(x, y, z);
         }
-        if (matches(cell, block, meta, x, y, z)) return CORRECT;
-        return free ? MISSING : WRONG;
+        if (matches(cell, block, meta, x, y, z)) return controllerNeedsTurn(cell, x, y, z) ? WRONG : CORRECT;
+        if (block == Blocks.air) return MISSING;
+        byte obstacle = obstacle(x, y, z);
+        return free && obstacle == WRONG ? MISSING : obstacle;
+    }
+
+    private byte obstacle(int x, int y, int z) {
+        return ProjectorBlockRemoval.canClear(world, x, y, z) ? WRONG : KEPT;
+    }
+
+    private boolean controllerNeedsTurn(int cell, int x, int y, int z) {
+        int expected = structure.machines[cell];
+        if (expected <= 0 || expected != structure.settings.machine()) return false;
+        ProjectorStructure template = structure;
+        ExtendedFacing expectedFacing = facing;
+        int original = cell;
+        if (structure instanceof ProjectorBatchPreview array) {
+            template = array.template;
+            original = array.originals[cell];
+            expectedFacing = array.copyPoses[cell];
+        }
+        return template.a[original] == 0 && template.b[original] == 0
+            && template.c[original] == 0
+            && world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile
+            && tile.getMetaTileID() == expected
+            && tile.getFrontFacing() != expectedFacing.getDirection();
     }
 
     private boolean matches(int cell, Block block, int meta, int x, int y, int z) {

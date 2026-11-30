@@ -336,6 +336,10 @@ public class ProjectorSimulation {
 
         @SubscribeEvent
         public void visited(StructureElementVisitedEvent event) {
+            if (event.getInstrumentIdentifier() instanceof ProjectorStructureCapture capture) {
+                capture.visit(event);
+                return;
+            }
             if (!(event.getInstrumentIdentifier() instanceof ProjectorSimulation simulation)
                 || event.getWorld() != simulation.world
                 || WirelessControllerContext.current() == simulation.machine) return;

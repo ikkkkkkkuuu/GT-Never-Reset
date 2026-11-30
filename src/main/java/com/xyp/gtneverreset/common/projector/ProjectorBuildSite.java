@@ -19,7 +19,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 final class ProjectorBuildSite {
 
-    private static final int MAX_CELLS = 4_000_000;
+    static final int MAX_CELLS = 4_000_000;
     private static final int WORLD_LIMIT = 30_000_000;
 
     private final ProjectorPlan plan;
@@ -87,6 +87,10 @@ final class ProjectorBuildSite {
         return perCopy * copies;
     }
 
+    int copyOf(int index) {
+        return index / perCopy;
+    }
+
     int[] bounds() {
         return bounds;
     }
@@ -107,7 +111,7 @@ final class ProjectorBuildSite {
     }
 
     boolean select(int index, Cell cell) {
-        int copy = index / perCopy;
+        int copy = copyOf(index);
         int local = index % perCopy;
         if (!layout.ownsCell(copy, local)) return false;
         Placement placement = placements[copy];
@@ -181,7 +185,7 @@ final class ProjectorBuildSite {
         boolean replaceable = air || actual.isReplaceable(world, cell.x, cell.y, cell.z);
         if (cell.local >= shape.size) return air ? State.MATCHED : State.OBSTACLE;
         if (cell.block == Blocks.air && (replaceable || shape.choiceAt(cell.local) == null)) return State.MATCHED;
-        if (matches(world, cell, actual)) return needsTurn(world, cell) ? State.TURN : State.MATCHED;
+        if (matches(world, cell, actual, false)) return needsTurn(world, cell) ? State.TURN : State.MATCHED;
         return replaceable ? State.OPEN : State.OBSTACLE;
     }
 
@@ -243,15 +247,15 @@ final class ProjectorBuildSite {
         if (actual.isAir(world, cell.x, cell.y, cell.z)) return false;
         if (cell.block == Blocks.air && (actual.isReplaceable(world, cell.x, cell.y, cell.z)
             || shape.choiceAt(cell.local) == null && shape.slotAt(cell.local) == null)) return false;
-        return matches(world, cell, actual);
+        return matches(world, cell, actual, true);
     }
 
-    private boolean matches(World world, Cell cell, Block actual) {
+    private boolean matches(World world, Cell cell, Block actual, boolean allowChannelTiers) {
         int meta = world.getBlockMetadata(cell.x, cell.y, cell.z);
         if (cell.machine == 0) {
             if (actual == cell.block && (meta == cell.meta || cell.wildcard)) return true;
             ProjectorStructure.Choice choice = shape.choiceAt(cell.local);
-            if (choice != null && choice.channel() == null
+            if (choice != null && (allowChannelTiers || choice.channel() == null)
                 && choice.accepts(
                     Item.getItemFromBlock(actual),
                     ProjectorStructure.damageOf(world, actual, meta, cell.x, cell.y, cell.z)))
@@ -268,7 +272,7 @@ final class ProjectorBuildSite {
         return false;
     }
 
-    private static boolean loaded(World world, int x, int y, int z) {
+    static boolean loaded(World world, int x, int y, int z) {
         int chunkX = x >> 4, chunkZ = z >> 4;
         if (y < 0 || y >= world.getHeight()
             || !world.getChunkProvider()

@@ -20,7 +20,7 @@ import net.minecraftforge.fluids.IFluidHandler;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
-final class ProjectorBlockRemoval {
+public final class ProjectorBlockRemoval {
 
     private ProjectorBlockRemoval() {}
 
@@ -31,9 +31,8 @@ final class ProjectorBlockRemoval {
             && player.canPlayerEdit(x, y, z, ForgeDirection.UP.ordinal(), tool);
     }
 
-    static boolean canClear(World world, int x, int y, int z) {
-        return world.getBlock(x, y, z)
-            .getBlockHardness(world, x, y, z) >= 0 && !protectedTile(world.getTileEntity(x, y, z));
+    public static boolean canClear(World world, int x, int y, int z) {
+        return breakable(world, world.getBlock(x, y, z), x, y, z) && !protectedTile(world.getTileEntity(x, y, z));
     }
 
     static Result remove(EntityPlayerMP player, int x, int y, int z, boolean protectBlockEntity, ItemStack expectedDrop,
@@ -45,8 +44,8 @@ final class ProjectorBlockRemoval {
             return Result.FAILED;
         Block block = world.getBlock(x, y, z);
         if (block.isAir(world, x, y, z)) return Result.FAILED;
-        if (block.getBlockHardness(world, x, y, z) < 0
-            || protectBlockEntity && protectedTile(world.getTileEntity(x, y, z))) return Result.OCCUPIED;
+        if (!breakable(world, block, x, y, z) || protectBlockEntity && protectedTile(world.getTileEntity(x, y, z)))
+            return Result.OCCUPIED;
         if (!canEdit(player, x, y, z, player.getCurrentEquippedItem())
             || ForgeHooks.onBlockBreakEvent(world, player.theItemInWorldManager.getGameType(), player, x, y, z)
                 .isCanceled())
@@ -72,6 +71,10 @@ final class ProjectorBlockRemoval {
             if (stack != null && stack.stackSize > 0) drops.accept(stack);
         }
         return Result.REMOVED;
+    }
+
+    private static boolean breakable(World world, Block block, int x, int y, int z) {
+        return block.getBlockHardness(world, x, y, z) >= 0;
     }
 
     static boolean protectedTile(TileEntity tile) {

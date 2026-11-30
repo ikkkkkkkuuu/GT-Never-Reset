@@ -56,7 +56,7 @@ public final class ProjectorPinnedHud {
     private static final int POSITION_X = BODY_X + AXIS_WIDTH;
     private static final int COPIES_X = POSITION_X + POSITION_WIDTH + COLUMN_GAP;
     private static final int GAP_X = COPIES_X + COPIES_WIDTH + COLUMN_GAP;
-    private static final int WIDTH = GAP_X + GAP_WIDTH + PAD, HEIGHT = 7 * VerticalButtonBar.PITCH + 6;
+    private static final int WIDTH = GAP_X + GAP_WIDTH + PAD, HEIGHT = Math.max(7 * VerticalButtonBar.PITCH + 6, 182);
     private static final int BODY_WIDTH = WIDTH - BODY_X - PAD, BUTTON_WIDTH = (BODY_WIDTH - COLUMN_GAP) / 2;
     private static final int LABEL_HEIGHT = 10, FIELD_HEIGHT = 14, ROW_Y = 34, ROW_PITCH = 16;
     private static final int WORLD_BORDER = 30_000_000;
@@ -285,10 +285,21 @@ public final class ProjectorPinnedHud {
                             // # Copy hatch positions and models from the origin to its other copies.
                             // # zh_CN 将原点主机的仓室位置和型号映射到其他副本。
                             .addLine(tr("copy_hatches_hint"))));
+            child(label(PinnedPanel::nextActionHint, BODY_X, 157, BODY_WIDTH, Alignment.Center, false));
             // #tr gtneverreset.projector.pinned.edit_hint
-            // # Hold Left Alt
-            // # zh_CN 按住左 Alt
-            child(label(() -> tr("edit_hint"), BODY_X, 143, BUTTON_WIDTH, Alignment.Center, false));
+            // # Hold Left Alt to edit
+            // # zh_CN 按住左 Alt 编辑
+            // #tr gtneverreset.projector.pinned.release_hint
+            // # Release Left Alt to return
+            // # zh_CN 松开左 Alt 返回
+            child(
+                label(
+                    () -> tr(editable ? "release_hint" : "edit_hint"),
+                    BODY_X,
+                    169,
+                    BODY_WIDTH,
+                    Alignment.Center,
+                    false));
             child(toolbar().pos(0, 0));
         }
 
@@ -455,6 +466,28 @@ public final class ProjectorPinnedHud {
             if (!plan.batch.withinLimit()) return StatCollector
                 .translateToLocalFormatted(ProjectorGui.LANG + "batch_count_limit", ProjectorBatch.MAX_COPIES);
             return StatCollector.translateToLocalFormatted(LANG + "summary", plan.batch.machines(), dimensions);
+        }
+
+        private static String nextActionHint() {
+            ProjectorPlan plan = ProjectorClient.pinnedPlan();
+            if (plan == null || !plan.batch.withinLimit()) return "";
+            if (ProjectorClient.hasOnlyKeptObstacles(ProjectorClient.location, plan, true))
+                return ProjectorClient.keptObstaclesHint();
+            if (ProjectorClient.projection instanceof ProjectorBatchPreview array && array.outlineOnly)
+                return StatCollector.translateToLocal(ProjectorClient.LANG + "batch_outline");
+            if (!plan.isPlaced()) {
+                // #tr gtneverreset.projector.pinned.lock_hint
+                // # Lock the projection to fix its position.
+                // # zh_CN 锁定投影以固定位置。
+                return tr("lock_hint");
+            }
+            if (ProjectorClient.CHECK.isComplete())
+                return StatCollector.translateToLocal(ProjectorClient.LANG + "all_placed");
+            if (!ProjectorClient.canBuildPinned()) return "";
+            // #tr gtneverreset.projector.pinned.build_hint
+            // # Build at the locked position.
+            // # zh_CN 在锁定的位置搭建。
+            return tr("build_hint");
         }
 
         private static String mixedLabel(Axis axis) {

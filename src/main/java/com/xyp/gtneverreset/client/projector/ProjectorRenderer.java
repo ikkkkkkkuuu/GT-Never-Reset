@@ -268,7 +268,7 @@ public class ProjectorRenderer {
         tessellator.setColorRGBA_I(RED, 220);
         int drawn = 0;
         for (int cell = 0; cell < check.status.length && drawn < MAX_WRONG_BOXES; cell++) {
-            if (check.status[cell] != ProjectorCheck.WRONG) continue;
+            if (!check.isObstacle(cell)) continue;
             drawn++;
             double minX = check.worldX[cell] - x + INSET, minY = check.worldY[cell] - y + INSET,
                 minZ = check.worldZ[cell] - z + INSET;

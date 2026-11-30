@@ -8,7 +8,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MovingObjectPosition;
@@ -20,10 +19,8 @@ import net.minecraftforge.common.MinecraftForge;
 
 import org.lwjgl.input.Keyboard;
 
-import com.gtnewhorizon.gtnhlib.compat.BaublesCompat;
 import com.gtnewhorizon.gtnhlib.util.AboveHotbarHUD;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
-import com.xyp.gtneverreset.common.item.items.MultiblockProjector;
 import com.xyp.gtneverreset.common.projector.ProjectorOrientation;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
@@ -277,20 +274,8 @@ public class ProjectorInput {
     }
 
     private static void openAnywhere(EntityPlayer player) {
-        ItemStack held = player.getCurrentEquippedItem();
-        if (held != null && held.getItem() instanceof MultiblockProjector) {
-            ProjectorClient.open(0);
-            return;
-        }
-        IInventory worn = BaublesCompat.getBaubles(player);
-        if (worn == null) return;
-        for (int slot = 0; slot < worn.getSizeInventory(); slot++) {
-            ItemStack stack = worn.getStackInSlot(slot);
-            if (stack != null && stack.getItem() instanceof MultiblockProjector) {
-                ProjectorClient.open(-slot - 1);
-                return;
-            }
-        }
+        int slot = ProjectorClient.projectorSlot(player, true);
+        if (slot != Integer.MIN_VALUE) ProjectorClient.open(slot);
     }
 
     public static void turn(UnaryOperator<ExtendedFacing> change) {
@@ -352,6 +337,10 @@ public class ProjectorInput {
     }
 
     private static void say(String text) {
-        AboveHotbarHUD.renderTextAboveHotbar(EnumChatFormatting.WHITE + text, 40, true, true);
+        show(text, 40, true);
+    }
+
+    static void show(String text, int ticks, boolean fade) {
+        AboveHotbarHUD.renderTextAboveHotbar(EnumChatFormatting.WHITE + text, ticks, true, fade);
     }
 }

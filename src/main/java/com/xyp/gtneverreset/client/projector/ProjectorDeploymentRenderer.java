@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.client.projector;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Tessellator;
@@ -19,9 +20,11 @@ import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtnrlib.animation.StructureDeployment;
 import com.xyp.gtnrlib.animation.StructureDeployment.Launch;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
+import com.xyp.gtnrlib.animation.StructureRemoval;
 import com.xyp.gtnrlib.client.fx.world.FxBlockMesh;
 import com.xyp.gtnrlib.client.fx.world.FxCamera;
 import com.xyp.gtnrlib.client.fx.world.FxStructureDeployment;
+import com.xyp.gtnrlib.client.fx.world.FxStructureRemoval;
 import com.xyp.gtnrlib.client.fx.world.FxVoxelOutline;
 import com.xyp.gtnrlib.utils.Vec3d;
 
@@ -36,18 +39,13 @@ public final class ProjectorDeploymentRenderer {
     private static final long LAYOUT_NANOS = 2_000_000L;
     private static final int MAX_OUTLINE_BLOCKS = 32_768;
     private static final Map<Long, Presentation> ACTIVE = new LinkedHashMap<>();
+    private static final Map<Long, FxStructureRemoval> REMOVALS = new LinkedHashMap<>();
 
     private ProjectorDeploymentRenderer() {}
 
     public static void receive(Minecraft minecraft, long id, int dimension, Phase phase, StructureDeployment animation,
         NBTTagCompound data, boolean batch, int finishedBands, long impactTick, Launch launch) {
-        var connection = minecraft.getNetHandler();
-        var world = minecraft.theWorld;
-        if (connection == null || world == null) return;
-        minecraft.func_152344_a(() -> {
-            if (minecraft.getNetHandler() != connection || minecraft.theWorld != world
-                || minecraft.thePlayer == null
-                || minecraft.thePlayer.dimension != dimension) return;
+        inWorld(minecraft, dimension, world -> {
             if (phase == Phase.START) {
                 ProjectorPlan plan = new ProjectorPlan();
                 plan.readFromNBT(data);
@@ -55,6 +53,28 @@ public final class ProjectorDeploymentRenderer {
             } else {
                 update(id, phase, finishedBands, impactTick);
             }
+        });
+    }
+
+    public static void receiveRemoval(Minecraft minecraft, long id, int dimension, long startTick, long[] positions) {
+        inWorld(minecraft, dimension, world -> {
+            if (positions == null) {
+                FxStructureRemoval effect = REMOVALS.remove(id);
+                if (effect != null) effect.close();
+            } else if (!REMOVALS.containsKey(id) && world.getTotalWorldTime() < startTick) {
+                REMOVALS.put(id, new FxStructureRemoval(world, StructureRemoval.at(startTick, positions), positions));
+            }
+        });
+    }
+
+    private static void inWorld(Minecraft minecraft, int dimension, Consumer<World> task) {
+        var connection = minecraft.getNetHandler();
+        var world = minecraft.theWorld;
+        if (connection == null || world == null) return;
+        minecraft.func_152344_a(() -> {
+            if (minecraft.getNetHandler() == connection && minecraft.theWorld == world
+                && minecraft.thePlayer != null
+                && minecraft.thePlayer.dimension == dimension) task.accept(world);
         });
     }
 
@@ -87,13 +107,18 @@ public final class ProjectorDeploymentRenderer {
     static void clear() {
         for (Presentation presentation : ACTIVE.values()) presentation.release();
         ACTIVE.clear();
+        for (FxStructureRemoval effect : REMOVALS.values()) effect.close();
+        REMOVALS.clear();
     }
 
     static boolean isActive() {
-        return !ACTIVE.isEmpty();
+        return !ACTIVE.isEmpty() || !REMOVALS.isEmpty();
     }
 
     static boolean covers(ProjectorPlan selected) {
+        for (FxStructureRemoval effect : REMOVALS.values()) {
+            if (effect.covers(ProjectorClient.x, ProjectorClient.y, ProjectorClient.z)) return true;
+        }
         for (Presentation presentation : ACTIVE.values()) {
             ProjectorPlan plan = presentation.plan;
             if (selected.machine == plan.machine && selected.facing == plan.facing
@@ -105,6 +130,12 @@ public final class ProjectorDeploymentRenderer {
     }
 
     static void tick(World world) {
+        REMOVALS.values()
+            .removeIf(effect -> {
+                if (!effect.expired(world)) return false;
+                effect.close();
+                return true;
+            });
         var iterator = ACTIVE.values()
             .iterator();
         while (iterator.hasNext()) {
@@ -121,6 +152,9 @@ public final class ProjectorDeploymentRenderer {
 
     static void render(Minecraft minecraft, float partial, double cameraX, double cameraY, double cameraZ) {
         long compileDeadline = System.nanoTime() + COMPILE_NANOS;
+        for (FxStructureRemoval effect : REMOVALS.values()) {
+            effect.render(minecraft, partial, cameraX, cameraY, cameraZ, compileDeadline - System.nanoTime());
+        }
         for (Presentation presentation : ACTIVE.values()) {
             if (presentation.world != minecraft.theWorld) continue;
             boolean hasModel = presentation.model != null;

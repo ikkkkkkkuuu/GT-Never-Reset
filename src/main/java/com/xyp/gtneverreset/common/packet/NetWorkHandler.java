@@ -174,6 +174,11 @@ public final class NetWorkHandler {
             nextPacketId++,
             Side.CLIENT);
         registerServerbound(ProjectorBuildActionPacket.class);
+        CHANNEL.registerMessage(
+            new PayloadHandler.Client<>(),
+            ProjectorRemovalAnimationPacket.class,
+            nextPacketId++,
+            Side.CLIENT);
         FMLCommonHandler.instance()
             .bus()
             .register(INSTANCE);

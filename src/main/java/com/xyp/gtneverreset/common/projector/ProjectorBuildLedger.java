@@ -142,9 +142,7 @@ public final class ProjectorBuildLedger extends WorldSavedData {
         void recordPlaced(World world, int x, int y, int z, ItemStack item) {
             if (ledger == null) return;
             if (positions.isEmpty()) ledger.add(this);
-            Block block = world.getBlock(x, y, z);
-            int machine = world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile ? tile.getMetaTileID() : 0;
-            int paletteIndex = intern(new BlockState(block, world.getBlockMetadata(x, y, z), machine, Drop.of(item)));
+            int paletteIndex = intern(BlockState.capture(world, x, y, z, item));
             positions.put(CoordinatePacker.pack(x, y, z), paletteIndex);
             ledger.markDirty();
         }
@@ -160,6 +158,10 @@ public final class ProjectorBuildLedger extends WorldSavedData {
 
         void changed() {
             if (ledger != null) ledger.markDirty();
+        }
+
+        void remove(long position) {
+            if (positions.remove(position) >= 0) changed();
         }
 
         void finish() {
@@ -211,6 +213,12 @@ public final class ProjectorBuildLedger extends WorldSavedData {
 
     @Desugar
     record BlockState(Block block, int meta, int machine, Drop drop) {
+
+        static BlockState capture(World world, int x, int y, int z, ItemStack item) {
+            Block block = world.getBlock(x, y, z);
+            int machine = world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile ? tile.getMetaTileID() : 0;
+            return new BlockState(block, world.getBlockMetadata(x, y, z), machine, Drop.of(item));
+        }
 
         boolean matches(World world, int x, int y, int z) {
             if (block != world.getBlock(x, y, z) || meta != world.getBlockMetadata(x, y, z)) return false;

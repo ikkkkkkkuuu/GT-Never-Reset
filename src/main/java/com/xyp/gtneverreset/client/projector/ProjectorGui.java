@@ -17,13 +17,10 @@ import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
-
-import org.lwjgl.opengl.GL11;
 
 import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
@@ -33,8 +30,6 @@ import com.cleanroommc.modularui.factory.inventory.InventoryTypes;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.screen.RichTooltip;
-import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
-import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
@@ -54,7 +49,6 @@ import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
-import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.config.ConfigRegistry;
 import com.xyp.gtneverreset.config.ProjectorConfig;
@@ -71,13 +65,11 @@ import com.xyp.gtnrlib.gui.widget.AE2Button;
 import com.xyp.gtnrlib.gui.widget.FadingNotice;
 import com.xyp.gtnrlib.gui.widget.IconButton;
 import com.xyp.gtnrlib.gui.widget.IconRowList;
-import com.xyp.gtnrlib.gui.widget.IconRowList.Row;
 import com.xyp.gtnrlib.gui.widget.ListRow;
 import com.xyp.gtnrlib.gui.widget.NumberEntryWidget;
 import com.xyp.gtnrlib.gui.widget.PageTabs;
 import com.xyp.gtnrlib.gui.widget.VerticalButtonBar;
 
-import appeng.util.item.AEItemStack;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
@@ -132,10 +124,11 @@ public class ProjectorGui extends ModularPanel {
     private final ProjectorBatchPreview.Cache previewCache = new ProjectorBatchPreview.Cache();
     private final ProjectorPreviewWidget preview;
     private final ProjectorMachineTab machines;
-    private final ProjectorMaterialSync materialStock;
+    private final ProjectorMaterialTab materialTab;
     private final List<NumberEntryWidget> batchInputs = new ArrayList<>();
     private ProjectorStructure shown;
-    private NBTTagCompound dismantleConfirmation;
+    private static final long CONFIRM_MILLIS = 3_000;
+    private Confirmation confirmation;
     private int page, ticks;
     private final FadingNotice notice = new FadingNotice().duration(NOTICE_MILLIS);
     private boolean displayChosen;
@@ -145,7 +138,7 @@ public class ProjectorGui extends ModularPanel {
 
     public ProjectorGui(PlayerInventoryGuiData data, ProjectorMaterialSync materialStock) {
         super(NAME);
-        this.materialStock = materialStock;
+        materialTab = new ProjectorMaterialTab(this, materialStock);
         size(WIDTH, HEIGHT);
         background(AE2Panels.panelBackground(this, BODY_LEFT, BODY_RIGHT)).disableThemeBackground(true)
             .disableHoverThemeBackground(true);
@@ -303,7 +296,7 @@ public class ProjectorGui extends ModularPanel {
         pages.child(onPage(machines.build(), MACHINES));
         pages.child(onPage(new ProjectorParameterTab(this).build(), PARAMETERS));
         pages.child(onPage(new ProjectorHatchTab(this).build(), HATCHES));
-        pages.child(onPage(materialsPage(), MATERIALS));
+        pages.child(onPage(materialTab.build(), MATERIALS));
         pages.child(onPage(generationPage(), GENERATION));
         pages.child(onPage(batchPage(), BATCH));
         return column().size(RIGHT_WIDTH, BODY_HEIGHT)
@@ -326,7 +319,8 @@ public class ProjectorGui extends ModularPanel {
                         // #tr gtneverreset.projector.gui.clear
                         // # Clear plan
                         // # zh_CN 清除方案
-                        new AE2Button(() -> StatCollector.translateToLocal(LANG + "clear"), this::clearPlan)
+                        new AE2Button(() -> actionLabel(ConfirmAction.CLEAR, false, "clear"), this::clearPlan)
+                            .name("clear_plan")
                             .width(RIGHT_WIDTH * 2 / 5)
                             .height(BUTTON)));
     }
@@ -334,6 +328,7 @@ public class ProjectorGui extends ModularPanel {
     private void buildTabs() {
         PageTabs tabs = new PageTabs(() -> page, index -> {
             page = index;
+            confirmation = null;
             if (page == BATCH || page == GENERATION) {
                 if (working.batchProjection != (page == BATCH)) clearSelection();
                 working.batchProjection = page == BATCH;
@@ -344,20 +339,6 @@ public class ProjectorGui extends ModularPanel {
             tabs.tab(() -> TAB_ICONS[index], () -> StatCollector.translateToLocal(LANG + TAB_NAMES[index]));
         }
         child(tabs.pos(WIDTH - BODY_RIGHT - AE2Theme.PAGE_TAB_INSET, TABS_TOP));
-    }
-
-    private Widget<?> materialsPage() {
-        return column().size(RIGHT_WIDTH, PAGE_HEIGHT)
-            .childPadding(4)
-            .child(onPage(new MaterialList().size(RIGHT_WIDTH, PAGE_HEIGHT - BUTTON - 4), MATERIALS))
-            .child(
-                // #tr gtneverreset.projector.gui.craft_missing
-                // # Craft missing materials
-                // # zh_CN 一键合成
-                new AE2Button(() -> StatCollector.translateToLocal(LANG + "craft_missing"), this::craftMissingMaterials)
-                    .available(() -> canCraftMaterials(previewStructure()))
-                    .name("craft_missing_materials")
-                    .size(RIGHT_WIDTH, BUTTON));
     }
 
     private Widget<?> generationPage() {
@@ -419,6 +400,8 @@ public class ProjectorGui extends ModularPanel {
         // # Survival: all materials must be available in your inventory or linked ME storage.
         // # zh_CN 生存模式：背包和已连接的 ME 库存合计备齐材料后才会生成。
         tooltip.addLine(StatCollector.translateToLocal(LANG + "generate_hint"));
+        if (ProjectorClient.hasOnlyKeptObstacles(location, working, page == BATCH))
+            tooltip.addLine(ProjectorClient.keptObstaclesHint());
     }
 
     private Widget<?> batchPage() {
@@ -568,6 +551,8 @@ public class ProjectorGui extends ModularPanel {
             // # zh_CN 仓室选项与阵列不兼容。
             return StatCollector.translateToLocal(LANG + "batch_no_fit");
         }
+        if (array.outlineOnly) return StatCollector.translateToLocal(ProjectorClient.LANG + "batch_outline");
+        if (ProjectorClient.hasOnlyKeptObstacles(location, working, true)) return ProjectorClient.keptObstaclesHint();
         // #tr gtneverreset.projector.gui.batch_blocked_controllers
         // # Obstructed controllers: %s
         // # zh_CN 正面受挡的控制器：%s 个
@@ -590,22 +575,39 @@ public class ProjectorGui extends ModularPanel {
             // # zh_CN 撤销
             .child(actionButton("undo_build", Action.UNDO, batch).name(batch ? "undo_batch_build" : "undo_build"))
             .child(
-                new AE2Button(() -> dismantleLabel(batch), () -> buildAction(Action.DISMANTLE, batch))
-                    .name(batch ? "dismantle_batch" : "dismantle")
-                    .height(BUTTON)
-                    .expanded()
-                    .available(() -> canDismantle(batch))
-                    // #tr gtneverreset.projector.gui.dismantle_hint
-                    // # Lock the projection first. Click twice to dismantle matching structure blocks at that site.
-                    // # zh_CN 请先锁定投影。点击两次以拆除该位置符合方案的结构方块。
-                    .tooltipBuilder(t -> t.addLine(StatCollector.translateToLocal(LANG + "dismantle_hint"))));
+                new AE2Button(
+                    () -> actionLabel(ConfirmAction.DISMANTLE, batch, "dismantle"),
+                    () -> buildAction(Action.DISMANTLE, batch)).name(batch ? "dismantle_batch" : "dismantle")
+                        .height(BUTTON)
+                        .expanded()
+                        .available(() -> canDismantle(batch))
+                        // #tr gtneverreset.projector.gui.dismantle_hint
+                        // # Lock the projection first. Click twice to dismantle matching structure blocks at that site.
+                        // # zh_CN 请先锁定投影。点击两次以拆除该位置符合方案的结构方块。
+                        .tooltipBuilder(t -> t.addLine(StatCollector.translateToLocal(LANG + "dismantle_hint"))));
     }
 
     private AE2Button actionButton(String key, Action action, boolean batch) {
-        return new AE2Button(() -> StatCollector.translateToLocal(LANG + key), () -> buildAction(action, batch))
-            .height(BUTTON)
-            .expanded()
-            .available(() -> action == Action.CANCEL ? canManageConstruction() : canDismantle(false));
+        return new AE2Button(
+            () -> action == Action.UNDO ? actionLabel(ConfirmAction.UNDO, batch, key)
+                : StatCollector.translateToLocal(LANG + key),
+            () -> buildAction(action, batch)).height(BUTTON)
+                .expanded()
+                .available(() -> action == Action.CANCEL ? canManageConstruction() : canDismantle(false));
+    }
+
+    private enum ConfirmAction {
+        UNDO,
+        DISMANTLE,
+        CLEAR
+    }
+
+    @Desugar
+    private record Confirmation(ConfirmAction action, boolean batch, long until, NBTTagCompound target) {
+
+        boolean active(ConfirmAction action, boolean batch) {
+            return this.action == action && this.batch == batch && Minecraft.getSystemTime() < until;
+        }
     }
 
     private boolean canManageConstruction() {
@@ -620,36 +622,48 @@ public class ProjectorGui extends ModularPanel {
             && (!batch || working.batch.machines() > 1 && validBatchInputs());
     }
 
-    private String dismantleLabel(boolean batch) {
-        // #tr gtneverreset.projector.gui.confirm_dismantle
-        // # Confirm
-        // # zh_CN 确认拆除
+    private String actionLabel(ConfirmAction action, boolean batch, String label) {
         // #tr gtneverreset.projector.gui.dismantle
         // # Dismantle
         // # zh_CN 拆除
-        return StatCollector.translateToLocal(LANG + (confirmsDismantle(batch) ? "confirm_dismantle" : "dismantle"));
+        if (confirmation == null || !confirmation.active(action, batch))
+            return StatCollector.translateToLocal(LANG + label);
+        return StatCollector.translateToLocal(LANG + switch (action) {
+            // #tr gtneverreset.projector.gui.confirm_undo
+            // # Confirm undo
+            // # zh_CN 确认撤销
+            case UNDO -> "confirm_undo";
+            // #tr gtneverreset.projector.gui.confirm_dismantle
+            // # Confirm dismantle
+            // # zh_CN 确认拆除
+            case DISMANTLE -> "confirm_dismantle";
+            // #tr gtneverreset.projector.gui.confirm_clear
+            // # Confirm clear
+            // # zh_CN 确认清除
+            case CLEAR -> "confirm_clear";
+        });
     }
 
-    private boolean confirmsDismantle(boolean batch) {
-        if (dismantleConfirmation == null || dismantleConfirmation.getBoolean("BatchProjection") != batch) return false;
-        ProjectorPlan target = working.copy();
-        target.batchProjection = batch;
-        return dismantleConfirmation.equals(target.writeToNBT());
+    private boolean confirm(ConfirmAction action, boolean batch, NBTTagCompound target) {
+        if (confirmation != null && confirmation.active(action, batch) && confirmation.target.equals(target)) {
+            confirmation = null;
+            return true;
+        }
+        confirmation = new Confirmation(action, batch, Minecraft.getSystemTime() + CONFIRM_MILLIS, target);
+        return false;
     }
 
     private void buildAction(Action action, boolean batch) {
-        if (action == Action.DISMANTLE) {
-            if (!canDismantle(batch)) return;
+        if (action == Action.CANCEL) confirmation = null;
+        else {
+            boolean dismantle = action == Action.DISMANTLE;
+            if (!canDismantle(dismantle && batch)) return;
             ProjectorPlan target = working.copy();
-            target.batchProjection = batch;
+            if (dismantle) target.batchProjection = batch;
             NBTTagCompound tag = target.writeToNBT();
-            if (!tag.equals(dismantleConfirmation)) {
-                dismantleConfirmation = tag;
-                return;
-            }
+            if (!confirm(dismantle ? ConfirmAction.DISMANTLE : ConfirmAction.UNDO, batch, tag)) return;
             working.readFromNBT(tag);
-            ProjectorClient.send(location, target);
-            stored.readFromNBT(tag);
+            sendWorking();
         }
         NetWorkHandler.sendToServer(new ProjectorBuildActionPacket(location, action, batch));
         getScreen().close();
@@ -658,6 +672,7 @@ public class ProjectorGui extends ModularPanel {
     private boolean canGenerate(boolean batch) {
         return ProjectorConfig.buildEnabled && Minecraft.getMinecraft().thePlayer.capabilities.allowEdit
             && working.hasMachine()
+            && !ProjectorClient.hasOnlyKeptObstacles(location, working, batch)
             && ProjectorStructures.get(simulationSettings(batch)) != null;
     }
 
@@ -804,7 +819,7 @@ public class ProjectorGui extends ModularPanel {
         ProjectorStructure shape = previewStructure();
         if (shape instanceof ProjectorBatchPreview array && array.compatible && !array.outlineOnly)
             array.formation.update(array.template);
-        materialStock.update(page == MATERIALS && shape != null ? shape.materials : null, ticks);
+        materialTab.update(page == MATERIALS ? shape : null, ticks);
     }
 
     private void closed() {
@@ -815,8 +830,7 @@ public class ProjectorGui extends ModularPanel {
         previewCache.clear();
         if (configChanged || hatches.configChanged()) ConfigRegistry.save(ClientConfig.class);
         if (working.isPlaced() && working.machine != stored.machine) working.state = ProjectorPlan.State.FOLLOW;
-        if (!working.writeToNBT()
-            .equals(stored.writeToNBT())) ProjectorClient.send(location, working);
+        sendWorking();
     }
 
     ProjectorStructure previewStructure() {
@@ -839,7 +853,7 @@ public class ProjectorGui extends ModularPanel {
         return working.hasMachine() && ProjectorStructures.get(simulationSettings(working.batchProjection)) == null;
     }
 
-    private ProjectorPlan.Settings simulationSettings(boolean batch) {
+    ProjectorPlan.Settings simulationSettings(boolean batch) {
         return batch ? working.batchSettings() : working.settings();
     }
 
@@ -909,9 +923,16 @@ public class ProjectorGui extends ModularPanel {
             }
             working.state = ProjectorPlan.State.FOLLOW;
         }
-        ProjectorClient.send(location, working);
-        stored.readFromNBT(working.writeToNBT());
+        sendWorking();
         return true;
+    }
+
+    private void sendWorking() {
+        NBTTagCompound tag = working.writeToNBT();
+        if (!tag.equals(stored.writeToNBT())) {
+            ProjectorClient.send(location, working);
+            stored.readFromNBT(tag);
+        }
     }
 
     private void cycleDisplay() {
@@ -921,11 +942,11 @@ public class ProjectorGui extends ModularPanel {
     }
 
     private void clearPlan() {
+        if (!working.hasMachine() || !confirm(ConfirmAction.CLEAR, false, working.writeToNBT())) return;
         working.clear();
         clearSelection();
         machines.showMachine();
-        ProjectorClient.send(location, working);
-        stored.readFromNBT(working.writeToNBT());
+        sendWorking();
     }
 
     private void toggleSeeThrough() {
@@ -975,56 +996,6 @@ public class ProjectorGui extends ModularPanel {
         } else {
             ProjectorClient.reorient(working, next, structure());
         }
-    }
-
-    private void craftMissingMaterials() {
-        if (canCraftMaterials(previewStructure())) materialStock.craft(working);
-    }
-
-    private boolean canCraftMaterials(ProjectorStructure shape) {
-        if (shape == null || shape.isEmpty()
-            || !shape.settings.equals(simulationSettings(working.batchProjection))
-            || !shape.failure.isEmpty()
-            || !shape.limit.isEmpty()) return false;
-        if (shape instanceof ProjectorBatchPreview array && (array.outlineOnly || !array.compatible)) return false;
-        List<Material> materials = shape.materials;
-        for (int i = 0; i < materials.size(); i++) {
-            if (!materialStock.isCraftable(materials, i)) continue;
-            int owned = materialStock.count(materials, i);
-            if (owned >= 0 && owned < materials.get(i)
-                .count()) return true;
-        }
-        return false;
-    }
-
-    private List<Row> materialRows() {
-        List<Row> rows = new ArrayList<>();
-        ProjectorStructure structure = previewStructure();
-        if (structure == null) return rows;
-        if (structure instanceof ProjectorBatchPreview array && array.outlineOnly) {
-            rows.add(Row.header(StatCollector.translateToLocal(ProjectorClient.LANG + "batch_outline")));
-            return rows;
-        }
-        rows.add(
-            Row.header(
-                StatCollector
-                    // #tr gtneverreset.projector.gui.materials_total
-                    // # %s kinds · %s blocks (available/required)
-                    // # zh_CN %s 种 · %s 格（可用/用量）
-                    .translateToLocalFormatted(LANG + "materials_total", structure.materials.size(), structure.size)));
-        for (int i = 0; i < structure.materials.size(); i++) {
-            Material material = structure.materials.get(i);
-            ItemStack stack = material.stack();
-            int owned = materialStock.count(structure.materials, i);
-            rows.add(
-                Row.colored(
-                    stack,
-                    stack.getDisplayName(),
-                    (owned < 0 ? "…" : Integer.toString(owned)) + "/" + material.count(),
-                    owned < 0 ? muted : owned >= material.count() ? IconRowList.GOOD : IconRowList.BAD)
-                    .withKey(new MaterialRow(i, materialStock.isCraftable(structure.materials, i))));
-        }
-        return rows;
     }
 
     private void clearSelection() {
@@ -1236,34 +1207,6 @@ public class ProjectorGui extends ModularPanel {
         if (structure == null || cell < 0 || cell >= structure.size) return "";
         return structure.items[cell] == null ? structure.blocks[cell].getLocalizedName()
             : structure.items[cell].getDisplayName();
-    }
-
-    @Desugar
-    private record MaterialRow(int index, boolean craftable) {}
-
-    private final class MaterialList extends IconRowList {
-
-        private MaterialList() {
-            super(ProjectorGui.this::materialRows);
-        }
-
-        @Override
-        protected void drawItemIcon(ModularGuiContext context, WidgetThemeEntry<?> theme, Row row, int x, int y) {
-            super.drawItemIcon(context, theme, row, x, y);
-            if (!(row.key() instanceof MaterialRow material) || !material.craftable()) return;
-            var overlay = AEItemStack.create(row.icon());
-            if (overlay == null) return;
-            GL11.glPushMatrix();
-            GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
-            try {
-                overlay.setStackSize(1)
-                    .setCraftable(true)
-                    .drawOverlayInGui(Minecraft.getMinecraft(), x, y, false, false, true, true);
-            } finally {
-                GL11.glPopAttrib();
-                GL11.glPopMatrix();
-            }
-        }
     }
 
 }

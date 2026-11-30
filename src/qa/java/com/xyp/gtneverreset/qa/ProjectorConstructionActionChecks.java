@@ -3,12 +3,16 @@ package com.xyp.gtneverreset.qa;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.NetHandlerPlayServer;
@@ -22,7 +26,9 @@ import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.BlockEvent;
 
+import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
+import com.xyp.gtneverreset.common.command.ProjectorSimulationCommand;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.ProjectorBuildLedger;
@@ -41,6 +47,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.enums.ItemList;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import io.netty.buffer.Unpooled;
 
 @Mod(
@@ -60,6 +67,9 @@ public final class ProjectorConstructionActionChecks {
     private Phase phase;
     private long started;
     private boolean deniedBreak;
+    private ProjectorStructure assembled;
+    private Set<Long> liveFootprint;
+    private Cell decoy, actualOnly, alternateTier, unrelated;
 
     @Mod.EventHandler
     public void ready(FMLServerStartedEvent event) throws Exception {
@@ -164,6 +174,45 @@ public final class ProjectorConstructionActionChecks {
                     for (ItemStack stack : player.inventory.mainInventory)
                         if (stack != null && stack.getItem() == recovered) received = true;
                     require(received, "dismantle did not return the recovered casing");
+                    startFormedCheck();
+                }
+                case FORMING -> {
+                    if (elapsed < 42) return;
+                    require(
+                        world.getTileEntity(plan.x, Y, plan.z) instanceof IGregTechTileEntity,
+                        "projector did not assemble the live machine");
+                    var controller = (IGregTechTileEntity) world.getTileEntity(plan.x, Y, plan.z);
+                    var machine = (MTEMultiBlockBase) controller.getMetaTileEntity();
+                    require(machine.checkStructure(true, controller), "fixture machine did not form");
+                    ExtendedFacing actualFacing = plan.facing;
+                    plan.facing = ExtendedFacing.of(ForgeDirection.EAST);
+                    pickMismatchedShape(actualFacing);
+                    place(decoy);
+                    require(machine.checkStructure(true, controller), "the decoy interfered with the live machine");
+                    plan.write(player.getCurrentEquippedItem());
+                    action(Action.DISMANTLE);
+                    transition(Phase.FORMED_DISMANTLING);
+                }
+                case FORMED_DISMANTLING -> {
+                    if (elapsed < 42) return;
+                    require(controllerIsAir(), "formed dismantle did not remove the real controller");
+                    require(
+                        blockAt(actualOnly) == Blocks.air,
+                        "formed dismantle missed a block outside the projection");
+                    require(matches(decoy), "formed dismantle removed a matching block only in the stale projection");
+                    for (long packed : liveFootprint) {
+                        int x = CoordinatePacker.unpackX(packed), y = CoordinatePacker.unpackY(packed);
+                        int z = CoordinatePacker.unpackZ(packed);
+                        require(world.isAirBlock(x, y, z), "formed dismantle left a real machine block");
+                    }
+                    startFallbackCheck();
+                }
+                case INCOMPLETE_DISMANTLING -> {
+                    if (elapsed < 42) return;
+                    require(
+                        blockAt(alternateTier) == Blocks.air,
+                        "incomplete dismantle missed an accepted channel tier");
+                    require(matches(unrelated), "incomplete dismantle removed a block the slot does not accept");
                     finish(null);
                 }
             }
@@ -180,6 +229,119 @@ public final class ProjectorConstructionActionChecks {
             deniedBreak = true;
             event.setCanceled(true);
         }
+    }
+
+    private void startFormedCheck() {
+        plan.x += 16;
+        plan.overrides.clear();
+        plan.facing = ExtendedFacing.of(ForgeDirection.NORTH);
+        ProjectorStructure template = ProjectorSimulation.run(plan.settings());
+        for (ItemList kind : new ItemList[] { ItemList.Hatch_Energy_MV, ItemList.Hatch_Maintenance,
+            ItemList.Hatch_Input_Bus_LV, ItemList.Hatch_Output_Bus_LV }) {
+            int id = ProjectorMachines.idOf(kind.get(1));
+            boolean selected = false;
+            for (int i = 0; i < template.size; i++) {
+                var slot = template.slotAt(i);
+                long position = ProjectorPlan.pack(template.a[i], template.b[i], template.c[i]);
+                if (slot == null || template.machines[i] != 0
+                    || plan.overrides.containsKey(position)
+                    || !Arrays.stream(slot.candidates())
+                        .anyMatch(candidate -> candidate == id))
+                    continue;
+                plan.overrides.put(position, id);
+                selected = true;
+                break;
+            }
+            require(selected, "no fixture slot for hatch " + kind);
+        }
+        assembled = ProjectorSimulation.run(plan.settings());
+        new ProjectorSimulationCommand().processCommand(player, new String[] { "tiers", String.valueOf(plan.machine) });
+        setMode(GameType.CREATIVE);
+        plan.write(player.getCurrentEquippedItem());
+        ProjectorBuilder.request(player, 0, false);
+        transition(Phase.FORMING);
+    }
+
+    private void pickMismatchedShape(ExtendedFacing actualFacing) {
+        liveFootprint = new HashSet<>();
+        Set<Long> liveCells = new HashSet<>(), projectedCells = new HashSet<>();
+        for (int i = 0; i < assembled.size; i++) {
+            Cell live = siteCell(assembled, i, actualFacing);
+            liveCells.add(pack(live));
+            if (assembled.blocks[i] != Blocks.air) liveFootprint.add(pack(live));
+            projectedCells.add(pack(siteCell(assembled, i, plan.facing)));
+        }
+        for (long packed : assembled.emptyCells) {
+            liveCells.add(
+                pack(
+                    siteCell(
+                        ProjectorPlan.unpackA(packed),
+                        ProjectorPlan.unpackB(packed),
+                        ProjectorPlan.unpackC(packed),
+                        actualFacing,
+                        Blocks.air,
+                        0)));
+        }
+        for (int i = 0; i < assembled.size; i++) {
+            if (assembled.blocks[i] == Blocks.air || assembled.machines[i] != 0
+                || assembled.metas[i] == ProjectorStructure.ANY_META) continue;
+            Cell live = siteCell(assembled, i, actualFacing);
+            Cell projected = siteCell(assembled, i, plan.facing);
+            if (actualOnly == null && !projectedCells.contains(pack(live))) actualOnly = live;
+            if (decoy == null && !liveCells.contains(pack(projected)) && blockAt(projected) == Blocks.air)
+                decoy = projected;
+        }
+        require(actualOnly != null && matches(actualOnly) && decoy != null, "rotated projection does not differ");
+    }
+
+    private void startFallbackCheck() {
+        plan.x += 16;
+        plan.facing = ExtendedFacing.of(ForgeDirection.NORTH);
+        plan.overrides.clear();
+        ProjectorStructure template = ProjectorSimulation.run(plan.settings());
+        for (int i = 0; i < template.size; i++) {
+            var choice = template.choiceAt(i);
+            ItemStack expected = template.items[i];
+            if (choice == null || choice.channel() == null
+                || template.metas[i] == ProjectorStructure.ANY_META
+                || expected == null) continue;
+            Cell position = siteCell(template, i, plan.facing);
+            if (alternateTier == null) {
+                for (ItemStack alternative : choice.blocks()) {
+                    if (expected.isItemEqual(alternative) || !(alternative.getItem() instanceof ItemBlock item))
+                        continue;
+                    Block block = Block.getBlockFromItem(item);
+                    int meta = item.getMetadata(alternative.getItemDamage());
+                    if (block == position.block && meta == position.meta) continue;
+                    alternateTier = new Cell(position.x, position.y, position.z, block, meta);
+                    break;
+                }
+            } else {
+                unrelated = new Cell(position.x, position.y, position.z, Blocks.gold_block, 0);
+                break;
+            }
+        }
+        require(alternateTier != null && unrelated != null, "could not select two channel cells for fallback");
+        place(alternateTier);
+        place(unrelated);
+        require(controllerIsAir(), "fallback fixture unexpectedly has a controller");
+        plan.write(player.getCurrentEquippedItem());
+        action(Action.DISMANTLE);
+        transition(Phase.INCOMPLETE_DISMANTLING);
+    }
+
+    private Cell siteCell(ProjectorStructure shape, int i, ExtendedFacing facing) {
+        return siteCell(shape.a[i], shape.b[i], shape.c[i], facing, shape.blocks[i], shape.metas[i]);
+    }
+
+    private Cell siteCell(int a, int b, int c, ExtendedFacing facing, Block block, int meta) {
+        int[] offset = new int[3];
+        facing.getWorldOffset(new int[] { a, b, c }, offset);
+        return new Cell(plan.x + offset[0], plan.y + offset[1], plan.z + offset[2], block, meta);
+    }
+
+    private static long pack(Cell cell) {
+        return CoordinatePacker.pack(cell.x, cell.y, cell.z);
     }
 
     private List<Cell> casingPositions() {
@@ -271,7 +433,10 @@ public final class ProjectorConstructionActionChecks {
         CANCELLED,
         BUILDING,
         UNDOING,
-        DISMANTLING
+        DISMANTLING,
+        FORMING,
+        FORMED_DISMANTLING,
+        INCOMPLETE_DISMANTLING
     }
 
     private static final class Cell {

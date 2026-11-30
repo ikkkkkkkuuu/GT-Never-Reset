@@ -1,7 +1,6 @@
 package com.xyp.gtneverreset.client.projector;
 
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.CONTROL;
-import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.MENU;
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.MENU_WIDTH;
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.ROW;
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.SMALL;
@@ -12,6 +11,7 @@ import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.trim;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -22,7 +22,6 @@ import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.drawable.ItemDrawable;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
-import com.cleanroommc.modularui.value.ObjectValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
@@ -111,24 +110,16 @@ public class ProjectorHatchTab {
             .child(
                 new ParentWidget<>().size(wellWidth, ROW)
                     .child(
-                        new ListRow(
-                            () -> StatCollector
-                                // #tr gtneverreset.projector.gui.same_kind
-                                // # Change spots of the same kind together
-                                // # zh_CN 同类仓位一起改
-                                // #tr gtneverreset.projector.gui.same_casing
-                                // # Change the whole casing group
-                                // # zh_CN 同组外壳一起换
-                                .translateToLocal(LANG + (casing.getAsBoolean() ? "same_casing" : "same_kind")))
-                                    .width(wellWidth)
-                                    .checkbox(
-                                        () -> casing.getAsBoolean() ? hatches.sameCasing() : hatches.sameKind(),
-                                        () -> {
-                                            if (casing.getAsBoolean()) hatches.toggleSameCasing();
-                                            else hatches.toggleSameKind();
-                                        })
-                                    .setEnabledIf(
-                                        w -> !hatches.multiple() && !block.getAsBoolean() && !hatches.channelCasing()))
+                        // #tr gtneverreset.projector.gui.same_kind
+                        // # Change spots of the same kind together
+                        // # zh_CN 同类仓位一起改
+                        // #tr gtneverreset.projector.gui.same_casing
+                        // # Change the whole casing group
+                        // # zh_CN 同组外壳一起换
+                        ProjectorWidgets.groupedEdit(hatches, LANG)
+                            .width(wellWidth)
+                            .setEnabledIf(
+                                w -> !hatches.multiple() && !block.getAsBoolean() && !hatches.channelCasing()))
                     .child(
                         new ListRow(
                             () -> block.getAsBoolean()
@@ -151,24 +142,24 @@ public class ProjectorHatchTab {
             .child(hatchList.size(width, height - CARD_HEIGHT - 4));
     }
 
+    private static <T> CycleDropdown<T> updateOptions(CycleDropdown<T> menu, Supplier<List<T>> options) {
+        menu.menuWidth(MENU_WIDTH)
+            .onUpdateListener(widget -> widget.choices(options.get()), true);
+        return menu;
+    }
+
     private CycleDropdown<String> casingDropdown() {
-        CycleDropdown<String> dropdown = new CycleDropdown<>(MENU + "casing", String.class).wheel(true);
-        dropdown.optionToWidget((key, forShown) -> blockOption(key))
-            .value(new ObjectValue.Dynamic<>(String.class, hatches::casingKey, hatches::chooseCasing))
-            .menuWidth(MENU_WIDTH)
-            .size(CONTROL, SMALL)
-            .onUpdateListener(widget -> widget.choices(hatches.casingKeys()), true);
-        return dropdown;
+        return updateOptions(
+            ProjectorWidgets
+                .optionMenu("casing", String.class, hatches::casingKey, hatches::chooseCasing, this::blockOption),
+            hatches::casingKeys);
     }
 
     private CycleDropdown<String> blockDropdown() {
-        CycleDropdown<String> dropdown = new CycleDropdown<>(MENU + "block", String.class).wheel(true);
-        dropdown.optionToWidget((key, forShown) -> blockOption(key))
-            .value(new ObjectValue.Dynamic<>(String.class, hatches::blockKey, hatches::chooseBlock))
-            .menuWidth(MENU_WIDTH)
-            .size(CONTROL, SMALL)
-            .onUpdateListener(widget -> widget.choices(hatches.blockKeys()), true);
-        return dropdown;
+        return updateOptions(
+            ProjectorWidgets
+                .optionMenu("block", String.class, hatches::blockKey, hatches::chooseBlock, this::blockOption),
+            hatches::blockKeys);
     }
 
     private IWidget blockOption(String key) {
@@ -180,29 +171,27 @@ public class ProjectorHatchTab {
     }
 
     private CycleDropdown<Object> kindDropdown() {
-        CycleDropdown<Object> dropdown = new CycleDropdown<>(MENU + "kind", Object.class).wheel(true);
-        dropdown
-            .optionToWidget(
-                (kind, forShown) -> CycleDropdown.iconOption(hatches.kindIcon(kind), hatches.kindName(kind)))
-            .value(new ObjectValue.Dynamic<>(Object.class, hatches::kind, hatches::chooseKind))
-            .menuWidth(MENU_WIDTH)
-            .size(CONTROL, SMALL)
-            .onUpdateListener(widget -> widget.choices(hatches.kinds()), true);
-        return dropdown;
+        return updateOptions(
+            ProjectorWidgets.optionMenu(
+                "kind",
+                Object.class,
+                hatches::kind,
+                hatches::chooseKind,
+                kind -> CycleDropdown.iconOption(hatches.kindIcon(kind), hatches.kindName(kind))),
+            hatches::kinds);
     }
 
     private CycleDropdown<Integer> variantDropdown() {
-        CycleDropdown<Integer> dropdown = new CycleDropdown<>(MENU + "variant", Integer.class).wheel(true);
-        dropdown
-            .optionToWidget(
-                (first, forShown) -> CycleDropdown.iconOption(
+        return updateOptions(
+            ProjectorWidgets.optionMenu(
+                "variant",
+                Integer.class,
+                hatches::variant,
+                hatches::chooseVariant,
+                first -> CycleDropdown.iconOption(
                     first == null ? null : hatches.variantIcon(first),
-                    first == null ? "" : hatches.variantLabel(first)))
-            .value(new ObjectValue.Dynamic<>(Integer.class, hatches::variant, hatches::chooseVariant))
-            .menuWidth(MENU_WIDTH)
-            .size(CONTROL, SMALL)
-            .onUpdateListener(widget -> widget.choices(hatches.variants()), true);
-        return dropdown;
+                    first == null ? "" : hatches.variantLabel(first))),
+            hatches::variants);
     }
 
     private List<Row> hatchRows() {
