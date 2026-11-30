@@ -76,7 +76,7 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
             .toList();
     }
 
-    private List<MTEMultiBlockBase> getConnectedControllers() {
+    public List<MTEMultiBlockBase> getConnectedControllers() {
         var controllers = new LinkedHashSet<MTEMultiBlockBase>();
         for (var watcher : watchers) {
             if (watcher instanceof MTEMultiBlockBase controller && controller.isValid()
@@ -101,6 +101,11 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
                 return name;
         }
         return maps.isEmpty() ? "" : maps.get(0);
+    }
+
+    /** The saved assignment, or an empty string when the chamber still uses its default name. */
+    public String getAssignedTerminalRecipeMap() {
+        return terminalRecipeMap;
     }
 
     public void setTerminalRecipeMap(String name) {
