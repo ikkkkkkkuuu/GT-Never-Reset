@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -18,6 +19,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME.PatternSlot;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeCandidateCache;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadInputPreflight;
@@ -29,15 +31,20 @@ import com.xyp.gtneverreset.common.me.PatternInputScheduler;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.PatternRecipeRouting;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
+import com.xyp.gtneverreset.mixins.late.gregtech.RecipeMapLookupAccessor;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import appeng.api.AEApi;
+import appeng.api.implementations.ICraftingPatternItem;
+import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.container.ContainerNull;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.util.inv.MEInventoryCrafting;
 import appeng.util.item.AEItemStack;
 import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
+import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
@@ -46,8 +53,11 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
+import gregtech.api.recipe.RecipeMap;
+import gregtech.api.recipe.RecipeMapBackend;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.lookup.GTItemStackLookupIngredient;
 import gregtech.api.recipe.lookup.GTOreDictLookupIngredient;
 import gregtech.api.recipe.lookup.GTRecipeLookup;
 import gregtech.api.recipe.lookup.GTRecipeLookupIngredient;
@@ -61,6 +71,15 @@ import gregtech.common.tileentities.machines.MTEHatchInputBusME;
     dependencies = "required-after:gtneverreset")
 public final class RecipeCandidateCacheChecks {
 
+    private final Item materialItem = new Item().setHasSubtypes(true);
+    private final Item productItem = new Item().setHasSubtypes(true);
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        GameRegistry.registerItem(materialItem, "candidate_bucket_material");
+        GameRegistry.registerItem(productItem, "candidate_bucket_product");
+    }
+
     @Mod.EventHandler
     public void ready(FMLServerStartedEvent event) throws Exception {
         Path result = Path.of(System.getProperty("gtnr.recipe.cache.result"));
@@ -71,7 +90,11 @@ public final class RecipeCandidateCacheChecks {
             checkForeignStockingBusPreflight();
             checkThreadOutputs();
             checkAssemblies();
+            ActivePatternSlotChecks.verify(
+                MinecraftServer.getServer()
+                    .worldServerForDimension(0));
             benchmark(result.resolveSibling("trie-timing.txt"));
+            checkOutputBuckets(result.resolveSibling("product-bucket-timing.csv"));
             Files.writeString(result, "PASS\n");
         } catch (Throwable error) {
             Files.writeString(result, "FAIL " + error + "\n");
@@ -387,6 +410,338 @@ public final class RecipeCandidateCacheChecks {
                 .next();
             if (slot.getItemInputs()[0].stackSize != 1)
                 throw new AssertionError("separate short slots must not be debited");
+        }
+    }
+
+    private void checkOutputBuckets(Path output) throws Exception {
+        var map = RecipeMaps.compressorRecipes;
+        if (map.getBackend()
+            .getClass() != RecipeMapBackend.class) throw new AssertionError("static recipe backend");
+        var world = MinecraftServer.getServer()
+            .worldServerForDimension(0);
+        ItemStack material = new ItemStack(materialItem, 2);
+        List<ProductProbe> probes = new ArrayList<>();
+        for (int meta = 0; meta < 32; meta++) {
+            for (int version = 0; version < 2; version++) {
+                ItemStack product = bucketProduct(meta, version);
+                GTRecipe recipe = registerCandidate(map, material, product);
+                probes.add(new ProductProbe(bucketPattern(world, material, product), product, recipe));
+            }
+        }
+
+        GTRecipeLookup lookup = ((RecipeMapLookupAccessor) map.getBackend()).gtnr$getRecipeLookup();
+        List<GTRecipeLookupIngredient> ingredients = new ArrayList<>();
+        GTItemStackLookupIngredient.fromRuntime(ingredients::add, material);
+        List<GTRecipe> raw = recipeCandidates(lookup, ingredients);
+        if (raw.size() != probes.size()) throw new AssertionError("expected 64 identical-input candidates");
+        Class<?> nativeIterator = lookup.iterator(ingredients)
+            .getClass();
+        var target = probes.getLast();
+        List<GTRecipe> expected = raw.stream()
+            .filter(recipe -> recipe.mOutputs[0].isItemEqual(target.product()))
+            .toList();
+        if (expected.size() != 2) throw new AssertionError("both NBT variants should share one product bucket");
+
+        try (var scope = RecipeCandidateCache.enter()) {
+            checkWarm(lookup, ingredients, raw, nativeIterator);
+            checkProductBucket(map, lookup, ingredients, target, expected);
+        }
+        benchmarkProductQueries(output, map, material, probes);
+        checkWarmProductProcessing(
+            world,
+            material,
+            probes.getFirst()
+                .product(),
+            target.product());
+
+        var added = registerCandidate(
+            map,
+            material,
+            bucketProduct(
+                target.product()
+                    .getItemDamage(),
+                2));
+        try (var scope = RecipeCandidateCache.enter()) {
+            var refreshed = recipeCandidates(lookup, ingredients);
+            if (!refreshed.contains(added)) throw new AssertionError("add kept a stale product bucket");
+            checkWarm(lookup, ingredients, refreshed, nativeIterator);
+            checkProductBucket(
+                map,
+                lookup,
+                ingredients,
+                target,
+                refreshed.stream()
+                    .filter(recipe -> recipe.mOutputs[0].isItemEqual(target.product()))
+                    .toList());
+        }
+
+        map.getBackend()
+            .removeRecipe(added);
+        GTRecipeLookup rebuilt = ((RecipeMapLookupAccessor) map.getBackend()).gtnr$getRecipeLookup();
+        try (var scope = RecipeCandidateCache.enter()) {
+            var rebuiltCandidates = recipeCandidates(rebuilt, ingredients);
+            if (rebuiltCandidates.size() != raw.size() || rebuiltCandidates.contains(added)) {
+                throw new AssertionError("remove kept a stale product bucket");
+            }
+            checkWarm(rebuilt, ingredients, rebuiltCandidates, nativeIterator);
+            checkProductBucket(
+                map,
+                rebuilt,
+                ingredients,
+                target,
+                rebuiltCandidates.stream()
+                    .filter(recipe -> recipe.mOutputs[0].isItemEqual(target.product()))
+                    .toList());
+        }
+
+        var dynamic = RecipeMaps.assemblerRecipes;
+        RecipeMapBackend dynamicBackend = dynamic.getBackend();
+        if (dynamicBackend.getClass() == RecipeMapBackend.class) throw new AssertionError("dynamic recipe backend");
+        registerCandidate(
+            dynamic,
+            material,
+            probes.getFirst()
+                .product());
+        registerCandidate(dynamic, material, target.product());
+        GTRecipeLookup dynamicLookup = ((RecipeMapLookupAccessor) dynamicBackend).gtnr$getRecipeLookup();
+        List<GTRecipe> dynamicCandidates = recipeCandidates(dynamicLookup, ingredients);
+        if (dynamicCandidates.size() != 2) throw new AssertionError("dynamic recipe candidates");
+        try (var scope = RecipeCandidateCache.enter()) {
+            checkWarm(dynamicLookup, ingredients, dynamicCandidates, nativeIterator);
+            try (var product = RecipeCandidateCache.matchPatternOutput(dynamic, target.pattern())) {
+                for (int attempt = 0; attempt < 32; attempt++) {
+                    if (!recipeCandidates(dynamicLookup, ingredients).equals(dynamicCandidates)) {
+                        throw new AssertionError("dynamic backend candidates changed");
+                    }
+                    Thread.sleep(1);
+                }
+            }
+        }
+    }
+
+    private static void checkWarmProductProcessing(World world, ItemStack material, ItemStack firstProduct,
+        ItemStack targetProduct) {
+        var factory = (UniversalJointFactory) place(world, 24, GTNRMachineID.UniversalJointFactory).getMetaTileEntity();
+        factory.setMachineMode(
+            factory.getAvailableRecipeMaps()
+                .indexOf(RecipeMaps.extractorRecipes));
+        var hatch = (SuperMTEHatchCraftingInputME) place(world, 25, GTNRMachineID.CrossRecipeMEPatternBuffer)
+            .getMetaTileEntity();
+        var logic = new CrossRecipeProcessingLogic(factory);
+        logic.setMachine(factory)
+            .setRecipeMapSupplier(factory::getRecipeMap)
+            .setAvailableVoltage(32)
+            .setAvailableAmperage(1)
+            .setMaxParallel(1)
+            .setVoidProtection(false, false);
+
+        ItemStack unrelated = new ItemStack(Items.paper);
+        ItemStack missingProduct = targetProduct.copy();
+        missingProduct.getTagCompound()
+            .setInteger("version", 99);
+        ItemStack[] patterns = { encodedPattern(firstProduct, material), encodedPattern(targetProduct, material),
+            encodedPattern(targetProduct, material, unrelated), encodedPattern(missingProduct, material) };
+        for (int i = 0; i < patterns.length; i++) {
+            PatternRecipeMap.write(patterns[i], RecipeMaps.compressorRecipes.unlocalizedName);
+            hatch.onPatternChange(i, patterns[i]);
+        }
+        var inventories = hatch.inventories();
+        var first = inventories.next();
+        var target = inventories.next();
+        var extra = inventories.next();
+        var wrong = inventories.next();
+
+        ItemStack half = material.copy();
+        half.stackSize = 1;
+        deliver(first, half);
+        deliver(target, half);
+        logic.prepareRecipe(32);
+        try (var cache = RecipeCandidateCache.enter()) {
+            var scheduler = new PatternInputScheduler();
+            if (scheduler.checkNext(List.of(hatch), logic, true)
+                .wasSuccessful() || first.getItemInputs()[0].stackSize != 1
+                || target.getItemInputs()[0].stackSize != 1) {
+                throw new AssertionError("short samples must not borrow or consume another slot's materials");
+            }
+        } finally {
+            logic.finishRecipe();
+        }
+
+        deliver(target, half);
+        processProductSlot(logic, target, targetProduct);
+        if (first.getItemInputs()[0].stackSize != 1) throw new AssertionError("target debited another sample");
+        deliver(first, half);
+        processProductSlot(logic, first, firstProduct);
+
+        deliver(extra, material, unrelated);
+        processProductSlot(logic, extra, null);
+        deliver(wrong, material);
+        processProductSlot(logic, wrong, null);
+    }
+
+    private static void deliver(PatternSlot<?> slot, ItemStack... materials) {
+        var delivery = new MEInventoryCrafting(new ContainerNull(), materials.length, 1);
+        for (int i = 0; i < materials.length; i++) {
+            delivery.setInventorySlotContents(i, AEItemStack.create(materials[i].copy()));
+        }
+        if (!slot.insertItemsAndFluids(delivery)) throw new AssertionError("sample delivery refused");
+    }
+
+    private static void processProductSlot(CrossRecipeProcessingLogic logic, PatternSlot<?> slot, ItemStack product) {
+        ItemStack[] stored = slot.getItemInputs();
+        int[] amounts = Arrays.stream(stored)
+            .mapToInt(input -> input.stackSize)
+            .toArray();
+        logic.prepareRecipe(32);
+        try (var cache = RecipeCandidateCache.enter()) {
+            if (!logic.tryCachePossibleRecipesFromPattern(slot)) throw new AssertionError("pattern cache refused slot");
+            boolean success = logic.setInputItems(stored)
+                .setInputFluids(slot.getFluidInputs())
+                .process()
+                .wasSuccessful();
+            if (success != (product != null) || !Arrays.equals(
+                amounts,
+                Arrays.stream(stored)
+                    .mapToInt(input -> input.stackSize)
+                    .toArray())) {
+                throw new AssertionError("pattern matched incorrectly or changed live input before commit");
+            }
+            if (success) {
+                ItemStack[] outputs = logic.getOutputItems();
+                if (outputs.length != 1 || !ItemStack.areItemStacksEqual(outputs[0], product)
+                    || !logic.commitInputs()
+                    || !slot.isEmpty()) throw new AssertionError("wrong product or sample debit");
+            }
+        } finally {
+            logic.finishRecipe();
+        }
+    }
+
+    private static void checkProductBucket(RecipeMap<?> map, GTRecipeLookup lookup,
+        List<GTRecipeLookupIngredient> ingredients, ProductProbe target, List<GTRecipe> expected)
+        throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        try (var scope = RecipeCandidateCache.matchPatternOutput(map, target.pattern())) {
+            do {
+                List<GTRecipe> found = recipeCandidates(lookup, ingredients);
+                if (found.equals(expected)) return;
+                Thread.sleep(1);
+            } while (System.nanoTime() < deadline);
+        }
+        throw new AssertionError("product bucket was absent or changed candidate order");
+    }
+
+    private static List<GTRecipe> recipeCandidates(GTRecipeLookup lookup, List<GTRecipeLookupIngredient> ingredients) {
+        List<GTRecipe> candidates = new ArrayList<>();
+        lookup.iterator(ingredients)
+            .forEachRemaining(candidates::add);
+        return candidates;
+    }
+
+    private static void benchmarkProductQueries(Path output, RecipeMap<?> map, ItemStack material,
+        List<ProductProbe> probes) throws Exception {
+        ItemStack shortMaterial = material.copy();
+        shortMaterial.stackSize--;
+        StringBuilder csv = new StringBuilder("round,queries,raw_cached_ns,product_cached_ns\n");
+        for (int round = -12; round < 31; round++) {
+            long rawNanos;
+            long productNanos;
+            if ((round & 1) == 0) {
+                rawNanos = benchmarkProductBatch(map, material, shortMaterial, probes, false);
+                productNanos = benchmarkProductBatch(map, material, shortMaterial, probes, true);
+            } else {
+                productNanos = benchmarkProductBatch(map, material, shortMaterial, probes, true);
+                rawNanos = benchmarkProductBatch(map, material, shortMaterial, probes, false);
+            }
+            if (round >= 0) {
+                csv.append(round + 1)
+                    .append(",3200,")
+                    .append(rawNanos)
+                    .append(',')
+                    .append(productNanos)
+                    .append('\n');
+            }
+        }
+        Files.writeString(output, csv);
+    }
+
+    private static long benchmarkProductBatch(RecipeMap<?> map, ItemStack material, ItemStack shortMaterial,
+        List<ProductProbe> probes, boolean matchOutput) {
+        try (var cache = RecipeCandidateCache.enter()) {
+            long start = System.nanoTime();
+            for (int i = 0; i < 3200; i++) {
+                ProductProbe probe = probes.get(i % probes.size());
+                boolean missing = i % 8 == 0;
+                try (var scope = matchOutput ? RecipeCandidateCache.matchPatternOutput(map, probe.pattern()) : null) {
+                    GTRecipe selected = map.findRecipeQuery()
+                        .items(missing ? shortMaterial : material)
+                        .filter(probe::matchesOutput)
+                        .find();
+                    if (selected != (missing ? null : probe.recipe())) {
+                        throw new AssertionError("GT query selected the wrong recipe at query " + i);
+                    }
+                }
+            }
+            return System.nanoTime() - start;
+        }
+    }
+
+    private static GTRecipe registerCandidate(RecipeMap<?> map, ItemStack material, ItemStack product) {
+        var added = GTValues.RA.stdBuilder()
+            .itemInputs(material.copy())
+            .itemOutputs(product.copy())
+            .duration(20)
+            .eut(8)
+            .ignoreCollision()
+            .addTo(map);
+        if (added.size() != 1) throw new AssertionError("failed to register product bucket fixture recipe");
+        return added.iterator()
+            .next();
+    }
+
+    private ItemStack bucketProduct(int meta, int version) {
+        ItemStack product = new ItemStack(productItem, 1, meta);
+        product.setTagCompound(new NBTTagCompound());
+        product.getTagCompound()
+            .setInteger("version", version);
+        return product;
+    }
+
+    private static ICraftingPatternDetails bucketPattern(World world, ItemStack material, ItemStack product) {
+        ItemStack encoded = encodedPattern(product, material);
+        var details = ((ICraftingPatternItem) encoded.getItem()).getPatternForItem(encoded, world);
+        if (details == null) throw new AssertionError("product bucket fixture pattern did not decode");
+        return details;
+    }
+
+    private static ItemStack encodedPattern(ItemStack product, ItemStack... materials) {
+        ItemStack encoded = AEApi.instance()
+            .definitions()
+            .items()
+            .encodedUltimatePattern()
+            .maybeStack(1)
+            .get();
+        NBTTagCompound tag = new NBTTagCompound();
+        NBTTagList in = new NBTTagList(), out = new NBTTagList();
+        for (ItemStack material : materials) {
+            in.appendTag(
+                AEItemStack.create(material)
+                    .toNBTGeneric());
+        }
+        out.appendTag(
+            AEItemStack.create(product)
+                .toNBTGeneric());
+        tag.setTag("in", in);
+        tag.setTag("out", out);
+        encoded.setTagCompound(tag);
+        return encoded;
+    }
+
+    private record ProductProbe(ICraftingPatternDetails pattern, ItemStack product, GTRecipe recipe) {
+
+        private boolean matchesOutput(GTRecipe candidate) {
+            ItemStack output = candidate.mOutputs[0];
+            return output.isItemEqual(product) && ItemStack.areItemStackTagsEqual(output, product);
         }
     }
 

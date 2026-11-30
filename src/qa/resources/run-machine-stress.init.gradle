@@ -16,6 +16,8 @@ gradle.projectsEvaluated {
         classpath += root.files(new File(output, 'classes'))
         workingDir new File(output, 'run')
         systemProperty 'gtnr.bench.output', output.absolutePath
+        systemProperty 'gtnr.bench.slots', root.findProperty('benchSlots') ?: '16'
+        systemProperty 'gtnr.bench.shortSlots', root.findProperty('benchShortSlots') ?: 'true'
         args 'nogui'
         timeout = java.time.Duration.ofMinutes(5)
         notCompatibleWithConfigurationCache('isolated dedicated-server regression')
