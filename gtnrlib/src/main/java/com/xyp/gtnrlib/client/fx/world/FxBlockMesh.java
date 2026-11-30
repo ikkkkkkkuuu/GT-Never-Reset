@@ -1,5 +1,8 @@
 package com.xyp.gtnrlib.client.fx.world;
 
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.List;
 import java.util.function.Predicate;
 
 import net.minecraft.block.Block;
@@ -7,6 +10,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
 import net.minecraftforge.client.ForgeHooksClient;
 
@@ -18,16 +23,19 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 /**
  * Chosen blocks of a source world, drawn at their own positions from display lists. The blocks are split into
- * 16-block sections; a section is compiled once and again only when the blocks it shows change, and compiling is
- * spread over frames by a time budget. Call {@link #release()} when done, display lists are not freed otherwise.
+ * 16-block sections, with large sections split into smaller display lists. Each list is compiled once and again
+ * only when the blocks it shows change, and compiling is spread over frames by a time budget.
+ * Call {@link #release()} when done, display lists are not freed otherwise.
  */
 @SideOnly(Side.CLIENT)
 public class FxBlockMesh {
 
     public static final int MAX_BLOCKS = 250_000;
+    private static final int BLOCKS_PER_LIST = 1024;
 
     public static class Section {
 
@@ -46,7 +54,8 @@ public class FxBlockMesh {
     }
 
     public final FxBlockView view = new FxBlockView();
-    private final Long2ObjectOpenHashMap<Section> sections = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<Section> openSections = new Long2ObjectOpenHashMap<>();
+    private final List<Section> sections = new ArrayList<>();
     private Object key;
     private int[] xs = new int[0], ys = new int[0], zs = new int[0];
     private int originX, originY, originZ, sectionShift;
@@ -68,10 +77,11 @@ public class FxBlockMesh {
     }
 
     public void release() {
-        for (Section section : sections.values()) {
+        for (Section section : sections) {
             if (section.list >= 0) GL11.glDeleteLists(section.list, 1);
         }
         sections.clear();
+        openSections.clear();
         key = null;
         view.source = null;
         view.shown = null;
@@ -114,20 +124,26 @@ public class FxBlockMesh {
         view.cells.put(FxVoxelOutline.pack(xs[cell], ys[cell], zs[cell]), cell);
         int sectionX = xs[cell] >> sectionShift, sectionY = ys[cell] >> sectionShift;
         int sectionZ = zs[cell] >> sectionShift;
-        sections.computeIfAbsent(
-            FxVoxelOutline.pack(sectionX, sectionY, sectionZ),
-            k -> new Section(sectionX << sectionShift, sectionY << sectionShift, sectionZ << sectionShift)).cells
-                .add(cell);
+        long packed = FxVoxelOutline.pack(sectionX, sectionY, sectionZ);
+        Section section = openSections.get(packed);
+        if (section == null || section.cells.size() == BLOCKS_PER_LIST) {
+            section = new Section(sectionX << sectionShift, sectionY << sectionShift, sectionZ << sectionShift);
+            openSections.put(packed, section);
+            sections.add(section);
+        }
+        section.cells.add(cell);
+        section.dirty = true;
     }
 
     /**
-     * Shows only blocks whose entry is true, or all blocks for null. Only sections whose shown blocks changed are
-     * compiled again.
+     * Shows only blocks whose entry is true, or all blocks for null. When a section changes, all of its lists are
+     * compiled again because blocks can hide faces of neighbors in another list.
      */
     public void show(boolean[] shown) {
         if (shown == null && view.shown == null) return;
         view.shown = shown;
-        for (Section section : sections.values()) {
+        LongOpenHashSet changed = null;
+        for (Section section : sections) {
             long signature = 0;
             for (int i = 0; i < section.cells.size(); i++) {
                 int cell = section.cells.getInt(i);
@@ -135,7 +151,13 @@ public class FxBlockMesh {
             }
             if (signature != section.signature) {
                 section.signature = signature;
-                section.dirty = true;
+                if (changed == null) changed = new LongOpenHashSet();
+                changed.add(FxVoxelOutline.pack(section.x, section.y, section.z));
+            }
+        }
+        if (changed != null) {
+            for (Section section : sections) {
+                if (changed.contains(FxVoxelOutline.pack(section.x, section.y, section.z))) section.dirty = true;
             }
         }
     }
@@ -147,19 +169,20 @@ public class FxBlockMesh {
      */
     public boolean compile(long budgetNanos) {
         long deadline = System.nanoTime() + budgetNanos;
-        for (Section section : sections.values()) {
+        boolean complete = true;
+        for (Section section : sections) {
             if (!section.dirty) continue;
             if (System.nanoTime() > deadline) return false;
-            compile(section);
+            if (!compile(section)) complete = false;
         }
-        return true;
+        return complete;
     }
 
     /**
      * Draws the compiled sections. The caller binds the block texture and sets the GL state.
      */
     public void draw() {
-        for (Section section : sections.values()) {
+        for (Section section : sections) {
             if (section.list >= 0) GL11.glCallList(section.list);
         }
     }
@@ -168,48 +191,101 @@ public class FxBlockMesh {
      * Draws the compiled sections that pass the test, such as a view-frustum check of each section's box.
      */
     public void draw(Predicate<Section> visible) {
-        for (Section section : sections.values()) {
+        for (Section section : sections) {
             if (section.list >= 0 && visible.test(section)) GL11.glCallList(section.list);
         }
     }
 
-    private void compile(Section section) {
-        section.dirty = false;
-        if (section.list < 0) section.list = GL11.glGenLists(1);
+    private boolean compile(Section section) {
+        if (section.list < 0) {
+            int list = GL11.glGenLists(1);
+            if (list == 0) return false;
+            section.list = list;
+        }
         Minecraft mc = Minecraft.getMinecraft();
         int ambientOcclusion = mc.gameSettings.ambientOcclusion;
-        mc.gameSettings.ambientOcclusion = 0;
-        RenderBlocks renderer = new RenderBlocks(view);
-        Tessellator tessellator = Tessellator.instance;
         EntityPlayer player = mc.thePlayer;
         World playerWorld = player == null ? null : player.worldObj;
+        boolean compiled = false;
         GL11.glNewList(section.list, GL11.GL_COMPILE);
-        tessellator.setTranslation(-originX, -originY, -originZ);
-        tessellator.startDrawingQuads();
         try {
+            mc.gameSettings.ambientOcclusion = 0;
             // Some renderers (GT multiblock fronts) look tile entities up in the player's world at the drawn position.
             if (player != null) player.worldObj = view.source;
-            for (int pass = 0; pass < 2; pass++) {
-                ForgeHooksClient.setRenderPass(pass);
-                for (int i = 0; i < section.cells.size(); i++) {
-                    int cell = section.cells.getInt(i);
-                    if (view.shown != null && !view.shown[cell]) continue;
-                    Block block = view.getBlock(xs[cell], ys[cell], zs[cell]);
+            // Angelica installs its display-list tessellator when the list is opened.
+            Tessellator tessellator = Tessellator.instance;
+            tessellator.setTranslation(-originX, -originY, -originZ);
+            try {
+                tessellator.startDrawingQuads();
+                try {
+                    compileCells(section);
+                } finally {
+                    ForgeHooksClient.setRenderPass(-1);
+                    tessellator.draw();
+                }
+            } finally {
+                tessellator.setTranslation(0, 0, 0);
+            }
+            compiled = true;
+        } catch (RuntimeException e) {
+            GTNRLib.LOG.debug("Could not finish a block mesh section", e);
+        } finally {
+            try {
+                GL11.glEndList();
+            } finally {
+                mc.gameSettings.ambientOcclusion = ambientOcclusion;
+                if (player != null) player.worldObj = playerWorld;
+            }
+        }
+        if (compiled) {
+            section.dirty = false;
+        } else {
+            GL11.glDeleteLists(section.list, 1);
+            section.list = -1;
+        }
+        return compiled;
+    }
+
+    private void compileCells(Section section) {
+        RenderBlocks renderer = new RenderBlocks(view);
+        BitSet drawn = new BitSet(section.cells.size());
+        for (int pass = 0; pass < 2; pass++) {
+            ForgeHooksClient.setRenderPass(pass);
+            for (int i = 0; i < section.cells.size(); i++) {
+                int cell = section.cells.getInt(i);
+                if (view.shown != null && !view.shown[cell]) continue;
+                Block block = view.getBlock(xs[cell], ys[cell], zs[cell]);
+                try {
                     if (!block.canRenderInPass(pass)) continue;
-                    try {
-                        renderCell(renderer, block, cell);
-                    } catch (RuntimeException e) {
-                        GTNRLib.LOG.debug("Could not draw {} in a block mesh", block, e);
+                    renderCell(renderer, block, cell);
+                    if (pass == 0) drawn.set(i);
+                } catch (RuntimeException e) {
+                    GTNRLib.LOG.debug("Could not draw {} in a block mesh", block, e);
+                    if (!drawn.get(i)) {
+                        drawFallback(block, cell);
+                        drawn.set(i);
                     }
+                    renderer = new RenderBlocks(view);
                 }
             }
-        } finally {
-            ForgeHooksClient.setRenderPass(-1);
-            tessellator.draw();
-            tessellator.setTranslation(0, 0, 0);
-            GL11.glEndList();
-            mc.gameSettings.ambientOcclusion = ambientOcclusion;
-            if (player != null) player.worldObj = playerWorld;
+        }
+    }
+
+    private void drawFallback(Block block, int cell) {
+        int x = xs[cell], y = ys[cell], z = zs[cell];
+        IIcon icon = null;
+        try {
+            icon = block.getIcon(2, view.getBlockMetadata(x, y, z));
+        } catch (RuntimeException e) {
+            GTNRLib.LOG.debug("Could not get the block mesh fallback texture for {}", block, e);
+        }
+        try {
+            RenderBlocks fallback = new RenderBlocks(view);
+            if (icon != null) fallback.setOverrideBlockTexture(icon);
+            fallback.setRenderBounds(0, 0, 0, 1, 1, 1);
+            fallback.renderStandardBlock(Blocks.stone, x, y, z);
+        } catch (RuntimeException e) {
+            GTNRLib.LOG.debug("Could not draw a block mesh fallback for {}", block, e);
         }
     }
 

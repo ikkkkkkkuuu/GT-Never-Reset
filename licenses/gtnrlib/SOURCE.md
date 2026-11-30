@@ -155,6 +155,10 @@ GTNRLib's packages, existing widget APIs and generated translations.
 https://github.com/GTNotLeisure/GTNLLib/pull/9
 The code is covered by GPL-3.0.txt. See AE2-gui-theme-NOTICE.txt for the theme assets.
 
+Updated display-list partitioning, tessellator compatibility and fallback block rendering
+from GTNLLib commit f18bd4065d519e1f17e1d2ea9eda4413a8564cd0. GTNRLib retains its
+local render origins and per-cell rendering hook.
+
 Updated the shared widgets to GTNLLib commit 427ab43e63ee8f663c3f8daead861134305241a5
 and the panel skin API, drawing helpers and associated tests to commit
 61b4118176b9ac0a94e0f90ffe4fcccf88770f03. Adaptations preserve GTNRLib's existing
