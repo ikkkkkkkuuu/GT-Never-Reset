@@ -8,6 +8,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -49,6 +50,7 @@ import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
+import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.CapacityCards;
 import com.xyp.gtneverreset.common.me.routing.ProviderScore;
@@ -74,6 +76,7 @@ import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ITerminalHost;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.IInterfaceViewable;
 import appeng.client.gui.AEBaseGui;
@@ -117,7 +120,11 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
+import gregtech.api.recipe.RecipeMap;
+import gregtech.api.recipe.RecipeMapBuilder;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.util.GTModHandler;
+import gregtech.api.util.GTUtility;
 import gregtech.common.items.ItemFluidDisplay;
 import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
 import gregtech.common.tileentities.machines.multi.MTEElectricBlastFurnace;
@@ -632,6 +639,14 @@ public final class QuickTerminalRenderChecks {
     }
 
     private static ItemStack fluidRoutingPattern() {
+        ItemStack pattern = processingPattern(
+            new ItemStack(Items.stick),
+            AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 1000)));
+        PatternRecipeMap.write(pattern, RecipeMaps.assemblylineVisualRecipes.unlocalizedName);
+        return pattern;
+    }
+
+    private static ItemStack processingPattern(ItemStack output, IAEStack<?>... ingredients) {
         ItemStack pattern = AEApi.instance()
             .definitions()
             .items()
@@ -640,17 +655,14 @@ public final class QuickTerminalRenderChecks {
             .get();
         var tag = new NBTTagCompound();
         var inputs = new NBTTagList();
-        inputs.appendTag(
-            AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 1000))
-                .toNBTGeneric());
+        for (var ingredient : ingredients) inputs.appendTag(ingredient.toNBTGeneric());
         var outputs = new NBTTagList();
         outputs.appendTag(
-            AEItemStack.create(new ItemStack(Items.stick))
+            AEItemStack.create(output)
                 .toNBTGeneric());
         tag.setTag("in", inputs);
         tag.setTag("out", outputs);
         pattern.setTagCompound(tag);
-        PatternRecipeMap.write(pattern, RecipeMaps.assemblylineVisualRecipes.unlocalizedName);
         return pattern;
     }
 
@@ -1438,6 +1450,34 @@ public final class QuickTerminalRenderChecks {
                 container.detectAndSendChanges();
                 recipePoolFixtureStep = 19;
             }
+            case 20 -> {
+                namedChambers.get(2)
+                    .setTerminalRecipeMap(RecipeMaps.assemblerRecipes.unlocalizedName);
+                terminalPatterns.setInventorySlotContents(
+                    0,
+                    AEApi.instance()
+                        .definitions()
+                        .materials()
+                        .blankPattern()
+                        .maybeStack(1)
+                        .get());
+                terminalPatterns.setInventorySlotContents(1, null);
+                container.detectAndSendChanges();
+                recipePoolFixtureStep = 21;
+            }
+            case 21 -> {
+                if (RecipeMaps.assemblerRecipes.unlocalizedName.equals(draftPool)) recipePoolFixtureStep = 22;
+            }
+            case 23 -> {
+                if (terminalPatterns.getStackInSlot(1) != null) return;
+                assertPatternInventory(
+                    namedChambers.get(2)
+                        .getPatterns(),
+                    expectedUploadedPattern,
+                    "assembler-configured Joint Factory chamber");
+                assertRememberedUpload(player, namedChambers.get(2));
+                recipePoolFixtureStep = 24;
+            }
         }
     }
 
@@ -1547,6 +1587,7 @@ public final class QuickTerminalRenderChecks {
     }
 
     private void checkRoutingSupport(EntityPlayerMP player) {
+        checkRoutingQuantities(player.worldObj);
         String key = RememberedChoices.key(
             "gtneverreset.qa.recipe_pool",
             List.of(new ItemStack(Items.stick), new ItemStack(Items.feather)),
@@ -1602,6 +1643,102 @@ public final class QuickTerminalRenderChecks {
         for (int slot = 0; slot < full.numSlots(); slot++) {
             full.getPatterns()
                 .setInventorySlotContents(slot, pattern(10 + slot));
+        }
+    }
+
+    private static void checkRoutingQuantities(World world) {
+        var map = RecipeMapBuilder.of("gtnr.qa.quick_terminal_routing_quantities")
+            .maxIO(2, 1, 2, 0)
+            .build();
+        var output = new ItemStack(Items.apple);
+        var expectedRecipe = GTValues.RA.stdBuilder()
+            .itemInputs(new ItemStack(Items.egg))
+            .circuit(1)
+            .fluidInputs(new FluidStack(FluidRegistry.WATER, 100), new FluidStack(FluidRegistry.WATER, 150))
+            .itemOutputs(output.copy())
+            .duration(20)
+            .eut(16)
+            .ignoreCollision()
+            .addTo(map)
+            .stream()
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("the repeated-fluid QA recipe did not register"));
+        if (expectedRecipe.mFluidInputs.length != 2) {
+            throw new AssertionError("the QA recipe must have two separate water inputs");
+        }
+        if (GTValues.RA.stdBuilder()
+            .itemInputs(new ItemStack(Items.egg, 2))
+            .circuit(2)
+            .fluidInputs(new FluidStack(FluidRegistry.WATER, 250))
+            .itemOutputs(new ItemStack(Items.bread))
+            .duration(20)
+            .eut(16)
+            .ignoreCollision()
+            .addTo(map)
+            .isEmpty()
+            || GTValues.RA.stdBuilder()
+                .itemInputs(new ItemStack(Items.egg))
+                .circuit(3)
+                .fluidInputs(new FluidStack(FluidRegistry.WATER, 300))
+                .itemOutputs(new ItemStack(Items.carrot))
+                .duration(20)
+                .eut(16)
+                .ignoreCollision()
+                .addTo(map)
+                .isEmpty()) {
+            throw new AssertionError("the competing QA recipes did not register");
+        }
+
+        var egg = AEItemStack.create(new ItemStack(Items.egg));
+        var firstCircuit = GTUtility.getIntegratedCircuit(1);
+        var secondCircuit = GTUtility.getIntegratedCircuit(2);
+        var thirdCircuit = GTUtility.getIntegratedCircuit(3);
+        var correct = PatternContents
+            .of(processingPattern(output, egg, AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 250))), world);
+        var excessFluid = PatternContents
+            .of(processingPattern(output, egg, AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 251))), world);
+        if (correct.recipeIn(map, List.of(firstCircuit)) != expectedRecipe
+            || excessFluid.recipeIn(map, List.of(firstCircuit)) != null) {
+            throw new AssertionError("pattern matching did not check the sum of repeated fluid inputs");
+        }
+        if (correct.startsOtherRecipe(map, List.of(firstCircuit, secondCircuit))
+            || correct.startsOtherRecipe(map, List.of(firstCircuit, thirdCircuit))) {
+            throw new AssertionError("an alternate circuit caused a conflict without sufficient ingredients");
+        }
+        if (!correct.startsOtherRecipe(map, List.of(firstCircuit, secondCircuit, new ItemStack(Items.egg)))) {
+            throw new AssertionError("a competing recipe with the second circuit and enough ingredients was missed");
+        }
+        checkTaggedRoutingQuantities(map, world);
+    }
+
+    private static void checkTaggedRoutingQuantities(RecipeMap<?> map, World world) {
+        var first = new ItemStack(Items.paper, 2);
+        first.setTagCompound(new NBTTagCompound());
+        first.getTagCompound()
+            .setString("variant", "A");
+        var second = first.copy();
+        second.getTagCompound()
+            .setString("variant", "B");
+        var output = new ItemStack(Items.cookie);
+        var recipe = GTValues.RA.stdBuilder()
+            .itemInputs(first.copy(), second.copy())
+            .itemOutputs(output.copy())
+            .duration(20)
+            .eut(16)
+            .nbtSensitive()
+            .ignoreCollision()
+            .addTo(map)
+            .stream()
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("the NBT-sensitive QA recipe did not register"));
+        var correct = PatternContents
+            .of(processingPattern(output, AEItemStack.create(first), AEItemStack.create(second)), world);
+        first.stackSize = 1;
+        second.stackSize = 3;
+        var wrong = PatternContents
+            .of(processingPattern(output, AEItemStack.create(first), AEItemStack.create(second)), world);
+        if (correct.recipeIn(map, List.of()) != recipe || wrong.recipeIn(map, List.of()) != null) {
+            throw new AssertionError("pattern matching did not check the quantity of each NBT-sensitive input");
         }
     }
 
@@ -1748,6 +1885,7 @@ public final class QuickTerminalRenderChecks {
     private void checkRecipePoolClient(Minecraft minecraft) throws Exception {
         String maceratorPool = RecipeMaps.maceratorRecipes.unlocalizedName;
         String furnacePool = RecipeMaps.blastFurnaceRecipes.unlocalizedName;
+        String assemblerPool = RecipeMaps.assemblerRecipes.unlocalizedName;
         if (step == 1 || step == 9) {
             if (!(minecraft.currentScreen instanceof GuiCraftingRecipe nei)) return;
             expectedRecipeOutput = transferNeiRecipe(nei, step == 1 ? maceratorPool : furnacePool);
@@ -1762,6 +1900,9 @@ public final class QuickTerminalRenderChecks {
         Method key = method(QuickEncodingTerminalGui.class, "keyTyped", char.class, int.class);
         IInventory patterns = encodedPatterns(container);
         RecipePoolMatches results = container.getRecipePoolMatches();
+        boolean sidebarCurrent = visible && results != null
+            && field(PatternRoutingPanel.class, "observedResult").get(panel) == results
+            && !field(PatternRoutingPanel.class, "waiting").getBoolean(panel);
 
         switch (step) {
             case 0 -> {
@@ -1974,9 +2115,7 @@ public final class QuickTerminalRenderChecks {
                 recipePoolFixtureStep = 15;
             }
             case 17 -> {
-                if (recipePoolFixtureStep != 17 || !visible
-                    || results == null
-                    || !maceratorPool.equals(results.poolId())) return;
+                if (recipePoolFixtureStep != 17 || !sidebarCurrent || !maceratorPool.equals(results.poolId())) return;
                 assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
                 assertNamedRouting(panel, results, true);
             }
@@ -1986,10 +2125,9 @@ public final class QuickTerminalRenderChecks {
             }
             case 19 -> {
                 ItemStack output = patterns.getStackInSlot(1);
-                if (recipePoolFixtureStep != 19 || !visible
+                if (recipePoolFixtureStep != 19 || !sidebarCurrent
                     || output == null
                     || PatternRecipeMap.name(output) != null
-                    || results == null
                     || !results.poolId()
                         .isEmpty())
                     return;
@@ -1999,8 +2137,46 @@ public final class QuickTerminalRenderChecks {
             case 20 -> {
                 screenshot("recipe-pool-inferred-chambers");
                 assertLegacyShortcutGate(terminal, click);
+                recipePoolFixtureStep = 20;
+            }
+            case 21 -> {
+                if (recipePoolFixtureStep != 21 || patterns.getStackInSlot(1) != null
+                    || patterns.getStackInSlot(0) == null) return;
+                container.requestKeepNonConsumables(true);
+                transferAdvancedHeatExchanger(terminal);
+            }
+            case 22 -> {
+                if (recipePoolFixtureStep != 22) return;
+                clickEncode(terminal, click);
+            }
+            case 23 -> {
+                if (!sidebarCurrent || !assemblerPool.equals(results.poolId()) || patterns.getStackInSlot(1) == null)
+                    return;
+                expectedUploadedPattern = assertEncodedRecipe(patterns, minecraft.theWorld, assemblerPool, 0);
+                if (CircuitPatternCodec.storedCircuit(expectedUploadedPattern) != 21) {
+                    throw new AssertionError("the Advanced Heat Exchanger pattern did not store circuit 21");
+                }
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                var target = namedChambers.get(2)
+                    .getLocation();
+                int index = machineIndexAt(results, target.x, target.y, target.z);
+                var row = results.machines()
+                    .get(index);
+                if (!row.available() || (row.flags() & ProviderScore.SETUP_FITS) == 0) {
+                    throw new AssertionError(
+                        "the Joint Factory rejected the Advanced Heat Exchanger assembler pattern");
+                }
+                screenshot("recipe-pool-advanced-heat-exchanger");
+                interfaceListBeforeRouting = embeddedInterfaceList(terminal);
+                recipePoolFixtureStep = 23;
+                clickPanelRow(terminal, panel, click, index);
+            }
+            case 24 -> {
+                if (recipePoolFixtureStep != 24 || patterns.getStackInSlot(1) != null || results == null) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+                assertEmbeddedPattern(terminal, namedChambers.get(2), expectedUploadedPattern);
                 System.out.println(
-                    "[quick-terminal-render-qa] PASS routing, live slots, duplicate extraction, cards, and chamber pool filtering");
+                    "[quick-terminal-render-qa] PASS routing, live slots, duplicate extraction, cards, chamber pool filtering, and Advanced Heat Exchanger upload");
                 finish(null);
             }
         }
@@ -2189,6 +2365,46 @@ public final class QuickTerminalRenderChecks {
 
     private static void openNeiRecipe(String pool) {
         if (!GuiCraftingRecipe.openRecipeGui(pool)) throw new AssertionError("NEI could not open " + pool);
+    }
+
+    private void transferAdvancedHeatExchanger(QuickEncodingTerminalGui terminal) {
+        expectedRecipeOutput = GTModHandler.getModItem("IC2", "reactorHeatSwitchDiamond", 1, 1);
+        ItemStack heatExchanger = GTModHandler.getModItem("IC2", "reactorHeatSwitch", 1, 1);
+        if (expectedRecipeOutput == null || heatExchanger == null) {
+            throw new AssertionError("IC2 heat exchangers are missing from the QA instance");
+        }
+        var recipe = RecipeMaps.assemblerRecipes.getAllRecipes()
+            .stream()
+            .filter(
+                candidate -> Arrays.stream(candidate.mOutputs)
+                    .anyMatch(expectedRecipeOutput::isItemEqual))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("the Advanced Heat Exchanger is missing from the assembler pool"));
+        if (Arrays.stream(recipe.mInputs)
+            .filter(input -> input != null && input.stackSize == 1 && heatExchanger.isItemEqual(input))
+            .count() != 2) {
+            throw new AssertionError("the assembler recipe does not have two separate Heat Exchanger inputs");
+        }
+        IAEStack<?>[] inputs = new IAEStack<?>[recipe.mInputs.length];
+        for (int index = 0; index < inputs.length; index++) {
+            ItemStack input = recipe.mInputs[index];
+            if (input == null) continue;
+            ItemStack copy = input.copy();
+            copy.stackSize = Math.max(1, copy.stackSize);
+            inputs[index] = AEItemStack.create(copy);
+        }
+        var payload = new RecipeTransferPayload(
+            false,
+            false,
+            4,
+            false,
+            inputs,
+            new IAEStack<?>[] { AEItemStack.create(expectedRecipeOutput) },
+            null,
+            RecipeMaps.assemblerRecipes.unlocalizedName);
+        terminal.transferRecipe(
+            payload,
+            I18n.format(RecipeMaps.assemblerRecipes.getDefaultRecipeCategory().unlocalizedName));
     }
 
     private static ItemStack transferNeiRecipe(GuiCraftingRecipe nei, String pool) throws Exception {
