@@ -3,7 +3,6 @@ package com.xyp.gtneverreset.loader.machine;
 import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
-import com.xyp.gtneverreset.common.machine.hatch.ChaosCredentialHatch;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternMirror;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
@@ -19,7 +18,6 @@ import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
 import com.xyp.gtneverreset.common.machine.hatch.VaultPortHatch;
-import com.xyp.gtneverreset.config.ChaosConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
@@ -28,14 +26,6 @@ import com.xyp.gtneverreset.utils.text.AnimatedText;
 public final class HatchLoader {
 
     public static void registry() {
-        if (ChaosConfig.enableBottleInChaos) {
-            GTNRItemList.ChaosCredentialHatch.set(
-                new ChaosCredentialHatch(
-                    GTNRMachineID.ChaosCredentialHatch.id,
-                    "gtneverreset.chaos_credential_hatch",
-                    StatCollector.translateToLocal(ChaosCredentialHatch.NAME_KEY),
-                    8));
-        }
         GTNRItemList.FragmentDimensionHatch.set(
             new FragmentDimensionHatch(
                 GTNRMachineID.FragmentDimensionHatch.id,

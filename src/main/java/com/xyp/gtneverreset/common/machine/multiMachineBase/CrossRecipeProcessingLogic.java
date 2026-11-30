@@ -10,6 +10,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.api.me.RecipeMapPatternInventory;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeCandidateCache;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask.OverclockSettings;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
@@ -63,7 +64,9 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
     @Nonnull
     protected CheckRecipeResult processRecipe() {
         overclockSettings = null;
-        try {
+        try (var scope = pattern == null ? null
+            : RecipeCandidateCache
+                .matchPatternOutput(patternRecipeMap == null ? controller.getRecipeMap() : patternRecipeMap, pattern)) {
             return super.processRecipe();
         } finally {
             pattern = null;
