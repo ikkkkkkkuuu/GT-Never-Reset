@@ -33,7 +33,7 @@ public enum GTNRMachineID {
     AssemblySatelliteMkIV(29426),
     LightHunterSpaceStation(29427),
     MegaElectricBlastFurnace(29428),
-    CatalyticReformer(29429),
+    // 29429 已停用，为旧存档保留。
     LargeSteelKiln(29430),
     LargeFragmentWorldCollector(29431),
     PetrochemicalPlant(29432),
