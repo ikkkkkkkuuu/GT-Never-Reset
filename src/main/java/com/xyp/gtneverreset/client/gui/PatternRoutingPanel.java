@@ -413,7 +413,7 @@ public final class PatternRoutingPanel {
                     for (String line : Minecraft.getMinecraft().fontRenderer
                         .listFormattedStringToWidth(en.reasonText, 220)) tip.add("§c" + line);
                 }
-                tip.add("§7" + PatternRoutingText.translate("patternrouter.tip.click"));
+                if (en.available) tip.add("§7" + PatternRoutingText.translate("patternrouter.tip.click"));
                 tip.add("§7" + PatternRoutingText.translate("patternrouter.tip.highlight"));
                 drawTooltip(tip, e.mouseX, e.mouseY);
             }

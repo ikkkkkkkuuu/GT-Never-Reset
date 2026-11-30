@@ -147,15 +147,17 @@ public final class PatternContents {
         }
     }
 
-    /** Some recipe with another output also matches these inputs plus machine contents. */
+    /** These inputs plus machine contents satisfy the inputs for a full batch of a recipe with another output. */
     public boolean startsOtherRecipe(RecipeMap<?> map, List<ItemStack> held) {
         try {
+            ItemStack[] availableItems = queryItems(held);
+            FluidStack[] availableFluids = queryFluids();
             return map.findRecipeQuery()
-                .items(queryItems(held))
-                .fluids(queryFluids())
-                .dontCheckStackSizes(true)
+                .items(availableItems)
+                .fluids(availableFluids)
                 .findAll()
-                .anyMatch(r -> !producedBy(r));
+                // Dynamic recipe backends can return a fallback without checking quantities.
+                .anyMatch(r -> !producedBy(r) && r.isRecipeInputEqual(false, availableFluids, availableItems));
         } catch (Throwable t) {
             return false;
         }
@@ -198,27 +200,18 @@ public final class PatternContents {
         for (FluidStack output : fluidOutputs) {
             if (!scaledAmount(output.amount, fluidAmount(r.mFluidOutputs, output), k)) return false;
         }
-        if (r.mInputs != null) {
-            for (ItemStack need : r.mInputs) {
-                if (need == null || need.stackSize <= 0) continue; // non-consumed (circuit, mold, lens)
-                for (ItemStack have : items) {
-                    if (have != null && have.isItemEqual(need)) {
-                        if (!scaledAmount(have.stackSize, need.stackSize, k)) return false;
-                        break;
-                    }
-                }
-            }
+        // AE condenses identical items and fluids even when the GT recipe lists them in separate slots.
+        ItemStack[] encodedItems = items.toArray(ItemStack[]::new);
+        for (ItemStack have : encodedItems) {
+            if (have == null) continue;
+            long needed = itemAmount(r.mInputs, have, r.isNBTSensitive);
+            if (needed > 0 && !scaledAmount(itemAmount(encodedItems, have, r.isNBTSensitive), needed, k)) return false;
         }
-        if (r.mFluidInputs != null) {
-            for (FluidStack need : r.mFluidInputs) {
-                if (need == null || need.amount <= 0) continue;
-                for (FluidStack have : fluids) {
-                    if (have != null && have.isFluidEqual(need)) {
-                        if (!scaledAmount(have.amount, need.amount, k)) return false;
-                        break;
-                    }
-                }
-            }
+        FluidStack[] encodedFluids = fluids.toArray(FluidStack[]::new);
+        for (FluidStack have : encodedFluids) {
+            if (have == null) continue;
+            long needed = fluidAmount(r.mFluidInputs, have);
+            if (needed > 0 && !scaledAmount(fluidAmount(encodedFluids, have), needed, k)) return false;
         }
         return true;
     }
@@ -265,9 +258,14 @@ public final class PatternContents {
     }
 
     private static long itemAmount(ItemStack[] stacks, ItemStack target) {
+        return itemAmount(stacks, target, false);
+    }
+
+    private static long itemAmount(ItemStack[] stacks, ItemStack target, boolean matchTags) {
         long amount = 0;
         if (stacks != null) for (ItemStack stack : stacks) {
-            if (stack != null && stack.isItemEqual(target)) amount += stack.stackSize;
+            if (stack != null && stack.isItemEqual(target)
+                && (!matchTags || ItemStack.areItemStackTagsEqual(stack, target))) amount += stack.stackSize;
         }
         return amount;
     }
