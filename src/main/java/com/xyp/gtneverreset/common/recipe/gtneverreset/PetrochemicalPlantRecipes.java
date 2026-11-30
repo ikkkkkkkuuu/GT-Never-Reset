@@ -14,6 +14,7 @@ import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.TierEU;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.RecipeMetadataKey;
@@ -21,6 +22,7 @@ import gregtech.api.recipe.metadata.SimpleRecipeMetadataKey;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipeBuilder;
 import gregtech.api.util.GTUtility;
+import gtPlusPlus.core.fluids.GTPPFluids;
 
 public final class PetrochemicalPlantRecipes {
 
@@ -30,6 +32,8 @@ public final class PetrochemicalPlantRecipes {
     private PetrochemicalPlantRecipes() {}
 
     public static void register() {
+        coalTarCracking(1).metadata(STEP, Step.COAL_TAR_CRACKING)
+            .addTo(GTNRRecipeMaps.PETROCHEMICAL_PLANT);
         FluidStack steam = Materials.Steam.getGas(1);
         FluidStack gas = Materials.Gas.getGas(1);
         FluidStack naphtha = Materials.Naphtha.getFluid(1);
@@ -79,6 +83,20 @@ public final class PetrochemicalPlantRecipes {
         } catch (IllegalStateException exception) {
             GTNeverReset.LOG.warn("cannot register extra-heavy oil pretreatment: {}", exception.getMessage());
         }
+    }
+
+    public static GTRecipeBuilder coalTarCracking(int batches) {
+        return GTValues.RA.stdBuilder()
+            .fluidInputs(new FluidStack(GTPPFluids.CoalTar, 200 * batches), Materials.Steam.getGas(200 * batches))
+            .fluidOutputs(
+                new FluidStack(GTPPFluids.CoalTarOil, 30 * batches),
+                Materials.Naphtha.getFluid(15 * batches),
+                new FluidStack(GTPPFluids.Ethylbenzene, 20 * batches),
+                new FluidStack(GTPPFluids.Anthracene, 5 * batches),
+                new FluidStack(GTPPFluids.Kerosene, 60 * batches),
+                new FluidStack(GTPPFluids.Naphthalene, 36 * batches))
+            .duration(40 * batches)
+            .eut(TierEU.RECIPE_EV);
     }
 
     public static boolean isIntermediate(FluidStack fluid) {
@@ -148,6 +166,7 @@ public final class PetrochemicalPlantRecipes {
     public enum Step {
         REDISTILLATION,
         CRACKING,
+        COAL_TAR_CRACKING,
         DESULFURIZATION,
         SEPARATION,
         PRETREATMENT

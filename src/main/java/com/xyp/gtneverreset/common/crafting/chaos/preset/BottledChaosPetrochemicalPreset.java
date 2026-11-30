@@ -1,16 +1,13 @@
 package com.xyp.gtneverreset.common.crafting.chaos.preset;
 
-import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Anthracene;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Benzene;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.ButadieneGas;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.ButaneGas;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.ButeneGas;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.CoalTar;
-import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.CoalTarOil;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Creosote;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Dimethylbenzene;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.EthaneGas;
-import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Ethylbenzene;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.EthyleneGas;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.ExtraHeavyOil;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.HeavyFuel;
@@ -18,14 +15,12 @@ import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecip
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.HeliumGas;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.III_Dimethylbenzene;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.IVDimethylbenzene;
-import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Kerosene;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.LightFuel;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.LightOil;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Lubricant;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.MediumOil;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.MethaneGas;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Naphtha;
-import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Naphthalene;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.NaphthenicAcid;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.NaturalGas;
 import static com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeResources.Octane;
@@ -43,6 +38,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeCatalog;
 import com.xyp.gtneverreset.common.crafting.chaos.route.BottledChaosRecipeCatalog.StepRef;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes;
 
 import gregtech.api.enums.TierEU;
 import gregtech.api.util.GTRecipe;
@@ -96,10 +92,11 @@ public final class BottledChaosPetrochemicalPreset {
             new FluidStack(Creosote, 150), new FluidStack(Phenol, 100), new FluidStack(Benzene, 250),
             new FluidStack(Toluene, 50), new FluidStack(Dimethylbenzene, 150),
             new FluidStack(III_Dimethylbenzene, 150), new FluidStack(IVDimethylbenzene, 150));
-        alternativeCrackSteam(catalog, CoalTar, 1_000, 200,
-            new FluidStack(CoalTarOil, 150), new FluidStack(Naphtha, 75), new FluidStack(Ethylbenzene, 100),
-            new FluidStack(Anthracene, 25), new FluidStack(Kerosene, 300), new FluidStack(Naphthalene, 180));
         // spotless:on
+        GTRecipe coalTarCracking = PetrochemicalPlantRecipes.coalTarCracking(5)
+            .build()
+            .orElseThrow();
+        alternative(catalog, CoalTar, coalTarCracking.mFluidOutputs, coalTarCracking);
     }
 
     /** Steam cracking: one part feed and 1,000 L steam, as another input variant of the same credential tag. */

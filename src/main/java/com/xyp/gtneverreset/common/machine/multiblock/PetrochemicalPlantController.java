@@ -81,6 +81,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     private static final int HORIZONTAL_OFFSET = 4, VERTICAL_OFFSET = 10, DEPTH_OFFSET = 0;
     private static final int RECIPE_THREADS = 5;
     private static final int CUPRONICKEL_CRACKING_DISCOUNT_PERCENT = 10;
+    private static final int COAL_TAR_STATION = 0;
     private static final Casings CASING = Casings.CleanStainlessSteelMachineCasing;
     private static final Casings REACTOR_CASING = Casings.ChemicallyInertMachineCasing;
     private static final String BUFFER_NBT_KEY = "petrochemicalIntermediates";
@@ -182,7 +183,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     @Override
     protected boolean flushRecipeThreadOutputs(RecipeThreadTask task) {
         return task.getOutputs()
-            .flush(this, intermediates);
+            .flush(this, task.getStation() == COAL_TAR_STATION ? null : intermediates);
     }
 
     @Override
@@ -317,6 +318,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     private final class PetrochemicalProcessingLogic extends RecipeThreadProcessingLogic {
 
         private int outputParallelLimit;
+        private int selectedStation;
 
         @Override
         @Nonnull
@@ -330,13 +332,21 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
         protected CheckRecipeResult validateRecipe(@Nonnull GTRecipe recipe) {
             CheckRecipeResult result = super.validateRecipe(recipe);
             if (!result.wasSuccessful()) return result;
+            boolean coalTar = getStep(recipe) == Step.COAL_TAR_CRACKING;
+            selectedStation = coalTar ? COAL_TAR_STATION : -1;
             int nativeParallelLimit = GTUtility
                 .safeInt((long) (maxParallel * createOverclockCalculator(recipe).calculateMultiplierUnderOneTick()), 0);
-            outputParallelLimit = Math
-                .min(nativeParallelLimit, intermediates.limitParallels(recipe.mFluidOutputs, getRecipeThreadTasks()));
+            outputParallelLimit = nativeParallelLimit;
+            if (!coalTar) {
+                var bufferedTasks = getRecipeThreadTasks().stream()
+                    .filter(task -> task.getStation() != COAL_TAR_STATION)
+                    .toList();
+                outputParallelLimit = Math
+                    .min(outputParallelLimit, intermediates.limitParallels(recipe.mFluidOutputs, bufferedTasks));
+            }
             if (outputParallelLimit > 0 && protectsExcessFluid()) {
                 var externalFluids = Arrays.stream(recipe.mFluidOutputs)
-                    .filter(stack -> stack != null && !intermediates.routes(stack))
+                    .filter(stack -> stack != null && (coalTar || !intermediates.routes(stack)))
                     .toList();
                 if (!externalFluids.isEmpty()) {
                     outputParallelLimit = new FluidEjectionHelper(getOutputHatches(), true, true)
@@ -344,6 +354,11 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
                 }
             }
             return outputParallelLimit > 0 ? result : CheckRecipeResultRegistry.FLUID_OUTPUT_FULL;
+        }
+
+        @Override
+        protected int getThreadStation() {
+            return selectedStation;
         }
 
         @Override
@@ -370,7 +385,10 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
         }
 
         private double nativeEUtMultiplier(GTRecipe recipe) {
-            return getStep(recipe) == Step.CRACKING ? 1.0 - CUPRONICKEL_CRACKING_DISCOUNT_PERCENT / 100.0 : 1.0;
+            Step step = getStep(recipe);
+            return step == Step.CRACKING || step == Step.COAL_TAR_CRACKING
+                ? 1.0 - CUPRONICKEL_CRACKING_DISCOUNT_PERCENT / 100.0
+                : 1.0;
         }
 
         private Step getStep(GTRecipe recipe) {
