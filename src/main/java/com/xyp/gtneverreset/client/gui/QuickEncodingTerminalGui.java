@@ -34,12 +34,16 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.StatCollector;
+import net.minecraftforge.client.event.GuiScreenEvent.ActionPerformedEvent;
+import net.minecraftforge.common.MinecraftForge;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import com.glodblock.github.FluidCraft;
 import com.glodblock.github.client.gui.GuiFCImgButton;
@@ -60,8 +64,12 @@ import com.xyp.gtneverreset.compat.ae2conveniencefeatures.AE2ConvenienceCompleti
 import com.xyp.gtneverreset.compat.nei.NeiCraftingFluid;
 import com.xyp.gtneverreset.compat.nei.QuickTerminalRecipeTransferHandler;
 import com.xyp.gtneverreset.config.ClientConfig;
+import com.xyp.gtneverreset.config.ClientConfig.WirelessTerminal.PanelLayout;
 import com.xyp.gtneverreset.loader.ConfigLoader;
+import com.xyp.gtneverreset.mixins.early.client.AccessorGuiContainer;
+import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorAEBaseGui;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorGuiScrollbar;
+import com.xyp.gtneverreset.mixins.late.appliedenergistics2.InterfaceEntryViewportAccessor;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
 import com.xyp.gtnrlib.mod.ModList;
 
@@ -92,6 +100,7 @@ import appeng.client.gui.slots.VirtualMEPinSlot;
 import appeng.client.gui.slots.VirtualMESlot;
 import appeng.client.gui.widgets.GuiImgButton;
 import appeng.client.gui.widgets.GuiTabButton;
+import appeng.client.gui.widgets.ITooltip;
 import appeng.client.gui.widgets.MEGuiTextField;
 import appeng.client.gui.widgets.TypeToggleButton;
 import appeng.client.me.ItemRepo;
@@ -152,6 +161,10 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private static final int PROCESSING_TAB_Y = 226;
     private static final int DEFAULT_ITEM_ROWS = 4;
     private static final int DEFAULT_STORAGE_BUTTONS_PER_COLUMN = 4;
+    private static final int ITEM_PANEL_TOP = -11;
+    private static final int PANEL_HANDLE_SIZE = 6;
+    private static final int PANEL_SCALE_STEP = 5;
+    private static final ResourceLocation WIDGETS = new ResourceLocation("textures/gui/widgets.png");
     private static final int GL_CLIENT_ALL_ATTRIB_BITS = 0xFFFFFFFF;
 
     private static final ResourceLocation ITEM_PANEL = new ResourceLocation(
@@ -180,6 +193,22 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private final List<GuiButton> interfaceButtons = new ArrayList<>();
     private final List<GuiButton> storageButtons = new ArrayList<>();
     private final List<GuiButton> patternButtons = new ArrayList<>();
+    private final List<GuiButton> routingButtons = new ArrayList<>();
+    private final List<GuiButton> scaledInterfaceButtons = new ArrayList<>();
+    private final InterfacePanel interfacePanel = new InterfacePanel();
+    private final FloatingPanel itemPanel = new FloatingPanel(ClientConfig.wirelessTerminal.itemPanel);
+    private final FloatingPanel patternPanel = new FloatingPanel(ClientConfig.wirelessTerminal.patternPanel);
+    private FloatingPanel frontPanel = patternPanel;
+    private FloatingPanel draggingPanel;
+    private int panelDragOffsetX;
+    private int panelDragOffsetY;
+    private boolean drawingContainer;
+    private boolean interfaceInput;
+    private int defaultInterfaceTop;
+    private int defaultInterfaceHeight;
+    private int configuredInterfaceScale;
+    private VirtualMESlot drawnPanelHover;
+    private int guiLayoutVersion;
 
     private ItemRepo itemRepo;
     private int itemRows = DEFAULT_ITEM_ROWS;
@@ -211,7 +240,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private int pendingTargetSelectionTicks;
     private boolean pendingAutoPlace;
     private int suppressExtensionButton = -1;
-    private int interfaceSettingClickButton = -1;
+    private int consumedInterfaceClickButton = -1;
     private int storageScrollPosition;
     private boolean draggingStorageScrollBar;
     private boolean draggingInterfaceScrollBar;
@@ -229,11 +258,12 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         QuickEncodingTerminalContainer container) {
         super(inventoryPlayer, host, container);
         patternContainer = container;
-        interfaceTerminal = new EmbeddedInterfaceTerminal(container);
+        interfaceTerminal = new EmbeddedInterfaceTerminal(container, interfacePanel);
     }
 
     @Override
     public void initGui() {
+        guiLayoutVersion++;
         super.initGui();
         QuickTerminalButtonTextures.refresh();
 
@@ -246,12 +276,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
         ensureRegisteredTypeButtons(nativeButtons, oldLeft, oldTop);
 
-        interfaceTerminal.initialize(mc, width, height);
-        guiLeft = interfaceTerminal.left();
-        guiTop = interfaceTerminal.top();
-        xSize = interfaceTerminal.guiWidth();
-        ySize = interfaceTerminal.guiHeight();
+        layoutInterfacePanel();
         updateItemGeometry();
+        layoutFloatingPanels();
 
         buttonList.clear();
         classifyNativeButtons(nativeButtons, oldLeft, oldTop);
@@ -329,10 +356,18 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         buttonList.add(prioritizeDisabledButton);
         keepNonConsumablesButton = new KeepNonConsumablesButton();
         buttonList.add(keepNonConsumablesButton);
+        patternButtons.addAll(
+            List.of(
+                combineEnabledButton,
+                combineDisabledButton,
+                prioritizeEnabledButton,
+                prioritizeDisabledButton,
+                keepNonConsumablesButton));
 
         configureItemPanel();
         registerCraftableIngredientOverlays();
         layoutButtons();
+        layoutFloatingPanels();
         layoutPatternSlots();
         layoutContainerSlots();
         if (patternContainer.getTarget() instanceof ICustomButtonProvider provider) {
@@ -350,6 +385,31 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             initializedOnce = true;
             interfaceTerminal.focusNameSearch();
         }
+    }
+
+    private void layoutInterfacePanel() {
+        configuredInterfaceScale = ClientConfig.wirelessTerminal.interfacePanelScalePercent;
+        float scale = Math.min(configuredInterfaceScale / 100.0F, interfaceScaleLimit(interfaceTerminal.guiWidth()));
+        int viewHeightLimit = scale > 1
+            ? Math.max(
+                1,
+                (int) ((height - 12) / scale) - GuiInterfaceTerminal.HEADER_HEIGHT - GuiInterfaceTerminal.INV_HEIGHT)
+            : Integer.MAX_VALUE;
+        interfaceTerminal.initialize(mc, width, height, viewHeightLimit);
+        guiLeft = interfaceTerminal.left();
+        guiTop = interfaceTerminal.top();
+        xSize = interfaceTerminal.guiWidth();
+        ySize = interfaceTerminal.guiHeight();
+        defaultInterfaceHeight = interfaceTerminal.defaultGuiHeight();
+        int remaining = height - defaultInterfaceHeight;
+        defaultInterfaceTop = (int) Math.floor(remaining / (remaining < 0 ? 3.8F : 2.0F));
+        interfacePanel.layout(scale);
+    }
+
+    private float interfaceScaleLimit(int panelWidth) {
+        return Math.min(
+            (float) width / (panelWidth + 2 * BUTTON_COLUMN_WIDTH),
+            (float) (height - 12) / (GuiInterfaceTerminal.HEADER_HEIGHT + GuiInterfaceTerminal.INV_HEIGHT + 18));
     }
 
     private void classifyNativeButtons(List<GuiButton> buttons, int oldLeft, int oldTop) {
@@ -673,7 +733,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 button.yPosition = panelTop + patternTabY();
                 continue;
             }
-            GuiImgButton image = (GuiImgButton) button;
+            if (!(button instanceof GuiImgButton image)) continue;
             Enum<?> value = image.getCurrentValue();
             boolean centralGrid = isWorkbenchView();
             int controlX = 13;
@@ -910,7 +970,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             pendingPinRefresh = false;
             patternContainer.requestPinRefresh();
         }
-        if (configuredTerminalStyle != currentTerminalStyle()) {
+        if (configuredTerminalStyle != currentTerminalStyle()
+            || configuredInterfaceScale != ClientConfig.wirelessTerminal.interfacePanelScalePercent) {
             setWorldAndResolution(mc, width, height);
         }
         synchronizeNativePinRows();
@@ -920,13 +981,33 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         updateItemGeometry();
         configureItemPanel();
         layoutButtons();
+        layoutFloatingPanels();
         layoutPatternSlots();
         layoutContainerSlots();
         // GuiMEMonitorable may recalculate its own scrollbar immediately before
         // drawing. Suppress that native draw; draw it at our compact panel's
         // coordinates from drawFG instead.
         getScrollBar().setVisible(false);
-        super.drawScreen(mouseX, mouseY, partialTicks);
+        List<GuiButton> allButtons = buttonList;
+        int layoutVersion = guiLayoutVersion;
+        buttonList = centralButtons();
+        routingButtons.clear();
+        for (GuiButton button : buttonList) {
+            if (PatternRoutingPanel.INSTANCE.ownsButton(button)) routingButtons.add(button);
+        }
+        buttonList.removeAll(routingButtons);
+        scaledInterfaceButtons.clear();
+        if (interfacePanel.isScaled()) {
+            scaledInterfaceButtons.addAll(buttonList);
+            buttonList.clear();
+        }
+        drawingContainer = true;
+        try {
+            super.drawScreen(mouseX, mouseY, partialTicks);
+        } finally {
+            drawingContainer = false;
+            if (guiLayoutVersion == layoutVersion) buttonList = allButtons;
+        }
         // GuiMEMonitorable may update its repository during super.drawScreen and then restore the native nine-column
         // range. The compact storage panel is six columns wide, so its final input state must use our own range.
         updateItemScrollBar();
@@ -972,65 +1053,262 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         updateItemScrollBar();
         // The optional mod's native draw hook runs before drawBG and positions its rows for standard terminals.
         if (ModList.AE2ConvenienceFeatures.isModLoaded()) layoutItemPanelSlots();
-        interfaceTerminal.drawCentralBackground(offsetX, offsetY, mouseX, mouseY);
-        interfaceTerminal.drawHighlightedPatternSlot(offsetX, offsetY);
+        boolean hovered = isUncoveredInterface(mouseX, mouseY);
+        int logicalX = hovered ? interfacePanel.logicalX(mouseX) : -9000;
+        int logicalY = hovered ? interfacePanel.logicalY(mouseY) : -9000;
+        GL11.glPushMatrix();
+        try {
+            interfacePanel.applyTransform(0, 0);
+            interfaceTerminal.drawCentralBackground(offsetX, offsetY, logicalX, logicalY);
+            interfaceTerminal.drawHighlightedPatternSlot(offsetX, offsetY);
+            if (!scaledInterfaceButtons.isEmpty()) {
+                GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_LIGHTING_BIT | GL11.GL_CURRENT_BIT);
+                try {
+                    GL11.glDisable(GL11.GL_LIGHTING);
+                    GL11.glDisable(GL11.GL_DEPTH_TEST);
+                    for (GuiButton button : scaledInterfaceButtons) button.drawButton(mc, logicalX, logicalY);
+                } finally {
+                    GL11.glPopAttrib();
+                }
+            }
+        } finally {
+            GL11.glPopMatrix();
+        }
+    }
 
+    private void drawStorageBackground() {
         GL11.glColor4f(1, 1, 1, 1);
         mc.getTextureManager()
             .bindTexture(ITEM_PANEL);
-        int left = offsetX + ITEM_PANEL_X;
-        int top = offsetY + itemPanelY;
+        int left = guiLeft + ITEM_PANEL_X;
+        int top = guiTop + itemPanelY;
         drawItemPanelStrip(left, top, 0, 18);
         for (int row = 0; row < itemRows; row++) {
             drawItemPanelStrip(left, top + 18 + row * 18, 18, 18);
         }
         drawItemPanelStrip(left, top + 18 + itemRows * 18, 90, 6);
         searchField.drawTextBox();
+    }
 
-        // MEGuiTextField changes the current GL color. Without restoring white,
-        // the encoder is tinted dark until another widget happens to reset it.
+    private void drawEncoderBackground() {
         GL11.glColor4f(1, 1, 1, 1);
         boolean crafting = isWorkbenchView();
         ResourceLocation texture = crafting ? PATTERN_PANEL : PATTERN_PANEL_4X4;
         mc.getTextureManager()
             .bindTexture(texture);
-        int right = offsetX + PATTERN_PANEL_X;
-        int patternTop = offsetY + patternPanelY();
+        int right = guiLeft + PATTERN_PANEL_X;
+        int patternTop = guiTop + patternPanelY();
         drawTexturedModalRect(right, patternTop, 0, 0, PATTERN_PANEL_WIDTH, patternPanelTextureHeight());
         if (!crafting) drawPatternScrollBars(right, patternTop);
-        drawViewCellPanel(offsetX, offsetY);
+        drawViewCellPanel(guiLeft, guiTop);
     }
 
     @Override
     public void drawFG(int offsetX, int offsetY, int mouseX, int mouseY) {
         currentMouseX = mouseX;
         currentMouseY = mouseY;
-        if (visiblePinSlots.length > 0) {
-            VirtualMEPinSlot.drawSlotsBackground(visiblePinSlots, mc, zLevel);
-        }
-        updateItemScrollBar();
         updateFluidCraftingButtonVisibility();
-        getScrollBar().setVisible(true);
-        getScrollBar().draw(this);
-        getScrollBar().setVisible(false);
-        interfaceTerminal.drawCentralForeground(offsetX, offsetY, mouseX, mouseY);
-        interfaceTerminal.drawCentralScrollBar();
-        fontRendererObj.drawString(
-            // #tr gtnr.terminal.quick.storage
-            // # ME Storage
-            // # zh_CN ME 库存
-            StatCollector.translateToLocal("gtnr.terminal.quick.storage"),
-            ITEM_PANEL_X + 5,
-            itemPanelY - 10,
-            0x404040);
-        fontRendererObj.drawString(
-            // #tr gtnr.terminal.quick.encoding
-            // # Encoding
-            // # zh_CN 编码
-            StatCollector.translateToLocal("gtnr.terminal.quick.encoding"),
-            PATTERN_PANEL_X + 8,
-            patternPanelY() - 10,
-            0x404040);
+        boolean popupHovered = isOverRecipePoolPopup(mouseX, mouseY);
+        boolean handleHovered = !popupHovered && interfacePanel.overHandle(mouseX, mouseY);
+        FloatingPanel hovered = popupHovered || handleHovered ? null : panelAt(mouseX, mouseY);
+        drawInterfaceForeground(offsetX, offsetY, mouseX, mouseY, hovered == null && !popupHovered && !handleHovered);
+        drawnPanelHover = null;
+        drawFloatingPanel(frontPanel == itemPanel ? patternPanel : itemPanel, hovered, mouseX, mouseY);
+        drawFloatingPanel(frontPanel, hovered, mouseX, mouseY);
+        drawInterfaceHandle(mouseX, mouseY, handleHovered);
+        if (!routingButtons.isEmpty()) {
+            GL11.glPushMatrix();
+            try {
+                GL11.glTranslatef(-guiLeft, -guiTop, 0);
+                for (GuiButton button : routingButtons) button.drawButton(mc, mouseX, mouseY);
+            } finally {
+                GL11.glPopMatrix();
+            }
+        }
+    }
+
+    private void drawInterfaceForeground(int offsetX, int offsetY, int mouseX, int mouseY, boolean hovered) {
+        int logicalX = hovered ? interfacePanel.logicalX(mouseX) : -9000;
+        int logicalY = hovered ? interfacePanel.logicalY(mouseY) : -9000;
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_LIGHTING_BIT);
+        GL11.glPushMatrix();
+        try {
+            interfacePanel.applyTransform(offsetX, offsetY);
+            if (interfacePanel.isScaled()) drawPhysicalSlots(false, hovered, logicalX, logicalY);
+            interfaceTerminal.drawCentralForeground(offsetX, offsetY, logicalX, logicalY);
+            interfaceTerminal.drawCentralScrollBar();
+        } finally {
+            GL11.glPopMatrix();
+            GL11.glPopAttrib();
+        }
+        if (hovered) {
+            for (GuiButton button : scaledInterfaceButtons) {
+                if (button instanceof ITooltip tip) drawPanelTooltip(tip, logicalX, logicalY, mouseX, mouseY);
+            }
+        }
+    }
+
+    private void drawInterfaceHandle(int mouseX, int mouseY, boolean hovered) {
+        // Keep the center grip accessible when a side panel covers the enlarged interface corner.
+        drawPanelHandle(interfacePanel.handleX(), interfacePanel.handleY(), hovered);
+        if (!hovered) return;
+        // #tr gtnr.terminal.quick.interface_panel_handle
+        // # Scroll to zoom the interface terminal (%s%%).
+        // # zh_CN 滚轮缩放接口终端（%s%%）。
+        drawTooltip(
+            mouseX - guiLeft + 10,
+            mouseY - guiTop + 8,
+            StatCollector.translateToLocalFormatted(
+                "gtnr.terminal.quick.interface_panel_handle",
+                Math.round(interfacePanel.scale() * 100)));
+    }
+
+    private List<GuiButton> centralButtons() {
+        List<GuiButton> buttons = new ArrayList<>(buttonList);
+        buttons.removeAll(storageButtons);
+        buttons.removeAll(patternButtons);
+        return buttons;
+    }
+
+    private void drawFloatingPanel(FloatingPanel panel, FloatingPanel hovered, int mouseX, int mouseY) {
+        boolean storage = panel == itemPanel;
+        boolean handleHovered = panel == hovered && panel.overHandle(mouseX, mouseY);
+        int localMouseX = panel == hovered && !handleHovered ? panel.logicalX(mouseX) : Integer.MIN_VALUE;
+        int localMouseY = panel == hovered && !handleHovered ? panel.logicalY(mouseY) : Integer.MIN_VALUE;
+        GL11.glPushAttrib(
+            GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT
+                | GL11.GL_DEPTH_BUFFER_BIT
+                | GL11.GL_CURRENT_BIT
+                | GL11.GL_LIGHTING_BIT
+                | GL11.GL_TEXTURE_BIT);
+        GL11.glPushMatrix();
+        try {
+            // Both panels draw as complete layers so their backgrounds occlude slots and buttons underneath.
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDepthFunc(GL11.GL_ALWAYS);
+            panel.applyTransform();
+            if (storage) drawStorageBackground();
+            else drawEncoderBackground();
+            List<GuiButton> buttons = storage ? storageButtons : patternButtons;
+            for (GuiButton button : buttons) {
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                button.drawButton(mc, localMouseX, localMouseY);
+            }
+            GL11.glTranslatef(guiLeft, guiTop, 0);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            if (storage) {
+                if (visiblePinSlots.length > 0) VirtualMEPinSlot.drawSlotsBackground(visiblePinSlots, mc, zLevel);
+                getScrollBar().setVisible(true);
+                getScrollBar().draw(this);
+                getScrollBar().setVisible(false);
+                // #tr gtnr.terminal.quick.storage
+                // # ME Storage
+                // # zh_CN ME 库存
+                fontRendererObj.drawString(
+                    StatCollector.translateToLocal("gtnr.terminal.quick.storage"),
+                    ITEM_PANEL_X + 5,
+                    itemPanelY - 10,
+                    0x404040);
+            } else {
+                // #tr gtnr.terminal.quick.encoding
+                // # Encoding
+                // # zh_CN 编码
+                fontRendererObj.drawString(
+                    StatCollector.translateToLocal("gtnr.terminal.quick.encoding"),
+                    PATTERN_PANEL_X + 8,
+                    patternPanelY() - 10,
+                    0x404040);
+                drawPhysicalSlots(true, panel == hovered && !handleHovered, localMouseX, localMouseY);
+            }
+            for (VirtualMESlot slot : virtualSlots()) {
+                if (slot.isHidden() || panelForSlot(slot) != panel) continue;
+                GL11.glDepthFunc(GL11.GL_ALWAYS);
+                int slotMouseX = panel == hovered && !handleHovered ? localMouseX - guiLeft + 1 : -9000;
+                int slotMouseY = panel == hovered && !handleHovered ? localMouseY - guiTop + 1 : -9000;
+                if (slot.drawStackAndOverlay(mc, slotMouseX, slotMouseY)) drawnPanelHover = slot;
+            }
+        } finally {
+            GL11.glPopMatrix();
+            GL11.glPopAttrib();
+        }
+        drawPanelHandle(panel.handleX(), panel.handleY(), handleHovered);
+        if (panel == hovered) {
+            if (handleHovered) {
+                // #tr gtnr.terminal.quick.panel_handle
+                // # Drag to move. Scroll to zoom (%s%%).
+                // # zh_CN 左键拖动。滚轮缩放（%s%%）。
+                drawTooltip(
+                    mouseX - guiLeft + 10,
+                    mouseY - guiTop + 8,
+                    StatCollector.translateToLocalFormatted(
+                        "gtnr.terminal.quick.panel_handle",
+                        Math.round(panel.scale() * 100)));
+            } else {
+                if (storage) drawPanelTooltip(searchField, localMouseX, localMouseY, mouseX, mouseY);
+                for (GuiButton button : storage ? storageButtons : patternButtons) {
+                    if (button instanceof ITooltip tip) drawPanelTooltip(tip, localMouseX, localMouseY, mouseX, mouseY);
+                }
+            }
+        }
+    }
+
+    private void drawPanelTooltip(ITooltip tip, int logicalX, int logicalY, int mouseX, int mouseY) {
+        if (tip.isVisible()
+            && intersects(logicalX, logicalY, 1, 1, tip.xPos(), tip.yPos(), tip.getWidth(), tip.getHeight())) {
+            drawTooltip(mouseX - guiLeft + 10, mouseY - guiTop + 8, tip.getMessage());
+        }
+    }
+
+    private void drawPhysicalSlots(boolean encoder, boolean hovered, int mouseX, int mouseY) {
+        RenderHelper.enableGUIStandardItemLighting();
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        for (Slot slot : getInventorySlots()) {
+            if (isEncoderSlot(slot) != encoder || encoder && slot.xDisplayPosition < PATTERN_PANEL_X) continue;
+            GL11.glDepthFunc(GL11.GL_ALWAYS);
+            super.func_146977_a(slot);
+            if (hovered && slot.func_111238_b()
+                && super.func_146978_c(slot.xDisplayPosition, slot.yDisplayPosition, 16, 16, mouseX, mouseY)) {
+                ((AccessorGuiContainer) (Object) this).gtnr$setHoveredSlot(slot);
+                GL11.glDisable(GL11.GL_LIGHTING);
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                GL11.glColorMask(true, true, true, false);
+                drawRect(
+                    slot.xDisplayPosition,
+                    slot.yDisplayPosition,
+                    slot.xDisplayPosition + 16,
+                    slot.yDisplayPosition + 16,
+                    0x80FFFFFF);
+                GL11.glColorMask(true, true, true, true);
+                GL11.glEnable(GL11.GL_LIGHTING);
+            }
+        }
+        RenderHelper.disableStandardItemLighting();
+    }
+
+    private void drawPanelHandle(int screenX, int screenY, boolean hovered) {
+        int textureY = hovered ? 86 : 66;
+        int x = screenX - guiLeft;
+        int y = screenY - guiTop;
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
+        try {
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glEnable(GL11.GL_BLEND);
+            OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glColor4f(1, 1, 1, 1);
+            mc.getTextureManager()
+                .bindTexture(WIDGETS);
+            int half = PANEL_HANDLE_SIZE / 2;
+            drawTexturedModalRect(x, y, 0, textureY, half, half);
+            drawTexturedModalRect(x + half, y, 200 - half, textureY, half, half);
+            drawTexturedModalRect(x, y + half, 0, textureY + 20 - half, half, half);
+            drawTexturedModalRect(x + half, y + half, 200 - half, textureY + 20 - half, half, half);
+        } finally {
+            GL11.glPopAttrib();
+        }
     }
 
     @Override
@@ -1149,21 +1427,41 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) {
+        currentMouseX = mouseX;
+        currentMouseY = mouseY;
         if (isOverRecipePoolPopup(mouseX, mouseY)) {
             suppressExtensionVanillaClick(button);
-            super.mouseClicked(mouseX, mouseY, button);
+            List<GuiButton> popupButtons = new ArrayList<>(buttonList);
+            popupButtons.removeIf(candidate -> !PatternRoutingPanel.INSTANCE.ownsButton(candidate));
+            dispatchContainerClick(mouseX, mouseY, button, popupButtons, false);
             return;
         }
         if (ModList.AE2ConvenienceFeatures.isModLoaded()) layoutItemPanelSlots();
-        currentMouseX = mouseX;
-        currentMouseY = mouseY;
         draggedStorageSlots.clear();
         storageShiftDrag = false;
-        if (button == 0 || button == 1) {
+        FloatingPanel panel = panelAt(mouseX, mouseY);
+        int interfaceX = interfacePanel.logicalX(mouseX);
+        int interfaceY = interfacePanel.logicalY(mouseY);
+        if (interfacePanel.overHandle(mouseX, mouseY)) {
+            consumedInterfaceClickButton = button;
+            return;
+        }
+        if (panel != null) {
+            frontPanel = panel;
+            interfaceTerminal.clearSearchFocus();
+            if (button == 0 && panel.overHandle(mouseX, mouseY)) {
+                draggingPanel = panel;
+                panelDragOffsetX = mouseX - panel.x;
+                panelDragOffsetY = mouseY - panel.y;
+                return;
+            }
+            if (clickFloatingButton(panel, mouseX, mouseY, button)) return;
+        }
+        if (panel == null && (button == 0 || button == 1)) {
             for (GuiButton settingButton : interfaceSettingButtons) {
-                if (!settingButton.mousePressed(mc, mouseX, mouseY)) continue;
+                if (!settingButton.mousePressed(mc, interfaceX, interfaceY)) continue;
                 settingButton.func_146113_a(mc.getSoundHandler());
-                interfaceSettingClickButton = button;
+                consumedInterfaceClickButton = button;
                 actionPerformed(settingButton);
                 return;
             }
@@ -1174,16 +1472,17 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             dragPatternScrollBar(mouseY);
             return;
         }
-        if (handleFluidCraftingControlClick(mouseX, mouseY, button)) return;
         // This tab is deliberately placed partly above the central GUI. Dispatch
         // it explicitly before the embedded interface viewport and GuiContainer
         // outside-click handling get a chance to consume the click.
-        if (button == 0 && craftingStatusButton != null && craftingStatusButton.mousePressed(mc, mouseX, mouseY)) {
+        if (panel == null && button == 0
+            && craftingStatusButton != null
+            && craftingStatusButton.mousePressed(mc, interfaceX, interfaceY)) {
             craftingStatusButton.func_146113_a(mc.getSoundHandler());
             actionPerformed(craftingStatusButton);
             return;
         }
-        if (button == 0 && interfaceTerminal.clickScrollBar(mouseX, mouseY)) {
+        if (panel == null && button == 0 && interfaceTerminal.clickScrollBar(interfaceX, interfaceY)) {
             ((AccessorGuiScrollbar) getScrollBar()).setIsLatestClickOnScrollbar(false);
             draggingInterfaceScrollBar = true;
             return;
@@ -1192,25 +1491,24 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             draggingStorageScrollBar = true;
             return;
         }
-        if ((button == 0 || button == 1) && isInsideStoragePanel(mouseX, mouseY)) {
-            // The storage panel is deliberately outside xSize. Mark the whole
-            // visible panel as GUI space so clicking its search/background never
-            // turns a held item into an ordinary "drop outside" action. Actual
-            // virtual slots still flow through GuiMEMonitorable below.
+        if ((button == 0 || button == 1) && panel != null) {
+            // Floating GUI space can be outside the vanilla container rectangle.
             suppressExtensionVanillaClick(button);
         }
         // GuiPatternTerm checks virtual slots before real container slots. In
         // this composite layout the two pattern inventory slots sit outside the
         // native central GUI, so dispatch their real slot click before the
         // virtual-slot handler gets a chance to consume it.
-        if (button == 0 || button == 1) {
+        if (panel == patternPanel && (button == 0 || button == 1)) {
             for (Object value : inventorySlots.inventorySlots) {
                 if (!(value instanceof SlotRestrictedInput slot)) continue;
                 if (slot.getItemType() != SlotRestrictedInput.PlacableItemType.BLANK_PATTERN
                     && slot.getItemType() != SlotRestrictedInput.PlacableItemType.ENCODED_PATTERN) continue;
                 int x = guiLeft + slot.xDisplayPosition;
                 int y = guiTop + slot.yDisplayPosition;
-                if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
+                int logicalX = patternPanel.logicalX(mouseX);
+                int logicalY = patternPanel.logicalY(mouseY);
+                if (logicalX >= x && logicalX < x + 16 && logicalY >= y && logicalY < y + 16) {
                     int action = button | (isShiftKeyDown() ? 2 : 0);
                     if (slot.getItemType() == SlotRestrictedInput.PlacableItemType.ENCODED_PATTERN) {
                         suppressExtensionVanillaClick(button);
@@ -1223,17 +1521,79 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 }
             }
         }
-        if (mouseX >= guiLeft && mouseX < guiLeft + xSize && mouseY >= guiTop && mouseY < guiTop + ySize - 98) {
-            if (interfaceTerminal.clickEntryOption(mouseX, mouseY, button)) return;
-            InterfacePatternTarget target = interfaceTerminal.patternSlotAt(mouseX, mouseY);
+        if (panel == null && isInsideInterfacePanel(mouseX, mouseY)) {
+            if (interfaceTerminal.isInsideViewport(interfaceX, interfaceY)
+                && !interfaceTerminal.hasCurrentEntryHitBoxes()) {
+                // Wheel and pattern updates can be processed before the next frame positions the rows.
+                consumedInterfaceClickButton = button;
+                return;
+            }
+            if (interfaceTerminal.clickEntryOption(interfaceX, interfaceY, button)) return;
+            InterfacePatternTarget target = interfaceTerminal.patternSlotAt(interfaceX, interfaceY);
             if (target != null && (button == 0 || button == 1) && !isCtrlKeyDown()) {
                 interfaceTerminal.freezeSearchResults();
                 patternContainer.requestInterfacePatternClick(target, isShiftKeyDown());
                 return;
             }
-            if (interfaceTerminal.click(mouseX, mouseY, button)) return;
+            if (interfaceTerminal.click(interfaceX, interfaceY, button)) return;
         }
-        super.mouseClicked(mouseX, mouseY, button);
+        List<GuiButton> candidates = panel == null ? centralButtons() : new ArrayList<>();
+        candidates.removeIf(PatternRoutingPanel.INSTANCE::ownsButton);
+        dispatchContainerClick(mouseX, mouseY, button, candidates, panel == null);
+    }
+
+    private void dispatchContainerClick(int mouseX, int mouseY, int button, List<GuiButton> candidates,
+        boolean useInterfaceCoordinates) {
+        List<GuiButton> allButtons = buttonList;
+        int layoutVersion = guiLayoutVersion;
+        buttonList = candidates;
+        getScrollBar().setLeft(-9000);
+        interfaceInput = useInterfaceCoordinates;
+        try {
+            super.mouseClicked(containerMouseX(mouseX), containerMouseY(mouseY), button);
+        } finally {
+            interfaceInput = false;
+            if (guiLayoutVersion == layoutVersion) buttonList = allButtons;
+            updateItemScrollBar();
+        }
+    }
+
+    private boolean clickFloatingButton(FloatingPanel panel, int mouseX, int mouseY, int mouseButton) {
+        if (mouseButton != 0 && mouseButton != 1) return false;
+        if (panel == patternPanel
+            && handleFluidCraftingControlClick(panel.logicalX(mouseX), panel.logicalY(mouseY), mouseButton))
+            return true;
+        for (GuiButton button : panel == itemPanel ? storageButtons : patternButtons) {
+            if (!isPanelButtonPressed(button, mouseX, mouseY)) continue;
+            ActionPerformedEvent.Pre event = new ActionPerformedEvent.Pre(this, button, buttonList);
+            if (!MinecraftForge.EVENT_BUS.post(event)) {
+                event.button.func_146113_a(mc.getSoundHandler());
+                actionPerformed(event.button);
+                if (mc.currentScreen == this)
+                    MinecraftForge.EVENT_BUS.post(new ActionPerformedEvent.Post(this, event.button, buttonList));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    public boolean isPanelButtonPressed(GuiButton button, int mouseX, int mouseY) {
+        if (interfaceInput) return false;
+        FloatingPanel panel = panelAt(mouseX, mouseY);
+        return panel != null && !panel.overHandle(mouseX, mouseY)
+            && !isOverRecipePoolPopup(mouseX, mouseY)
+            && (panel == itemPanel ? storageButtons : patternButtons).contains(button)
+            && button.mousePressed(mc, panel.logicalX(mouseX), panel.logicalY(mouseY));
+    }
+
+    public void clickStorageSearch(MEGuiTextField search, int mouseX, int mouseY, int button) {
+        if (!interfaceInput && !isOverRecipePoolPopup(mouseX, mouseY)
+            && panelAt(mouseX, mouseY) == itemPanel
+            && !itemPanel.overHandle(mouseX, mouseY)) {
+            search.mouseClicked(itemPanel.logicalX(mouseX), itemPanel.logicalY(mouseY), button);
+        } else {
+            search.setFocused(false);
+        }
     }
 
     private boolean handleFluidCraftingControlClick(int mouseX, int mouseY, int mouseButton) {
@@ -1312,6 +1672,10 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     protected void handleMouseClick(Slot slot, int slotIdx, int clickedButton, int clickType) {
+        if (slotIdx == -999 && isEncoderSlot(slot) && !isPatternInventorySlot(slot)) {
+            slotIdx = slot.slotNumber;
+            if (clickType == 4) clickType = isShiftKeyDown() ? 1 : 0;
+        }
         boolean extensionDuplicate = slotIdx == -999 || slot instanceof SlotRestrictedInput restricted
             && (restricted.getItemType() == SlotRestrictedInput.PlacableItemType.BLANK_PATTERN
                 || restricted.getItemType() == SlotRestrictedInput.PlacableItemType.ENCODED_PATTERN);
@@ -1323,15 +1687,26 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     protected void mouseMovedOrUp(int mouseX, int mouseY, int state) {
-        if (state >= 0 && state == interfaceSettingClickButton) {
-            interfaceSettingClickButton = -1;
+        currentMouseX = mouseX;
+        currentMouseY = mouseY;
+        if (state == 0 && draggingPanel != null) {
+            finishPanelDrag();
+            return;
+        }
+        if (state >= 0 && state == consumedInterfaceClickButton) {
+            consumedInterfaceClickButton = -1;
             return;
         }
         if (state == 0 && draggingPatternScrollBar >= 0) {
             draggingPatternScrollBar = -1;
             return;
         }
-        super.mouseMovedOrUp(mouseX, mouseY, state);
+        interfaceInput = isUncoveredInterface(mouseX, mouseY);
+        try {
+            super.mouseMovedOrUp(containerMouseX(mouseX), containerMouseY(mouseY), state);
+        } finally {
+            interfaceInput = false;
+        }
         if (draggingStorageScrollBar && state == 0) {
             ((AccessorGuiScrollbar) getScrollBar()).setIsLatestClickOnScrollbar(false);
             draggingStorageScrollBar = false;
@@ -1351,7 +1726,13 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
-        if (button == interfaceSettingClickButton) {
+        currentMouseX = mouseX;
+        currentMouseY = mouseY;
+        if (button == 0 && draggingPanel != null) {
+            draggingPanel.moveTo(mouseX - panelDragOffsetX, mouseY - panelDragOffsetY);
+            return;
+        }
+        if (button == consumedInterfaceClickButton) {
             return;
         }
         if (draggingPatternScrollBar >= 0 && button == 0) {
@@ -1360,24 +1741,36 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
         if (draggingStorageScrollBar && button == 0) {
             updateItemScrollBar();
-            getScrollBar().clickMove(mouseY - guiTop);
+            getScrollBar().clickMove(itemPanel.logicalY(mouseY) - guiTop);
             rememberItemScrollPosition();
             return;
         }
         if (draggingInterfaceScrollBar && button == 0) {
-            interfaceTerminal.dragScrollBar(mouseY);
+            interfaceTerminal.dragScrollBar(interfacePanel.logicalY(mouseY));
             return;
         }
         handleStorageShiftDrag(mouseX, mouseY, button);
-        super.mouseClickMove(mouseX, mouseY, button, timeSinceLastClick);
+        interfaceInput = isUncoveredInterface(mouseX, mouseY);
+        try {
+            super.mouseClickMove(containerMouseX(mouseX), containerMouseY(mouseY), button, timeSinceLastClick);
+        } finally {
+            interfaceInput = false;
+        }
+    }
+
+    private int containerMouseX(int mouseX) {
+        return interfaceInput ? interfacePanel.logicalX(mouseX) : mouseX;
+    }
+
+    private int containerMouseY(int mouseY) {
+        return interfaceInput ? interfacePanel.logicalY(mouseY) : mouseY;
     }
 
     private void handleStorageShiftDrag(int mouseX, int mouseY, int button) {
         if (!storageShiftDrag || button != 0 || !isShiftKeyDown() || monitorableSlots == null) return;
-        int relativeX = mouseX - guiLeft + 1;
-        int relativeY = mouseY - guiTop + 1;
         for (VirtualMEMonitorableSlot slot : monitorableSlots) {
-            if (slot == null || !slot.isHovered(relativeX, relativeY) || draggedStorageSlots.contains(slot)) continue;
+            if (slot == null || !isPanelVirtualSlotHovered(slot, mouseX - guiLeft + 1, mouseY - guiTop + 1)
+                || draggedStorageSlots.contains(slot)) continue;
             if (!(slot.getAEStack() instanceof IAEItemStack stack) || stack.getStackSize() <= 0L) return;
             draggedStorageSlots.add(slot);
             ((AEBaseContainer) inventorySlots).setTargetStack(stack);
@@ -1388,6 +1781,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     public void onGuiClosed() {
+        finishPanelDrag();
         interfaceTerminal.rememberSearchText();
         super.onGuiClosed();
     }
@@ -1396,16 +1790,11 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         suppressExtensionButton = button;
     }
 
-    private boolean isInsideStoragePanel(int mouseX, int mouseY) {
-        int left = guiLeft + ITEM_PANEL_X;
-        int top = guiTop + itemPanelY;
-        return mouseX >= left && mouseX < left + ITEM_PANEL_WIDTH && mouseY >= top && mouseY < top + itemPanelHeight;
-    }
-
     private boolean clickStorageScrollBar(int mouseX, int mouseY) {
+        if (panelAt(mouseX, mouseY) != itemPanel) return false;
         updateItemScrollBar();
-        int relativeX = mouseX - guiLeft;
-        int relativeY = mouseY - guiTop;
+        int relativeX = itemPanel.logicalX(mouseX) - guiLeft;
+        int relativeY = itemPanel.logicalY(mouseY) - guiTop;
         if (!getScrollBar().contains(relativeX, relativeY)) return false;
         getScrollBar().click(this, relativeX, relativeY);
         rememberItemScrollPosition();
@@ -1415,6 +1804,22 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     @Override
     protected boolean mouseWheelEvent(int mouseX, int mouseY, int wheel) {
         if (PatternRoutingPanel.INSTANCE.onWheel(this, mouseX, mouseY, wheel)) return true;
+        currentMouseX = mouseX;
+        currentMouseY = mouseY;
+        if (isOverRecipePoolPopup(mouseX, mouseY)) return false;
+        FloatingPanel panel = panelAt(mouseX, mouseY);
+        if (wheel != 0 && (panel == null || interfacePanel.overHandle(mouseX, mouseY))
+            && interfacePanel.captureZoomWheel(mouseX, mouseY)) {
+            changeInterfaceScale(wheel);
+            return true;
+        }
+        if (panel != null && panel.overHandle(mouseX, mouseY)) {
+            if (wheel != 0 && panel.zoom(wheel, mouseX, mouseY)) {
+                frontPanel = panel;
+                ConfigLoader.saveClient();
+            }
+            return true;
+        }
         if (ModList.AE2ConvenienceFeatures.isModLoaded()) layoutItemPanelSlots();
         if (isShiftKeyDown() && QuickTerminalRecipeTransferHandler.cycleRecipeIngredient(this, wheel)) return true;
         int patternSide = patternScrollSide(mouseX, mouseY, false);
@@ -1423,21 +1828,51 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return true;
         }
         if (handleStorageTransferWheel(wheel)) return true;
-        if (isInsideStoragePanel(mouseX, mouseY)) {
+        if (panel == itemPanel) {
             if (super.mouseWheelEvent(mouseX, mouseY, wheel)) return true;
             updateItemScrollBar();
             getScrollBar().wheel(wheel);
             rememberItemScrollPosition();
             return true;
         }
-        if (mouseX >= guiLeft && mouseX < guiLeft + xSize) {
+        if (panel == patternPanel) return true;
+        int interfaceX = interfacePanel.logicalX(mouseX);
+        if (interfaceX >= guiLeft && interfaceX < guiLeft + xSize) {
             // AEBaseGui's fallback only checks the central GUI's broad X range,
             // so an unhandled wheel event here would incorrectly move the ME
             // storage scrollbar. Keep the two embedded panels independent.
-            interfaceTerminal.wheel(mouseX, mouseY, wheel);
+            interfaceTerminal.wheel(interfaceX, interfacePanel.logicalY(mouseY), wheel);
             return true;
         }
+        if (mouseX >= guiLeft && mouseX < guiLeft + xSize) return true;
         return super.mouseWheelEvent(mouseX, mouseY, wheel);
+    }
+
+    private void changeInterfaceScale(int wheel) {
+        int upper = MathHelper.clamp_int(
+            (int) (interfaceScaleLimit(xSize) * 100),
+            PanelLayout.MIN_SCALE_PERCENT,
+            PanelLayout.MAX_SCALE_PERCENT);
+        int current = Math.min(configuredInterfaceScale, upper);
+        int next = MathHelper
+            .clamp_int(current + Integer.signum(wheel) * PANEL_SCALE_STEP, PanelLayout.MIN_SCALE_PERCENT, upper);
+        if (next == current) return;
+        ClientConfig.wirelessTerminal.interfacePanelScalePercent = next;
+        if (configuredInterfaceScale > 100 || next > 100) {
+            String itemSearch = searchField.getText();
+            boolean itemFocused = searchField.isFocused();
+            MEGuiTextField interfaceSearch = interfaceTerminal.focusedSearch();
+            int interfaceScroll = interfaceTerminal.scrollPosition();
+            setWorldAndResolution(mc, width, height);
+            searchField.setText(itemSearch);
+            searchField.setFocused(itemFocused);
+            if (interfaceSearch != null) interfaceSearch.setFocused(true);
+            interfaceTerminal.setScrollPosition(interfaceScroll);
+        } else {
+            configuredInterfaceScale = next;
+            interfacePanel.layout(Math.min(next / 100.0F, interfaceScaleLimit(xSize)));
+        }
+        ConfigLoader.saveClient();
     }
 
     private static int patternGridY(int side) {
@@ -1457,9 +1892,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     /** Resolves each viewport separately so input scrolling never moves outputs or ME storage. */
     private int patternScrollSide(int mouseX, int mouseY, boolean trackOnly) {
-        if (isWorkbenchView()) return -1;
-        int x = mouseX - guiLeft - PATTERN_PANEL_X;
-        int y = mouseY - guiTop - patternPanelY();
+        if (isWorkbenchView() || panelAt(mouseX, mouseY) != patternPanel) return -1;
+        int x = patternPanel.logicalX(mouseX) - guiLeft - PATTERN_PANEL_X;
+        int y = patternPanel.logicalY(mouseY) - guiTop - patternPanelY();
         if (x < (trackOnly ? PATTERN_SCROLL_X : PATTERN_PROCESSING_GRID_X) || x >= PATTERN_SCROLL_X + 5) return -1;
         for (int side = 0; side < 2; side++) {
             if (y >= patternGridY(side) && y < patternGridY(side) + 72) return side;
@@ -1468,7 +1903,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private void dragPatternScrollBar(int mouseY) {
-        int y = mouseY - guiTop - patternPanelY() - patternGridY(draggingPatternScrollBar) - 6;
+        int y = patternPanel.logicalY(mouseY) - guiTop - patternPanelY() - patternGridY(draggingPatternScrollBar) - 6;
         setPatternScroll(draggingPatternScrollBar, Math.round(y * PATTERN_SCROLL_MAX / 60.0F));
     }
 
@@ -1554,13 +1989,15 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     int routingRightEdge() {
-        return guiLeft + PATTERN_PANEL_X + PATTERN_PANEL_WIDTH + 4;
+        return Math.max(interfacePanel.screenX(guiLeft + xSize), Math.max(itemPanel.right(), patternPanel.right())) + 4;
     }
 
     int routingLeftEdge() {
-        int edge = guiLeft + ITEM_PANEL_X - 4;
-        for (GuiButton button : storageButtons) edge = Math.min(edge, button.xPosition - 4);
-        return edge;
+        int edge = Math.min(interfacePanel.screenX(guiLeft + BUTTON_COLUMN_X), Math.min(itemPanel.x, patternPanel.x));
+        for (GuiButton button : storageButtons) {
+            if (button.visible) edge = Math.min(edge, itemPanel.screenX(button.xPosition));
+        }
+        return edge - 4;
     }
 
     boolean routesImportedPatternAutomatically() {
@@ -1569,38 +2006,141 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     public boolean isOverTextField(int mouseX, int mouseY) {
-        if (isOverRecipePoolPopup(mouseX, mouseY)) return false;
-        return super.isOverTextField(mouseX, mouseY) || interfaceTerminal.isOverTextField(mouseX, mouseY);
+        if (isOverRecipePoolPopup(mouseX, mouseY) || interfacePanel.overHandle(mouseX, mouseY)) return false;
+        FloatingPanel panel = panelAt(mouseX, mouseY);
+        return panel == itemPanel && !itemPanel.overHandle(mouseX, mouseY)
+            ? super.isOverTextField(itemPanel.logicalX(mouseX), itemPanel.logicalY(mouseY))
+            : panel == null
+                && interfaceTerminal.isOverTextField(interfacePanel.logicalX(mouseX), interfacePanel.logicalY(mouseY));
     }
 
     @Override
     public ItemStack getHoveredStack() {
-        if (isOverRecipePoolPopup(currentMouseX, currentMouseY)) return null;
-        if (isInsideInterfacePanel(currentMouseX, currentMouseY)) {
-            return interfaceTerminal.isInsideViewport(currentMouseX, currentMouseY)
-                ? interfaceTerminal.getHoveredStack()
-                : null;
+        if (isOverRecipePoolPopup(currentMouseX, currentMouseY)
+            || interfacePanel.overHandle(currentMouseX, currentMouseY)) return null;
+        if (panelAt(currentMouseX, currentMouseY) == null && isInsideInterfacePanel(currentMouseX, currentMouseY)) {
+            return interfaceTerminal.hasCurrentEntryHitBoxes() && interfaceTerminal
+                .isInsideViewport(interfacePanel.logicalX(currentMouseX), interfacePanel.logicalY(currentMouseY))
+                    ? interfaceTerminal.getHoveredStack()
+                    : null;
         }
         return super.getHoveredStack();
     }
 
     @Override
     public VirtualMESlot getVirtualMESlotUnderMouse() {
-        return isOverRecipePoolPopup(currentMouseX, currentMouseY)
-            || isInsideInterfacePanel(currentMouseX, currentMouseY) ? null : super.getVirtualMESlotUnderMouse();
+        if (isOverRecipePoolPopup(currentMouseX, currentMouseY)
+            || interfacePanel.overHandle(currentMouseX, currentMouseY)) return null;
+        FloatingPanel panel = panelAt(currentMouseX, currentMouseY);
+        if (panel == null) {
+            if (isInsideInterfacePanel(currentMouseX, currentMouseY)) return null;
+            VirtualMESlot hovered = super.getVirtualMESlotUnderMouse();
+            return panelForSlot(hovered) == null ? hovered : null;
+        }
+        if (panel.overHandle(currentMouseX, currentMouseY)) return null;
+        int x = panel.logicalX(currentMouseX) - guiLeft + 1;
+        int y = panel.logicalY(currentMouseY) - guiTop + 1;
+        List<VirtualMESlot> slots = virtualSlots();
+        for (int i = slots.size() - 1; i >= 0; i--) {
+            VirtualMESlot slot = slots.get(i);
+            if (panelForSlot(slot) == panel && slot.isHovered(x, y)) return slot;
+        }
+        return null;
+    }
+
+    private List<VirtualMESlot> virtualSlots() {
+        return ((AccessorAEBaseGui) (Object) this).gtnr$getVirtualSlots();
+    }
+
+    private FloatingPanel panelForSlot(VirtualMESlot slot) {
+        if (slot instanceof VirtualMEMonitorableSlot) return itemPanel;
+        if (slot instanceof VirtualMEPatternSlot || slot instanceof CraftableIngredientOverlaySlot) return patternPanel;
+        return null;
+    }
+
+    public boolean drawPanelVirtualSlot(VirtualMESlot slot, Minecraft minecraft, int x, int y) {
+        return panelForSlot(slot) == null ? slot.drawStackAndOverlay(minecraft, x, y) : slot == drawnPanelHover;
+    }
+
+    public boolean isPanelVirtualSlotHovered(VirtualMESlot slot, int x, int y) {
+        if (slot.isHidden()) return false;
+        FloatingPanel panel = panelForSlot(slot);
+        if (interfaceInput) return panel == null && slot.isHovered(x, y);
+        int mouseX = x + guiLeft - 1;
+        int mouseY = y + guiTop - 1;
+        FloatingPanel hovered = panelAt(mouseX, mouseY);
+        if (panel == null) return hovered == null && slot.isHovered(x, y);
+        return hovered == panel && !panel.overHandle(mouseX, mouseY)
+            && !isOverRecipePoolPopup(mouseX, mouseY)
+            && slot.isHovered(panel.logicalX(mouseX) - guiLeft + 1, panel.logicalY(mouseY) - guiTop + 1);
+    }
+
+    @Override
+    public void func_146977_a(Slot slot) {
+        if (!isEncoderSlot(slot) && !interfacePanel.isScaled()) super.func_146977_a(slot);
+    }
+
+    @Override
+    protected boolean func_146978_c(int left, int top, int width, int height, int mouseX, int mouseY) {
+        if (width == 16 && height == 16) {
+            if (interfaceInput) {
+                return left < PATTERN_PANEL_X && super.func_146978_c(left, top, width, height, mouseX, mouseY);
+            }
+            if (isOverRecipePoolPopup(mouseX, mouseY) || interfacePanel.overHandle(mouseX, mouseY)) return false;
+            FloatingPanel panel = panelAt(mouseX, mouseY);
+            if (left >= PATTERN_PANEL_X) {
+                if (drawingContainer || panel != patternPanel || patternPanel.overHandle(mouseX, mouseY)) return false;
+                mouseX = patternPanel.logicalX(mouseX);
+                mouseY = patternPanel.logicalY(mouseY);
+            } else if (panel != null) {
+                return false;
+            } else {
+                if (drawingContainer && interfacePanel.isScaled()) return false;
+                mouseX = interfacePanel.logicalX(mouseX);
+                mouseY = interfacePanel.logicalY(mouseY);
+            }
+        }
+        return super.func_146978_c(left, top, width, height, mouseX, mouseY);
+    }
+
+    private static boolean isEncoderSlot(Slot slot) {
+        return slot instanceof SlotPatternTerm || isPatternInventorySlot(slot)
+            || slot instanceof SlotRestrictedInput restricted
+                && restricted.getItemType() == SlotRestrictedInput.PlacableItemType.VIEW_CELL;
+    }
+
+    private static boolean isPatternInventorySlot(Slot slot) {
+        if (!(slot instanceof SlotRestrictedInput restricted)) return false;
+        return restricted.getItemType() == SlotRestrictedInput.PlacableItemType.BLANK_PATTERN
+            || restricted.getItemType() == SlotRestrictedInput.PlacableItemType.ENCODED_PATTERN;
+    }
+
+    @Override
+    protected void handleTooltip(int mouseX, int mouseY, ITooltip tip) {
+        if (panelAt(mouseX, mouseY) == null && !isOverRecipePoolPopup(mouseX, mouseY))
+            super.handleTooltip(mouseX, mouseY, tip);
     }
 
     private boolean isInsideInterfacePanel(int mouseX, int mouseY) {
+        mouseX = interfacePanel.logicalX(mouseX);
+        mouseY = interfacePanel.logicalY(mouseY);
         return mouseX >= guiLeft && mouseX < guiLeft + xSize && mouseY >= guiTop && mouseY < guiTop + ySize - 98;
+    }
+
+    private boolean isUncoveredInterface(int mouseX, int mouseY) {
+        return panelAt(mouseX, mouseY) == null && !isOverRecipePoolPopup(mouseX, mouseY);
     }
 
     @Override
     public void setTextFieldValue(String displayName, int mouseX, int mouseY, ItemStack stack) {
         if (isOverRecipePoolPopup(mouseX, mouseY)) return;
-        if (interfaceTerminal.isOverTextField(mouseX, mouseY)) {
-            interfaceTerminal.setSearchFieldValue(displayName, mouseX, mouseY, stack);
-        } else {
-            super.setTextFieldValue(displayName, mouseX, mouseY, stack);
+        FloatingPanel panel = panelAt(mouseX, mouseY);
+        int interfaceX = interfacePanel.logicalX(mouseX);
+        int interfaceY = interfacePanel.logicalY(mouseY);
+        if (panel == null && interfaceTerminal.isOverTextField(interfaceX, interfaceY)) {
+            interfaceTerminal.setSearchFieldValue(displayName, interfaceX, interfaceY, stack);
+        } else if (panel == itemPanel) {
+            super.setTextFieldValue(displayName, itemPanel.logicalX(mouseX), itemPanel.logicalY(mouseY), stack);
         }
     }
 
@@ -1620,39 +2160,21 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         if (PatternRoutingPanel.INSTANCE.overlaps(this, x, y, width, height)) return true;
         int buttonColumnHeight = switchToCraftingButton == null ? ySize
             : Math.max(ySize, switchToCraftingButton.yPosition + switchToCraftingButton.height - guiTop);
-        if (intersects(x, y, width, height, guiLeft, guiTop, xSize, ySize)
-            || intersects(
-                x,
-                y,
-                width,
-                height,
-                guiLeft + BUTTON_COLUMN_X,
-                guiTop,
-                BUTTON_COLUMN_WIDTH,
-                buttonColumnHeight)
-            || intersects(
-                x,
-                y,
-                width,
-                height,
-                guiLeft + ITEM_PANEL_X,
-                guiTop + itemPanelY,
-                ITEM_PANEL_WIDTH,
-                itemPanelHeight)
-            || intersects(
-                x,
-                y,
-                width,
-                height,
-                guiLeft + PATTERN_PANEL_X,
-                guiTop + patternPanelY() + PATTERN_PANEL_TOP,
-                PATTERN_PANEL_WIDTH,
-                patternPanelTotalHeight()))
-            return true;
+        if (interfacePanel.overlaps(x, y, width, height, guiLeft, guiTop, xSize, ySize) || interfacePanel
+            .overlaps(x, y, width, height, guiLeft + BUTTON_COLUMN_X, guiTop, BUTTON_COLUMN_WIDTH, buttonColumnHeight)
+            || itemPanel.overlaps(x, y, width, height)
+            || patternPanel.overlaps(x, y, width, height)) return true;
 
         for (GuiButton button : storageButtons) {
-            if (intersects(x, y, width, height, button.xPosition, button.yPosition, button.width, button.height))
-                return true;
+            if (button.visible && intersects(
+                x,
+                y,
+                width,
+                height,
+                itemPanel.screenX(button.xPosition),
+                itemPanel.screenY(button.yPosition),
+                (int) Math.ceil(button.width * itemPanel.scale()),
+                (int) Math.ceil(button.height * itemPanel.scale()))) return true;
         }
         return false;
     }
@@ -1669,12 +2191,66 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private void updateItemGeometry() {
         configuredTerminalStyle = currentTerminalStyle();
         pinDisplayRows = countPinDisplayRows();
-        int availableRows = Math.max(DEFAULT_ITEM_ROWS, (ySize - 36) / 18);
+        int availableRows = Math.max(DEFAULT_ITEM_ROWS, (defaultInterfaceHeight - 36) / 18);
         itemRows = configuredTerminalStyle == TerminalStyle.TALL ? Math.max(availableRows, pinDisplayRows + 1)
             : Math.max(DEFAULT_ITEM_ROWS, pinDisplayRows + 1);
         visibleItemSlots = Math.max(ITEM_COLUMNS, (itemRows - pinDisplayRows) * ITEM_COLUMNS);
         itemPanelHeight = panelHeight(itemRows);
-        itemPanelY = ySize - itemPanelHeight;
+        itemPanelY = defaultInterfaceTop - guiTop + defaultInterfaceHeight - itemPanelHeight;
+    }
+
+    private void layoutFloatingPanels() {
+        int itemX = guiLeft + ITEM_PANEL_X;
+        int itemY = guiTop + itemPanelY + ITEM_PANEL_TOP;
+        int toolbarLeft = itemX;
+        int toolbarBottom = itemY + itemPanelHeight - ITEM_PANEL_TOP;
+        for (GuiButton button : storageButtons) {
+            toolbarLeft = Math.min(toolbarLeft, button.xPosition);
+            toolbarBottom = Math.max(toolbarBottom, button.yPosition + button.height);
+        }
+        itemPanel.layout(
+            itemX,
+            itemY,
+            ITEM_PANEL_WIDTH,
+            itemPanelHeight - ITEM_PANEL_TOP,
+            -ITEM_PANEL_TOP,
+            itemX - toolbarLeft,
+            toolbarBottom - itemY);
+        patternPanel.layout(
+            guiLeft + PATTERN_PANEL_X,
+            guiTop + patternPanelY() + PATTERN_PANEL_TOP,
+            PATTERN_PANEL_WIDTH,
+            patternPanelTotalHeight(),
+            -PATTERN_PANEL_TOP,
+            0,
+            patternPanelTotalHeight());
+    }
+
+    private FloatingPanel panelAt(int mouseX, int mouseY) {
+        if (isOverFloatingPanel(frontPanel, mouseX, mouseY)) return frontPanel;
+        FloatingPanel back = frontPanel == itemPanel ? patternPanel : itemPanel;
+        return isOverFloatingPanel(back, mouseX, mouseY) ? back : null;
+    }
+
+    private boolean isOverFloatingPanel(FloatingPanel panel, int mouseX, int mouseY) {
+        if (panel.overlaps(mouseX, mouseY, 1, 1)) return true;
+        if (panel == itemPanel) {
+            int x = panel.logicalX(mouseX);
+            int y = panel.logicalY(mouseY);
+            for (GuiButton button : storageButtons) {
+                if (button.visible
+                    && intersects(x, y, 1, 1, button.xPosition, button.yPosition, button.width, button.height))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private void finishPanelDrag() {
+        if (draggingPanel == null) return;
+        FloatingPanel panel = draggingPanel;
+        draggingPanel = null;
+        if (panel.rememberPosition()) ConfigLoader.saveClient();
     }
 
     private static int panelHeight(int rows) {
@@ -1682,7 +2258,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private int patternPanelY() {
-        return configuredTerminalStyle == TerminalStyle.TALL ? itemPanelY : 0;
+        return configuredTerminalStyle == TerminalStyle.TALL ? itemPanelY : defaultInterfaceTop - guiTop;
     }
 
     private int patternPanelTextureHeight() {
@@ -1756,6 +2332,307 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return field.get(owner);
         } catch (IllegalAccessException ignored) {
             return null;
+        }
+    }
+
+    private final class InterfacePanel {
+
+        private static final long ZOOM_CONTINUATION_MS = 350;
+
+        private int x;
+        private int y;
+        private float scale = 1;
+        private int zoomMouseX;
+        private int zoomMouseY;
+        private long lastWheelTime = -ZOOM_CONTINUATION_MS;
+
+        private void layout(float requested) {
+            scale = Math.min(requested, (float) height / ySize);
+            x = guiLeft + Math.round(xSize * (1 - scale) / 2);
+            int renderedHeight = Math.round(ySize * scale);
+            y = defaultInterfaceTop + Math.round((defaultInterfaceHeight - renderedHeight) / 2.0F);
+            if (isScaled()) y = MathHelper.clamp_int(y, 0, Math.max(0, height - renderedHeight));
+        }
+
+        private float scale() {
+            return scale;
+        }
+
+        private boolean isScaled() {
+            return scale != 1;
+        }
+
+        private void applyTransform(int offsetX, int offsetY) {
+            if (!isScaled()) return;
+            GL11.glTranslatef(x - offsetX, y - offsetY, 0);
+            GL11.glScalef(scale, scale, 1);
+            GL11.glTranslatef(offsetX - guiLeft, offsetY - guiTop, 0);
+        }
+
+        private int logicalX(int screen) {
+            return guiLeft + (int) Math.floor((screen - x) / scale);
+        }
+
+        private int logicalY(int screen) {
+            return guiTop + (int) Math.floor((screen - y) / scale);
+        }
+
+        private int screenX(int logical) {
+            return Math.round(renderedX(logical));
+        }
+
+        private int screenY(int logical) {
+            return Math.round(renderedY(logical));
+        }
+
+        private float renderedX(int logical) {
+            return x + (logical - guiLeft) * scale;
+        }
+
+        private float renderedY(int logical) {
+            return y + (logical - guiTop) * scale;
+        }
+
+        private int handleX() {
+            int handle = screenX(guiLeft + xSize) - PANEL_HANDLE_SIZE;
+            while (overlapsSideHandle(itemPanel, handle) || overlapsSideHandle(patternPanel, handle)) {
+                handle -= PANEL_HANDLE_SIZE;
+            }
+            return handle;
+        }
+
+        private boolean overlapsSideHandle(FloatingPanel panel, int handle) {
+            return intersects(
+                handle,
+                handleY(),
+                PANEL_HANDLE_SIZE,
+                PANEL_HANDLE_SIZE,
+                panel.handleX(),
+                panel.handleY(),
+                PANEL_HANDLE_SIZE,
+                PANEL_HANDLE_SIZE);
+        }
+
+        private int handleY() {
+            if (craftingStatusButton != null && craftingStatusButton.visible) {
+                int buttonRight = screenX(craftingStatusButton.xPosition + craftingStatusButton.width);
+                int buttonBottom = screenY(craftingStatusButton.yPosition + craftingStatusButton.height);
+                if (buttonRight > screenX(guiLeft + xSize) - PANEL_HANDLE_SIZE && buttonBottom > y) {
+                    return buttonBottom + 1;
+                }
+            }
+            return y;
+        }
+
+        private boolean overHandle(int mouseX, int mouseY) {
+            return intersects(mouseX, mouseY, 1, 1, handleX(), handleY(), PANEL_HANDLE_SIZE, PANEL_HANDLE_SIZE);
+        }
+
+        private boolean captureZoomWheel(int mouseX, int mouseY) {
+            long now = Minecraft.getSystemTime();
+            // The grip moves as the panel scales around its center. Keep a single scroll gesture on that grip.
+            if (!overHandle(mouseX, mouseY)
+                && (mouseX != zoomMouseX || mouseY != zoomMouseY || now - lastWheelTime > ZOOM_CONTINUATION_MS)) {
+                return false;
+            }
+            zoomMouseX = mouseX;
+            zoomMouseY = mouseY;
+            lastWheelTime = now;
+            return true;
+        }
+
+        private boolean overlaps(int rectX, int rectY, int rectWidth, int rectHeight, int logicalX, int logicalY,
+            int logicalWidth, int logicalHeight) {
+            int left = screenX(logicalX);
+            int top = screenY(logicalY);
+            return intersects(
+                rectX,
+                rectY,
+                rectWidth,
+                rectHeight,
+                left,
+                top,
+                screenX(logicalX + logicalWidth) - left,
+                screenY(logicalY + logicalHeight) - top);
+        }
+
+        private boolean scissorViewport(int viewLeft, int viewTop, int viewWidth, int viewHeight) {
+            if (!isScaled()) return false;
+            float guiScaleX = (float) mc.displayWidth / width;
+            float guiScaleY = (float) mc.displayHeight / height;
+            int left = MathHelper.clamp_int((int) Math.floor(renderedX(viewLeft) * guiScaleX), 0, mc.displayWidth);
+            int right = MathHelper
+                .clamp_int((int) Math.ceil(renderedX(viewLeft + viewWidth) * guiScaleX), left, mc.displayWidth);
+            int bottom = MathHelper.clamp_int(
+                (int) Math.floor((height - renderedY(viewTop + viewHeight)) * guiScaleY),
+                0,
+                mc.displayHeight);
+            int top = MathHelper
+                .clamp_int((int) Math.ceil((height - renderedY(viewTop)) * guiScaleY), bottom, mc.displayHeight);
+            GL11.glScissor(left, bottom, right - left, top - bottom);
+            return true;
+        }
+    }
+
+    private final class FloatingPanel {
+
+        private final PanelLayout preferences;
+        private int logicalX;
+        private int logicalY;
+        private int logicalWidth;
+        private int logicalHeight;
+        private int titleHeight;
+        private int toolbarWidth;
+        private int totalHeight;
+        private int x;
+        private int y;
+        private float scale = 1;
+
+        private FloatingPanel(PanelLayout preferences) {
+            this.preferences = preferences;
+        }
+
+        private void layout(int left, int top, int panelWidth, int panelHeight, int title, int toolbar,
+            int fullHeight) {
+            logicalX = left;
+            logicalY = top;
+            logicalWidth = panelWidth;
+            logicalHeight = panelHeight;
+            titleHeight = title;
+            toolbarWidth = toolbar;
+            totalHeight = fullHeight;
+            updateScale();
+            if (draggingPanel == this) {
+                moveTo(x, y);
+            } else if (preferences.positioned) {
+                moveTo(
+                    minimumX() + Math.round(fraction(preferences.x) * horizontalTravel()),
+                    Math.round(fraction(preferences.y) * verticalTravel()));
+            } else {
+                moveTo(left, top);
+            }
+        }
+
+        private void updateScale() {
+            scale = Math.min(
+                MathHelper
+                    .clamp_int(preferences.scalePercent, PanelLayout.MIN_SCALE_PERCENT, PanelLayout.MAX_SCALE_PERCENT)
+                    / 100.0F,
+                fitScale());
+        }
+
+        private float fitScale() {
+            return Math.min(
+                (float) QuickEncodingTerminalGui.this.width / (logicalWidth + toolbarWidth),
+                (float) QuickEncodingTerminalGui.this.height / totalHeight);
+        }
+
+        private float scale() {
+            return scale;
+        }
+
+        private void applyTransform() {
+            GL11.glTranslatef(x - guiLeft, y - guiTop, 0);
+            GL11.glScalef(scale, scale, 1);
+            GL11.glTranslatef(-logicalX, -logicalY, 0);
+        }
+
+        private int screenX(int logical) {
+            return x + Math.round((logical - logicalX) * scale);
+        }
+
+        private int screenY(int logical) {
+            return y + Math.round((logical - logicalY) * scale);
+        }
+
+        private int logicalX(int screen) {
+            return logicalX + (int) Math.floor((screen - x) / scale);
+        }
+
+        private int logicalY(int screen) {
+            return logicalY + (int) Math.floor((screen - y) / scale);
+        }
+
+        private int scaledWidth() {
+            return (int) Math.ceil(logicalWidth * scale);
+        }
+
+        private int right() {
+            return x + scaledWidth();
+        }
+
+        private int handleX() {
+            return right() - PANEL_HANDLE_SIZE;
+        }
+
+        private int handleY() {
+            return screenY(logicalY + titleHeight);
+        }
+
+        private boolean overHandle(int mouseX, int mouseY) {
+            return intersects(mouseX, mouseY, 1, 1, handleX(), handleY(), PANEL_HANDLE_SIZE, PANEL_HANDLE_SIZE);
+        }
+
+        private boolean overlaps(int rectX, int rectY, int rectWidth, int rectHeight) {
+            return intersects(
+                rectX,
+                rectY,
+                rectWidth,
+                rectHeight,
+                x,
+                y,
+                scaledWidth(),
+                (int) Math.ceil(logicalHeight * scale));
+        }
+
+        private int minimumX() {
+            return (int) Math.ceil(toolbarWidth * scale);
+        }
+
+        private int horizontalTravel() {
+            return Math.max(0, width - scaledWidth() - minimumX());
+        }
+
+        private int verticalTravel() {
+            return Math.max(0, height - (int) Math.ceil(totalHeight * scale));
+        }
+
+        private void moveTo(int left, int top) {
+            int minX = minimumX();
+            x = MathHelper.clamp_int(left, minX, minX + horizontalTravel());
+            y = MathHelper.clamp_int(top, 0, verticalTravel());
+        }
+
+        private boolean zoom(int wheel, int mouseX, int mouseY) {
+            int available = (int) Math.floor(fitScale() * 100);
+            int current = Math.min(preferences.scalePercent, available);
+            int maximum = Math.max(PanelLayout.MIN_SCALE_PERCENT, Math.min(available, PanelLayout.MAX_SCALE_PERCENT));
+            int next = MathHelper
+                .clamp_int(current + Integer.signum(wheel) * PANEL_SCALE_STEP, PanelLayout.MIN_SCALE_PERCENT, maximum);
+            if (next == preferences.scalePercent || next == current) return false;
+            int gripOffset = mouseX - handleX();
+            int gripOffsetY = mouseY - handleY();
+            preferences.scalePercent = next;
+            updateScale();
+            moveTo(mouseX - gripOffset - scaledWidth() + PANEL_HANDLE_SIZE, y + mouseY - gripOffsetY - handleY());
+            rememberPosition();
+            return true;
+        }
+
+        private boolean rememberPosition() {
+            int travelX = horizontalTravel();
+            int travelY = verticalTravel();
+            float nextX = travelX == 0 ? preferences.x : (float) (x - minimumX()) / travelX;
+            float nextY = travelY == 0 ? preferences.y : (float) y / travelY;
+            if (preferences.positioned && preferences.x == nextX && preferences.y == nextY) return false;
+            preferences.positioned = true;
+            preferences.x = nextX;
+            preferences.y = nextY;
+            return true;
+        }
+
+        private float fraction(float value) {
+            return Float.isFinite(value) ? MathHelper.clamp_float(value, 0, 1) : 0;
         }
     }
 
@@ -2206,6 +3083,11 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     public interface InterfaceRowFilter {
     }
 
+    public interface InterfaceViewport {
+
+        boolean gtnr$applyViewportScissor(int viewHeight);
+    }
+
     public interface InterfacePatternRows {
 
         int gtneverreset$getVisibleRowCount();
@@ -2217,7 +3099,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         int gtneverreset$getVisibleSlot(int actualSlot);
     }
 
-    private static final class EmbeddedInterfaceTerminal extends GuiInterfaceTerminal implements InterfaceRowFilter {
+    private static final class EmbeddedInterfaceTerminal extends GuiInterfaceTerminal
+        implements InterfaceRowFilter, InterfaceViewport {
 
         private static final int VIEWPORT_LEFT = 10;
         private static final int VIEWPORT_TOP = 52;
@@ -2230,6 +3113,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         private static final Field ENTRIES_BY_ID = findField(
             MASTER_LIST == null ? GuiInterfaceTerminal.class : MASTER_LIST.getType(),
             "list");
+        private static final Field ENTRY_SECTIONS = findField(
+            MASTER_LIST == null ? GuiInterfaceTerminal.class : MASTER_LIST.getType(),
+            "sections");
         private static final Field VIEW_HEIGHT = findField(GuiInterfaceTerminal.class, "viewHeight");
         private static final Field EXTRA_OPTIONS_TEXT = findField(GuiInterfaceTerminal.class, "extraOptionsText");
         /** Fixed native controls used by the per-frame button refresh. Missing fields remain cached as null. */
@@ -2247,6 +3133,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         private static Field entrySection;
         private static Field sectionVisible;
 
+        private final InterfacePanel interfacePanel;
+        private int viewHeightLimit = Integer.MAX_VALUE;
+        private int defaultGuiHeight;
         private Object highlightedEntry;
         private InterfacePatternTarget highlightedTarget;
         private String sectionOrderQuery = "";
@@ -2257,8 +3146,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         private int lastEntryViewHeight = Integer.MIN_VALUE;
         private String[] lastEntrySearchTexts;
 
-        private EmbeddedInterfaceTerminal(Container container) {
+        private EmbeddedInterfaceTerminal(Container container, InterfacePanel interfacePanel) {
             super(container);
+            this.interfacePanel = interfacePanel;
             // The old combined terminal always used human/numeric ordering (3, 13, 23). AE2's NATURAL option is
             // plain String ordering (13, 23, 3), while ALPHANUM is the equivalent of the old terminal comparator.
             AEConfig.instance.settings.putSetting(Settings.INTERFACE_TERMINAL_SECTION_ORDER, StringOrder.ALPHANUM);
@@ -2270,6 +3160,12 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             boolean restore = frozenSearchResults != null && Arrays.equals(frozenSearchTexts, searchTexts())
                 && !containsStructuralUpdate(updates, statusFlags);
             if (!restore) clearFrozenSearchResults();
+            if ((statusFlags & PacketInterfaceTerminalUpdate.CLEAR_ALL_BIT) != 0) {
+                // AE2 clears the id index on a full update; the section index holds the same entries.
+                Object sections = objectField(objectField(this, MASTER_LIST), ENTRY_SECTIONS);
+                if (sections instanceof Map<?, ?>entrySections) entrySections.clear();
+                clearHighlight();
+            }
             // Keep the old terminal's suffix presentation. GT sends one or more formatted suffix fragments such as
             // " [2] [32]"; AE2 normally appends them verbatim, while the old combined terminal displayed " 2 32".
             // Normalizing the packet before AE2 builds its entry also makes grouping and name searching use the same
@@ -2377,10 +3273,27 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return 3;
         }
 
-        private void initialize(Minecraft minecraft, int width, int height) {
+        private void initialize(Minecraft minecraft, int width, int height, int viewHeightLimit) {
+            this.viewHeightLimit = viewHeightLimit;
             setWorldAndResolution(minecraft, width, height);
             entryHitBoxesDirty = true;
             ensureCtrlTeleportTooltip();
+        }
+
+        @Override
+        protected int calculateViewHeight() {
+            int preferredHeight = Math.max(1, super.calculateViewHeight());
+            defaultGuiHeight = HEADER_HEIGHT + INV_HEIGHT + preferredHeight;
+            return Math.min(preferredHeight, viewHeightLimit);
+        }
+
+        private int defaultGuiHeight() {
+            return defaultGuiHeight;
+        }
+
+        @Override
+        public boolean gtnr$applyViewportScissor(int viewHeight) {
+            return interfacePanel.scissorViewport(guiLeft + VIEW_LEFT, guiTop + HEADER_HEIGHT, VIEW_WIDTH, viewHeight);
         }
 
         @SuppressWarnings("unchecked")
@@ -2443,6 +3356,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             if (!(value instanceof Map<?, ?>entries)) return;
             for (Object entry : entries.values()) {
                 cacheEntryFields(entry);
+                ((InterfaceEntryViewportAccessor) entry).gtnr$setDisplayY(-9999);
                 invalidateButtonY(entry, entryOptionsButton);
                 invalidateButtonY(entry, entryHideButton);
                 invalidateButtonY(entry, entryRenameButton);
@@ -2577,11 +3491,25 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             ((AccessorGuiScrollbar) getScrollBar()).setIsLatestClickOnScrollbar(false);
         }
 
+        private int scrollPosition() {
+            return getScrollBar().getCurrentScroll();
+        }
+
+        private void setScrollPosition(int position) {
+            getScrollBar().setCurrentScroll(position);
+        }
+
         private boolean isInsideViewport(int mouseX, int mouseY) {
             int viewHeight = VIEW_HEIGHT == null ? 0 : intField(this, VIEW_HEIGHT, 0);
             return mouseX >= guiLeft + VIEWPORT_LEFT && mouseX < guiLeft + VIEWPORT_LEFT + VIEWPORT_WIDTH
                 && mouseY >= guiTop + VIEWPORT_TOP
                 && mouseY < guiTop + VIEWPORT_TOP + viewHeight;
+        }
+
+        private boolean hasCurrentEntryHitBoxes() {
+            return !entryHitBoxesDirty && lastEntryScroll == getScrollBar().getCurrentScroll()
+                && lastEntryViewHeight == intField(this, VIEW_HEIGHT, 0)
+                && Arrays.equals(lastEntrySearchTexts, searchTexts());
         }
 
         private boolean isOverScrollBar(int mouseX, int mouseY) {
@@ -2626,6 +3554,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 return handled;
             }
             return false;
+        }
+
+        private MEGuiTextField focusedSearch() {
+            for (Field search : new Field[] { INPUT_SEARCH, OUTPUT_SEARCH, NAME_SEARCH }) {
+                MEGuiTextField field = textField(search);
+                if (field != null && field.isFocused()) return field;
+            }
+            return null;
         }
 
         private void setSearchFieldValue(String displayName, int mouseX, int mouseY, ItemStack stack) {
@@ -2737,11 +3673,13 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             for (PacketEntry update : updates) {
                 String type = update.getClass()
                     .getSimpleName();
-                if ("PacketRemove".equals(type) || "PacketRename".equals(type)) return true;
+                if (update instanceof PacketAdd || "PacketRemove".equals(type) || "PacketRename".equals(type))
+                    return true;
                 if ("PacketOverwrite".equals(type)
                     && (booleanField(update, "onlineValid") || booleanField(update, "sizeValid")
                         || booleanField(update, "priorityValid")
-                        || booleanField(update, "terminalVisibleValid")))
+                        || booleanField(update, "terminalVisibleValid")
+                        || booleanField(update, "isCraftingPatternProviderValid")))
                     return true;
             }
             return false;
@@ -2888,7 +3826,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
 
         private InterfacePatternTarget patternSlotAt(int mouseX, int mouseY) {
-            if (!isInsideViewport(mouseX, mouseY)) return null;
+            if (!isInsideViewport(mouseX, mouseY) || !hasCurrentEntryHitBoxes()) return null;
             Object masterList = objectField(this, MASTER_LIST);
             if (masterList == null) return null;
             // AE2 can keep the previous coordinates of entries in sections skipped during drawing.
@@ -2987,7 +3925,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         private static void invalidateButtonY(Object entry, Field buttonField) {
             Object button = objectField(entry, buttonField);
-            if (button instanceof GuiButton guiButton) guiButton.yPosition = -1;
+            if (button instanceof GuiButton guiButton) guiButton.yPosition = -9999;
         }
 
         private static long longField(Object owner, String name, long fallback) {

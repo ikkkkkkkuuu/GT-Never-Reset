@@ -106,6 +106,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             }
             mixins.add("gregtech.PatternInputFallbackMixin");
             mixins.add("gregtech.RecipeLookupMixin");
+            mixins.add("gregtech.RecipeMapLookupAccessor");
             mixins.add("gregtech.MultiblockProcessingAccessor");
             mixins.add("gregtech.CraftingMonitorHatchAccessor");
             mixins.add("gregtech.CircuitAssemblyLinePatternModeMixin");
@@ -191,6 +192,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 "appliedenergistics2.TerminalInventorySortMixin",
                 "appliedenergistics2.TerminalSearchCacheMixin",
                 "appliedenergistics2.CraftingMonitorGuiMixin",
+                "appliedenergistics2.AccessorAEBaseGui",
                 "appliedenergistics2.AccessorGuiScrollbar",
                 "appliedenergistics2.AccessorGuiMEMonitorable",
                 "appliedenergistics2.AccessorContainerMEMonitorable",
@@ -201,6 +203,9 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 "appliedenergistics2.InterfaceEntryRowFilterMixin",
                 "appliedenergistics2.InterfaceSectionRowFilterMixin",
                 "appliedenergistics2.InterfaceTerminalRowFilterMixin",
+                "appliedenergistics2.QuickEncodingPatternButtonMixin",
+                "appliedenergistics2.QuickEncodingStorageSearchMixin",
+                "appliedenergistics2.QuickEncodingTerminalSlotMixin",
                 "appliedenergistics2.QuickTerminalButtonTextureMixin",
                 "appliedenergistics2.QuickTerminalTabButtonTextureMixin",
                 "appliedenergistics2.QuickTerminalTypeButtonTextureMixin"));

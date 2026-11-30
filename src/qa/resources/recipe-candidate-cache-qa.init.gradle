@@ -4,7 +4,9 @@ gradle.projectsEvaluated {
     def output = root.layout.buildDirectory.dir('recipe-candidate-cache-qa').get().asFile
     def fixture = root.tasks.register('compileRecipeCandidateCacheQA', JavaCompile) {
         dependsOn root.tasks.named('classes')
-        source root.file('src/qa/java/com/xyp/gtneverreset/qa/RecipeCandidateCacheChecks.java')
+        source root.files(
+            'src/qa/java/com/xyp/gtneverreset/qa/RecipeCandidateCacheChecks.java',
+            'src/qa/java/com/xyp/gtneverreset/qa/ActivePatternSlotChecks.java')
         classpath = root.sourceSets.test.compileClasspath
         destinationDirectory.set(new File(output, 'classes'))
         javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))

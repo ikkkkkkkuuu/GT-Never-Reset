@@ -1,9 +1,9 @@
 package com.xyp.gtneverreset.common.me;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,8 +13,11 @@ import net.minecraft.item.ItemStack;
 import org.apache.commons.lang3.ArrayUtils;
 
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
+import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternMirror;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
+import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternMirror;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -22,16 +25,21 @@ import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.IDualInputInventory;
 import gregtech.common.tileentities.machines.IDualInputInventoryWithPattern;
+import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
 
 /** Keeps pattern inventories separate while sharing the machine's transaction and scheduling budget. */
 public final class PatternInputScheduler {
 
     private int cursor;
     private List<Entry> passEntries;
-    private final ArrayDeque<Integer> candidates = new ArrayDeque<>();
+    private final IntArrayFIFOQueue repeatCandidates = new IntArrayFIFOQueue();
+    private int nextIndex;
+    private int untried;
     private int selectedIndex = -1;
     private boolean startedInPass;
-    private final Map<IDualInputHatch, Long> checkedHatches = new IdentityHashMap<>();
+    private final Map<IDualInputHatch, CheckedHatch> checkedHatches = new IdentityHashMap<>();
+
+    private record CheckedHatch(SuperMTEHatchCraftingInputME master, long inputRevision) {}
 
     private record Entry(IDualInputHatch hatch, IDualInputInventory inventory, ItemStack[] shared) {
 
@@ -44,37 +52,79 @@ public final class PatternInputScheduler {
 
     private List<Entry> entries(List<IDualInputHatch> hatches, boolean trackFallback) {
         List<Entry> entries = new ArrayList<>();
-        Set<IDualInputInventory> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (IDualInputHatch hatch : hatches) {
-            if (trackFallback && (hatch.getClass() == SuperMTEHatchCraftingInputME.class
-                || hatch.getClass() == CircuitMEPatternBuffer.class
-                || hatch.getClass() == CrossRecipeMEPatternBuffer.class)) {
-                checkedHatches.put(hatch, ((SuperMTEHatchCraftingInputME) hatch).getPatternInputRevision());
+        var masters = new SuperMTEHatchCraftingInputME[hatches.size()];
+        boolean allIndexed = true;
+        for (int i = 0; i < masters.length; i++) {
+            masters[i] = indexedMaster(hatches.get(i));
+            if (masters[i] == null) allIndexed = false;
+        }
+        // A built-in slot has one owning hatch. Only external inventories require per-slot identity checks.
+        Set<IDualInputInventory> seen = allIndexed ? null : Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<SuperMTEHatchCraftingInputME> seenMasters = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int i = 0; i < masters.length; i++) {
+            IDualInputHatch hatch = hatches.get(i);
+            var master = masters[i];
+            boolean firstOccurrence = master != null && seenMasters.add(master);
+            if (trackFallback && master != null) {
+                if (firstOccurrence)
+                    checkedHatches.put(hatch, new CheckedHatch(master, master.getPatternInputRevision()));
+                else checkedHatches.remove(hatch);
             }
             ItemStack[] shared = hatch.getSharedItems();
-            for (var it = hatch.inventories(); it.hasNext();) {
+            if (allIndexed && !firstOccurrence) continue;
+            for (var it = master == null ? hatch.inventories() : activeInventories(hatch, master); it.hasNext();) {
                 IDualInputInventory inventory = it.next();
-                if (!seen.add(inventory)) {
+                if (seen != null && !seen.add(inventory)) {
                     // Another hatch supplied this inventory's shared slots during the round-robin pass.
                     if (trackFallback) checkedHatches.remove(hatch);
-                } else if (!inventory.isEmpty()) entries.add(new Entry(hatch, inventory, shared));
+                } else if (master != null || !inventory.isEmpty()) entries.add(new Entry(hatch, inventory, shared));
             }
         }
         return entries;
     }
 
+    /** Returns the indexed view for a built-in hatch or its mirror, or null for an unrecognized implementation. */
+    public static Iterator<? extends IDualInputInventory> activeInventories(IDualInputHatch hatch) {
+        var master = indexedMaster(hatch);
+        return master == null ? null : activeInventories(hatch, master);
+    }
+
+    private static Iterator<? extends IDualInputInventory> activeInventories(IDualInputHatch hatch,
+        SuperMTEHatchCraftingInputME master) {
+        return master
+            .activeInventories(hatch != master && ((SuperMTEHatchCraftingInputSlave) hatch).reversesPatternOrder());
+    }
+
+    private static SuperMTEHatchCraftingInputME indexedMaster(IDualInputHatch hatch) {
+        if (hasActiveIndex(hatch)) return (SuperMTEHatchCraftingInputME) hatch;
+        Class<?> type = hatch.getClass();
+        if (type == SuperMTEHatchCraftingInputSlave.class || type == CircuitMEPatternMirror.class
+            || type == CrossRecipeMEPatternMirror.class) {
+            var master = ((SuperMTEHatchCraftingInputSlave) hatch).getMaster();
+            if (master != null && hasActiveIndex(master)) return master;
+        }
+        return null;
+    }
+
+    private static boolean hasActiveIndex(IDualInputHatch hatch) {
+        Class<?> type = hatch.getClass();
+        return type == SuperMTEHatchCraftingInputME.class || type == CircuitMEPatternBuffer.class
+            || type == CrossRecipeMEPatternBuffer.class;
+    }
+
     /** Builds the snapshot reused by every start in one fill pass. */
     public void beginPass(List<IDualInputHatch> hatches, boolean trackFallback) {
         passEntries = entries(hatches, trackFallback);
-        int count = passEntries.size();
-        for (int i = 0; i < count; i++) candidates.addLast((cursor + i) % count);
+        untried = passEntries.size();
+        nextIndex = untried == 0 ? 0 : cursor % untried;
         startedInPass = false;
     }
 
     public void endPass() {
         passEntries = null;
         selectedIndex = -1;
-        candidates.clear();
+        untried = 0;
+        repeatCandidates.clear();
         checkedHatches.clear();
     }
 
@@ -83,9 +133,14 @@ public final class PatternInputScheduler {
     }
 
     public boolean selectNext() {
-        Integer next = candidates.pollFirst();
-        selectedIndex = next == null ? -1 : next;
-        return next != null;
+        if (untried > 0) {
+            selectedIndex = nextIndex;
+            if (++nextIndex == passEntries.size()) nextIndex = 0;
+            untried--;
+        } else {
+            selectedIndex = repeatCandidates.isEmpty() ? -1 : repeatCandidates.dequeueInt();
+        }
+        return selectedIndex >= 0;
     }
 
     public void finishSelection(boolean started, CheckRecipeResult result) {
@@ -99,15 +154,17 @@ public final class PatternInputScheduler {
             startedInPass = true;
             if (!passEntries.get(selectedIndex)
                 .inventory()
-                .isEmpty()) candidates.addLast(selectedIndex);
+                .isEmpty()) repeatCandidates.enqueue(selectedIndex);
         }
         selectedIndex = -1;
     }
 
     public boolean alreadyChecked(IDualInputHatch hatch) {
-        if (hasSelection() || !candidates.isEmpty()) return false;
-        Long revision = checkedHatches.get(hatch);
-        return revision != null && revision == ((SuperMTEHatchCraftingInputME) hatch).getPatternInputRevision();
+        if (hasSelection() || untried > 0 || !repeatCandidates.isEmpty()) return false;
+        CheckedHatch checked = checkedHatches.get(hatch);
+        return checked != null && checked.master() == indexedMaster(hatch)
+            && checked.inputRevision() == checked.master()
+                .getPatternInputRevision();
     }
 
     public boolean hasSelection() {

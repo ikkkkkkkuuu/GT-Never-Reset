@@ -11,16 +11,27 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui.InterfacePatternRows;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui.InterfaceRowFilter;
+import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui.InterfaceViewport;
 
 import appeng.client.gui.implementations.GuiInterfaceTerminal;
 import appeng.tile.inventory.AppEngInternalInventory;
 
-/** Avoids decoding and rendering patterns below the scissor rectangle while preserving the entry's full height. */
 @Mixin(value = GuiInterfaceTerminal.class, remap = false)
 public abstract class InterfaceTerminalViewportMixin {
 
     @Shadow
     private int viewHeight;
+
+    @WrapOperation(
+        method = "drawViewport",
+        at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glScissor(IIII)V"),
+        require = 1)
+    private void applyViewportScissor(int x, int y, int width, int height, Operation<Void> original) {
+        if ((Object) this instanceof InterfaceViewport viewport && viewport.gtnr$applyViewportScissor(viewHeight)) {
+            return;
+        }
+        original.call(x, y, width, height);
+    }
 
     @WrapOperation(
         method = "drawEntry",

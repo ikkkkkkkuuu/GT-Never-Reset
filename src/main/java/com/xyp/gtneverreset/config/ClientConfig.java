@@ -138,6 +138,30 @@ public class ClientConfig {
         @LangKey("gtnr.terminal.quick.auto_open_pattern_routing")
         public boolean autoOpenPatternRouting = true;
 
+        // #tr gtneverreset.gui.config.general.client.wireless_terminal.item_panel
+        // # Item panel layout
+        // # zh_CN 物品面板布局
+        @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.item_panel")
+        @Name("item_panel")
+        public final PanelLayout itemPanel = new PanelLayout();
+
+        // #tr gtneverreset.gui.config.general.client.wireless_terminal.pattern_panel
+        // # Pattern encoding panel layout
+        // # zh_CN 样板编码面板布局
+        @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.pattern_panel")
+        @Name("pattern_panel")
+        public final PanelLayout patternPanel = new PanelLayout();
+
+        @Comment("中间接口终端的缩放百分比")
+        @Config.DefaultInt(PanelLayout.DEFAULT_SCALE_PERCENT)
+        @Config.RangeInt(min = PanelLayout.MIN_SCALE_PERCENT, max = PanelLayout.MAX_SCALE_PERCENT)
+        // #tr gtneverreset.gui.config.general.client.wireless_terminal.interface_panel_scale_percent
+        // # Interface terminal scale percentage
+        // # zh_CN 接口终端缩放百分比
+        @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.interface_panel_scale_percent")
+        @Name("interface_panel_scale_percent")
+        public int interfacePanelScalePercent = PanelLayout.DEFAULT_SCALE_PERCENT;
+
         @Comment("将样板路由侧栏自动贴在终端一侧")
         @DefaultBoolean(true)
         public boolean routingPanelDocked = true;
@@ -159,6 +183,52 @@ public class ClientConfig {
         @Comment("隐藏样板槽已满的路由目标")
         @DefaultBoolean(false)
         public boolean routingHideFull;
+
+        public static final class PanelLayout {
+
+            @Config.Ignore
+            public static final int MIN_SCALE_PERCENT = 50;
+            @Config.Ignore
+            public static final int MAX_SCALE_PERCENT = 150;
+            @Config.Ignore
+            public static final int DEFAULT_SCALE_PERCENT = 100;
+
+            @Comment("使用保存的位置；关闭时采用初始布局")
+            @DefaultBoolean(false)
+            // #tr gtneverreset.gui.config.general.client.wireless_terminal.panel_positioned
+            // # Use saved position
+            // # zh_CN 使用保存的位置
+            @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.panel_positioned")
+            public boolean positioned;
+
+            @Comment("保存的横向位置，占面板可移动范围的比例")
+            @Config.DefaultFloat(0f)
+            @Config.RangeFloat(min = 0f, max = 1f)
+            // #tr gtneverreset.gui.config.general.client.wireless_terminal.panel_x
+            // # Horizontal position
+            // # zh_CN 横向位置
+            @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.panel_x")
+            public float x;
+
+            @Comment("保存的纵向位置，占面板可移动范围的比例")
+            @Config.DefaultFloat(0f)
+            @Config.RangeFloat(min = 0f, max = 1f)
+            // #tr gtneverreset.gui.config.general.client.wireless_terminal.panel_y
+            // # Vertical position
+            // # zh_CN 纵向位置
+            @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.panel_y")
+            public float y;
+
+            @Comment("面板的缩放百分比")
+            @Config.DefaultInt(DEFAULT_SCALE_PERCENT)
+            @Config.RangeInt(min = MIN_SCALE_PERCENT, max = MAX_SCALE_PERCENT)
+            // #tr gtneverreset.gui.config.general.client.wireless_terminal.panel_scale_percent
+            // # Panel scale percentage
+            // # zh_CN 面板缩放百分比
+            @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.panel_scale_percent")
+            @Name("scale_percent")
+            public int scalePercent = DEFAULT_SCALE_PERCENT;
+        }
     }
 
     @Config.Comment("Projector preview: outline connected hatch spots as one shape instead of one box per block")

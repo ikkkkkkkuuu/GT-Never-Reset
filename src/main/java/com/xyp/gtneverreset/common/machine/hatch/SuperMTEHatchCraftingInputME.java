@@ -12,6 +12,7 @@ import java.math.BigInteger;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -152,6 +153,8 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
 
     @SuppressWarnings("unchecked") // Java doesn't allow to create an array of a generic type.
     private final PatternSlot<SuperMTEHatchCraftingInputME>[] internalInventory = new PatternSlot[getPatternCount()];
+    private final BitSet activePatternSlots = new BitSet(getPatternCount());
+    private boolean activePatternSlotsInitialized;
 
     // a hash map for faster lookup of pattern slots, not necessarily all valid.
     private final Map<ICraftingPatternDetails, PatternSlot<SuperMTEHatchCraftingInputME>> patternDetailsPatternSlotMap = new HashMap<>(
@@ -439,7 +442,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
                 patternDetailsPatternSlotMap.values()
                     .removeIf(slot -> slot == originalPattern);
                 patternInputsChanged();
-                internalInventory[index] = null;
+                setPatternSlot(index, null);
                 needPatternSync = true;
             } else {
                 return; // nothing has changed
@@ -453,7 +456,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
 
         PatternSlot<SuperMTEHatchCraftingInputME> patternSlot = createPatternSlot(newItem, null);
         patternInputsChanged();
-        internalInventory[index] = patternSlot;
+        setPatternSlot(index, patternSlot);
         registerPatternOptions(patternSlot);
         needPatternSync = true;
 
@@ -480,6 +483,19 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
 
     protected PatternSlot<SuperMTEHatchCraftingInputME> getPatternSlot(int index) {
         return internalInventory[index];
+    }
+
+    private void setPatternSlot(int index, PatternSlot<SuperMTEHatchCraftingInputME> slot) {
+        var previous = internalInventory[index];
+        if (previous != null) previous.inventoryIndex = -1;
+        internalInventory[index] = slot;
+        if (slot != null) slot.inventoryIndex = index;
+        activePatternSlots.set(index, slot != null && !slot.isEmpty());
+    }
+
+    private void patternDeliveryInserted(int index) {
+        patternInputsChanged();
+        if (index >= 0) activePatternSlots.set(index);
     }
 
     /**
@@ -684,6 +700,36 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
                     if (slot != null) return slot;
                 }
                 return endOfData();
+            }
+        };
+    }
+
+    /** Iterates buffered slots in physical order. The full inventory still serves pattern management. */
+    public final Iterator<PatternSlot<SuperMTEHatchCraftingInputME>> activeInventories(boolean reversed) {
+        if (!activePatternSlotsInitialized) {
+            activePatternSlots.clear();
+            for (int index = 0; index < internalInventory.length; index++) {
+                var slot = internalInventory[index];
+                if (slot == null) continue;
+                slot.inventoryIndex = index;
+                if (!slot.isEmpty()) activePatternSlots.set(index);
+            }
+            activePatternSlotsInitialized = true;
+        }
+        return new AbstractIterator<>() {
+
+            private int index = reversed ? internalInventory.length : -1;
+
+            @Override
+            protected PatternSlot<SuperMTEHatchCraftingInputME> computeNext() {
+                while (true) {
+                    index = reversed ? activePatternSlots.previousSetBit(index - 1)
+                        : activePatternSlots.nextSetBit(index + 1);
+                    if (index < 0) return endOfData();
+                    var slot = internalInventory[index];
+                    if (slot != null && !slot.isEmpty()) return slot;
+                    activePatternSlots.clear(index);
+                }
             }
         };
     }
@@ -1234,7 +1280,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
             ItemStack pattern = ItemStack.loadItemStackFromNBT(patternSlotNBT.getCompoundTag("pattern"));
             if (pattern != null && pattern.getItem() instanceof ICraftingPatternItem) {
                 if (patternSlot >= 0 && patternSlot < internalInventory.length) {
-                    internalInventory[patternSlot] = createPatternSlot(pattern, patternSlotNBT);
+                    setPatternSlot(patternSlot, createPatternSlot(pattern, patternSlotNBT));
                 }
             } else {
                 GTLoggers.GT_FML_LOGGER.warn(
@@ -1243,6 +1289,8 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
             }
         }
 
+        activePatternSlotsInitialized = false;
+        patternInputsChanged();
         patternDetailsPatternSlotMap.clear();
         for (PatternSlot<SuperMTEHatchCraftingInputME> patternSlot : internalInventory) {
             if (patternSlot != null) registerPatternOptions(patternSlot);
@@ -1403,6 +1451,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
 
         protected final List<ItemStack> itemInventory;
         protected final List<FluidStack> fluidInventory;
+        private int inventoryIndex = -1;
 
         public PatternSlot(ItemStack pattern, P parent) {
             this(pattern, null, parent);
@@ -1696,8 +1745,12 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
                     insertItem(ais);
                 }
             }
-            if (parentMTE instanceof SuperMTEHatchCraftingInputME hatch) hatch.patternInputsChanged();
+            inputsInserted();
             return true;
+        }
+
+        protected final void inputsInserted() {
+            if (parentMTE instanceof SuperMTEHatchCraftingInputME hatch) hatch.patternDeliveryInserted(inventoryIndex);
         }
 
         public NBTTagCompound writeToNBT(NBTTagCompound nbt) {
