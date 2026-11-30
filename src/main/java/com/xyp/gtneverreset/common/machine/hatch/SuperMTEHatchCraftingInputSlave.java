@@ -234,6 +234,10 @@ public class SuperMTEHatchCraftingInputSlave extends MTEHatchInputBus
             : Collections.emptyIterator();
     }
 
+    public final boolean reversesPatternOrder() {
+        return reverseRecipes;
+    }
+
     @Override
     public Optional<IDualInputInventory> getFirstNonEmptyInventory() {
         Iterator<SuperMTEHatchCraftingInputME.PatternSlot<SuperMTEHatchCraftingInputME>> inputs = inventories();

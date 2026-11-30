@@ -16,6 +16,7 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.World;
 
+import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternMirror;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME.PatternSlot;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
@@ -35,6 +36,7 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
+import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -51,7 +53,10 @@ import gregtech.api.recipe.RecipeMaps;
     dependencies = "required-after:gtneverreset")
 public final class RunMachineStressChecks {
 
-    private static final int SLOTS = 16, VALID = 12, PERIOD = 20, WARMUP = 240, MEASURE = 800;
+    private static final int SLOTS = Integer.getInteger("gtnr.bench.slots", 16);
+    private static final boolean PRELOAD_SHORT_SLOTS = Boolean
+        .parseBoolean(System.getProperty("gtnr.bench.shortSlots", "true"));
+    private static final int VALID = 12, PERIOD = 20, WARMUP = 240, MEASURE = 800;
     private static final GTNRMachineID[] HATCHES = { GTNRMachineID.SuperCraftingInputME,
         GTNRMachineID.CircuitMEPatternBuffer, GTNRMachineID.CrossRecipeMEPatternBuffer };
     private final Item input = new Item().setHasSubtypes(true);
@@ -132,6 +137,10 @@ public final class RunMachineStressChecks {
                     "PASS\nwarmup=" + WARMUP
                         + "\nmeasured="
                         + MEASURE
+                        + "\nslots per hatch="
+                        + SLOTS
+                        + "\nshort slots preloaded="
+                        + PRELOAD_SHORT_SLOTS
                         + "\nore capacity="
                         + ore.machine.getTotalRecipeThreads()
                         + ", factory capacity="
@@ -192,14 +201,13 @@ public final class RunMachineStressChecks {
                     .getItemDamage()).getMetaTileEntity();
             machine.mOutputBusses.add(bus);
             for (int h = 0; h < HATCHES.length; h++) {
-                var hatch = (SuperMTEHatchCraftingInputME) tile(world, HATCHES[h].id).getMetaTileEntity();
-                machine.mDualInputHatches.add(hatch);
+                var hatch = cross && h == 2 && SLOTS > 16 ? mirroredHatch(world, machine)
+                    : (SuperMTEHatchCraftingInputME) tile(world, HATCHES[h].id).getMetaTileEntity();
+                if (!(cross && h == 2 && SLOTS > 16)) machine.mDualInputHatches.add(hatch);
                 Field inventory = SuperMTEHatchCraftingInputME.class.getDeclaredField("internalInventory");
                 inventory.setAccessible(true);
                 var backing = (PatternSlot<?>[]) inventory.get(hatch);
-                var create = hatch.getClass()
-                    .getDeclaredMethod("createPatternSlot", ItemStack.class, NBTTagCompound.class);
-                create.setAccessible(true);
+                if (backing.length < SLOTS) throw new AssertionError("not enough pattern slots");
                 for (int i = 0; i < SLOTS; i++) {
                     int meta = h * SLOTS + i;
                     RecipeMap<?> pool = !cross ? GTNRRecipeMaps.ORE_PROCESSING_RECIPES
@@ -216,11 +224,12 @@ public final class RunMachineStressChecks {
                         .isEmpty()) throw new AssertionError("fixture recipe " + meta);
                     ItemStack encoded = pattern(ingredient, result);
                     if (h == 2) PatternRecipeMap.write(encoded, pool.unlocalizedName);
-                    PatternSlot<?> slot = (PatternSlot<?>) create.invoke(hatch, encoded, null);
-                    backing[i] = slot;
+                    hatch.onPatternChange(i, encoded);
+                    PatternSlot<?> slot = backing[i];
+                    if (slot == null || slot.getPatternDetails() == null) throw new AssertionError("pattern slot " + i);
                     slots.add(slot);
                     if (i < VALID) perWave[outputMeta]++;
-                    else deliver(slot, meta, 1);
+                    else if (PRELOAD_SHORT_SLOTS) deliver(slot, meta, 1);
                 }
             }
         }
@@ -268,7 +277,31 @@ public final class RunMachineStressChecks {
                     + ", EU="
                     + machine.getMaxInputEu());
             if (live != 0) throw new AssertionError("unfinished work");
+            for (int i = 0; i < slots.size(); i++) {
+                ItemStack[] remaining = slots.get(i)
+                    .getItemInputs();
+                if (!PRELOAD_SHORT_SLOTS || i % SLOTS < VALID ? remaining.length != 0
+                    : remaining.length != 1 || remaining[0].getItem() != input
+                        || remaining[0].getItemDamage() != i
+                        || remaining[0].stackSize != 1)
+                    throw new AssertionError("input balance at slot " + i);
+            }
         }
+    }
+
+    private static SuperMTEHatchCraftingInputME mirroredHatch(World world, GTNRMultiBlockBase<?> machine) {
+        var spawn = world.getSpawnPoint();
+        int x = spawn.posX, y = 100, z = spawn.posZ;
+        world.setBlock(x, y, z, GregTechAPI.sBlockMachines, 0, 3);
+        var base = (BaseMetaTileEntity) world.getTileEntity(x, y, z);
+        base.setInitialValuesAsNBT(null, (short) GTNRMachineID.CrossRecipeMEPatternBuffer.id);
+        var hatch = (SuperMTEHatchCraftingInputME) base.getMetaTileEntity();
+        var mirror = (CrossRecipeMEPatternMirror) tile(world, GTNRMachineID.CrossRecipeMEPatternMirror.id)
+            .getMetaTileEntity();
+        if (mirror.trySetMasterFromCoord(x, y, z) != hatch) throw new AssertionError("mirror did not bind");
+        mirror.addWatcher(machine);
+        machine.mDualInputHatches.add(mirror);
+        return hatch;
     }
 
     private void deliver(PatternSlot<?> slot, int meta, int size) {

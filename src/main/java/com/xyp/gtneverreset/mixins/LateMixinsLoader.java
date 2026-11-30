@@ -106,6 +106,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             }
             mixins.add("gregtech.PatternInputFallbackMixin");
             mixins.add("gregtech.RecipeLookupMixin");
+            mixins.add("gregtech.RecipeMapLookupAccessor");
             mixins.add("gregtech.MultiblockProcessingAccessor");
             mixins.add("gregtech.CraftingMonitorHatchAccessor");
             mixins.add("gregtech.CircuitAssemblyLinePatternModeMixin");

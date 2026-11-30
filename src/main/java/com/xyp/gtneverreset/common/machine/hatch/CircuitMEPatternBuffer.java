@@ -421,7 +421,7 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
                 return false;
             if (!buffer.insert(table, recipe.molds)) return false;
             activeRecipe = recipe;
-            parentMTE.patternInputsChanged();
+            inputsInserted();
             return true;
         }
 
