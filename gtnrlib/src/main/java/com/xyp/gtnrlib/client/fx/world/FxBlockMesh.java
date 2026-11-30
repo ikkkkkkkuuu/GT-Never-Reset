@@ -31,7 +31,7 @@ public class FxBlockMesh {
 
     public static class Section {
 
-        /** Lowest corner of the section in source-world coordinates; the section spans 16 blocks on each axis. */
+        /** Lowest corner in source-world coordinates. Standard sections span 16 blocks on each axis. */
         public final int x, y, z;
         public final IntArrayList cells = new IntArrayList();
         public int list = -1;
@@ -49,6 +49,7 @@ public class FxBlockMesh {
     private final Long2ObjectOpenHashMap<Section> sections = new Long2ObjectOpenHashMap<>();
     private Object key;
     private int[] xs = new int[0], ys = new int[0], zs = new int[0];
+    private int originX, originY, originZ, sectionShift;
 
     public int x(int cell) {
         return xs[cell];
@@ -84,6 +85,16 @@ public class FxBlockMesh {
      * @return true when the mesh was rebuilt, so per-block filters must be applied again
      */
     public boolean prepare(Object key, World source, int[] xs, int[] ys, int[] zs) {
+        if (!beginPreparation(key, source, xs, ys, zs, 0, 0, 0, 4)) return false;
+        if (xs.length <= MAX_BLOCKS) {
+            for (int cell = 0; cell < xs.length; cell++) addCell(cell);
+        }
+        return true;
+    }
+
+    // Keeps the block renderers in world coordinates while baking precise vertices around a local origin.
+    boolean beginPreparation(Object key, World source, int[] xs, int[] ys, int[] zs, int originX, int originY,
+        int originZ, int sectionShift) {
         if (key == this.key) return false;
         release();
         this.key = key;
@@ -91,15 +102,22 @@ public class FxBlockMesh {
         this.xs = xs;
         this.ys = ys;
         this.zs = zs;
+        this.originX = originX;
+        this.originY = originY;
+        this.originZ = originZ;
+        this.sectionShift = sectionShift;
         view.source = source;
-        for (int cell = 0; cell < xs.length; cell++) {
-            view.cells.put(FxVoxelOutline.pack(xs[cell], ys[cell], zs[cell]), cell);
-            int sectionX = xs[cell] >> 4, sectionY = ys[cell] >> 4, sectionZ = zs[cell] >> 4;
-            sections.computeIfAbsent(
-                FxVoxelOutline.pack(sectionX, sectionY, sectionZ),
-                k -> new Section(sectionX << 4, sectionY << 4, sectionZ << 4)).cells.add(cell);
-        }
         return true;
+    }
+
+    void addCell(int cell) {
+        view.cells.put(FxVoxelOutline.pack(xs[cell], ys[cell], zs[cell]), cell);
+        int sectionX = xs[cell] >> sectionShift, sectionY = ys[cell] >> sectionShift;
+        int sectionZ = zs[cell] >> sectionShift;
+        sections.computeIfAbsent(
+            FxVoxelOutline.pack(sectionX, sectionY, sectionZ),
+            k -> new Section(sectionX << sectionShift, sectionY << sectionShift, sectionZ << sectionShift)).cells
+                .add(cell);
     }
 
     /**
@@ -129,16 +147,12 @@ public class FxBlockMesh {
      */
     public boolean compile(long budgetNanos) {
         long deadline = System.nanoTime() + budgetNanos;
-        boolean complete = true;
         for (Section section : sections.values()) {
             if (!section.dirty) continue;
-            if (System.nanoTime() > deadline) {
-                complete = false;
-                continue;
-            }
+            if (System.nanoTime() > deadline) return false;
             compile(section);
         }
-        return complete;
+        return true;
     }
 
     /**
@@ -170,7 +184,7 @@ public class FxBlockMesh {
         EntityPlayer player = mc.thePlayer;
         World playerWorld = player == null ? null : player.worldObj;
         GL11.glNewList(section.list, GL11.GL_COMPILE);
-        tessellator.setTranslation(0, 0, 0);
+        tessellator.setTranslation(-originX, -originY, -originZ);
         tessellator.startDrawingQuads();
         try {
             // Some renderers (GT multiblock fronts) look tile entities up in the player's world at the drawn position.
@@ -192,6 +206,7 @@ public class FxBlockMesh {
         } finally {
             ForgeHooksClient.setRenderPass(-1);
             tessellator.draw();
+            tessellator.setTranslation(0, 0, 0);
             GL11.glEndList();
             mc.gameSettings.ambientOcclusion = ambientOcclusion;
             if (player != null) player.worldObj = playerWorld;

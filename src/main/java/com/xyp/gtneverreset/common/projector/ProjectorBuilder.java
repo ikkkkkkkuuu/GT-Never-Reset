@@ -317,17 +317,18 @@ public final class ProjectorBuilder {
                 }
                 case TURN -> turns.add(cell.index);
                 case OPEN, OBSTACLE -> {
+                    if (state == State.OBSTACLE && !ProjectorBlockRemoval.canClear(world, cell.x, cell.y, cell.z)
+                        || state == State.OPEN && cell.requiresBlock()
+                            && ProjectorBlockRemoval.protectedTile(world.getTileEntity(cell.x, cell.y, cell.z))) {
+                        count(Outcome.OCCUPIED);
+                        return;
+                    }
                     if (!cell.requiresBlock()) {
                         if (state == State.OBSTACLE) clears.add(cell.index);
                         return;
                     }
                     if (!ProjectorBlockRemoval.canEdit(player, cell.x, cell.y, cell.z, cell.item)) {
                         count(Outcome.DENIED);
-                        return;
-                    }
-                    if (ProjectorBlockRemoval.protectedTile(world.getTileEntity(cell.x, cell.y, cell.z))
-                        || state == State.OBSTACLE && !ProjectorBlockRemoval.canClear(world, cell.x, cell.y, cell.z)) {
-                        count(Outcome.OCCUPIED);
                         return;
                     }
                     if (materials != null && !hasItem()) {
@@ -641,8 +642,8 @@ public final class ProjectorBuilder {
                 if (placed + cleared + oriented > 0) updateMachines();
                 if (completed) {
                     // #tr gtneverreset.projector.build.done
-                    // # Placed %s, cleared %s, turned %s, kept %s. Blocked %s, denied %s, unloaded %s, failed %s.
-                    // # zh_CN 放置 %s，清理 %s，转向 %s，已有 %s。障碍 %s，拒绝 %s，未加载 %s，失败 %s。
+                    // # Placed %s, cleared %s, turned %s, correct %s. Kept %s, denied %s, unloaded %s, failed %s.
+                    // # zh_CN 放置 %s，清理 %s，转向 %s，已有 %s。保留障碍 %s，拒绝 %s，未加载 %s，失败 %s。
                     player.addChatMessage(
                         new ChatComponentTranslation(
                             "gtneverreset.projector.build.done",

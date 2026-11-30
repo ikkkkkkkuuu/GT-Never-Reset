@@ -3,6 +3,8 @@ package com.xyp.gtneverreset.client.projector;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -80,6 +82,7 @@ public class ProjectorClient {
     private static int[] spot;
     private static int spotMachine;
     private static int pinnedSlot = Integer.MIN_VALUE, pinnedHotbar;
+    private static CheckedSite checkedSite;
 
     ProjectorClient() {}
 
@@ -113,6 +116,7 @@ public class ProjectorClient {
             projection = null;
             arrayCache.clear();
             CHECK.clear();
+            checkedSite = null;
             ProjectorRenderer.release();
             completeTicks = 0;
             followed = false;
@@ -138,14 +142,18 @@ public class ProjectorClient {
         if (projection != null && visible) {
             int[] bounds = projection.worldBounds(facing);
             tooLow = y + bounds[1] < 0;
-            tooHigh = y + bounds[4] > 255;
+            tooHigh = y + bounds[4] >= mc.theWorld.getHeight();
         }
         if (projection != null && projection.size > 0 && placed && visible) {
             CHECK.update(mc.theWorld, projection, facing, x, y, z);
+            if (!displayed.isPlaced()) checkedSite = null;
+            else if (checkedSite == null || !checkedSite.matches(location, displayed, displayed.batchProjection))
+                checkedSite = new CheckedSite(location, displayed);
             if (draft == null) updateCompletion();
             else completeTicks = 0;
         } else {
             CHECK.clear();
+            checkedSite = null;
         }
         if (ticks % HUD_TICKS == 0) showStatus();
     }
@@ -168,6 +176,7 @@ public class ProjectorClient {
         arrayCache.clear();
         visible = false;
         CHECK.clear();
+        checkedSite = null;
         GROUND.clear();
         ProjectorStructures.clear();
         ProjectorDeploymentRenderer.clear();
@@ -175,23 +184,37 @@ public class ProjectorClient {
     }
 
     private static void findActive(EntityPlayer player) {
-        ItemStack held = player.getCurrentEquippedItem();
-        if (held != null && held.getItem() instanceof MultiblockProjector) {
-            use(0, held);
-            return;
-        }
-        IInventory worn = BaublesCompat.getBaubles(player);
-        if (worn != null) {
-            for (int slot = 0; slot < worn.getSizeInventory(); slot++) {
-                ItemStack stack = worn.getStackInSlot(slot);
-                if (stack == null || !(stack.getItem() instanceof MultiblockProjector)) continue;
-                use(-slot - 1, stack);
-                if (plan.state != ProjectorPlan.State.IDLE) return;
+        int slot = projectorSlot(player, false);
+        if (slot != Integer.MIN_VALUE) {
+            ItemStack stack = ProjectorServer.projectorAt(player, slot);
+            if (stack != null) {
+                use(slot, stack);
+                return;
             }
         }
         location = Integer.MIN_VALUE;
         plan = null;
         planTag = null;
+    }
+
+    static int projectorSlot(EntityPlayer player, boolean allowIdleWorn) {
+        ItemStack held = player.getCurrentEquippedItem();
+        if (held != null && held.getItem() instanceof MultiblockProjector) return 0;
+        IInventory worn = BaublesCompat.getBaubles(player);
+        if (worn == null) return Integer.MIN_VALUE;
+        int idle = Integer.MIN_VALUE;
+        for (int slot = 0; slot < worn.getSizeInventory(); slot++) {
+            ItemStack stack = worn.getStackInSlot(slot);
+            if (stack == null || !(stack.getItem() instanceof MultiblockProjector)) continue;
+            NBTTagCompound tag = stack.getTagCompound();
+            String state = tag == null ? ""
+                : tag.getCompoundTag(ProjectorPlan.TAG)
+                    .getString("State");
+            if (state.equals(ProjectorPlan.State.FOLLOW.name()) || state.equals(ProjectorPlan.State.LOCKED.name())
+                || state.equals(ProjectorPlan.State.ANCHORED.name())) return -slot - 1;
+            if (idle == Integer.MIN_VALUE) idle = -slot - 1;
+        }
+        return allowIdleWorn ? idle : Integer.MIN_VALUE;
     }
 
     private static void use(int slot, ItemStack stack) {
@@ -333,9 +356,23 @@ public class ProjectorClient {
         ProjectorPlan current = pinnedPlan();
         if (current == null || !current.batch.withinLimit()
             || !ProjectorConfig.buildEnabled
-            || !Minecraft.getMinecraft().thePlayer.capabilities.allowEdit) return false;
+            || !Minecraft.getMinecraft().thePlayer.capabilities.allowEdit
+            || hasOnlyKeptObstacles(location, current, true)) return false;
         ProjectorStructure template = ProjectorStructures.get(current.batchSettings());
         return template != null && template.failure.isEmpty() && template.limit.isEmpty() && !template.isEmpty();
+    }
+
+    static boolean hasOnlyKeptObstacles(int slot, ProjectorPlan target, boolean batch) {
+        return target.isPlaced() && CHECK.hasOnlyKeptObstacles()
+            && checkedSite != null
+            && checkedSite.matches(slot, target, batch);
+    }
+
+    static String keptObstaclesHint() {
+        // #tr gtneverreset.projector.kept_obstacles
+        // # Only protected or unbreakable blocks remain.
+        // # zh_CN 只剩受保护或不可破坏的方块。
+        return StatCollector.translateToLocal(LANG + "kept_obstacles");
     }
 
     static void buildPinned() {
@@ -549,7 +586,7 @@ public class ProjectorClient {
         int x = hit.blockX + side.offsetX - pivotX;
         int z = hit.blockZ + side.offsetZ - pivotZ;
         int y = hit.blockY + side.offsetY + plan.verticalOffset;
-        return new Target(x, y, z, y + bounds[4] > 255, y + bounds[1] < 0, 0, false);
+        return new Target(x, y, z, y + bounds[4] >= mc.theWorld.getHeight(), y + bounds[1] < 0, 0, false);
     }
 
     private static Target snap(World world, int column, int row, int hitY, int[] bounds, int verticalOffset) {
@@ -573,7 +610,7 @@ public class ProjectorClient {
             column,
             y,
             row,
-            y + bounds[4] > 255,
+            y + bounds[4] >= world.getHeight(),
             y + bounds[1] < 0,
             y + bounds[1] - (lowest + 1),
             unloaded);
@@ -685,7 +722,16 @@ public class ProjectorClient {
             // # zh_CN 缺 %s · 错 %s · 未加载 %s
             text = StatCollector.translateToLocalFormatted(LANG + "locked", CHECK.missing, CHECK.wrong, CHECK.unloaded);
         }
-        AboveHotbarHUD.renderTextAboveHotbar(EnumChatFormatting.WHITE + text, HUD_TICKS + 5, true, false);
+        if (CHECK.scanned && CHECK.kept > 0) {
+            // #tr gtneverreset.projector.kept_count
+            // # %s protected or unbreakable
+            // # zh_CN %s 格受保护或不可破坏
+            text = StatCollector.translateToLocalFormatted(
+                LANG + "joined",
+                text,
+                StatCollector.translateToLocalFormatted(LANG + "kept_count", CHECK.kept));
+        }
+        ProjectorInput.show(text, HUD_TICKS + 5, false);
     }
 
     public static List<ItemStack> carried(EntityPlayer player) {
@@ -709,6 +755,40 @@ public class ProjectorClient {
         for (ItemStack stack : carried(player))
             have.addTo(Choice.idOf(stack.getItem(), stack.getItemDamage()), stack.stackSize);
         return have;
+    }
+
+    @Desugar
+    private record CheckedSite(int slot, int dimension, int x, int y, int z, ExtendedFacing facing,
+        ProjectorPlan.Settings settings, boolean batch, long arrangement, Map<Long, Integer> overrides) {
+
+        private CheckedSite(int slot, ProjectorPlan plan) {
+            this(
+                slot,
+                plan.dimension,
+                plan.x,
+                plan.y,
+                plan.z,
+                plan.facing,
+                plan.settings(),
+                isBatch(plan),
+                plan.batch.arrangementKey(),
+                new TreeMap<>(plan.batchOverrides));
+        }
+
+        private static boolean isBatch(ProjectorPlan plan) {
+            return plan.batchProjection && plan.batch.machines() > 1;
+        }
+
+        boolean matches(int slot, ProjectorPlan plan, boolean batchMode) {
+            return this.slot == slot && dimension == plan.dimension
+                && x == plan.x
+                && y == plan.y
+                && z == plan.z
+                && facing == plan.facing
+                && settings.equals(plan.settings())
+                && batch == (batchMode && plan.batch.machines() > 1)
+                && (!batch || arrangement == plan.batch.arrangementKey() && overrides.equals(plan.batchOverrides));
+        }
     }
 
     @Desugar

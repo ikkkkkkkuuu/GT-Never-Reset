@@ -1,0 +1,140 @@
+package com.xyp.gtneverreset.client.projector;
+
+import static com.xyp.gtneverreset.client.projector.ProjectorGui.LANG;
+import static com.xyp.gtneverreset.client.projector.ProjectorGui.PAGE_HEIGHT;
+import static com.xyp.gtneverreset.client.projector.ProjectorGui.RIGHT_WIDTH;
+import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.BUTTON;
+import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.column;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.StatCollector;
+
+import org.lwjgl.opengl.GL11;
+
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.widget.Widget;
+import com.github.bsideup.jabel.Desugar;
+import com.xyp.gtneverreset.common.gui.ProjectorMaterialSync;
+import com.xyp.gtneverreset.common.projector.ProjectorStructure;
+import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
+import com.xyp.gtnrlib.gui.widget.AE2Button;
+import com.xyp.gtnrlib.gui.widget.IconRowList;
+import com.xyp.gtnrlib.gui.widget.IconRowList.Row;
+
+import appeng.util.item.AEItemStack;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+@SideOnly(Side.CLIENT)
+final class ProjectorMaterialTab {
+
+    private final ProjectorGui gui;
+    private final ProjectorMaterialSync materialStock;
+
+    ProjectorMaterialTab(ProjectorGui gui, ProjectorMaterialSync materialStock) {
+        this.gui = gui;
+        this.materialStock = materialStock;
+    }
+
+    void update(ProjectorStructure shape, int tick) {
+        materialStock.update(shape == null ? null : shape.materials, tick);
+    }
+
+    Widget<?> build() {
+        return column().size(RIGHT_WIDTH, PAGE_HEIGHT)
+            .childPadding(4)
+            .child(new MaterialList().size(RIGHT_WIDTH, PAGE_HEIGHT - BUTTON - 4))
+            .child(
+                // #tr gtneverreset.projector.gui.craft_missing
+                // # Craft missing materials
+                // # zh_CN 一键合成
+                new AE2Button(() -> StatCollector.translateToLocal(LANG + "craft_missing"), this::craftMissingMaterials)
+                    .available(() -> canCraftMaterials(gui.previewStructure()))
+                    .name("craft_missing_materials")
+                    .size(RIGHT_WIDTH, BUTTON));
+    }
+
+    private void craftMissingMaterials() {
+        if (canCraftMaterials(gui.previewStructure())) materialStock.craft(gui.working);
+    }
+
+    private boolean canCraftMaterials(ProjectorStructure shape) {
+        if (shape == null || shape.isEmpty()
+            || !shape.settings.equals(gui.simulationSettings(gui.working.batchProjection))
+            || !shape.failure.isEmpty()
+            || !shape.limit.isEmpty()) return false;
+        if (shape instanceof ProjectorBatchPreview array && (array.outlineOnly || !array.compatible)) return false;
+        List<Material> materials = shape.materials;
+        for (int i = 0; i < materials.size(); i++) {
+            if (!materialStock.isCraftable(materials, i)) continue;
+            int owned = materialStock.count(materials, i);
+            if (owned >= 0 && owned < materials.get(i)
+                .count()) return true;
+        }
+        return false;
+    }
+
+    private List<Row> materialRows() {
+        List<Row> rows = new ArrayList<>();
+        ProjectorStructure structure = gui.previewStructure();
+        if (structure == null) return rows;
+        if (structure instanceof ProjectorBatchPreview array && array.outlineOnly) {
+            rows.add(Row.header(StatCollector.translateToLocal(ProjectorClient.LANG + "batch_outline")));
+            return rows;
+        }
+        rows.add(
+            Row.header(
+                StatCollector
+                    // #tr gtneverreset.projector.gui.materials_total
+                    // # %s kinds · %s blocks (available/required)
+                    // # zh_CN %s 种 · %s 格（可用/用量）
+                    .translateToLocalFormatted(LANG + "materials_total", structure.materials.size(), structure.size)));
+        for (int i = 0; i < structure.materials.size(); i++) {
+            Material material = structure.materials.get(i);
+            ItemStack stack = material.stack();
+            int owned = materialStock.count(structure.materials, i);
+            rows.add(
+                Row.colored(
+                    stack,
+                    stack.getDisplayName(),
+                    (owned < 0 ? "…" : Integer.toString(owned)) + "/" + material.count(),
+                    owned < 0 ? gui.muted : owned >= material.count() ? IconRowList.GOOD : IconRowList.BAD)
+                    .withKey(new MaterialRow(i, materialStock.isCraftable(structure.materials, i))));
+        }
+        return rows;
+    }
+
+    @Desugar
+    private record MaterialRow(int index, boolean craftable) {}
+
+    private final class MaterialList extends IconRowList {
+
+        private MaterialList() {
+            super(ProjectorMaterialTab.this::materialRows);
+        }
+
+        @Override
+        protected void drawItemIcon(ModularGuiContext context, WidgetThemeEntry<?> theme, Row row, int x, int y) {
+            super.drawItemIcon(context, theme, row, x, y);
+            if (!(row.key() instanceof MaterialRow material) || !material.craftable()) return;
+            var overlay = AEItemStack.create(row.icon());
+            if (overlay == null) return;
+            GL11.glPushMatrix();
+            GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
+            try {
+                overlay.setStackSize(1)
+                    .setCraftable(true)
+                    .drawOverlayInGui(Minecraft.getMinecraft(), x, y, false, false, true, true);
+            } finally {
+                GL11.glPopAttrib();
+                GL11.glPopMatrix();
+            }
+        }
+    }
+
+}

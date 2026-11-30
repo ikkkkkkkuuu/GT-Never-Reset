@@ -1,7 +1,6 @@
 package com.xyp.gtneverreset.client.projector;
 
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.CONTROL;
-import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.MENU;
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.ROW;
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.SMALL;
 
@@ -19,7 +18,6 @@ import net.minecraft.util.StatCollector;
 
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.utils.Alignment;
-import com.cleanroommc.modularui.value.ObjectValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ListWidget;
@@ -107,13 +105,15 @@ public class ProjectorParameterTab {
     private CycleDropdown<Integer> hatchTierDropdown() {
         List<Integer> tiers = new ArrayList<>();
         for (int tier = 0; tier <= ProjectorPlan.MAX_HATCH_TIER; tier++) tiers.add(tier);
-        return new CycleDropdown<>(MENU + "hatch_tier", Integer.class).wheel(true)
-            .choices(tiers)
-            .optionToWidget(
-                (tier, forShown) -> CycleDropdown
+        return ProjectorWidgets
+            .optionMenu(
+                "hatch_tier",
+                Integer.class,
+                () -> working.hatchTier,
+                tier -> working.hatchTier = tier,
+                tier -> CycleDropdown
                     .iconOption(null, tier == null ? "" : ProjectorHatchPage.coloredTier(tier), Alignment.Center))
-            .value(new ObjectValue.Dynamic<>(Integer.class, () -> working.hatchTier, tier -> working.hatchTier = tier))
-            .size(CONTROL, SMALL);
+            .choices(tiers);
     }
 
     private void addPoseRows(Consumer<IWidget> add, boolean locked) {
@@ -165,18 +165,15 @@ public class ProjectorParameterTab {
             // # default
             // # zh_CN 默认
             String fallback = StatCollector.translateToLocal(LANG + "channel_default");
-            control = new CycleDropdown<>(MENU + "channel_" + Math.min(index, CHANNEL_MENUS - 1), Integer.class)
-                .wheel(true)
-                .choices(choices)
-                .optionToWidget(
-                    (value, forShown) -> value == null || value == 0 ? CycleDropdown.iconOption(null, fallback)
+            control = ProjectorWidgets
+                .optionMenu(
+                    "channel_" + Math.min(index, CHANNEL_MENUS - 1),
+                    Integer.class,
+                    () -> working.channels.getOrDefault(channel, 0),
+                    value -> working.setChannel(channel, value == null ? 0 : value),
+                    value -> value == null || value == 0 ? CycleDropdown.iconOption(null, fallback)
                         : CycleDropdown.iconOption(tiers.get(value), ProjectorChannels.name(tiers.get(value))))
-                .value(
-                    new ObjectValue.Dynamic<>(
-                        Integer.class,
-                        () -> working.channels.getOrDefault(channel, 0),
-                        value -> working.setChannel(channel, value == null ? 0 : value)))
-                .size(CONTROL, SMALL);
+                .choices(choices);
         }
         String label = ProjectorChannels.title(channel);
         return new ListRow(() -> label).width(gui.wellWidth)

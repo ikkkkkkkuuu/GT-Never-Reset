@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
@@ -36,6 +38,7 @@ import com.xyp.gtnrlib.gui.widget.ListRow;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 
 @SideOnly(Side.CLIENT)
 public class ProjectorSpotScreen extends ModularScreen {
@@ -95,23 +98,17 @@ public class ProjectorSpotScreen extends ModularScreen {
                 .pos(PAD + kinds + GAP + models + GAP + tiers + GAP, top)
                 .size(amperes, listHeight));
         int bottom = top + listHeight + 4;
-        BooleanSupplier casing = () -> ProjectorHatchPage.CASING.equals(hatches.kind());
         panel.child(
-            new ListRow(
-                // #tr gtneverreset.projector.spot.same_kind
-                // # Same kind together
-                // # zh_CN 同类仓位一起改
-                // #tr gtneverreset.projector.spot.same_casing
-                // # Whole casing group
-                // # zh_CN 同组外壳一起换
-                () -> StatCollector.translateToLocal(LANG + (casing.getAsBoolean() ? "same_casing" : "same_kind")))
-                    .checkbox(() -> casing.getAsBoolean() ? hatches.sameCasing() : hatches.sameKind(), () -> {
-                        if (casing.getAsBoolean()) hatches.toggleSameCasing();
-                        else hatches.toggleSameKind();
-                    })
-                    .pos(PAD, bottom)
-                    .size(SWITCH_ROW_WIDTH, ROW)
-                    .setEnabledIf(w -> !hatches.channelCasing()));
+            // #tr gtneverreset.projector.spot.same_kind
+            // # Same kind together
+            // # zh_CN 同类仓位一起改
+            // #tr gtneverreset.projector.spot.same_casing
+            // # Whole casing group
+            // # zh_CN 同组外壳一起换
+            ProjectorWidgets.groupedEdit(hatches, LANG)
+                .pos(PAD, bottom)
+                .size(SWITCH_ROW_WIDTH, ROW)
+                .setEnabledIf(w -> !hatches.channelCasing()));
         panel.child(
             muted(StatCollector.translateToLocal(LANG + "channel_casing")).alignment(Alignment.CenterLeft)
                 .pos(PAD + ListRow.TEXT_INSET, bottom)
@@ -382,27 +379,23 @@ public class ProjectorSpotScreen extends ModularScreen {
     }
 
     private static List<Row> amperesRows(ProjectorHatchPage hatches) {
-        List<Integer> amperes = ProjectorHatchPage.CASING.equals(hatches.kind()) ? List.of() : hatches.amperes();
-        if (amperes.size() < 2)
+        return levelRows(hatches, hatches.amperes(), ProjectorHatchPage::amperesName, hatches::chooseAmperes);
+    }
+
+    private static List<Row> tierRows(ProjectorHatchPage hatches) {
+        return levelRows(hatches, hatches.tiers(), ProjectorHatchPage::tierName, hatches::chooseTier);
+    }
+
+    private static List<Row> levelRows(ProjectorHatchPage hatches, List<Integer> ids, IntFunction<String> label,
+        IntConsumer choose) {
+        if (ProjectorHatchPage.CASING.equals(hatches.kind()) || ids.size() < 2)
             // #tr gtneverreset.projector.spot.no_tier
             // # —
             // # zh_CN —
             return List.of(Row.item(null, StatCollector.translateToLocal(LANG + "no_tier"), null, false, null));
         List<Row> rows = new ArrayList<>();
         int held = hatches.held();
-        for (int id : amperes) rows
-            .add(Row.item(null, ProjectorHatchPage.amperesName(id), null, id == held, () -> hatches.chooseAmperes(id)));
-        return rows;
-    }
-
-    private static List<Row> tierRows(ProjectorHatchPage hatches) {
-        List<Integer> tiers = ProjectorHatchPage.CASING.equals(hatches.kind()) ? List.of() : hatches.tiers();
-        if (tiers.size() < 2)
-            return List.of(Row.item(null, StatCollector.translateToLocal(LANG + "no_tier"), null, false, null));
-        List<Row> rows = new ArrayList<>();
-        int held = hatches.held();
-        for (int id : tiers)
-            rows.add(Row.item(null, ProjectorHatchPage.tierName(id), null, id == held, () -> hatches.chooseTier(id)));
+        for (int id : ids) rows.add(Row.item(null, label.apply(id), null, id == held, () -> choose.accept(id)));
         return rows;
     }
 
@@ -427,23 +420,21 @@ public class ProjectorSpotScreen extends ModularScreen {
     }
 
     private static int[] cellsOf(ProjectorStructure shown, int group) {
-        List<Integer> cells = new ArrayList<>();
-        for (int cell = 0; cell < shown.size; cell++) {
-            if (shown.choiceOf[cell] == group) cells.add(cell);
-        }
-        return cells.stream()
-            .mapToInt(Integer::intValue)
-            .toArray();
+        return matchingCells(shown, cell -> shown.choiceOf[cell] == group);
     }
 
     private static int[] channelCells(ProjectorStructure shown, String channel) {
-        List<Integer> cells = new ArrayList<>();
-        for (int cell = 0; cell < shown.size; cell++) {
+        return matchingCells(shown, cell -> {
             Choice choice = shown.choiceAt(cell);
-            if (choice != null && channel.equals(choice.channel())) cells.add(cell);
+            return choice != null && channel.equals(choice.channel());
+        });
+    }
+
+    private static int[] matchingCells(ProjectorStructure shown, IntPredicate match) {
+        IntArrayList cells = new IntArrayList();
+        for (int cell = 0; cell < shown.size; cell++) {
+            if (match.test(cell)) cells.add(cell);
         }
-        return cells.stream()
-            .mapToInt(Integer::intValue)
-            .toArray();
+        return cells.toIntArray();
     }
 }

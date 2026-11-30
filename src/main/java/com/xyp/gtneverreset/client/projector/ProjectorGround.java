@@ -62,7 +62,7 @@ public class ProjectorGround {
     }
 
     private static int scan(World world, Chunk chunk, int x, int z) {
-        int top = Math.min(255, chunk.getTopFilledSegment() + 15);
+        int top = Math.min(world.getHeight() - 1, chunk.getTopFilledSegment() + 15);
         for (int y = top; y >= 0; y--) {
             if (isGround(world, chunk.getBlock(x & 15, y, z & 15), x, y, z)) return y;
         }

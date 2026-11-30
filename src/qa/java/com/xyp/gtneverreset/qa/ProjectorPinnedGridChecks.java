@@ -117,7 +117,10 @@ public class ProjectorPinnedGridChecks {
             setup(player);
             stage = Stage.OPEN;
         } else if (stage == Stage.VERIFY_HUD && !serverSynced) {
-            serverSynced = hasEditedGrid(ProjectorPlan.read(player.getHeldItem()));
+            if (hasEditedGrid(ProjectorPlan.read(player.getHeldItem()))) {
+                player.worldObj.setBlock(x + 1, 12, z, Blocks.bedrock, 0, 3);
+                serverSynced = true;
+            }
         }
     }
 
@@ -277,6 +280,8 @@ public class ProjectorPinnedGridChecks {
                     var gui = fullGui();
                     if (gui == null) return;
                     require(hasEditedGrid(gui.working), "Reopened full GUI did not retain HUD grid edits");
+                    requireAction(gui, "clear_plan").onMousePressed(0);
+                    require(hasEditedGrid(gui.working), "One click cleared the projection plan");
                     selectPage(gui, ProjectorGui.BATCH);
                     captureAfterTick = ticks + 12;
                     stage = Stage.VERIFY_FULL_GUI;
@@ -328,6 +333,8 @@ public class ProjectorPinnedGridChecks {
                     if (gui == null) return;
                     var button = generationAction(gui, "undo_build");
                     if (button == null) return;
+                    button.onMousePressed(0);
+                    require(fullGui() == gui && !undoReceived, "Undo submitted before confirmation");
                     undoTick = ticks;
                     button.onMousePressed(0);
                     stage = Stage.OPEN_ACTIONS;
@@ -369,7 +376,11 @@ public class ProjectorPinnedGridChecks {
                 screenshot(mc, EDITOR_SCREENSHOT);
                 editorCaptured = true;
             } else if (stage == Stage.VERIFY_HUD && !hudCaptured && mc.currentScreen == null && serverSynced) {
-                if (!previewMatchesGrid()) return;
+                if (!previewMatchesGrid() || ProjectorClient.CHECK.kept != 1) return;
+                require(ProjectorClient.CHECK.wrong == 1, "Unbreakable obstruction was not counted as a mismatch");
+                require(
+                    ProjectorClient.CHECK.buildable() && !ProjectorClient.CHECK.hasOnlyKeptObstacles(),
+                    "One unbreakable obstruction suppressed the remaining buildable cells");
                 screenshot(mc, HUD_SCREENSHOT);
                 hudCaptured = true;
             } else if (stage == Stage.VERIFY_FULL_GUI && !fullCaptured && ticks >= captureAfterTick) {

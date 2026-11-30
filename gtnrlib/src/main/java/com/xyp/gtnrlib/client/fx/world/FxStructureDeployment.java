@@ -219,7 +219,7 @@ public final class FxStructureDeployment {
         return world.getTotalWorldTime() - bounds.startTick();
     }
 
-    private static void prepareStructureRendering(Minecraft minecraft) {
+    static void prepareStructureRendering(Minecraft minecraft) {
         minecraft.getTextureManager()
             .bindTexture(TextureMap.locationBlocksTexture);
         GL11.glEnable(GL11.GL_TEXTURE_2D);
@@ -356,7 +356,7 @@ public final class FxStructureDeployment {
         model.draw(0, 0, 0);
     }
 
-    private static void useTextureTint() {
+    static void useTextureTint() {
         GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL13.GL_COMBINE);
         GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_COMBINE_RGB, GL11.GL_REPLACE);
         GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE0_RGB, GL13.GL_CONSTANT);
@@ -368,7 +368,7 @@ public final class FxStructureDeployment {
         GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_OPERAND1_ALPHA, GL11.GL_SRC_ALPHA);
     }
 
-    private static void textureTint(float red, float green, float blue, float opacity) {
+    static void textureTint(float red, float green, float blue, float opacity) {
         COLOR.clear();
         COLOR.put(red)
             .put(green)

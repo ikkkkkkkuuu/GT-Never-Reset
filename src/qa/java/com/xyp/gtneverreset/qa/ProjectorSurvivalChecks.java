@@ -35,11 +35,14 @@ import com.cleanroommc.modularui.widget.WidgetTree;
 import com.gtnewhorizon.gtnhlib.util.map.ItemStackMap;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.client.projector.ProjectorClient;
+import com.xyp.gtneverreset.client.projector.ProjectorDeploymentRenderer;
 import com.xyp.gtneverreset.client.projector.ProjectorGui;
 import com.xyp.gtneverreset.common.gui.WirelessTerminalGuiHandler;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.*;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
+import com.xyp.gtnrlib.animation.StructureRemoval;
+import com.xyp.gtnrlib.client.fx.world.FxStructureRemoval;
 import com.xyp.gtnrlib.gui.widget.AE2Button;
 import com.xyp.gtnrlib.gui.widget.IconRowList;
 import com.xyp.gtnrlib.gui.widget.PageTabs;
@@ -100,7 +103,8 @@ public class ProjectorSurvivalChecks {
         BATCH,
         RETRY,
         LOOK,
-        DISMANTLE
+        DISMANTLE,
+        REMOVAL_EFFECT
     }
 
     private volatile Stage stage = Stage.SETUP;
@@ -108,6 +112,7 @@ public class ProjectorSurvivalChecks {
     private volatile int built, shortCount;
     private volatile boolean done;
     private boolean launched, waiting, selectedMaterials;
+    private boolean removalPrecompiled, removalScreenshot;
     private volatile boolean stockChecked;
     private final boolean crossDimension = Boolean.getBoolean("gtnr.projector.crossDimensionQa");
     private final boolean crossDimensionBaseline = Boolean.getBoolean("gtnr.projector.crossDimensionBaseline");
@@ -179,6 +184,14 @@ public class ProjectorSurvivalChecks {
             }
             return;
         }
+        if (stage == Stage.DISMANTLE || stage == Stage.REMOVAL_EFFECT) {
+            try {
+                checkRemovalEffect(mc);
+            } catch (Throwable failure) {
+                finish(failure);
+            }
+            return;
+        }
         if ((stage == Stage.STOCK || stage == Stage.STOCK_CHANGED
             || stage == Stage.CROSS_PREVIEW
             || stage == Stage.MATERIAL_CRAFTING) && !stockChecked) {
@@ -198,10 +211,14 @@ public class ProjectorSurvivalChecks {
                     selectedMaterials = true;
                     return;
                 }
-                var method = ProjectorGui.class.getDeclaredMethod("materialRows");
+                var materialTabField = ProjectorGui.class.getDeclaredField("materialTab");
+                materialTabField.setAccessible(true);
+                var materialTab = materialTabField.get(gui);
+                var method = materialTab.getClass()
+                    .getDeclaredMethod("materialRows");
                 method.setAccessible(true);
                 @SuppressWarnings("unchecked")
-                var rows = (List<IconRowList.Row>) method.invoke(gui);
+                var rows = (List<IconRowList.Row>) method.invoke(materialTab);
                 if (rows.size() != 5) return;
                 if (stage == Stage.MATERIAL_CRAFTING) {
                     materialCrafting.checkClient(gui, rows);
@@ -512,7 +529,7 @@ public class ProjectorSurvivalChecks {
                         "the completed two-copy projection must stay locked for the retry");
                     request(p, true);
                 }
-                case LOOK -> {}
+                case LOOK, REMOVAL_EFFECT -> {}
                 case DISMANTLE -> {
                     var draft = checkedBatch(p);
                     draft.batch.setAdditional(ForgeDirection.SOUTH, 0);
@@ -873,7 +890,7 @@ public class ProjectorSurvivalChecks {
                 require(
                     ((IAEItemPowerStorage) terminal.getItem()).getAECurrentPower(terminal) < chargeBefore,
                     "dismantling did not use the wireless terminal");
-                finish(null);
+                stage = Stage.REMOVAL_EFFECT;
             }
             default -> throw new AssertionError(stage);
         }
@@ -881,6 +898,51 @@ public class ProjectorSurvivalChecks {
 
     private static int blastFurnaceId() {
         return ProjectorMachines.idOf(ItemList.Machine_Multi_BlastFurnace.get(1));
+    }
+
+    private void checkRemovalEffect(Minecraft minecraft) throws Exception {
+        var activeField = ProjectorDeploymentRenderer.class.getDeclaredField("REMOVALS");
+        activeField.setAccessible(true);
+        var active = (Map<?, ?>) activeField.get(null);
+        if (active.isEmpty()) {
+            if (stage == Stage.REMOVAL_EFFECT) {
+                require(removalPrecompiled, "removal mesh did not precompile before opening");
+                require(removalScreenshot, "the prepared removal effect was not rendered");
+                finish(null);
+            }
+            return;
+        }
+        var effect = (FxStructureRemoval) active.values()
+            .iterator()
+            .next();
+        var removalField = FxStructureRemoval.class.getDeclaredField("removal");
+        removalField.setAccessible(true);
+        var removal = (StructureRemoval) removalField.get(effect);
+        var preparedField = FxStructureRemoval.class.getDeclaredField("prepared");
+        preparedField.setAccessible(true);
+        long tick = minecraft.theWorld.getTotalWorldTime();
+        if (!removalPrecompiled && tick < removal.startTick() && preparedField.getBoolean(effect)) {
+            var capturedField = FxStructureRemoval.class.getDeclaredField("captured");
+            capturedField.setAccessible(true);
+            require(capturedField.getInt(effect) == 56, "removal must capture the 56 actual world blocks");
+            require(!minecraft.theWorld.isAirBlock(x, y, z), "the controller vanished before the opening");
+            removalPrecompiled = true;
+        }
+
+        var player = minecraft.thePlayer;
+        double dx = x + 1.5 - player.posX, dz = z + 1.5 - player.posZ;
+        double dy = y + 2.5 - player.posY - player.getEyeHeight();
+        player.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        player.rotationPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+        if (!removalScreenshot && tick >= removal.removalTick() + 7 && minecraft.theWorld.isAirBlock(x, y, z)) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(
+                new java.io.File("."),
+                "projector-removal-effect.png",
+                minecraft.displayWidth,
+                minecraft.displayHeight,
+                minecraft.getFramebuffer());
+            removalScreenshot = true;
+        }
     }
 
     private void putHeat(EntityPlayerMP player, int wx, int wy, int wz) {
