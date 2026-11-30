@@ -21,6 +21,7 @@ import com.xyp.gtneverreset.common.item.items.PermanentMagnetRing;
 import com.xyp.gtneverreset.common.item.items.StableEndCrystalItem;
 import com.xyp.gtneverreset.common.item.items.VeinMiningPickaxe;
 import com.xyp.gtneverreset.common.item.items.WildcardPatternItem;
+import com.xyp.gtneverreset.common.item.items.WirelessComputationCard;
 import com.xyp.gtneverreset.common.item.items.WirelessFrequencyCard;
 import com.xyp.gtneverreset.common.item.items.WirelessPowerCard;
 import com.xyp.gtneverreset.common.machine.packaged.AssemblyLineAdapter;
@@ -77,6 +78,7 @@ public final class ItemLoader {
     public static final ItemWirelessDualInterfaceTerminal wirelessDualInterfaceTerminal = new ItemWirelessDualInterfaceTerminal();
     public static final WirelessFrequencyCard wirelessFrequencyCard = new WirelessFrequencyCard();
     public static final WirelessPowerCard wirelessPowerCard = new WirelessPowerCard();
+    public static final WirelessComputationCard wirelessComputationCard = new WirelessComputationCard();
     public static final WildcardPatternItem wildcardPattern = new WildcardPatternItem();
     public static final ItemAdvancedIOBus advancedIOBus = new ItemAdvancedIOBus();
     public static final ItemStockIOInterface stockIOInterface = new ItemStockIOInterface();
@@ -133,6 +135,8 @@ public final class ItemLoader {
         GTNRItemList.WirelessFrequencyCard.set(wirelessFrequencyCard);
         GameRegistry.registerItem(wirelessPowerCard, "wireless_power_card");
         GTNRItemList.WirelessPowerCard.set(wirelessPowerCard);
+        GameRegistry.registerItem(wirelessComputationCard, WirelessComputationCard.REGISTRY_NAME);
+        GTNRItemList.WirelessComputationCard.set(wirelessComputationCard);
         GameRegistry.registerItem(wildcardPattern, WildcardPatternItem.ITEM_NAME);
         GTNRItemList.WildcardPattern.set(wildcardPattern);
         GameRegistry.registerItem(advancedIOBus, ItemAdvancedIOBus.REGISTRY_NAME);
