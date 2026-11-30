@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.item.items;
 
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
@@ -17,9 +18,13 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.gtnewhorizon.gtnhlib.item.ItemStackNBT;
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 import com.xyp.gtneverreset.common.gui.WirelessComputationCardGui;
+import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
 import com.xyp.gtneverreset.common.wireless.WirelessComputationNetwork;
+import com.xyp.gtneverreset.common.wireless.WirelessComputationNetwork.SourceAccess;
+import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -28,6 +33,7 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class WirelessComputationCard extends Item implements IGuiHolder<PlayerInventoryGuiData> {
 
     public static final String REGISTRY_NAME = "wireless_computation_card";
+    private static final String SOURCE_KEY = "computationSource";
 
     public WirelessComputationCard() {
         // #tr item.gtneverreset.wireless_computation_card.name
@@ -64,17 +70,28 @@ public final class WirelessComputationCard extends Item implements IGuiHolder<Pl
             // # You can only connect optical connectors you own and can access.
             // # zh_CN 只能连接你拥有且有权操作的光学接口。
             player.addChatMessage(new ChatComponentTranslation("gtnr.computation.card.denied"));
-        } else if (network.toggle(tile, owner)) {
-            // #tr gtnr.computation.card.connected
-            // # Optical connector joined your wireless computation network.
-            // # zh_CN 光学接口已接入你的无线算力网络。
-            player.addChatMessage(new ChatComponentTranslation("gtnr.computation.card.connected"));
-        } else {
-            // #tr gtnr.computation.card.disconnected
-            // # Optical connector disconnected from wireless computation.
-            // # zh_CN 光学接口已断开无线算力网络。
-            player.addChatMessage(new ChatComponentTranslation("gtnr.computation.card.disconnected"));
-        }
+        } else if (!WirelessComputationNetwork.isBound(tile)
+            && network.activeSource(owner, selectedSource(stack)) == null) {
+                // #tr gtnr.computation.card.source_denied
+                // # Your selected computation source requires approval. Choose an authorized source to connect.
+                // # zh_CN 所选算力源需要授权。请选择已获授权的算力源后再接入。
+                player.addChatMessage(new ChatComponentTranslation("gtnr.computation.card.source_denied"));
+            } else if (network.toggle(tile, owner, selectedSource(stack))) {
+                // #tr gtnr.computation.card.connected
+                // # Optical connector connected to %s's computation source.
+                // # zh_CN 光学接口已接入 %s 的算力源。
+                var source = network.activeSource(owner, selectedSource(stack));
+                var names = WirelessPowerSavedData.get();
+                player.addChatMessage(
+                    new ChatComponentTranslation(
+                        "gtnr.computation.card.connected",
+                        names == null ? player.getCommandSenderName() : names.name(source)));
+            } else {
+                // #tr gtnr.computation.card.disconnected
+                // # Optical connector disconnected from wireless computation.
+                // # zh_CN 光学接口已断开无线算力网络。
+                player.addChatMessage(new ChatComponentTranslation("gtnr.computation.card.disconnected"));
+            }
         return true;
     }
 
@@ -87,6 +104,24 @@ public final class WirelessComputationCard extends Item implements IGuiHolder<Pl
                     .openFromMainHand(player);
         }
         return stack;
+    }
+
+    public static UUID selectedSource(ItemStack card) {
+        return WirelessPowerSavedData.uuid(card.getTagCompound(), SOURCE_KEY);
+    }
+
+    public static boolean selectSource(ItemStack card, EntityPlayer player, UUID source) {
+        if (player.worldObj.isRemote) return false;
+        var network = WirelessComputationNetwork.get();
+        UUID owner = player.getUniqueID();
+        if (network == null || network.sourceAccess(owner, source) != SourceAccess.AUTHORIZED) return false;
+        if (source.equals(network.teamSource(owner))) {
+            if (card.getTagCompound() != null) card.getTagCompound()
+                .removeTag(SOURCE_KEY);
+        } else ItemStackNBT.get(card)
+            .setString(SOURCE_KEY, source.toString());
+        WirelessCardInventory.sync(player, card);
+        return true;
     }
 
     @Override

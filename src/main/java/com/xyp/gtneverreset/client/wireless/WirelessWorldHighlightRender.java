@@ -48,6 +48,12 @@ public class WirelessWorldHighlightRender {
     private static Arrival arrival;
 
     public static void show(Minecraft mc, NBTTagList positions) {
+        boolean focus = mc.thePlayer != null && (mc.thePlayer.openContainer instanceof WirelessCardContainer
+            || mc.thePlayer.openContainer instanceof WirelessPowerCardContainer);
+        show(mc, positions, focus);
+    }
+
+    public static void show(Minecraft mc, NBTTagList positions, boolean focus) {
         if (mc.theWorld == null) return;
         arrival = null;
         List<Position> targets = new ArrayList<>();
@@ -62,9 +68,7 @@ public class WirelessWorldHighlightRender {
                 .distinct()
                 .collect(Collectors.toList()),
             Minecraft.getSystemTime() + DURATION_MS);
-        if (!targets.isEmpty() && mc.thePlayer != null
-            && (mc.thePlayer.openContainer instanceof WirelessCardContainer
-                || mc.thePlayer.openContainer instanceof WirelessPowerCardContainer)) {
+        if (focus && !targets.isEmpty() && mc.thePlayer != null) {
             // Use the same eye position as vanilla ray tracing (including the 1.7.10 client player offset).
             var player = mc.thePlayer;
             var eyes = player.getPosition(1.0F);
