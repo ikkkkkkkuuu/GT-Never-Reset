@@ -68,7 +68,6 @@ public enum GTNRItemList implements IItemContainer {
     MegaElectricBlastFurnace,
     UniversalJointFactory,
     HadronCatalyticRefinery,
-    CatalyticReformer,
     QuantumComputer,
     AssemblerMatrix,
     SingularityDataHub,
@@ -78,6 +77,7 @@ public enum GTNRItemList implements IItemContainer {
     PetrochemicalPlant,
     PlatinumProcessingPlant,
     GtlQuantumComputer,
+    WoodChemicalPlant,
 
     SuperMTEHatchCraftingInputME,
     CircuitMEPatternBuffer,

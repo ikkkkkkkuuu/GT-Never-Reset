@@ -7,7 +7,6 @@ import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
-import com.xyp.gtneverreset.common.machine.multiblock.CatalyticReformerController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
@@ -25,6 +24,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.StarCoreStripper;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
+import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.text.AnimatedText;
@@ -108,15 +108,6 @@ public final class MultiblockLoader {
                 GTNRMachineID.HadronCatalyticRefinery.id,
                 "gtneverreset.hadron_catalytic_refinery",
                 StatCollector.translateToLocal("gtnr.machine.hadron_catalytic_refinery.name")));
-        // #tr gtnr.machine.catalytic_reformer.name
-        // # Catalytic Reformer
-        // # zh_CN 催化重整机
-        register(
-            GTNRItemList.CatalyticReformer,
-            new CatalyticReformerController(
-                GTNRMachineID.CatalyticReformer.id,
-                "gtneverreset.catalytic_reformer",
-                StatCollector.translateToLocal("gtnr.machine.catalytic_reformer.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂
@@ -126,6 +117,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.PetrochemicalPlant.id,
                 "gtneverreset.petrochemical_plant",
                 StatCollector.translateToLocal("gtnr.machine.petrochemical_plant.name")));
+        // #tr gtnr.machine.wood_chemical_plant.name
+        // # Wood Chemical Plant
+        // # zh_CN 木化工厂
+        register(
+            GTNRItemList.WoodChemicalPlant,
+            new WoodChemicalPlantController(
+                GTNRMachineID.WoodChemicalPlant.id,
+                "gtneverreset.wood_chemical_plant",
+                StatCollector.translateToLocal("gtnr.machine.wood_chemical_plant.name")));
         // #tr gtnr.machine.platinum_processing_plant.name
         // # Platinum Gate
         // # zh_CN 铂德之门

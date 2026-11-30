@@ -32,13 +32,14 @@ public enum GTNRMachineID {
     AssemblySatelliteMkIV(29426),
     LightHunterSpaceStation(29427),
     MegaElectricBlastFurnace(29428),
-    CatalyticReformer(29429),
+    // 29429 已停用，为旧存档保留。
     LargeSteelKiln(29430),
     LargeFragmentWorldCollector(29431),
     PetrochemicalPlant(29432),
     PlatinumProcessingPlant(29433),
     GtlQuantumComputer(29434),
-    // 预留：29435–29499（65 个）。
+    WoodChemicalPlant(29435),
+    // 预留：29436–29499（64 个）。
     // endregion
 
     // region 舱室

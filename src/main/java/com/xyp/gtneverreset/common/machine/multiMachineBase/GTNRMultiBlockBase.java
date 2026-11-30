@@ -326,9 +326,10 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             paused = !doRandomMaintenanceDamage() || !onRunningTick(getControllerSlot())
                 || !polluteEnvironment(getPollutionPerTick(getControllerSlot()));
             if (!paused) {
+                int progress = getRecipeThreadProgressPerTick();
                 for (RecipeThreadTask task : threadTasks.values()) {
                     if (task.getThread() >= total || task.isFinished()) continue;
-                    task.advance();
+                    task.advance(progress);
                     if (task.isFinished()) {
                         onRecipeThreadFinished();
                         releasedPower |= task.getEUt() > 0;
@@ -374,6 +375,11 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (getIdealStatus() <= getRepairStatus()) accelerateRecipeThreads(total, inputPower);
         }
         updateThreadDisplay();
+    }
+
+    /** Called once per active machine tick after power and pollution checks. */
+    protected int getRecipeThreadProgressPerTick() {
+        return 1;
     }
 
     /** Called once when processing reaches its final tick, even if outputs are still waiting for space. */

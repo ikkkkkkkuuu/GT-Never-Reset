@@ -1,11 +1,11 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
 import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
-import static com.gtnewhorizon.structurelib.structure.StructureUtility.isAir;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static gregtech.api.enums.HatchElement.Energy;
 import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.Maintenance;
+import static gregtech.api.enums.HatchElement.Muffler;
 import static gregtech.api.enums.HatchElement.OutputBus;
 import static gregtech.api.enums.HatchElement.OutputHatch;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_DISTILLATION_TOWER;
@@ -14,6 +14,7 @@ import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,6 @@ import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructa
 import com.gtnewhorizon.structurelib.alignment.enumerable.Flip;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Rotation;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
-import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.common.crafting.PetrochemicalFluidBuffer;
@@ -78,35 +78,41 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     implements ISurvivalConstructable, ICasingTextureProvider {
 
     private static final String STRUCTURE_PIECE = "main";
-    private static final int HORIZONTAL_OFFSET = 4, VERTICAL_OFFSET = 10, DEPTH_OFFSET = 0;
+    private static final int HORIZONTAL_OFFSET = 7, VERTICAL_OFFSET = 12, DEPTH_OFFSET = 0;
+    private static final int MUFFLER_COUNT = 3;
     private static final int RECIPE_THREADS = 5;
     private static final int CUPRONICKEL_CRACKING_DISCOUNT_PERCENT = 10;
     private static final int COAL_TAR_STATION = 0;
     private static final Casings CASING = Casings.CleanStainlessSteelMachineCasing;
-    private static final Casings REACTOR_CASING = Casings.ChemicallyInertMachineCasing;
     private static final String BUFFER_NBT_KEY = "petrochemicalIntermediates";
 
     private static IStructureDefinition<PetrochemicalPlantController> createStructure() {
+        int texture = CASING.getTextureId();
         return StructureDefinition.<PetrochemicalPlantController>builder()
             .addShape(STRUCTURE_PIECE, transpose(MultiblockStructureLoader.load("petrochemical_plant")))
-            .addElement('B', Casings.Firebricks.asElement())
-            .addElement('S', CASING.asElement())
-            .addElement('A', hatchOrCasing(CASING, 1))
-            .addElement('C', REACTOR_CASING.asElement())
-            .addElement('R', hatchOrCasing(REACTOR_CASING, 2))
-            .addElement('P', Casings.SteelPipeCasing.asElement())
-            .addElement('T', Casings.PTFEPipeCasing.asElement())
-            .addElement('K', Casings.CupronickelCoilBlock.asElement())
-            .addElement('#', isAir())
+            .addElement(
+                'A',
+                buildHatchAdder(PetrochemicalPlantController.class)
+                    .atLeast(InputHatch, OutputHatch, OutputBus, Energy, Maintenance)
+                    .casingIndex(texture)
+                    .hint(1)
+                    .buildAndChain(CASING.asElement()))
+            .addElement('B', CASING.asElement())
+            .addElement('C', Casings.AirFilterVentCasing.asElement())
+            .addElement('D', Casings.CupronickelCoilBlock.asElement())
+            .addElement('F', Casings.HermeticCasing3.asElement())
+            .addElement('G', Casings.SteelPipeCasing.asElement())
+            .addElement(
+                'H',
+                buildHatchAdder(PetrochemicalPlantController.class)
+                    .atLeastList(Collections.nCopies(MUFFLER_COUNT, Muffler))
+                    .casingIndex(texture)
+                    .hint(2)
+                    .exclusive()
+                    .build())
+            .addElement('I', Casings.PTFEPipeCasing.asElement())
+            .addElement('K', Casings.ChemicallyInertMachineCasing.asElement())
             .build();
-    }
-
-    private static IStructureElement<PetrochemicalPlantController> hatchOrCasing(Casings casing, int hint) {
-        return buildHatchAdder(PetrochemicalPlantController.class)
-            .atLeast(InputHatch, OutputHatch, OutputBus, Energy, Maintenance)
-            .casingIndex(casing.getTextureId())
-            .hint(hint)
-            .buildAndChain(casing.asElement());
     }
 
     private final PetrochemicalFluidBuffer intermediates = new PetrochemicalFluidBuffer();
@@ -160,6 +166,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
         checkHatchMin(errors, OutputHatch, 1);
         checkHatchRange(errors, Energy, 1, 2);
         checkHatchRange(errors, Maintenance, shouldCheckMaintenance() ? 1 : 0, 1);
+        checkHatchRange(errors, Muffler, MUFFLER_COUNT, MUFFLER_COUNT);
     }
 
     @Override
