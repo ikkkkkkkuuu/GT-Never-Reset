@@ -89,6 +89,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                     "gregtech.SteamFurnaceSpeedMixin",
                     "gregtech.ScannerSpeedMixin",
                     "gregtech.AssemblyLineSpeedMixin",
+                    "gregtech.NanochipModuleSpeedMixin",
                     "gregtech.PurificationPlantSpeedMixin",
                     "gregtech.ExtremeEntityCrusherSpeedMixin",
                     "gregtech.ThermalBoilerSpeedMixin",
