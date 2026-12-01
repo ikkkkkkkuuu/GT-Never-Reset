@@ -71,6 +71,7 @@ public final class RecipeLoader implements IContentLoader {
     }
 
     public static void registerLateRecipes() {
+        BenderRecipes.registerImplosionRecipes();
         ExtruderRecipes.register();
         OreProcessingRecipes.registerExternalRecipes();
         ModernNonCellRecipes.registerLateRecipes();
