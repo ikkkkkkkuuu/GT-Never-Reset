@@ -127,6 +127,9 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             }
             if (!loadedMods.contains(ModList.ModIds.AE2_CONVENIENCE_FEATURES)) {
                 mixins.add("appliedenergistics2.CraftingCompletionMixin");
+                if (loadedMods.contains(ModList.NeoEcoAEExtension.ID)) {
+                    mixins.add("neoecoae.NeoEcoCraftingCompletionMixin");
+                }
             }
             if (loadedMods.contains(ModList.ModIds.MATTER_MANIPULATOR)) {
                 mixins.addAll(
