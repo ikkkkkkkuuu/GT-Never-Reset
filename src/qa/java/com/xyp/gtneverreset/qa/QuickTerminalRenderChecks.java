@@ -54,6 +54,7 @@ import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
@@ -78,6 +79,7 @@ import appeng.api.features.IWirelessTermHandler;
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.implementations.tiles.IWirelessAccessPoint;
+import appeng.api.networking.IGridConnection;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ITerminalHost;
@@ -180,6 +182,7 @@ public final class QuickTerminalRenderChecks {
     private BaseMetaTileEntity recipePoolBlastFurnace;
     private MTEHatchCraftingInputME recipePoolPatternBus;
     private final List<CrossRecipeMEPatternBuffer> namedChambers = new ArrayList<>();
+    private final List<CrossRecipeMEPatternBuffer> hadronChambers = new ArrayList<>();
     private ItemStack namedRoutingPattern;
     private String exactChamberName;
     private int expectedUploadZ;
@@ -842,6 +845,10 @@ public final class QuickTerminalRenderChecks {
     }
 
     private static ItemStack processingPattern(ItemStack output, IAEStack<?>... ingredients) {
+        return processingPattern(AEItemStack.create(output), ingredients);
+    }
+
+    private static ItemStack processingPattern(IAEStack<?> output, IAEStack<?>... ingredients) {
         ItemStack pattern = AEApi.instance()
             .definitions()
             .items()
@@ -852,9 +859,7 @@ public final class QuickTerminalRenderChecks {
         var inputs = new NBTTagList();
         for (var ingredient : ingredients) inputs.appendTag(ingredient.toNBTGeneric());
         var outputs = new NBTTagList();
-        outputs.appendTag(
-            AEItemStack.create(output)
-                .toNBTGeneric());
+        outputs.appendTag(output.toNBTGeneric());
         tag.setTag("in", inputs);
         tag.setTag("out", outputs);
         pattern.setTagCompound(tag);
@@ -1628,7 +1633,7 @@ public final class QuickTerminalRenderChecks {
                 recipePoolFixtureStep = 16;
             }
             case 16 -> {
-                if (!connectNamedChambers()) return;
+                if (!connectRoutingChambers(namedChambers)) return;
                 var setup = PatternContents.of(namedRoutingPattern, player.worldObj)
                     .virtualSetup();
                 String key = RememberedChoices.key(RecipeMaps.maceratorRecipes.unlocalizedName, setup, null);
@@ -1675,6 +1680,41 @@ public final class QuickTerminalRenderChecks {
                     "assembler-configured Joint Factory chamber");
                 assertRememberedUpload(player, namedChambers.get(2));
                 recipePoolFixtureStep = 24;
+            }
+            case 25 -> {
+                buildHadronRoutingFixture(player);
+                networkTicks = 0;
+                recipePoolFixtureStep = 26;
+            }
+            case 26 -> {
+                if (!connectRoutingChambers(hadronChambers)) return;
+                String pool = RecipeMaps.fluidExtractionRecipes.unlocalizedName;
+                expectedUploadedPattern = fluidExtractionPattern();
+                var setup = PatternContents.of(expectedUploadedPattern, player.worldObj)
+                    .virtualSetup();
+                RememberedChoices.remember(player, RememberedChoices.key(pool, setup, null), hadronChambers.get(1));
+                terminalPatterns.setInventorySlotContents(1, expectedUploadedPattern.copy());
+                container.detectAndSendChanges();
+                recipePoolFixtureStep = 27;
+            }
+            case 28 -> {
+                if (terminalPatterns.getStackInSlot(1) != null) return;
+                assertPatternInventory(
+                    hadronChambers.get(0)
+                        .getPatterns(),
+                    expectedUploadedPattern,
+                    "Hadron Fluid Extraction chamber");
+                assertPatternInventory(
+                    hadronChambers.get(1)
+                        .getPatterns(),
+                    null,
+                    "Hadron Autoclave chamber");
+                assertPatternInventory(
+                    hadronChambers.get(2)
+                        .getPatterns(),
+                    null,
+                    "Hadron unnamed-pool chamber");
+                recipePoolFixtureStep = 29;
             }
         }
     }
@@ -1754,11 +1794,83 @@ public final class QuickTerminalRenderChecks {
         return tile;
     }
 
-    private boolean connectNamedChambers() throws Exception {
+    private void buildHadronRoutingFixture(EntityPlayerMP player) {
+        // The named factory is already verified. Free its synthetic ME links without breaking its structure.
+        var connections = new ArrayList<IGridConnection>();
+        for (var chamber : namedChambers) chamber.getProxy()
+            .getNode()
+            .getConnections()
+            .forEach(connections::add);
+        connections.forEach(IGridConnection::destroy);
+
+        int x = recipePoolAccess.xCoord + 40;
+        int y = 80;
+        int z = recipePoolAccess.zCoord + 12;
+        var controller = placeFactoryPart(player, x, y, z, GTNRItemList.HadronCatalyticRefinery.get(1));
+        controller.disableWorking();
+        var refinery = (HadronCatalyticRefinery) controller.getMetaTileEntity();
+        refinery.fixAllIssues();
+        refinery.construct(new ItemStack(Items.stick), false);
+        var energy = placeFactoryPart(player, x - 3, y, z, ItemList.Hatch_Energy_HV.get(1));
+        placeFactoryPart(player, x - 2, y, z, ItemList.Hatch_Output_LV.get(1));
+        placeFactoryPart(player, x - 1, y, z, ItemList.Hatch_Maintenance.get(1));
+        for (int offset = 1; offset <= 3; offset++) {
+            var tile = placeFactoryPart(player, x + offset, y, z, GTNRItemList.CrossRecipeMEPatternBuffer.get(1));
+            hadronChambers.add((CrossRecipeMEPatternBuffer) tile.getMetaTileEntity());
+        }
+        int mode = refinery.getAvailableRecipeMaps()
+            .indexOf(RecipeMaps.autoclaveRecipes);
+        if (mode < 0) throw new AssertionError("the Hadron refinery has no Autoclave mode");
+        refinery.setMachineMode(mode);
+        if (!refinery.checkStructure(true, controller) || refinery.getRecipeMap() != RecipeMaps.autoclaveRecipes
+            || !refinery.mDualInputHatches.containsAll(hadronChambers)) {
+            throw new AssertionError("the Hadron refinery did not form with its cross-recipe chambers");
+        }
+        hadronChambers.get(0)
+            .setTerminalRecipeMap(RecipeMaps.fluidExtractionRecipes.unlocalizedName);
+        hadronChambers.get(0)
+            .setCustomName("QA Hadron Extractor");
+        hadronChambers.get(1)
+            .setTerminalRecipeMap(RecipeMaps.autoclaveRecipes.unlocalizedName);
+        hadronChambers.get(1)
+            .setCustomName(
+                StatCollector
+                    .translateToLocal(RecipeMaps.fluidExtractionRecipes.getDefaultRecipeCategory().unlocalizedName));
+        hadronChambers.get(2)
+            .setCustomName("QA Hadron Unset");
+        if (!RecipeMaps.autoclaveRecipes.unlocalizedName.equals(
+            hadronChambers.get(1)
+                .getAssignedTerminalRecipeMap())) {
+            throw new AssertionError("the Hadron mismatched chamber was not assigned");
+        }
+        energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
+    }
+
+    private static ItemStack fluidExtractionPattern() {
+        var recipe = RecipeMaps.fluidExtractionRecipes.getAllRecipes()
+            .stream()
+            .filter(
+                candidate -> candidate.mEUt > 0 && candidate.mEUt <= GTValues.V[VoltageIndex.HV]
+                    && candidate.mInputs.length == 1
+                    && candidate.mInputs[0] != null
+                    && candidate.mInputs[0].stackSize > 0
+                    && candidate.mFluidInputs.length == 0
+                    && candidate.mOutputs.length == 0
+                    && candidate.mFluidOutputs.length == 1)
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("no deterministic fluid-only Fluid Extraction test recipe"));
+        ItemStack pattern = processingPattern(
+            AEFluidStack.create(recipe.mFluidOutputs[0]),
+            AEItemStack.create(recipe.mInputs[0]));
+        PatternRecipeMap.write(pattern, RecipeMaps.fluidExtractionRecipes.unlocalizedName);
+        return pattern;
+    }
+
+    private boolean connectRoutingChambers(List<CrossRecipeMEPatternBuffer> chambers) throws Exception {
         if (++networkTicks > 300)
-            throw new AssertionError("named Joint Factory hatches did not connect to the QA grid");
+            throw new AssertionError("the cross-recipe fixture hatches did not connect to the QA grid");
         var anchor = recipePoolAccess.getActionableNode();
-        for (var chamber : namedChambers) {
+        for (var chamber : chambers) {
             var node = chamber.getProxy()
                 .getNode();
             if (node == null || node.getGrid() == null) return false;
@@ -2373,12 +2485,53 @@ public final class QuickTerminalRenderChecks {
                 if (recipePoolFixtureStep != 24 || patterns.getStackInSlot(1) != null || results == null) return;
                 assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
                 assertEmbeddedPattern(terminal, namedChambers.get(2), expectedUploadedPattern);
+                recipePoolFixtureStep = 25;
+            }
+            case 25 -> {
+                if (recipePoolFixtureStep != 27 || !sidebarCurrent
+                    || !RecipeMaps.fluidExtractionRecipes.unlocalizedName.equals(results.poolId())) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                assertHadronRouting(results);
+            }
+            case 26 -> {
+                screenshot("recipe-pool-hadron-fluid-extraction");
+                interfaceListBeforeRouting = embeddedInterfaceList(terminal);
+                var target = hadronChambers.get(0)
+                    .getLocation();
+                int index = machineIndexAt(results, target.x, target.y, target.z);
+                recipePoolFixtureStep = 28;
+                clickPanelRow(terminal, panel, click, index);
+            }
+            case 27 -> {
+                if (recipePoolFixtureStep != 29 || patterns.getStackInSlot(1) != null || results == null) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+                assertEmbeddedPattern(terminal, hadronChambers.get(0), expectedUploadedPattern);
                 System.out.println(
-                    "[quick-terminal-render-qa] PASS routing, live slots, duplicate extraction, cards, chamber pool filtering, and Advanced Heat Exchanger upload");
+                    "[quick-terminal-render-qa] PASS Joint Factory and Hadron cross-recipe chamber filtering and uploads");
                 finish(null);
             }
         }
         step++;
+    }
+
+    private void assertHadronRouting(RecipePoolMatches results) {
+        var wrong = hadronChambers.get(1)
+            .getLocation();
+        if (results.machines()
+            .stream()
+            .anyMatch(row -> row.x() == wrong.x && row.y() == wrong.y && row.z() == wrong.z)) {
+            throw new AssertionError("the Autoclave-assigned Hadron chamber appeared for Fluid Extraction");
+        }
+        for (int index : new int[] { 0, 2 }) {
+            var location = hadronChambers.get(index)
+                .getLocation();
+            var row = results.machines()
+                .get(machineIndexAt(results, location.x, location.y, location.z));
+            if (!row.available() || (row.flags() & ProviderScore.SETUP_FITS) == 0) {
+                throw new AssertionError("Hadron Fluid Extraction candidate was not usable: " + row);
+            }
+            assertIconAndVoltage(row, GTNRItemList.HadronCatalyticRefinery.get(1), VoltageIndex.HV);
+        }
     }
 
     private static void checkUploadToolbarBeforeEncode(QuickEncodingTerminalGui terminal, Method click)
