@@ -77,17 +77,14 @@ public final class CraftingTableRecipes {
         registerPackagedRecipes();
         registerWirelessTerminalRecipes(GTNRItemList.WirelessDualInterfaceTerminal.get(1));
         registerWirelessFrequencyCardRecipes();
-        GameRegistry.addShapelessRecipe(
+        GTModHandler.addShapelessCraftingRecipe(
             GTNRItemList.WirelessPowerCard.get(1),
-            AEApi.instance()
+            new Object[] { AEApi.instance()
                 .definitions()
                 .materials()
                 .advCard()
                 .maybeStack(1)
-                .get(),
-            ItemList.Sensor_LV.get(1),
-            ItemList.Emitter_LV.get(1),
-            ItemList.Circuit_Basic.get(1));
+                .get(), ItemList.Sensor_LV.get(1), ItemList.Emitter_LV.get(1), OrePrefixes.circuit.get(Materials.LV) });
         GTModHandler.addShapelessCraftingRecipe(
             GTNRItemList.WirelessComputationCard.get(1),
             new Object[] { GTNRItemList.WirelessPowerCard.get(1), ItemList.Sensor_ZPM.get(1),
