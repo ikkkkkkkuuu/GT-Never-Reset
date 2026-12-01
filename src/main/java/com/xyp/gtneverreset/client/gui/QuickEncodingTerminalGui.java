@@ -64,6 +64,7 @@ import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.compat.ae2conveniencefeatures.AE2ConvenienceCompletion;
 import com.xyp.gtneverreset.compat.nei.NeiCraftingFluid;
 import com.xyp.gtneverreset.compat.nei.QuickTerminalRecipeTransferHandler;
+import com.xyp.gtneverreset.compat.tenkeitech.TenkeiTechTerminalCompat;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.config.ClientConfig.WirelessTerminal.PanelLayout;
 import com.xyp.gtneverreset.loader.ConfigLoader;
@@ -271,6 +272,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         int oldLeft = guiLeft;
         int oldTop = guiTop;
         List<GuiButton> nativeButtons = new ArrayList<>(buttonList);
+        if (ModList.TenkeiTech.isModLoaded()) TenkeiTechTerminalCompat.removeNeeSettingsButton(this, nativeButtons);
         if (patternContainer.getTarget() instanceof ICustomButtonProvider provider
             && provider.getDataObject() instanceof WirelessTerminalMagnetGui magnet) {
             nativeButtons.removeIf(magnet::ownsButton);
