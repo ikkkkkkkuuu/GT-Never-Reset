@@ -16,7 +16,6 @@ import net.minecraft.util.IChatComponent;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
-import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
 import com.xyp.gtneverreset.common.me.routing.ae2.ProviderCompat;
@@ -74,7 +73,7 @@ public final class ProviderScorer {
             return s;
         }
         MachineModes modes = MachineLocator.recipeMapsFed(view);
-        RecipeMap<?> chamberMap = assignedFactoryPool(view, modes);
+        RecipeMap<?> chamberMap = assignedChamberPool(view, modes);
         s.chamberPoolRestricted = chamberMap != null;
         if (modes.isEmpty()) {
             s.feedsUnformedMultiblock = MachineLocator.feedsUnformedMultiblock(view);
@@ -128,16 +127,17 @@ public final class ProviderScorer {
         return s;
     }
 
-    private static RecipeMap<?> assignedFactoryPool(IInterfaceViewable view, MachineModes modes) {
+    private static RecipeMap<?> assignedChamberPool(IInterfaceViewable view, MachineModes modes) {
         if (!(view instanceof CrossRecipeMEPatternBuffer chamber)) return null;
         RecipeMap<?> assigned = PatternRecipeMap.resolve(chamber.getAssignedTerminalRecipeMap());
         if (assigned == null) return null;
-        List<? extends IMetaTileEntity> machines = modes.isEmpty() ? chamber.getConnectedControllers() : modes.machines;
-        for (IMetaTileEntity machine : machines) {
-            if (machine instanceof UniversalJointFactory factory && factory.getAvailableRecipeMaps()
+        for (IMetaTileEntity machine : modes.machines) {
+            if (machine instanceof MTEMultiBlockBase controller && controller.getAvailableRecipeMaps()
                 .contains(assigned)) return assigned;
         }
-        return null;
+        // A controller can remain attached while its structure is being rechecked.
+        return chamber.getControllerRecipeMaps()
+            .contains(assigned.unlocalizedName) ? assigned : null;
     }
 
     private static IGregTechTileEntity primaryMachine(List<IMetaTileEntity> machines, RecipeMap<?> map) {
