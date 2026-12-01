@@ -63,7 +63,7 @@ public final class GTNRRecipeMaps {
         // # Integrated Petrochemistry
         // # zh_CN 石化工厂
         .of("gtnr.recipe.petrochemical_plant")
-        .maxIO(0, 1, 2, 11)
+        .maxIO(1, 1, 2, 11)
         .minInputs(0, 1)
         .progressBar(GTUITextures.PROGRESSBAR_ARROW_MULTIPLE)
         .progressBarMUI2(GTGuiTextures.PROGRESSBAR_ARROW_MULTIPLE)
