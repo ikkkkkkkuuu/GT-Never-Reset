@@ -226,6 +226,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         if (loadedMods.contains(ModList.ModIds.NOT_ENOUGH_ITEMS)) {
             mixins.add("nei.TerminalPanelWidgetMixin");
             mixins.add("nei.TerminalBookmarkSlotMixin");
+            mixins.add("nei.TerminalRecipeIngredientMixin");
         }
         return mixins;
     }
