@@ -2,6 +2,8 @@ package com.xyp.gtneverreset.common.machine.multiblock;
 
 import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
+import static com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes.DIESEL_CIRCUIT;
+import static com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes.NITRO_FUEL_CIRCUIT;
 import static gregtech.api.enums.HatchElement.Energy;
 import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.Maintenance;
@@ -44,6 +46,7 @@ import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.common.crafting.PetrochemicalFluidBuffer;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadOutputs.FluidOutputRouter;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
@@ -190,7 +193,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     @Override
     protected boolean flushRecipeThreadOutputs(RecipeThreadTask task) {
         return task.getOutputs()
-            .flush(this, task.getStation() == COAL_TAR_STATION ? null : intermediates);
+            .flush(this, outputRouter(task.getStation()));
     }
 
     @Override
@@ -322,6 +325,18 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
         return 0;
     }
 
+    private int getSelectedCircuit() {
+        ItemStack stack = getControllerSlot();
+        int circuit = GTUtility.isAnyIntegratedCircuit(stack) ? stack.getItemDamage() : 0;
+        return circuit >= 1 && circuit <= NITRO_FUEL_CIRCUIT ? circuit : 0;
+    }
+
+    @Nullable
+    private FluidOutputRouter outputRouter(int station) {
+        if (station == COAL_TAR_STATION) return null;
+        return intermediates.outputsForStation(station);
+    }
+
     private final class PetrochemicalProcessingLogic extends RecipeThreadProcessingLogic {
 
         private int outputParallelLimit;
@@ -337,23 +352,32 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
         @Override
         @Nonnull
         protected CheckRecipeResult validateRecipe(@Nonnull GTRecipe recipe) {
+            int circuit = getSelectedCircuit();
+            if (!PetrochemicalPlantRecipes.matchesCircuit(recipe, circuit)) return CheckRecipeResultRegistry.NO_RECIPE;
+
             CheckRecipeResult result = super.validateRecipe(recipe);
             if (!result.wasSuccessful()) return result;
-            boolean coalTar = getStep(recipe) == Step.COAL_TAR_CRACKING;
-            selectedStation = coalTar ? COAL_TAR_STATION : -1;
+            var inFlight = getRecipeThreadTasks();
+            var controller = PetrochemicalPlantController.this;
+            selectedStation = -1;
+            if (getStep(recipe) == Step.COAL_TAR_CRACKING) {
+                selectedStation = COAL_TAR_STATION;
+            } else if (circuit == DIESEL_CIRCUIT) {
+                selectedStation = intermediates
+                    .selectFuelStation(recipe.mFluidOutputs, inFlight, controller::outputRouter);
+            }
+            FluidOutputRouter router = outputRouter(selectedStation);
             int nativeParallelLimit = GTUtility
                 .safeInt((long) (maxParallel * createOverclockCalculator(recipe).calculateMultiplierUnderOneTick()), 0);
             outputParallelLimit = nativeParallelLimit;
-            if (!coalTar) {
-                var bufferedTasks = getRecipeThreadTasks().stream()
-                    .filter(task -> task.getStation() != COAL_TAR_STATION)
-                    .toList();
-                outputParallelLimit = Math
-                    .min(outputParallelLimit, intermediates.limitParallels(recipe.mFluidOutputs, bufferedTasks));
+            if (router != null) {
+                outputParallelLimit = Math.min(
+                    outputParallelLimit,
+                    intermediates.limitParallels(recipe.mFluidOutputs, inFlight, router, controller::outputRouter));
             }
             if (outputParallelLimit > 0 && protectsExcessFluid()) {
                 var externalFluids = Arrays.stream(recipe.mFluidOutputs)
-                    .filter(stack -> stack != null && (coalTar || !intermediates.routes(stack)))
+                    .filter(stack -> stack != null && (router == null || !router.routes(stack)))
                     .toList();
                 if (!externalFluids.isEmpty()) {
                     outputParallelLimit = new FluidEjectionHelper(getOutputHatches(), true, true)
@@ -385,7 +409,8 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
         protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
             OverclockCalculator calculator = super.createOverclockCalculator(recipe)
                 .setEUtDiscount(nativeEUtMultiplier(recipe));
-            if (getStep(recipe) == Step.DESULFURIZATION) {
+            Step step = getStep(recipe);
+            if (step == Step.DESULFURIZATION || step == Step.FUEL) {
                 calculator.setDurationDecreasePerOC(4);
             }
             return calculator;
