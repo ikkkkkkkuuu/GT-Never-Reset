@@ -1,9 +1,11 @@
 // Run with: gradlew.bat -I src/qa/resources/factory-hv-overclock-qa.init.gradle :runClient17 --no-configuration-cache
+// Add -PfactoryPowerStatusQa=true to check the native controller's power diagnostics.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
     def fixture = 'FactoryHvOverclockChecks'
-    def directoryName = 'factory-hv-thread-resume-qa'
+    def powerStatus = root.providers.gradleProperty('factoryPowerStatusQa').getOrElse('false').toBoolean()
+    def directoryName = powerStatus ? 'factory-power-status-qa' : 'factory-hv-thread-resume-qa'
     def marker = 'gtnr.factory.hv.thread.resume.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
 
@@ -25,6 +27,7 @@ gradle.projectsEvaluated {
         classpath += root.files(qaDirectory.map { it.dir('classes') })
         workingDir root.file("build/${directoryName}/run")
         systemProperty marker, 'true'
+        systemProperty 'gtnr.factory.power.status.qa', Boolean.toString(powerStatus)
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
         args '--width', '1100', '--height', '740'
