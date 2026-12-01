@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.qa;
 
 import java.awt.Point;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -12,12 +13,16 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import javax.imageio.ImageIO;
+
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -61,6 +66,7 @@ import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.common.terminal.RecipePoolMatches;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
+import com.xyp.gtneverreset.compat.nei.TerminalNeiCrafting;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
@@ -101,19 +107,23 @@ import appeng.tile.networking.TileWireless;
 import appeng.tile.storage.TileDrive;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
+import codechicken.nei.NEIClientConfig;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiOverlayButton;
 import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.RecipePageManager;
 import codechicken.nei.recipe.widget.RecipeWidget;
+import codechicken.nei.scroll.ScrollContainer;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
@@ -141,6 +151,7 @@ public final class QuickTerminalRenderChecks {
     private static final int RECIPE_POOL_MODE = 9;
     private static final int FLUID_PROVIDER_MODE = 10;
     private static final int PANEL_LAYOUT_MODE = 11;
+    private static final int NEI_RECIPE_BADGE_MODE = 12;
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -157,6 +168,8 @@ public final class QuickTerminalRenderChecks {
     private TileWireless recipePoolAccess;
     private TileDrive panelLayoutDrive;
     private TileInterface panelLayoutInterface;
+    private TileInterface recipeBadgeInterface;
+    private RecipeBadgePixels terminalBadgePixels;
     private PanelLayout savedItemLayout;
     private PanelLayout savedPatternLayout;
     private final List<TileEntityPackagedProvider> fluidRoutingProviders = new ArrayList<>();
@@ -191,6 +204,21 @@ public final class QuickTerminalRenderChecks {
         if (NEO_ECO_QA) MinecraftForge.EVENT_BUS.register(this);
     }
 
+    @Mod.EventHandler
+    public void addNeiBadgeFixtureRecipe(FMLLoadCompleteEvent event) {
+        if (mode == NEI_RECIPE_BADGE_MODE) {
+            GameRegistry.addShapedRecipe(
+                new ItemStack(Items.item_frame),
+                "SSS",
+                "SLS",
+                "SSS",
+                'S',
+                Items.stick,
+                'L',
+                Items.leather);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.LOW)
     public void captureUploadButtons(GuiScreenEvent.InitGuiEvent.Post event) {
         if (event.gui instanceof GuiPatternTerm) {
@@ -216,6 +244,10 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == PANEL_LAYOUT_MODE) {
                 checkPanelLayoutServer(player);
+                return;
+            }
+            if (mode == NEI_RECIPE_BADGE_MODE) {
+                prepareNeiRecipeBadgeNetwork(player);
                 return;
             }
             if (provider == null) {
@@ -403,6 +435,10 @@ public final class QuickTerminalRenderChecks {
                 }
                 return;
             }
+            if (mode == NEI_RECIPE_BADGE_MODE) {
+                checkNeiRecipeBadgeClient(mc);
+                return;
+            }
             if (updates == null) return;
             if (gui == null) {
                 AEConfig.instance.showOnlyInterfacesWithFreeSlotsInInterfaceTerminal = mode == 1 || mode == 5;
@@ -460,6 +496,165 @@ public final class QuickTerminalRenderChecks {
             finish(error);
         }
     }
+
+    private void prepareNeiRecipeBadgeNetwork(EntityPlayerMP player) {
+        if (recipePoolAccess == null) {
+            World world = player.worldObj;
+            int x = (int) player.posX + 2;
+            int y = (int) player.posY + 1;
+            int z = (int) player.posZ;
+            var blocks = AEApi.instance()
+                .definitions()
+                .blocks();
+            placeFixtureBlock(
+                world,
+                x,
+                y,
+                z,
+                blocks.energyCellCreative()
+                    .maybeStack(1)
+                    .get());
+            placeFixtureBlock(
+                world,
+                x - 1,
+                y,
+                z,
+                blocks.wireless()
+                    .maybeStack(1)
+                    .get());
+            recipePoolAccess = (TileWireless) world.getTileEntity(x - 1, y, z);
+            recipePoolAccess.setOrientation(ForgeDirection.WEST, ForgeDirection.UP);
+            placeFixtureBlock(
+                world,
+                x + 1,
+                y,
+                z,
+                blocks.iface()
+                    .maybeStack(1)
+                    .get());
+            recipeBadgeInterface = (TileInterface) world.getTileEntity(x + 1, y, z);
+            return;
+        }
+        if (++networkTicks > 240) throw new AssertionError("NEI badge fixture network did not activate");
+        if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
+            || !recipeBadgeInterface.getProxy()
+                .isActive())
+            return;
+
+        var patterns = recipeBadgeInterface.getInterfaceDuality()
+            .getPatterns();
+        var input = AEItemStack.create(new ItemStack(Items.iron_ingot));
+        patterns.setInventorySlotContents(0, processingPattern(new ItemStack(Items.stick), input));
+        patterns.setInventorySlotContents(1, processingPattern(new ItemStack(Items.item_frame), input));
+        openFixtureTerminal(player, "NEI recipe badges QA");
+        checked = true;
+    }
+
+    private void checkNeiRecipeBadgeClient(Minecraft minecraft) throws Exception {
+        if (!NEIClientConfig.isLoaded()) return;
+        if (step == 0 && minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal) {
+            if (!TerminalNeiCrafting.isCraftable(terminal, AEItemStack.create(new ItemStack(Items.stick)))
+                || !TerminalNeiCrafting.isCraftable(terminal, AEItemStack.create(new ItemStack(Items.item_frame))))
+                return;
+            if (TerminalNeiCrafting.isCraftable(terminal, AEItemStack.create(new ItemStack(Items.leather)))) {
+                throw new AssertionError("leather should be unavailable for crafting in the fixture network");
+            }
+            step = 1;
+        } else if (step == 2) {
+            minecraft.thePlayer.closeScreen();
+            minecraft.displayGuiScreen(new GuiInventory(minecraft.thePlayer));
+            step = 3;
+        } else if ((step == 1 || step == 3) && minecraft.currentScreen instanceof GuiCraftingRecipe recipe) {
+            // The NEI header is visible before the scroll container draws its first recipe row.
+            if (++frames % 12 == 0) captureNeiRecipeBadges(minecraft, recipe);
+            return;
+        } else {
+            return;
+        }
+        frames = 0;
+        if (!GuiCraftingRecipe.openRecipeGui("item", new ItemStack(Items.item_frame))) {
+            throw new AssertionError("NEI could not open the item frame recipe");
+        }
+    }
+
+    private void captureNeiRecipeBadges(Minecraft minecraft, GuiCraftingRecipe recipe) throws Exception {
+        if ((recipe.getFirstScreen() instanceof QuickEncodingTerminalGui) != (step == 1)
+            || recipe.getFirstScreen() == null) throw new AssertionError("NEI lost the original GUI");
+        var positions = findRecipeBadgeSlots(recipe);
+        if (positions == null) {
+            if (frames >= 72) throw new AssertionError("NEI recipe widgets did not expose the fixture recipe");
+            return;
+        }
+        String name = step == 1 ? "nei-crafting-patterns" : "nei-crafting-no-network";
+        screenshot(name);
+        var image = ImageIO.read(
+            Path.of("screenshots", "quick-terminal-render-" + name + ".png")
+                .toFile());
+        int scale = new ScaledResolution(minecraft, minecraft.displayWidth, minecraft.displayHeight).getScaleFactor();
+        if (!recipeItemDrawn(image, positions[0], scale)) {
+            if (frames >= 72) throw new AssertionError("NEI recipe panel did not draw the fixture stick");
+            return;
+        }
+        var pixels = new RecipeBadgePixels(
+            recipeBadgePixels(image, positions[0], scale),
+            recipeBadgePixels(image, positions[1], scale),
+            recipeBadgePixels(image, positions[2], scale));
+        if (step == 1) {
+            terminalBadgePixels = pixels;
+            step = 2;
+            return;
+        }
+        if (Arrays.equals(terminalBadgePixels.stick(), pixels.stick())) {
+            throw new AssertionError("opening NEI from the terminal did not render a badge on the craftable stick");
+        }
+        if (!Arrays.equals(terminalBadgePixels.leather(), pixels.leather())
+            || !Arrays.equals(terminalBadgePixels.output(), pixels.output())) {
+            throw new AssertionError("showing the ME network changed an uncraftable input or the recipe output");
+        }
+        System.out.println("[quick-terminal-render-qa] verified a badge only on the craftable NEI recipe input");
+        finish(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Point[] findRecipeBadgeSlots(GuiCraftingRecipe recipe) throws Exception {
+        var container = (ScrollContainer) field(GuiRecipe.class, "container").get(recipe);
+        for (var widget : container.getWidgets()) {
+            if (!(widget instanceof RecipeWidget row)) continue;
+            var inputs = (List<PositionedStack>) method(RecipeWidget.class, "getCyclingStacks").invoke(row);
+            var outputs = (List<PositionedStack>) method(RecipeWidget.class, "getOutputs").invoke(row);
+            Point stick = recipeBadgeSlot(row, inputs, Items.stick);
+            Point leather = recipeBadgeSlot(row, inputs, Items.leather);
+            Point output = recipeBadgeSlot(row, outputs, Items.item_frame);
+            if (stick != null && leather != null && output != null) return new Point[] { stick, leather, output };
+        }
+        return null;
+    }
+
+    private static Point recipeBadgeSlot(RecipeWidget row, List<PositionedStack> stacks, net.minecraft.item.Item item) {
+        for (PositionedStack stack : stacks) {
+            if (stack.item != null && stack.item.getItem() == item) {
+                return new Point(
+                    row.x + stack.relx,
+                    row.y + row.getHandlerInfo()
+                        .getYShift() + stack.rely);
+            }
+        }
+        return null;
+    }
+
+    private static boolean recipeItemDrawn(BufferedImage image, Point slot, int scale) {
+        int size = 16 * scale;
+        int[] pixels = image.getRGB(slot.x * scale, slot.y * scale, size, size, null, 0, size);
+        return Arrays.stream(pixels)
+            .anyMatch(pixel -> ((pixel >> 16) & 0xff) > (pixel & 0xff) + 10);
+    }
+
+    private static int[] recipeBadgePixels(BufferedImage image, Point slot, int scale) {
+        int width = 7 * scale;
+        return image.getRGB((slot.x + 9) * scale, slot.y * scale, width, 7 * scale, null, 0, width);
+    }
+
+    private record RecipeBadgePixels(int[] stick, int[] leather, int[] output) {}
 
     private void checkScrolledPatterns() throws Exception {
         Object embedded = interfaceGui();
