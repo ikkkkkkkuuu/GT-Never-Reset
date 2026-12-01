@@ -6,10 +6,14 @@ import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -55,6 +59,7 @@ import gregtech.api.enums.VoidingMode;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutput;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.util.AssemblyLineUtils;
 import gregtech.api.util.GTUtility;
 import gregtech.common.misc.WirelessNetworkManager;
@@ -63,6 +68,8 @@ import gregtech.common.tileentities.machines.MTEHatchInputME;
 import tectech.TecTech;
 import tectech.recipe.EyeOfHarmonyRecipe;
 import tectech.recipe.TecTechRecipeMaps;
+import tectech.thing.CustomItemList;
+import tectech.thing.casing.TTCasingsContainer;
 
 @Mod(modid = "arcanestarchartqa", name = "Arcane Star Chart QA", version = "1", dependencies = "after:gtneverreset")
 public final class ArcaneStarChartChecks {
@@ -70,6 +77,7 @@ public final class ArcaneStarChartChecks {
     private static final int X = 0, Y = 95, Z = 0;
     private static final int CENTER_Z = Z + 16;
     private static final int PARALLELS = 1024, THREADS = 8;
+    private static final int HIGHEST_FIELD_META = 8;
     private static final String HYDROGEN = "arcaneHydrogen", HELIUM = "arcaneHelium", TASKS = "gtnrRecipeThreads";
     private static final String ACTIVE_SCREENSHOT = "arcane-star-chart-active.png";
     private static final String INACTIVE_SCREENSHOT = "arcane-star-chart-inactive.png";
@@ -77,6 +85,7 @@ public final class ArcaneStarChartChecks {
     private final StringBuilder report = new StringBuilder();
     private final UUID owner = UUID.randomUUID();
     private final BaseActionSource meAction = new BaseActionSource();
+    private final Map<Character, List<int[]>> fieldPositions = new HashMap<>();
     private ArcaneStarChartController chart;
     private BaseMetaTileEntity chartTile, itemInput, itemOutput;
     private MTEHatchInput hydrogenInput, heliumInput;
@@ -171,19 +180,21 @@ public final class ArcaneStarChartChecks {
         World world = player.worldObj;
         var shape = MultiblockStructureLoader.load("arcanic_astrograph");
         int[] anchor = null;
-        List<int[]> hatchPositions = new ArrayList<>();
         for (int y = 0; y < shape.length; y++) {
             for (int z = 0; z < shape[y].length; z++) {
                 String row = shape[y][z];
                 for (int x = 0; x < row.length(); x++) {
                     switch (row.charAt(x)) {
                         case '~' -> anchor = new int[] { x, y, z };
-                        case 'B' -> hatchPositions.add(new int[] { x, y, z });
+                        case 'A', 'B', 'D', 'E', 'F', 'G' -> fieldPositions
+                            .computeIfAbsent(row.charAt(x), symbol -> new ArrayList<>())
+                            .add(new int[] { x, y, z });
                         default -> {}
                     }
                 }
             }
         }
+        var hatchPositions = fieldPositions.get('B');
         require(
             shape.length == 33 && shape[0].length == 33
                 && shape[0][0].length() == 33
@@ -217,23 +228,23 @@ public final class ArcaneStarChartChecks {
         chart.fixAllIssues();
         require(centerIsAir(world), "The constructed structure has an empty center");
 
-        hydrogenInput = (MTEHatchInput) place(
-            world,
-            hatchPosition(hatchPositions.get(0), offset),
-            ItemList.Hatch_Input_UEV.get(1)).getMetaTileEntity();
-        heliumInput = (MTEHatchInput) place(
-            world,
-            hatchPosition(hatchPositions.get(1), offset),
-            ItemList.Hatch_Input_UEV.get(1)).getMetaTileEntity();
-        fluidOutput = (MTEHatchOutput) place(
-            world,
-            hatchPosition(hatchPositions.get(2), offset),
-            ItemList.Hatch_Output_UEV.get(1)).getMetaTileEntity();
-        itemOutput = place(world, hatchPosition(hatchPositions.get(3), offset), ItemList.Hatch_Output_Bus_UV.get(1));
-        itemInput = place(world, hatchPosition(hatchPositions.get(4), offset), ItemList.Hatch_Input_Bus_UV.get(1));
+        fieldPositions.replaceAll(
+            (symbol, positions) -> positions.stream()
+                .map(pos -> worldPosition(pos, offset))
+                .toList());
+        hatchPositions = fieldPositions.get('B');
+        hydrogenInput = (MTEHatchInput) place(world, hatchPositions.get(0), ItemList.Hatch_Input_UEV.get(1))
+            .getMetaTileEntity();
+        heliumInput = (MTEHatchInput) place(world, hatchPositions.get(1), ItemList.Hatch_Input_UEV.get(1))
+            .getMetaTileEntity();
+        fluidOutput = (MTEHatchOutput) place(world, hatchPositions.get(2), ItemList.Hatch_Output_UEV.get(1))
+            .getMetaTileEntity();
+        itemOutput = place(world, hatchPositions.get(3), ItemList.Hatch_Output_Bus_UV.get(1));
+        itemInput = place(world, hatchPositions.get(4), ItemList.Hatch_Input_Bus_UV.get(1));
     }
 
     private void verifyFuelGate() {
+        verifyNativeFields();
         require(
             chart.checkStructure(true, chartTile),
             "The imported GTL multiblock forms in-world with its input and output hatches");
@@ -241,18 +252,25 @@ public final class ArcaneStarChartChecks {
             chart.getTotalRecipeThreads() == THREADS && chart.getMaxParallelRecipes() == PARALLELS,
             "The formed controller has eight built-in threads and 1024 parallels per thread");
         var eyeMap = TecTechRecipeMaps.eyeOfHarmonyRecipes;
+        ItemStack eye = CustomItemList.Machine_Multi_EyeOfHarmony.get(1);
         require(
             AssemblyLineUtils.findALRecipeByOutput(GTNRItemList.ArcaneStarChart.get(1))
                 .stream()
-                .anyMatch(assembly -> assembly.mEUt == TierEU.RECIPE_UEV),
-            "The controller has a registered UEV assembly-line recipe");
+                .anyMatch(
+                    assembly -> assembly.mEUt == TierEU.RECIPE_UMV && Arrays.stream(assembly.mInputs)
+                        .filter(stack -> stack != null && eye.isItemEqual(stack))
+                        .mapToInt(stack -> stack.stackSize)
+                        .sum() == 64),
+            "The registered UMV assembly-line recipe consumes 64 Eye of Harmony controllers");
         require(
             chart.getRecipeMap() == eyeMap && chart.getAvailableRecipeMaps()
                 .size() == 1,
             "The chart exposes the original Eye of Harmony recipe map");
         var entry = eyeMap.getAllRecipes()
             .stream()
-            .filter(candidate -> candidate.mSpecialItems instanceof EyeOfHarmonyRecipe)
+            .filter(
+                candidate -> candidate.mSpecialItems instanceof EyeOfHarmonyRecipe eyeRecipe
+                    && eyeRecipe.getSpacetimeCasingTierRequired() <= 0)
             .min(Comparator.comparingInt(candidate -> candidate.mDuration))
             .orElseThrow();
         selector = GTUtility.copyAmount(1, entry.mInputs[0]);
@@ -261,7 +279,8 @@ public final class ArcaneStarChartChecks {
         var alternateEntry = eyeMap.getAllRecipes()
             .stream()
             .filter(
-                candidate -> candidate.mSpecialItems instanceof EyeOfHarmonyRecipe
+                candidate -> candidate.mSpecialItems instanceof EyeOfHarmonyRecipe eyeRecipe
+                    && eyeRecipe.getSpacetimeCasingTierRequired() > 0
                     && candidate.mDuration > entry.mDuration)
             .min(Comparator.comparingInt(candidate -> candidate.mDuration))
             .orElseThrow();
@@ -273,6 +292,7 @@ public final class ArcaneStarChartChecks {
 
         SpaceProjectManager.checkOrCreateTeam(owner);
         var baseline = snapshot();
+        verifyCompressionGate(baseline);
         var unitCost = startupCost(recipe, 1);
         setBalance(startupCost(recipe, 2));
         setFuelReserves(recipe.getHydrogenRequirement() - 127, recipe.getHeliumRequirement() - 191);
@@ -359,6 +379,114 @@ public final class ArcaneStarChartChecks {
         itemInput.setInventorySlotContents(0, alternateSelector.copy());
     }
 
+    private void verifyNativeFields() {
+        World world = chartTile.getWorld();
+        var boundary = Casings.InfiniteSpacetimeEnergyBoundaryCasing;
+        require(
+            blockMatches(
+                world,
+                fieldPositions.get('A')
+                    .get(0),
+                TTCasingsContainer.sBlockCasingsBA0,
+                11)
+                && blockMatches(
+                    world,
+                    fieldPositions.get('B')
+                        .get(5),
+                    boundary.getBlock(),
+                    boundary.getBlockMeta())
+                && blockMatches(
+                    world,
+                    fieldPositions.get('D')
+                        .get(0),
+                    TTCasingsContainer.sBlockCasingsBA0,
+                    10),
+            "Construction uses native reinforced spatial, boundary and reinforced temporal casings");
+
+        int[] time = fieldPositions.get('E')
+            .get(0);
+        int[] compression = fieldPositions.get('F')
+            .get(0);
+        int[] stability = fieldPositions.get('G')
+            .get(0);
+        require(
+            blockMatches(world, time, TTCasingsContainer.TimeAccelerationFieldGenerator, HIGHEST_FIELD_META)
+                && blockMatches(world, compression, TTCasingsContainer.SpacetimeCompressionFieldGenerators, 0)
+                && blockMatches(world, stability, TTCasingsContainer.StabilisationFieldGenerators, HIGHEST_FIELD_META)
+                && chart.checkStructure(true, chartTile),
+            "Tier-zero compression forms with the highest time dilation and stabilisation fields");
+
+        var dilationBlock = TTCasingsContainer.TimeAccelerationFieldGenerator;
+        setBlock(world, time, dilationBlock, HIGHEST_FIELD_META - 1);
+        require(!chart.checkStructure(true, chartTile), "Lower time dilation field tier prevents formation");
+        setBlock(world, time, dilationBlock, HIGHEST_FIELD_META);
+        var stabilityBlock = TTCasingsContainer.StabilisationFieldGenerators;
+        setBlock(world, stability, stabilityBlock, HIGHEST_FIELD_META - 1);
+        require(!chart.checkStructure(true, chartTile), "Lower stabilisation field tier prevents formation");
+        setBlock(world, stability, stabilityBlock, HIGHEST_FIELD_META);
+        var compressionBlock = TTCasingsContainer.SpacetimeCompressionFieldGenerators;
+        setBlock(world, compression, compressionBlock, 1);
+        require(!chart.checkStructure(true, chartTile), "Mixing two compression field tiers prevents formation");
+        setBlock(world, compression, compressionBlock, 0);
+    }
+
+    private void verifyCompressionGate(NBTTagCompound baseline) {
+        int requiredTier = Math.toIntExact(alternateRecipe.getSpacetimeCasingTierRequired());
+        long hydrogen = alternateRecipe.getHydrogenRequirement() - 127;
+        long helium = alternateRecipe.getHeliumRequirement() - 191;
+        var funded = startupCost(alternateRecipe, 1).add(BigInteger.ONE);
+        setBalance(funded);
+        chartTile.setInventorySlotContents(chart.getControllerSlotIndex(), alternateSelector.copy());
+        setFuelReserves(hydrogen, helium);
+        hydrogenInput.setFillableStack(Materials.Hydrogen.getGas(500));
+        heliumInput.setFillableStack(Materials.Helium.getGas(500));
+        require(
+            chart.checkProcessing()
+                .equals(CheckRecipeResultRegistry.insufficientMachineTier(requiredTier))
+                && chart.getRecipeThreadTasks()
+                    .isEmpty()
+                && tankAmount(hydrogenInput) == 500
+                && tankAmount(heliumInput) == 500
+                && snapshot().getLong(HYDROGEN) == hydrogen
+                && snapshot().getLong(HELIUM) == helium
+                && WirelessNetworkManager.getUserEU(owner)
+                    .equals(funded),
+            "A recipe above the installed compression tier leaves fuel, wireless EU and the thread queue untouched");
+
+        World world = chartTile.getWorld();
+        for (int[] position : fieldPositions.get('F')) {
+            setBlock(world, position, TTCasingsContainer.SpacetimeCompressionFieldGenerators, requiredTier);
+        }
+        require(chart.checkStructure(true, chartTile), "Uniform compression upgrade forms at the required recipe tier");
+        require(
+            chart.checkProcessing()
+                .wasSuccessful(),
+            "The previously blocked recipe starts after upgrading compression");
+        var task = chart.getRecipeThreadTasks()
+            .get(0);
+        require(
+            task.getParallels() == 1 && task.getDuration() == alternateRecipe.getRecipeTimeInTicks()
+                && tankAmount(hydrogenInput) == 373
+                && tankAmount(heliumInput) == 309
+                && WirelessNetworkManager.getUserEU(owner)
+                    .equals(BigInteger.ONE),
+            "The native fields gate recipes without changing time, gas use or startup EU");
+        verifyOutputs(task, alternateRecipe);
+        chart.loadNBTData(baseline);
+        require(
+            chart.checkStructure(true, chartTile),
+            "The upgraded compression remains available after restoring tasks");
+    }
+
+    private static boolean blockMatches(World world, int[] position, Block block, int meta) {
+        return world.getBlock(position[0], position[1], position[2]) == block
+            && world.getBlockMetadata(position[0], position[1], position[2]) == meta;
+    }
+
+    private static void setBlock(World world, int[] position, Block block, int meta) {
+        world.setBlock(position[0], position[1], position[2], block, meta, 3);
+    }
+
     private void verifyPerfectOverclock(NBTTagCompound baseline) {
         chart.loadNBTData(baseline);
         var circuit = GTUtility.copyAmount(1, GTUtility.getIntegratedCircuit(2));
@@ -429,7 +557,7 @@ public final class ArcaneStarChartChecks {
         var hydrogenTile = hydrogenInput.getBaseMetaTileEntity();
         var heliumTile = heliumInput.getBaseMetaTileEntity();
         int[] position = { hydrogenTile.getXCoord(), hydrogenTile.getYCoord(), hydrogenTile.getZCoord() };
-        var casing = Casings.HighPowerCasing;
+        var casing = Casings.InfiniteSpacetimeEnergyBoundaryCasing;
         world.setBlock(
             heliumTile.getXCoord(),
             heliumTile.getYCoord(),
@@ -676,7 +804,7 @@ public final class ArcaneStarChartChecks {
         return state;
     }
 
-    private int[] hatchPosition(int[] position, int[] anchor) {
+    private int[] worldPosition(int[] position, int[] anchor) {
         int[] world = new int[3];
         chart.getExtendedFacing()
             .getWorldOffset(

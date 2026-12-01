@@ -1,8 +1,9 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
 import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
-import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofChain;
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksTiered;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.withDescription;
 import static gregtech.api.enums.HatchElement.InputBus;
 import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.OutputBus;
@@ -27,6 +28,8 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
+
+import org.apache.commons.lang3.tuple.Pair;
 
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
@@ -67,6 +70,7 @@ import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.GTUtility;
+import gregtech.common.misc.GTStructureChannels;
 import gregtech.common.misc.WirelessNetworkManager;
 import gregtech.common.render.IMTERenderer;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
@@ -93,38 +97,56 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
     private static final String NBT_HELIUM = "arcaneHelium";
     private static final String NBT_RECIPE_CURSOR = "arcaneRecipeCursor";
     private static final String NBT_THREAD_STAR_TIERS = "arcaneThreadStarTiers";
-    private static final Casings CASING = Casings.HighPowerCasing;
+    private static final Casings CASING = Casings.InfiniteSpacetimeEnergyBoundaryCasing;
     private static final IIconContainer FRONT = Textures.BlockIcons
         .custom(Mods.GregTech.resourceDomain, "iconsets/EM_BHG");
     private static final IIconContainer FRONT_ACTIVE = Textures.BlockIcons
         .custom(Mods.GregTech.resourceDomain, "iconsets/EM_BHG_ACTIVE");
 
     private static IStructureDefinition<ArcaneStarChartController> createStructure() {
+        var compressionBlock = Casings.CrudeSpacetimeCompressionFieldGenerator.getBlock();
+        var compressionTiers = List
+            .of(
+                Casings.CrudeSpacetimeCompressionFieldGenerator,
+                Casings.PrimitiveSpacetimeCompressionFieldGenerator,
+                Casings.StableSpacetimeCompressionFieldGenerator,
+                Casings.AdvancedSpacetimeCompressionFieldGenerator,
+                Casings.SuperbSpacetimeCompressionFieldGenerator,
+                Casings.ExoticSpacetimeCompressionFieldGenerator,
+                Casings.PerfectSpacetimeCompressionFieldGenerator,
+                Casings.TiplerSpacetimeCompressionFieldGenerator,
+                Casings.GallifreyanSpacetimeCompressionFieldGenerator)
+            .stream()
+            .map(casing -> Pair.of(casing.getBlock(), casing.getBlockMeta()))
+            .toList();
         return StructureDefinition.<ArcaneStarChartController>builder()
             .addShape(PIECE, transpose(MultiblockStructureLoader.load("arcanic_astrograph")))
-            .addElement('A', Casings.AdvancedIridiumPlatedMachineCasing.asElement())
+            .addElement('A', Casings.ReinforcedSpatialStructureCasing.asElement())
             .addElement(
                 'B',
                 buildHatchAdder(ArcaneStarChartController.class).atLeast(InputHatch, OutputBus, OutputHatch, InputBus)
                     .casingIndex(CASING.getTextureId())
                     .hint(1)
                     .buildAndChain(CASING.asElement()))
-            .addElement(
-                'D',
-                ofChain(
-                    Casings.AdvancedRhodiumPlatedPalladiumMachineCasing.asElement(),
-                    Casings.DimensionalInjectionCasing.asElement()))
-            .addElement('E', Casings.RadiantNaquadahAlloyCasing.asElement())
+            .addElement('D', Casings.ReinforcedTemporalStructureCasing.asElement())
+            .addElement('E', Casings.GallifreyanTimeDilationFieldGenerator.asElement())
             .addElement(
                 'F',
-                ofChain(
-                    Casings.FusionCoilBlock.asElement(),
-                    Casings.CrudeSpacetimeCompressionFieldGenerator.asElement()))
-            .addElement(
-                'G',
-                ofChain(
-                    Casings.SuperconductingCoilBlock.asElement(),
-                    Casings.CrudeStabilisationFieldGenerator.asElement()))
+                withDescription(
+                    // #tr gtnr.arcane_star_chart.compression_field
+                    // # Spacetime Compression Field Generator
+                    // # zh_CN 时空压缩场发生器
+                    List.of("gtnr.arcane_star_chart.compression_field"),
+                    GTStructureChannels.EOH_COMPRESSION
+                        .use(
+                            ofBlocksTiered(
+                                (block, meta) -> block == compressionBlock && meta >= 0
+                                    && meta < compressionTiers.size() ? meta : null,
+                                compressionTiers,
+                                -1,
+                                (machine, tier) -> machine.spacetimeCompressionTier = tier,
+                                machine -> machine.spacetimeCompressionTier))))
+            .addElement('G', Casings.GallifreyanStabilisationFieldGenerator.asElement())
             .build();
     }
 
@@ -132,6 +154,7 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
     private long heliumStored;
     private int nextRecipeIndex;
     private final byte[] threadStarTiers = new byte[RECIPE_THREADS];
+    private int spacetimeCompressionTier = -1;
     private byte clientStarTier;
     @SideOnly(Side.CLIENT)
     private ArcaneStarChartRenderer starRenderer;
@@ -167,7 +190,8 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
 
     @Override
     protected void checkMachineStructure(IGregTechTileEntity tile, ItemStack stack, List<StructureError> errors) {
-        checkPiece(PIECE, OFFSET_X, OFFSET_Y, OFFSET_Z, errors);
+        spacetimeCompressionTier = -1;
+        if (!checkPiece(PIECE, OFFSET_X, OFFSET_Y, OFFSET_Z, errors)) spacetimeCompressionTier = -1;
     }
 
     @Override
@@ -462,12 +486,20 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
             if (recipes.isEmpty()) return SimpleCheckRecipeResult.ofFailure("no_planet_block");
             int overclockShift = BITS_PER_OVERCLOCK * getCircuitOverclockLevel(inputs);
             owner = getBaseMetaTileEntity().getOwnerUuid();
-            BigInteger balance = owner == null ? BigInteger.ZERO : WirelessNetworkManager.getUserEU(owner);
+            BigInteger balance = null;
             CheckRecipeResult firstFailure = null;
             int first = nextRecipeIndex % recipes.size();
             for (int offset = 0; offset < recipes.size(); offset++) {
                 int index = (first + offset) % recipes.size();
                 EyeOfHarmonyRecipe candidate = recipes.get(index);
+                int requiredTier = (int) candidate.getSpacetimeCasingTierRequired();
+                if (spacetimeCompressionTier < requiredTier) {
+                    if (firstFailure == null)
+                        firstFailure = CheckRecipeResultRegistry.insufficientMachineTier(requiredTier);
+                    continue;
+                }
+                if (balance == null)
+                    balance = owner == null ? BigInteger.ZERO : WirelessNetworkManager.getUserEU(owner);
                 BigInteger unitCost = BigInteger.valueOf(candidate.getEUStartCost())
                     .shiftLeft(overclockShift);
                 int affordable = balance.divide(unitCost)
