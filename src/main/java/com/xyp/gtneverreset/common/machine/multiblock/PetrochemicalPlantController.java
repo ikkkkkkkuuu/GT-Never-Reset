@@ -66,6 +66,7 @@ import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.SingleRecipeCheck;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.FluidEjectionHelper;
@@ -181,8 +182,6 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     protected void setupProcessingLogic(ProcessingLogic logic) {
         super.setupProcessingLogic(logic);
         setProcessingLogicPower(logic);
-        logic.setBatchSize(1);
-        logic.setRecipeLocking(this, false);
     }
 
     @Override
@@ -248,6 +247,8 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     @Override
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
+        // Older plants wrote batch mode as false and had no recipe-lock setting.
+        if (!tag.hasKey("mLockedToSingleRecipe")) setBatchMode(getDefaultBatchMode());
         intermediates.load(tag.getTagList(BUFFER_NBT_KEY, 10));
     }
 
@@ -311,16 +312,6 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     }
 
     @Override
-    public boolean supportsBatchMode() {
-        return false;
-    }
-
-    @Override
-    public boolean supportsSingleRecipeLocking() {
-        return false;
-    }
-
-    @Override
     public int getParameterModuleLimit(MachineModuleType type) {
         return 0;
     }
@@ -339,7 +330,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
 
     private final class PetrochemicalProcessingLogic extends RecipeThreadProcessingLogic {
 
-        private int outputParallelLimit;
+        private int remainingOutputParallels;
         private int selectedStation;
 
         @Override
@@ -369,22 +360,22 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
             FluidOutputRouter router = outputRouter(selectedStation);
             int nativeParallelLimit = GTUtility
                 .safeInt((long) (maxParallel * createOverclockCalculator(recipe).calculateMultiplierUnderOneTick()), 0);
-            outputParallelLimit = nativeParallelLimit;
+            remainingOutputParallels = GTUtility.safeInt((long) nativeParallelLimit * batchSize, 0);
             if (router != null) {
-                outputParallelLimit = Math.min(
-                    outputParallelLimit,
+                remainingOutputParallels = Math.min(
+                    remainingOutputParallels,
                     intermediates.limitParallels(recipe.mFluidOutputs, inFlight, router, controller::outputRouter));
             }
-            if (outputParallelLimit > 0 && protectsExcessFluid()) {
+            if (remainingOutputParallels > 0 && protectsExcessFluid()) {
                 var externalFluids = Arrays.stream(recipe.mFluidOutputs)
                     .filter(stack -> stack != null && (router == null || !router.routes(stack)))
                     .toList();
                 if (!externalFluids.isEmpty()) {
-                    outputParallelLimit = new FluidEjectionHelper(getOutputHatches(), true, true)
-                        .ejectFluids(externalFluids, outputParallelLimit);
+                    remainingOutputParallels = new FluidEjectionHelper(getOutputHatches(), true, true)
+                        .ejectFluids(externalFluids, remainingOutputParallels);
                 }
             }
-            return outputParallelLimit > 0 ? result : CheckRecipeResultRegistry.FLUID_OUTPUT_FULL;
+            return remainingOutputParallels > 0 ? result : CheckRecipeResultRegistry.FLUID_OUTPUT_FULL;
         }
 
         @Override
@@ -396,12 +387,27 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
         @Nonnull
         protected ParallelHelper createParallelHelper(@Nonnull GTRecipe recipe) {
             // Calculate at the native rate. The controller checks the shared power budget before committing inputs.
-            return super.createParallelHelper(recipe).setAvailableEUt(availableVoltage * availableAmperage)
+            SingleRecipeCheck locked = isRecipeLocked ? getSingleRecipeCheck() : null;
+            ParallelHelper helper = super.createParallelHelper(recipe)
+                .setAvailableEUt(availableVoltage * availableAmperage)
                 .setMachine(PetrochemicalPlantController.this, protectsExcessItem(), false)
                 .setEUtModifier(nativeEUtMultiplier(recipe))
-                .setMaxParallelCalculator(
-                    (candidate, max, fluids, items) -> candidate
-                        .maxParallelCalculatedByInputs(Math.min(max, outputParallelLimit), fluids, items));
+                .setMaxParallelCalculator((candidate, max, fluids, items) -> {
+                    int limit = Math.min(max, remainingOutputParallels);
+                    int parallels = locked == null ? (int) candidate.maxParallelCalculatedByInputs(limit, fluids, items)
+                        : locked.checkRecipeInputs(false, limit, items, fluids);
+                    // Normal parallels and batch extras share the same output reservation.
+                    remainingOutputParallels -= parallels;
+                    return parallels;
+                });
+            if (locked != null) {
+                // Keep native locked-recipe selection and consumption while applying the fluid output cap.
+                helper.setRecipeLocked(null, false)
+                    .setInputConsumer(
+                        (candidate, parallels, fluids, items) -> locked
+                            .checkRecipeInputs(true, parallels, items, fluids));
+            }
+            return helper;
         }
 
         @Override

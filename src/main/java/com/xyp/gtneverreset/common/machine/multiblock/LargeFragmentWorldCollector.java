@@ -394,9 +394,13 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
         }
 
         private CheckRecipeResult processDimensionRecipe(GTRecipe recipe, List<ItemStack> inputs, FluidStack[] fluids) {
+            // The native lock bypasses candidate lookup, so the hatch must offer the locked recipe.
+            var lock = getSingleRecipeCheck();
+            if (isRecipeLocked && lock != null && lock.getRecipe() != recipe)
+                return CheckRecipeResultRegistry.NO_RECIPE;
+
             dimensionRecipe = recipe;
             try {
-                setRecipeLocking(LargeFragmentWorldCollector.this, false);
                 setInputItems(inputs);
                 setInputFluids(fluids);
                 return process();

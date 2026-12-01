@@ -230,13 +230,8 @@ public final class NexusSatelliteFactory extends CrossRecipeMultiblockBase<Nexus
     }
 
     @Override
-    public boolean getDefaultBatchMode() {
-        return false;
-    }
-
-    @Override
-    public boolean supportsBatchMode() {
-        return false;
+    protected boolean needsLegacyBatchModeMigration() {
+        return true;
     }
 
     @Override
