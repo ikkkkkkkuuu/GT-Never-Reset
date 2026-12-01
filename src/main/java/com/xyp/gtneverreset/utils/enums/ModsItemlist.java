@@ -876,6 +876,12 @@ public enum ModsItemlist {
     // 月岩
     MoonStone(Mods.GalacticraftCore.ID, "tile.moonBlock", 4),
 
+    // 一阶重型装甲板
+    HeavyDutyPlateTier1(Mods.GalacticraftCore.ID, "item.heavyPlating", 0),
+
+    // 二阶重型装甲板
+    HeavyDutyPlateTier2(Mods.GalacticraftMars.ID, "item.null", 3),
+
     // 三阶重型装甲板
     HeavyDutyPlateTier3(Mods.GalacticraftMars.ID, "item.itemBasicAsteroids", 0),
 
@@ -1284,8 +1290,12 @@ public enum ModsItemlist {
     // 漆黑世界
     DimensionDeepDark(Mods.NEIOrePlugin.ID, "blockDimensionDisplay_DD"),
 
-    // 五阶重型装甲板
+    // 四至八阶重型装甲板
+    HeavyDutyPlateTier4(Mods.NewHorizonsCoreMod.ID, "HeavyDutyPlateTier4"),
     HeavyDutyPlateTier5(Mods.NewHorizonsCoreMod.ID, "HeavyDutyPlateTier5"),
+    HeavyDutyPlateTier6(Mods.NewHorizonsCoreMod.ID, "HeavyDutyPlateTier6"),
+    HeavyDutyPlateTier7(Mods.NewHorizonsCoreMod.ID, "HeavyDutyPlateTier7"),
+    HeavyDutyPlateTier8(Mods.NewHorizonsCoreMod.ID, "HeavyDutyPlateTier8"),
 
     // 高能量流电路
     HighEnergyFlowCircuit(Mods.NewHorizonsCoreMod.ID, "HighEnergyFlowCircuit"),
