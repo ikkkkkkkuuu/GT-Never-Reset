@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.qa;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -16,6 +17,7 @@ import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -48,6 +50,7 @@ import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.crafting.ICraftingLink;
+import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.security.MachineSource;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
@@ -78,6 +81,7 @@ public final class CraftingCompletionChecks {
     private static final int TERMINAL_SLOT = 0;
 
     private final boolean donor = Boolean.getBoolean("gtnr.crafting.completion.donor.qa");
+    private final boolean eco = Boolean.getBoolean("gtnr.crafting.completion.eco.qa");
     private volatile Phase phase = Phase.PREPARE;
     private volatile Throwable failure;
     private TileWireless access, otherAccess;
@@ -89,7 +93,7 @@ public final class CraftingCompletionChecks {
     private ICraftingCPU cpu;
     private Future<ICraftingJob> plan;
     private ICraftingLink link;
-    private ItemStack realOutput;
+    private ItemStack realOutput, ecoOutput;
     private List<ItemStack> expectedRows;
     private QuickEncodingTerminalGui quickScreen;
     private GuiCraftingTerm normalScreen;
@@ -116,6 +120,11 @@ public final class CraftingCompletionChecks {
             switch (phase) {
                 case PREPARE -> prepareNetworks(player);
                 case ACTUAL_JOB -> completeActualJob(player);
+                case ECO_FINISH -> {
+                    ecoOutput = new ItemStack(Items.coal);
+                    finishEcoJob(player, ecoOutput, true);
+                    phase = Phase.ECO_VISIBLE;
+                }
                 case PAD_RESULTS -> padResults(player);
                 case FRESH_RESULT -> {
                     recordFixtureResult(player, new ItemStack(Items.leather));
@@ -129,7 +138,9 @@ public final class CraftingCompletionChecks {
                         .open(player, TERMINAL_SLOT, WirelessTerminalGuiType.WirelessCraftingTerminal);
                 }
                 case NORMAL_RESULT -> {
-                    recordFixtureResult(player, new ItemStack(Items.feather));
+                    ItemStack output = new ItemStack(Items.feather);
+                    if (eco) finishEcoJob(player, output, false);
+                    else recordFixtureResult(player, output);
                     phase = Phase.NORMAL_VISIBLE;
                 }
                 default -> {}
@@ -165,6 +176,7 @@ public final class CraftingCompletionChecks {
                     if (!(mc.currentScreen instanceof QuickEncodingTerminalGui quick)) return;
                     quickScreen = quick;
                     if (donor) selectDonorRepo();
+                    if (eco) require(Loader.isModLoaded("neoecoae"), "actual Neo ECO is installed");
                     require(visibleItems(quickScreen).isEmpty(), "Quick terminal starts without rows");
                     phase = Phase.ACTUAL_JOB;
                 }
@@ -172,6 +184,20 @@ public final class CraftingCompletionChecks {
                     if (visibleItems(quickScreen).isEmpty()) return;
                     requireRows(quickScreen, List.of(realOutput), "actual CPU result arrives over the real network");
                     report("actual CPU completion visible in an opened quick terminal");
+                    phase = eco ? Phase.ECO_FINISH : Phase.PAD_RESULTS;
+                }
+                case ECO_VISIBLE -> {
+                    if (visibleItems(quickScreen).size() < 2 || completionSlots(quickScreen) == 0) return;
+                    requireRows(
+                        quickScreen,
+                        List.of(ecoOutput, realOutput),
+                        "Neo ECO shows the completed item and excludes canceled jobs and temporary order tokens");
+                    var first = slots(quickScreen, "monitorableSlots")[0];
+                    if (first.isHidden() || !(first.getAEStack() instanceof IAEItemStack stack)
+                        || !stack.getItemStack()
+                            .isItemEqual(ecoOutput))
+                        return;
+                    report("Neo ECO completion shows the output in the first visible Quick terminal slot");
                     phase = Phase.PAD_RESULTS;
                 }
                 case ROWS_VISIBLE -> {
@@ -179,9 +205,11 @@ public final class CraftingCompletionChecks {
                     requireRows(quickScreen, expectedRows, "newest first and no foreign-grid completion");
                     if (++stableTicks < 8) return;
                     int slots = completionSlots(quickScreen);
-                    require(slots == 12, "seven results reserve two six-column rows, got " + slots);
+                    require(slots == 12, "results reserve two six-column rows, got " + slots);
                     firstVisibleAt = System.nanoTime();
-                    report("newest-first Quick results: 7 items, 12 padded slots, and foreign item absent");
+                    report(
+                        "newest-first Quick results: " + expectedRows.size()
+                            + " items, 12 padded slots, and foreign item absent");
                     phase = Phase.SCREENSHOT;
                 }
                 case EXPIRE -> verifyExpiry();
@@ -231,7 +259,7 @@ public final class CraftingCompletionChecks {
             Minecraft mc = Minecraft.getMinecraft();
             if (donor) checkDonorGeometry();
             String name = donor ? "crafting-completion-donor-quick-terminal.png"
-                : "crafting-completion-quick-terminal.png";
+                : eco ? "crafting-completion-eco-quick-terminal.png" : "crafting-completion-quick-terminal.png";
             ScreenShotHelper
                 .saveScreenshot(new File("."), name, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
             require(Files.exists(Path.of("screenshots", name)), "Quick screenshot was written");
@@ -360,6 +388,53 @@ public final class CraftingCompletionChecks {
         phase = Phase.ACTUAL_VISIBLE;
     }
 
+    private void finishEcoJob(EntityPlayerMP player, ItemStack output, boolean checkExcluded) throws Exception {
+        String ecoPackage = "cn.dancingsnow.neoecoae.platform.ae2.";
+        String cpuPackage = ecoPackage + "crafting.nativecpu.";
+        Class<?> runtimeClass = Class.forName(cpuPackage + "NativeECOCpuRuntime");
+        Class<?> cpuClass = Class.forName(cpuPackage + "NativeECOCpu");
+        Class<?> stackClass = Class.forName(ecoPackage + "key.GenericStack");
+        Object gridView = Class.forName(ecoPackage + "grid.GridView")
+            .getMethod("of", IGrid.class)
+            .invoke(null, grid);
+        BaseActionSource source = new PlayerSource(player, access);
+        Object runtime = Proxy.newProxyInstance(
+            runtimeClass.getClassLoader(),
+            new Class<?>[] { runtimeClass },
+            (proxy, method, args) -> switch (method.getName()) {
+            case "grid" -> gridView;
+            case "world" -> player.worldObj;
+            case "actionSource" -> source;
+            case "bindNativeCPU", "addChangeListener", "markDirty" -> null;
+            default -> throw new AssertionError("unexpected Neo ECO runtime method " + method.getName());
+            });
+        Object ecoCpu = cpuClass.getConstructor(runtimeClass)
+            .newInstance(runtime);
+        Method track = cpuClass.getMethod("trackRequester", BaseActionSource.class);
+        Method finishTracking = cpuClass.getMethod("finishTracking", boolean.class, stackClass, long.class);
+        Method toGenericStack = stackClass.getMethod("fromItemStack", ItemStack.class);
+        try {
+            if (checkExcluded) {
+                ItemStack canceled = new ItemStack(Items.redstone);
+                storeFixtureResult(canceled);
+                track.invoke(ecoCpu, source);
+                finishTracking.invoke(ecoCpu, false, toGenericStack.invoke(null, canceled), 0L);
+
+                Item token = (Item) Class.forName(ecoPackage + "crafting.TemporaryCraftingOrder")
+                    .getField("INSTANCE")
+                    .get(null);
+                track.invoke(ecoCpu, source);
+                finishTracking.invoke(ecoCpu, true, toGenericStack.invoke(null, new ItemStack(token)), 0L);
+            }
+            storeFixtureResult(output);
+            track.invoke(ecoCpu, source);
+            finishTracking.invoke(ecoCpu, true, toGenericStack.invoke(null, output), 0L);
+        } finally {
+            cpuClass.getMethod("release")
+                .invoke(ecoCpu);
+        }
+    }
+
     private void padResults(EntityPlayerMP player) throws ReflectiveOperationException {
         var results = List.of(
             new ItemStack(Items.apple),
@@ -370,6 +445,7 @@ public final class CraftingCompletionChecks {
             new ItemStack(Items.bread));
         var order = new ArrayList<ItemStack>();
         order.add(realOutput);
+        if (eco) order.add(0, ecoOutput);
         for (ItemStack result : results) {
             recordFixtureResult(player, result);
             order.add(0, result);
@@ -380,10 +456,14 @@ public final class CraftingCompletionChecks {
     }
 
     private void recordFixtureResult(EntityPlayerMP player, ItemStack item) throws ReflectiveOperationException {
+        storeFixtureResult(item);
+        recordCompletion(grid, player, item);
+    }
+
+    private void storeFixtureResult(ItemStack item) {
         require(
             storage.injectItems(AEItemStack.create(item), Actionable.MODULATE, new MachineSource(provider)) == null,
             "fixture row's result is obtainable from real storage");
-        recordCompletion(grid, player, item);
     }
 
     private void recordCompletion(IGrid origin, EntityPlayerMP player, ItemStack item)
@@ -535,6 +615,8 @@ public final class CraftingCompletionChecks {
         OPEN,
         ACTUAL_JOB,
         ACTUAL_VISIBLE,
+        ECO_FINISH,
+        ECO_VISIBLE,
         PAD_RESULTS,
         ROWS_VISIBLE,
         SCREENSHOT,

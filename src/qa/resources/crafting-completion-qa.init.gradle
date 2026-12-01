@@ -1,13 +1,19 @@
 // Run with: gradlew.bat -I src/qa/resources/crafting-completion-qa.init.gradle :runClient17 --no-configuration-cache
 // Add -PcraftingCompletionDonorJar=<dev jar> to run the both-installed case.
+// Add -PcraftingCompletionEcoJar=<dev jar> to check the Neo ECO completion path.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
     def fixture = 'CraftingCompletionChecks'
     def donorPath = root.findProperty('craftingCompletionDonorJar')
     def donorJar = donorPath == null ? null : root.file(donorPath)
+    def ecoPath = root.findProperty('craftingCompletionEcoJar')
+    def ecoJar = ecoPath == null ? null : root.file(ecoPath)
     if (donorJar != null && !donorJar.isFile()) throw new GradleException('Missing AE2 Convenience Features dev JAR')
-    def directoryName = donorJar == null ? 'crafting-completion-qa' : 'crafting-completion-compat-qa'
+    if (ecoJar != null && !ecoJar.isFile()) throw new GradleException('Missing Neo ECO dev JAR')
+    if (ecoJar != null && donorJar != null) throw new GradleException('Run Neo ECO and AE2 Convenience Features QA separately')
+    def directoryName = ecoJar != null ? 'crafting-completion-eco-qa'
+        : donorJar != null ? 'crafting-completion-compat-qa' : 'crafting-completion-qa'
     def marker = 'gtnr.crafting.completion.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
     def fixtureSource = root.file("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java")
@@ -34,6 +40,7 @@ gradle.projectsEvaluated {
         workingDir root.file("build/${directoryName}/run")
         systemProperty marker, 'true'
         systemProperty 'gtnr.crafting.completion.donor.qa', donorJar != null
+        systemProperty 'gtnr.crafting.completion.eco.qa', ecoJar != null
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
         args '--width', '1100', '--height', '740'
@@ -46,8 +53,15 @@ gradle.projectsEvaluated {
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
             ['result.txt', 'report.txt', 'screenshots/crafting-completion-quick-terminal.png',
-                'screenshots/crafting-completion-donor-quick-terminal.png'].each {
+                'screenshots/crafting-completion-donor-quick-terminal.png',
+                'screenshots/crafting-completion-eco-quick-terminal.png'].each {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
+            }
+            if (ecoJar != null) {
+                def mods = new File(workingDir, 'mods')
+                mods.mkdirs()
+                java.nio.file.Files.copy(ecoJar.toPath(), new File(mods, 'neoecoae-dev.jar').toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             }
             new File(workingDir, 'options.txt').setText(
                 'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
