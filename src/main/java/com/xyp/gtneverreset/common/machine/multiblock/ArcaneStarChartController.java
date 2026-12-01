@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.common.machine.multiblock;
 import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksTiered;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.withDescription;
 import static gregtech.api.enums.HatchElement.InputBus;
 import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.OutputBus;
@@ -131,14 +132,20 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
             .addElement('E', Casings.GallifreyanTimeDilationFieldGenerator.asElement())
             .addElement(
                 'F',
-                GTStructureChannels.EOH_COMPRESSION.use(
-                    ofBlocksTiered(
-                        (block, meta) -> block == compressionBlock && meta >= 0 && meta < compressionTiers.size() ? meta
-                            : null,
-                        compressionTiers,
-                        -1,
-                        (machine, tier) -> machine.spacetimeCompressionTier = tier,
-                        machine -> machine.spacetimeCompressionTier)))
+                withDescription(
+                    // #tr gtnr.arcane_star_chart.compression_field
+                    // # Spacetime Compression Field Generator
+                    // # zh_CN 时空压缩场发生器
+                    List.of("gtnr.arcane_star_chart.compression_field"),
+                    GTStructureChannels.EOH_COMPRESSION
+                        .use(
+                            ofBlocksTiered(
+                                (block, meta) -> block == compressionBlock && meta >= 0
+                                    && meta < compressionTiers.size() ? meta : null,
+                                compressionTiers,
+                                -1,
+                                (machine, tier) -> machine.spacetimeCompressionTier = tier,
+                                machine -> machine.spacetimeCompressionTier))))
             .addElement('G', Casings.GallifreyanStabilisationFieldGenerator.asElement())
             .build();
     }

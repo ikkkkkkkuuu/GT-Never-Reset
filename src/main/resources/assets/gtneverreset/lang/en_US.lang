@@ -1360,6 +1360,7 @@ GT5U.gui.text.recipe_result.gtnr_thread_me_request_overflow=ME input request exc
 GT5U.gui.text.recipe_result.gtnr_thread_me_fluid_unavailable=ME fluid extraction simulation returned less than the planned amount
 GT5U.gui.text.recipe_result.gtnr_thread_me_item_unavailable=ME item extraction simulation returned less than the planned amount
 GT5U.gui.text.recipe_result.gtnr_thread_me_energy_unavailable=ME extraction energy simulation returned less than the planned amount
+gtnr.arcane_star_chart.compression_field=Spacetime Compression Field Generator
 gtnr.arcane_star_chart.fuel_buffer=Internal %s buffer: %s L
 gtnr.compact.interface.show_pattern.enabled=§aShow on Interface Terminal
 gtnr.compact.interface.show_pattern.disabled=§cHide on Interface Terminal
