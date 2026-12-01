@@ -47,6 +47,7 @@ import gregtech.api.metatileentity.implementations.MTEExtendedPowerMultiBlockBas
 import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.ResultInsufficientPower;
 import gregtech.api.recipe.check.SingleRecipeCheck;
 import gregtech.api.structure.error.ErrorType;
 import gregtech.api.structure.error.StructureError;
@@ -821,6 +822,13 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (task.getThread() < total && !task.isFinished()) return task;
         }
         return null;
+    }
+
+    @Override
+    public boolean shouldDisplayCheckRecipeResult() {
+        // A failed start can reflect power already used by a running thread. The GUI syncs its displayed duration.
+        return super.shouldDisplayCheckRecipeResult()
+            && (mMaxProgresstime <= 0 || !(getCheckRecipeResult() instanceof ResultInsufficientPower));
     }
 
     @Override

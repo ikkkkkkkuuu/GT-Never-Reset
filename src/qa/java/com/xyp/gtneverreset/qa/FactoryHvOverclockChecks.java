@@ -21,6 +21,7 @@ import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
@@ -46,6 +47,7 @@ import gregtech.api.enums.VoltageIndex;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import tectech.thing.metaTileEntity.hatch.MTEHatchEnergyMulti;
 
 @Mod(
@@ -58,6 +60,9 @@ public final class FactoryHvOverclockChecks {
     private static final int Y = 85;
     private static final int ORDER_TO_FINISH = 649;
     private static final int COMPLETION_LIMIT = 1150;
+    private static final boolean POWER_STATUS = Boolean.getBoolean("gtnr.factory.power.status.qa");
+    private static final int RUNNING_RECIPE_EUT = 480;
+    private static final int BLOCKED_RECIPE_EUT = 7680;
     private static final List<Trial> TRIALS = List.of(
         new Trial(1, 0),
         new Trial(546, 0),
@@ -101,6 +106,8 @@ public final class FactoryHvOverclockChecks {
     private boolean recordedStart;
     private boolean reloaded;
     private boolean accelerated;
+    private int runningPowerProgress;
+    private volatile PowerStatusStage powerStatusStage = PowerStatusStage.START;
     private volatile boolean ready;
     private volatile Throwable failure;
 
@@ -140,13 +147,17 @@ public final class FactoryHvOverclockChecks {
             for (var source : energy)
                 source.setStoredEU(((MTEHatchEnergyMulti) source.getMetaTileEntity()).maxEUStore());
             if (tick > 2400) throw new IllegalStateException(
-                "Timeout, trial " + orderIndex
+                "Timeout, " + (POWER_STATUS ? powerStatusStage : "trial " + orderIndex)
                     + ": "
                     + factory.getCheckRecipeResult()
                         .getDisplayString()
                     + ", AE active="
                     + hatch.isActive());
             if (tick < 120 || !hatch.isActive()) return;
+            if (POWER_STATUS) {
+                checkServerPowerStatus((EntityPlayerMP) players.get(0));
+                return;
+            }
             if (orderIndex == TRIALS.size()) {
                 verifyPowerFallback();
                 return;
@@ -197,10 +208,12 @@ public final class FactoryHvOverclockChecks {
 
     @SubscribeEvent
     public void render(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !ready
-            || finished
-            || !(Minecraft.getMinecraft().currentScreen instanceof ResultsScreen)
-            || ++frames < 12) return;
+        if (event.phase != TickEvent.Phase.END || finished) return;
+        if (POWER_STATUS) {
+            checkClientPowerStatus();
+            return;
+        }
+        if (!ready || !(Minecraft.getMinecraft().currentScreen instanceof ResultsScreen) || ++frames < 12) return;
         try {
             var mc = Minecraft.getMinecraft();
             ScreenShotHelper.saveScreenshot(
@@ -216,10 +229,101 @@ public final class FactoryHvOverclockChecks {
         }
     }
 
+    private void checkServerPowerStatus(EntityPlayerMP player) {
+        switch (powerStatusStage) {
+            case START -> {
+                for (var source : energy) ((MTEHatchEnergyMulti) source.getMetaTileEntity()).setAmperes(1);
+                require(
+                    factory.getMaxInputVoltage() == 512 && factory.getMaxInputEu() == 16_384,
+                    "fixture supply is 512 V and 16,384 EU/t");
+                push(secondaryDetails, 1);
+                tile.enableWorking();
+                player.capabilities.allowFlying = true;
+                player.capabilities.isFlying = true;
+                player.sendPlayerAbilities();
+                player.playerNetServerHandler.setPlayerLocation(0.5, Y, -4, 0, 0);
+                require(factory.onRightclick(tile, player), "native power-status GUI opened");
+                powerStatusStage = PowerStatusStage.WAITING_FOR_VOLTAGE_FAILURE;
+            }
+            case WAITING_FOR_VOLTAGE_FAILURE -> {
+                require(
+                    factory.getRecipeThreadTasks()
+                        .isEmpty(),
+                    "the voltage-blocked recipe remains idle");
+                if (!CheckRecipeResultRegistry.insufficientVoltage(BLOCKED_RECIPE_EUT)
+                    .equals(factory.getCheckRecipeResult())) return;
+                require(factory.shouldDisplayCheckRecipeResult(), "server exposes the idle voltage warning");
+                observe("idle voltage warning preserved at " + factory.getMaxInputVoltage() + " V");
+                powerStatusStage = PowerStatusStage.IDLE_VOLTAGE;
+            }
+            case IDLE_CAPTURED -> {
+                hatch.onPatternChange(1, null);
+                push(details, 1024);
+                powerStatusStage = PowerStatusStage.WAITING_FOR_POWER_FAILURE;
+            }
+            case WAITING_FOR_POWER_FAILURE -> {
+                if (!CheckRecipeResultRegistry.insufficientPower(RUNNING_RECIPE_EUT)
+                    .equals(factory.getCheckRecipeResult()) || factory.getProgresstime() <= 0) return;
+                require(factory.getRunningRecipeThreads() > 0, "a centrifuge thread is running");
+                require(!factory.shouldDisplayCheckRecipeResult(), "server hides the queued batch's power warning");
+                if (runningPowerProgress == 0) {
+                    runningPowerProgress = factory.getProgresstime();
+                    return;
+                }
+                require(factory.getProgresstime() > runningPowerProgress, "the running centrifuge thread advances");
+                observe("centrifuge progress advanced while a later batch waited for power");
+                powerStatusStage = PowerStatusStage.RUNNING_POWER;
+            }
+            default -> {}
+        }
+    }
+
+    private void checkClientPowerStatus() {
+        var mc = Minecraft.getMinecraft();
+        var stage = powerStatusStage;
+        if (!(mc.currentScreen instanceof GuiContainerWrapper) || mc.theWorld == null
+            || !(mc.theWorld.getTileEntity(0, Y, 0) instanceof BaseMetaTileEntity clientTile)
+            || !(clientTile.getMetaTileEntity() instanceof UniversalJointFactory clientFactory)) return;
+        try {
+            if (stage == PowerStatusStage.IDLE_VOLTAGE
+                && CheckRecipeResultRegistry.insufficientVoltage(BLOCKED_RECIPE_EUT)
+                    .equals(clientFactory.getCheckRecipeResult())
+                && clientFactory.getMaxProgresstime() == 0) {
+                require(clientFactory.shouldDisplayCheckRecipeResult(), "client displays the idle voltage warning");
+                if (!capturePowerStatus(mc, "idle-voltage-warning.png")) return;
+                powerStatusStage = PowerStatusStage.IDLE_CAPTURED;
+            } else
+                if (stage == PowerStatusStage.RUNNING_POWER
+                    && CheckRecipeResultRegistry.insufficientPower(RUNNING_RECIPE_EUT)
+                        .equals(clientFactory.getCheckRecipeResult())
+                    && clientFactory.getMaxProgresstime() > 0) {
+                        require(
+                            !clientFactory.shouldDisplayCheckRecipeResult(),
+                            "client hides the queued batch's power warning while displaying progress");
+                        if (!capturePowerStatus(mc, "running-centrifuge.png")) return;
+                        powerStatusStage = PowerStatusStage.COMPLETE;
+                        finish(null);
+                    }
+        } catch (Throwable error) {
+            finish(error);
+        }
+    }
+
+    private boolean capturePowerStatus(Minecraft mc, String screenshot) {
+        if (++frames < 8) return false;
+        ScreenShotHelper
+            .saveScreenshot(new File("."), screenshot, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        require(Files.isRegularFile(Path.of("screenshots", screenshot)), "screenshot saved: " + screenshot);
+        frames = 0;
+        return true;
+    }
+
     private void prepare(EntityPlayerMP player) throws Exception {
         World world = player.worldObj;
         player.playerNetServerHandler.setPlayerLocation(0.5, Y + 5, -5.5, 0, 15);
         tile = place(world, new int[] { 0, 0, 0 }, GTNRMachineID.UniversalJointFactory.id);
+        tile.setOwnerName(player.getCommandSenderName());
+        tile.setOwnerUuid(player.getUniqueID());
         tile.disableWorking();
         factory = (UniversalJointFactory) tile.getMetaTileEntity();
         factory.fixAllIssues();
@@ -261,26 +365,27 @@ public final class FactoryHvOverclockChecks {
             factory.getMaxParallelRecipes() == 256 && factory.getSpeedMultiplier() == 1
                 && factory.getEUtMultiplier() == 1,
             "default HV parallel and HV glass modifiers");
-        factory.setMachineMode(2);
+        var primaryMap = POWER_STATUS ? RecipeMaps.centrifugeNonCellRecipes : RecipeMaps.extractorRecipes;
+        factory.setMachineMode(POWER_STATUS ? UniversalJointFactory.RECIPE_MAPS.indexOf(primaryMap) : 2);
         factory.setBatchMode(false);
         factory.setInputSeparation(true);
         idleState = new NBTTagCompound();
         factory.saveNBTData(idleState);
 
-        var extractor = GTValues.RA.stdBuilder()
+        var primaryRecipe = GTValues.RA.stdBuilder()
             .itemInputs(ingredient.copy())
             .itemOutputs(product.copy())
             .duration(2400)
-            .eut(30)
-            .addTo(RecipeMaps.extractorRecipes);
+            .eut(POWER_STATUS ? RUNNING_RECIPE_EUT : 30)
+            .addTo(primaryMap);
         var compressor = GTValues.RA.stdBuilder()
             .itemInputs(secondaryIngredient.copy())
             .itemOutputs(secondaryProduct.copy())
             .duration(2400)
-            .eut(16)
+            .eut(POWER_STATUS ? BLOCKED_RECIPE_EUT : 16)
             .addTo(RecipeMaps.compressorRecipes);
-        require(!extractor.isEmpty() && !compressor.isEmpty(), "both test recipes registered");
-        hatch.onPatternChange(0, pattern(ingredient, product, RecipeMaps.extractorRecipes));
+        require(!primaryRecipe.isEmpty() && !compressor.isEmpty(), "both test recipes registered");
+        hatch.onPatternChange(0, pattern(ingredient, product, primaryMap));
         hatch.onPatternChange(1, pattern(secondaryIngredient, secondaryProduct, RecipeMaps.compressorRecipes));
         var patterns = hatch.inventories();
         while (patterns.hasNext()) {
@@ -603,6 +708,16 @@ public final class FactoryHvOverclockChecks {
         }
         Minecraft.getMinecraft()
             .shutdown();
+    }
+
+    private enum PowerStatusStage {
+        START,
+        WAITING_FOR_VOLTAGE_FAILURE,
+        IDLE_VOLTAGE,
+        IDLE_CAPTURED,
+        WAITING_FOR_POWER_FAILURE,
+        RUNNING_POWER,
+        COMPLETE
     }
 
     private record Trial(int primary, int secondary) {
