@@ -625,8 +625,8 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
     @Override
     public String getTooltipMachineType() {
         // #tr gtnr.machine.life_generator.type
-        // # Botania Generator
-        // # zh_CN 植物魔法发电机
+        // # NP Generator
+        // # zh_CN NP发电机
         return StatCollector.translateToLocal("gtnr.machine.life_generator.type");
     }
 

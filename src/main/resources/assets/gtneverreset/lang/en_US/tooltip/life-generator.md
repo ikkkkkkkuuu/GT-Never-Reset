@@ -9,6 +9,7 @@ The board advances every {white:{var:stepTicks} ticks}. A live cell survives wit
 An empty cell with exactly three live neighbors is born at the highest of their previous ages. Seed cells start at age zero
 Seed cells in the eight spaces around the controller die at the start of the first generation. Removing them does not trigger settlement
 After each generation, a live cell in any of those eight spaces ends the round and triggers settlement
+Entering settlement clears all cells from the board
 {gold:{hr}}
 Build the perimeter with GT Machine Casings of a single voltage tier
 {green:Settlement age sum}{color_formula: = Σ min(age of each adjacent live cell, {var:maxAge})}

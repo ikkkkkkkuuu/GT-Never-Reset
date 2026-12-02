@@ -57,6 +57,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.ItemList;
+import gregtech.api.enums.Materials;
 import gregtech.api.enums.Textures;
 import gregtech.api.enums.TierEU;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
@@ -552,13 +553,7 @@ public final class LifeGeneratorChecks {
             .register(cofhLoginListener);
         initialBalance = WirelessNetworkManager.getUserEU(player.getUniqueID());
         var controllerStack = GTNRItemList.LifeGenerator.get(1);
-        require(
-            RecipeMaps.assemblerRecipes.getAllRecipes()
-                .stream()
-                .anyMatch(
-                    recipe -> recipe.mEUt == TierEU.RECIPE_UV && Arrays.stream(recipe.mOutputs)
-                        .anyMatch(stack -> GTUtility.areStacksEqual(stack, controllerStack))),
-            "UV assembler recipe is registered");
+        verifyControllerRecipe(controllerStack);
         World world = player.worldObj;
         for (int chunkX = -1; chunkX <= 0; chunkX++) {
             for (int chunkZ = -1; chunkZ <= 0; chunkZ++) world.getChunkFromChunkCoords(chunkX, chunkZ);
@@ -622,6 +617,52 @@ public final class LifeGeneratorChecks {
                 }
             }
         }
+    }
+
+    private void verifyControllerRecipe(ItemStack controllerStack) {
+        var assembler = RecipeMaps.assemblerRecipes;
+        var recipe = assembler.getAllRecipes()
+            .stream()
+            .filter(
+                candidate -> Arrays.stream(candidate.mOutputs)
+                    .anyMatch(stack -> GTUtility.areStacksEqual(stack, controllerStack)))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("Missing Life Generator assembler recipe"));
+        var solder = Materials.SolderingAlloy.getMolten(576);
+        require(
+            recipe.mEUt == TierEU.RECIPE_HV && recipe.mInputs.length == 9
+                && recipe.mFluidInputs.length == 1
+                && recipe.mFluidInputs[0].isFluidStackIdentical(solder),
+            "The controller recipe runs at HV with nine item inputs and 576 mB of soldering alloy");
+
+        var inputs = Arrays.stream(recipe.mInputs)
+            .map(ItemStack::copy)
+            .toArray(ItemStack[]::new);
+        int flowerSlot = 0;
+        while (flowerSlot < inputs.length && !LifeGeneratorFlowers.matches(inputs[flowerSlot])) flowerSlot++;
+        require(
+            flowerSlot < inputs.length && inputs[flowerSlot].stackSize == 8,
+            "The assembly recipe consumes eight Dandelifeons");
+        require(
+            assembler.findRecipeQuery()
+                .items(inputs)
+                .fluids(solder)
+                .find() == recipe,
+            "The native assembler lookup accepts the complete HV recipe");
+        inputs[flowerSlot].stackSize = 7;
+        require(
+            assembler.findRecipeQuery()
+                .items(inputs)
+                .fluids(solder)
+                .find() != recipe,
+            "Seven Dandelifeons cannot assemble the controller");
+        inputs[flowerSlot] = GTUtility.copyAmount(8, ItemBlockSpecialFlower.ofType(LibBlockNames.SUBTILE_ENDOFLAME));
+        require(
+            assembler.findRecipeQuery()
+                .items(inputs)
+                .fluids(solder)
+                .find() != recipe,
+            "Another Botania flower cannot substitute for Dandelifeon");
     }
 
     private void verifyNbtRoundtrip(World world, int expectedMode) {

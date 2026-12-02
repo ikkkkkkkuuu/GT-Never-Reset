@@ -13,6 +13,7 @@ import net.minecraftforge.fluids.FluidStack;
 import com.gtnewhorizon.cropsnh.api.CropsNHItemList;
 import com.gtnewhorizon.cropsnh.init.CropsNHFluids;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
+import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtnrlib.mod.ModList;
@@ -404,18 +405,25 @@ public final class AssemblerRecipes {
     }
 
     private static void registerLifeGeneratorRecipe() {
+        ItemStack flower = LifeGeneratorFlowers.seed();
+        ItemStack cell = LifeGeneratorFlowers.cell();
+        if (flower == null || cell == null) return;
         GTRecipeBuilder.builder()
             .itemInputs(
-                ItemList.Hull_UV.get(1),
-                ItemList.Sensor_UV.get(1),
-                ItemList.Emitter_UV.get(2),
-                ItemList.Cover_WirelessActivityDetector.get(1),
-                ItemList.Casing_SolidSteel.get(4),
-                new Object[] { OrePrefixes.circuit.get(Materials.UV), 4 })
-            .fluidInputs(Materials.SolderingAlloy.getMolten(1440))
+                GTUtility.copyAmount(8, flower),
+                ItemList.Hull_HV.get(1),
+                ItemList.Sensor_HV.get(2),
+                ItemList.Emitter_HV.get(2),
+                ItemList.Robot_Arm_HV.get(1),
+                new Object[] { OrePrefixes.circuit.get(Materials.HV), 4 },
+                Materials.StainlessSteel.getPlates(8),
+                GTOreDictUnificator.get(OrePrefixes.cableGt02, Materials.Gold, 4),
+                GTUtility.copyAmount(16, cell))
+            .fluidInputs(Materials.SolderingAlloy.getMolten(576))
             .itemOutputs(GTNRItemList.LifeGenerator.get(1))
+            .nbtSensitive()
             .duration(60 * SECONDS)
-            .eut(TierEU.RECIPE_UV)
+            .eut(TierEU.RECIPE_HV)
             .addTo(assemblerRecipes);
     }
 
