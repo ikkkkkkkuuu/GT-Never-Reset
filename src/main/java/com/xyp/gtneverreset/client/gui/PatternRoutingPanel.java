@@ -104,10 +104,8 @@ public final class PatternRoutingPanel {
     private DialogBox dialog;
     private GuiButton dialogYes, dialogNo;
     private RecipePoolMatches observedResult;
-    private boolean actionPending;
+    private long actionSentAt;
     private boolean dismissed;
-    /** The current click closed the question; cleared next frame. */
-    private boolean clickClosedDialog;
     /** Search field under the title: filters the list by name. */
     private GuiTextField search;
     private String query = "";
@@ -175,6 +173,15 @@ public final class PatternRoutingPanel {
         }
         if (gui != null && current == gui && settings().autoOpenPatternRouting) {
             receiveMatches();
+            if (actionSentAt != 0 && System.currentTimeMillis() - actionSentAt >= REPLY_TIMEOUT_MS) {
+                actionSentAt = 0;
+                ItemStack pattern = findPattern();
+                if (pattern != null) request(pattern);
+                // #tr gtnr.terminal.routing.panel.status.action_timeout
+                // # No reply for the last action. Refreshing the list.
+                // # zh_CN 上一次操作未收到回复，正在刷新列表。
+                setStatus(I18n.format("gtnr.terminal.routing.panel.status.action_timeout"), GUI_TEXT_BAD, 4000);
+            }
             if (search != null) search.updateCursorCounter();
         }
     }
@@ -298,7 +305,6 @@ public final class PatternRoutingPanel {
             }
             if (sendAt >= 0 && now >= sendAt
                 && !((QuickEncodingTerminalGui) gui).routesImportedPatternAutomatically()) {
-                sendAt = -1;
                 request(pattern);
             }
         } else if (lastKey != null) {
@@ -309,7 +315,6 @@ public final class PatternRoutingPanel {
         visible = !dismissed
             && (pattern != null && !((QuickEncodingTerminalGui) gui).routesImportedPatternAutomatically()
                 || System.currentTimeMillis() < statusUntil);
-        clickClosedDialog = false;
         if (dragging) drag(e.mouseX, e.mouseY);
         if (resizing) resize(e.mouseY);
         if (barDragging) {
@@ -461,18 +466,13 @@ public final class PatternRoutingPanel {
         if (!ownsButton(e.button)) return;
         int id = e.button.id;
         e.setCanceled(true);
-        if (clickClosedDialog) return; // the click that closed the question presses nothing else
-        if (actionPending) {
-            // Duplicates are being taken out: other actions would mix their replies into it.
+        if (e.button == bg) return;
+        if (actionSentAt != 0) {
+            // Wait for the action's refreshed snapshot before accepting another selection.
             setStatus(PatternRoutingText.translate("patternrouter.status.busy"), GUI_TEXT_DIM, 2000);
             return;
         }
-        if (dialogFor != null) {
-            // While the duplicates question is open only its buttons work.
-            if (e.button == dialogYes) answerDialog(true);
-            else if (e.button == dialogNo) answerDialog(false);
-            return;
-        }
+        if (dialogFor != null) return;
         if (e.button == side) {
             settings().routingPreferLeft = onRight;
             settings().routingPanelDocked = true;
@@ -495,23 +495,20 @@ public final class PatternRoutingPanel {
             if (index < entries.size()) {
                 PatternRoutingEntry picked = entries.get(index);
                 if (!picked.available) return;
-                // The same output is already elsewhere: ask whether to take those out (or keep them, to run the
-                // recipe in parallel).
-                if (!conflicts.isEmpty()) dialogFor = picked;
+                if (duplicateCount() > 0) dialogFor = picked;
                 else upload(picked, false);
             }
         } else {
             int i = extractButtons.indexOf(e.button);
-            if (i >= 0 && i < conflicts.size()) {
+            if (i >= 0 && i < conflicts.size() && terminal().requestExtractRecipePoolConflict(i)) {
                 lastActionName = displayName(conflicts.get(i));
-                terminal().requestExtractRecipePoolConflict(i);
-                actionPending = true;
+                actionSentAt = System.currentTimeMillis();
                 setStatus(PatternRoutingText.translate("patternrouter.status.extracting"), GUI_TEXT_DIM, 3000);
             }
         }
     }
 
-    /** Yes: upload, then move every listed pattern with the same output into the inventory. No: upload only. */
+    /** Yes: upload and take the matching duplicates in this list. No: upload only. */
     private void answerDialog(boolean removeDupes) {
         PatternRoutingEntry picked = dialogFor;
         dialogFor = null;
@@ -519,9 +516,9 @@ public final class PatternRoutingPanel {
     }
 
     private void upload(PatternRoutingEntry picked, boolean removeDupes) {
+        if (!terminal().requestRecipePoolMatchUpload(picked.index, removeDupes)) return;
         lastActionName = picked.providerName.isEmpty() ? displayName(picked) : picked.providerName;
-        terminal().requestRecipePoolMatchUpload(picked.index, removeDupes);
-        actionPending = true;
+        actionSentAt = System.currentTimeMillis();
         setStatus(PatternRoutingText.translate("patternrouter.status.uploading"), GUI_TEXT_DIM, 3000);
     }
 
@@ -562,7 +559,7 @@ public final class PatternRoutingPanel {
         }
         received = next;
         applyFilter();
-        var duplicates = new ArrayList<PatternRoutingEntry>();
+        var conflictEntries = new ArrayList<PatternRoutingEntry>();
         for (int i = 0; i < result.conflicts()
             .size(); i++) {
             var conflict = result.conflicts()
@@ -571,19 +568,26 @@ public final class PatternRoutingPanel {
             entry.index = i;
             entry.icon = conflict.icon();
             entry.name = resolveName(conflict.name(), conflict.icon());
-            duplicates.add(entry);
+            entry.samePattern = conflict.samePattern();
+            entry.suffix = PatternRoutingText.translate(
+                entry.samePattern ? "patternrouter.conflict.duplicate" : "patternrouter.conflict.alternative");
+            conflictEntries.add(entry);
         }
-        conflicts = duplicates;
+        conflicts = conflictEntries;
         note = result.status();
         scrollPx = scrollTarget = 0;
         waiting = false;
         requestSentAt = 0;
-        if (actionPending || note == Status.UPLOADED) {
-            actionPending = false;
+        if (actionSentAt != 0 || note.isUploaded()) {
+            actionSentAt = 0;
             switch (note) {
                 case UPLOADED -> setStatus(
                     PatternRoutingText.translate("patternrouter.result.ok", lastActionName),
                     0x1E7A1E,
+                    4000);
+                case UPLOADED_WITH_EXTRACTION_FAILURE -> setStatus(
+                    PatternRoutingText.translate("patternrouter.result.partial", lastActionName),
+                    GUI_TEXT_BAD,
                     4000);
                 case READY -> setStatus(
                     PatternRoutingText.translate("patternrouter.result.extracted", lastActionName),
@@ -865,6 +869,8 @@ public final class PatternRoutingPanel {
     }
 
     private void request(ItemStack pattern) {
+        sendAt = -1;
+        actionSentAt = 0;
         var map = PatternRecipeMap.resolve(PatternRecipeMap.name(pattern));
         terminal().requestRecipePoolMatches(
             map == null ? "" : map.unlocalizedName,
@@ -886,7 +892,7 @@ public final class PatternRoutingPanel {
         note = null;
         waiting = false;
         requestSentAt = 0;
-        actionPending = false;
+        actionSentAt = 0;
         scrollPx = scrollTarget = 0;
         barDragging = resizing = false;
     }
@@ -917,7 +923,7 @@ public final class PatternRoutingPanel {
         if (waiting) return PatternRoutingText.translate("patternrouter.note.waiting");
         if (note == Status.UNFORMED) return PatternRoutingText.translate("patternrouter.note.unformed");
         if (note == Status.NO_PATTERN) return PatternRoutingText.translate("patternrouter.note.nopattern");
-        if (note == null || note == Status.UPLOADED || !entries.isEmpty()) return "";
+        if (note == null || note.isUploaded() || !entries.isEmpty()) return "";
         if (!received.isEmpty() && !query.trim()
             .isEmpty()) return PatternRoutingText.translate("patternrouter.note.nomatch");
         return received.isEmpty() ? PatternRoutingText.translate("patternrouter.note.empty")
@@ -1010,20 +1016,19 @@ public final class PatternRoutingPanel {
         /** A press on the title bar (not on the side arrow) starts dragging; never counts as a button click. */
         @Override
         public boolean mousePressed(Minecraft mc, int mx, int my) {
+            if (dialogFor != null) {
+                // The panel background is visited before the list rows and dialog buttons.
+                if (dialogYes.visible && AeStyle.isOver(dialogYes, mx, my)) answerDialog(true);
+                else if (dialogNo.visible && AeStyle.isOver(dialogNo, mx, my)) answerDialog(false);
+                else if (!AeStyle.isOver(dialog, mx, my)) dialogFor = null;
+                return true;
+            }
             boolean inTitle = visible && mx >= xPosition
                 && mx < xPosition + width
                 && my >= yPosition
                 && my < yPosition + HEADER;
             boolean onArrow = side != null && AeStyle.isOver(side, mx, my)
                 || hideFull != null && AeStyle.isOver(hideFull, mx, my);
-            if (dialogFor != null) {
-                // A click off the question cancels it: nothing is uploaded.
-                if (!AeStyle.isOver(dialog, mx, my)) {
-                    dialogFor = null;
-                    clickClosedDialog = true; // this click must not also hit a row under it
-                }
-                return false;
-            }
             // Any click: focus the search field when on it, leave it otherwise.
             if (search != null && search.getVisible()) search.mouseClicked(mx, my, 0);
             if (visible && overGrip(mx, my)) {
@@ -1058,7 +1063,7 @@ public final class PatternRoutingPanel {
 
         @Override
         public boolean mousePressed(Minecraft mc, int mx, int my) {
-            return enabled && visible && dialogFor == null && !clickClosedDialog && hovered(mx, my);
+            return enabled && visible && dialogFor == null && hovered(mx, my);
         }
 
         @Override
@@ -1129,7 +1134,7 @@ public final class PatternRoutingPanel {
 
         @Override
         public boolean mousePressed(Minecraft mc, int mx, int my) {
-            if (!visible || dialogFor != null || clickClosedDialog || !AeStyle.isOver(this, mx, my)) return false;
+            if (!visible || dialogFor != null || !AeStyle.isOver(this, mx, my)) return false;
             int top = thumbY(), h = thumbHeight();
             barGrab = my >= top && my < top + h ? my - top : h / 2;
             barDragging = true;
@@ -1167,8 +1172,14 @@ public final class PatternRoutingPanel {
     }
 
     private String dialogText() {
-        return PatternRoutingText.translate("patternrouter.dupes.ask", conflicts.size()) + "\n§8"
+        return PatternRoutingText.translate("patternrouter.dupes.ask", duplicateCount()) + "\n§8"
             + PatternRoutingText.translate("patternrouter.dupes.hint");
+    }
+
+    private long duplicateCount() {
+        return conflicts.stream()
+            .filter(entry -> entry.samePattern)
+            .count();
     }
 
     /** Raised box with the duplicates question; the panel behind is dimmed. */
@@ -1254,7 +1265,12 @@ public final class PatternRoutingPanel {
             if (!visible || slot >= conflicts.size()) return;
             PatternRoutingEntry e = conflicts.get(slot);
             drawRaised(xPosition + 1, yPosition + 1, width - 2, height - 2, 0xFFD9CDB8, false);
-            drawRect(xPosition + 2, yPosition + 2, xPosition + 5, yPosition + height - 2, 0xFFD08A1E);
+            drawRect(
+                xPosition + 2,
+                yPosition + 2,
+                xPosition + 5,
+                yPosition + height - 2,
+                e.samePattern ? 0xFFBC4232 : 0xFFD08A1E);
             int sy = yPosition + (height - 18) / 2;
             drawSlot(xPosition + 7, sy);
             drawItem(mc, e.icon, xPosition + 8, sy + 1);

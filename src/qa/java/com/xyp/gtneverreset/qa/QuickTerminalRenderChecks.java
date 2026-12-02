@@ -60,7 +60,10 @@ import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.CapacityCards;
 import com.xyp.gtneverreset.common.me.routing.ProviderScore;
+import com.xyp.gtneverreset.common.me.routing.RecipeRoutingSearch;
 import com.xyp.gtneverreset.common.me.routing.RememberedChoices;
+import com.xyp.gtneverreset.common.me.routing.ae2.GridAccess;
+import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
 import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
 import com.xyp.gtneverreset.common.packet.InterfacePatternTarget;
 import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
@@ -86,6 +89,7 @@ import appeng.api.storage.ITerminalHost;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IAEStackType;
+import appeng.api.util.AEColor;
 import appeng.api.util.IInterfaceViewable;
 import appeng.client.gui.AEBaseGui;
 import appeng.client.gui.IInterfaceTerminalPostUpdate;
@@ -103,6 +107,9 @@ import appeng.core.sync.packets.PacketInterfaceTerminalUpdate;
 import appeng.core.sync.packets.PacketInterfaceTerminalUpdate.PacketEntry;
 import appeng.helpers.InventoryAction;
 import appeng.helpers.WirelessTerminalGuiObject;
+import appeng.parts.PartPlacement;
+import appeng.parts.misc.PartPatternRepeater;
+import appeng.parts.p2p.PartP2PInterface;
 import appeng.tile.misc.TileInterface;
 import appeng.tile.networking.TileCreativeEnergyCell;
 import appeng.tile.networking.TileWireless;
@@ -166,8 +173,14 @@ public final class QuickTerminalRenderChecks {
     private volatile List<List<PacketEntry>> updates;
     private volatile Throwable failure;
     private volatile int recipePoolFixtureStep;
+    private boolean triedStaleUpload;
+    private boolean triedStaleExtraction;
+    private RecipePoolMatches matchesBeforeActionTimeout;
     private volatile int panelLayoutFixtureStep;
     private TileWireless recipePoolAccess;
+    private final List<PartP2PInterface> recipePoolTunnels = new ArrayList<>();
+    private PartPatternRepeater providerRepeater;
+    private PartPatternRepeater accessorRepeater;
     private TileDrive panelLayoutDrive;
     private TileInterface panelLayoutInterface;
     private TileInterface recipeBadgeInterface;
@@ -188,6 +201,7 @@ public final class QuickTerminalRenderChecks {
     private int expectedUploadZ;
     private ItemStack expectedUploadedPattern;
     private ItemStack expectedExtractedPattern;
+    private ItemStack duplicateScopeAlternative;
     private GuiInterfaceTerminal interfaceListBeforeRouting;
     private ItemStack expectedRecipeOutput;
     private boolean dismissedOldSidebar;
@@ -1519,6 +1533,9 @@ public final class QuickTerminalRenderChecks {
             otherPoolInterface = (TileInterface) world.getTileEntity(x, y, z + 1);
             otherPoolInterface.setSide(ForgeDirection.NORTH);
             placeFixtureMachine(world, x, y, z + 2, ItemList.Machine_LV_Compressor.get(1));
+            placeRoutingTunnels(player, x, y + 2, z - 5);
+            providerRepeater = placeRoutingRepeater(player, x, y + 2, z - 9, ForgeDirection.EAST);
+            accessorRepeater = placeRoutingRepeater(player, x + 1, y + 2, z - 9, ForgeDirection.WEST);
             return;
         }
         if (recipePoolFixtureStep == 0) {
@@ -1526,12 +1543,22 @@ public final class QuickTerminalRenderChecks {
             if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
                 || !otherPoolInterface.getProxy()
                     .isActive()
+                || recipePoolTunnels.stream()
+                    .anyMatch(
+                        tunnel -> !tunnel.getProxy()
+                            .isActive())
+                || !providerRepeater.getProxy()
+                    .isActive()
+                || !accessorRepeater.getProxy()
+                    .isActive()
                 || matchingInterfaces.stream()
                     .anyMatch(
                         target -> !target.getProxy()
                             .isActive()))
                 return;
 
+            checkRoutingTunnels(player);
+            checkRoutingRepeaterDirection();
             checkRoutingSupport(player);
             var container = openFixtureTerminal(player, "Recipe pool matches QA");
             IInventory patterns = encodedPatterns(container);
@@ -1716,6 +1743,96 @@ public final class QuickTerminalRenderChecks {
                     "Hadron unnamed-pool chamber");
                 recipePoolFixtureStep = 29;
             }
+            case 30 -> {
+                expectedUploadedPattern = namedRoutingPattern.copy();
+                expectedUploadedPattern.getTagCompound()
+                    .setBoolean("gtnrQaDuplicateScope", true);
+                duplicateScopeAlternative = pattern(7);
+                duplicateScopeAlternative.getTagCompound()
+                    .setTag(
+                        "out",
+                        expectedUploadedPattern.getTagCompound()
+                            .getTag("out")
+                            .copy());
+                int remaining = RecipePoolMatches.MAX_CONFLICTS + 1;
+                for (TileInterface target : matchingInterfaces.subList(0, RECIPE_POOL_TARGETS - 2)) {
+                    if (target.getWorldObj()
+                        .getTileEntity(target.xCoord, target.yCoord, target.zCoord) != target
+                        || !target.getProxy()
+                            .isActive()) {
+                        throw new AssertionError("bulk conflict source is inactive at " + target.zCoord);
+                    }
+                    for (int slot = 0; remaining > 0 && slot < target.numSlots(); slot++) {
+                        if (target == matchingInterfaces.get(0) && slot == 0) {
+                            target.getPatterns()
+                                .setInventorySlotContents(slot, duplicateScopeAlternative.copy());
+                            continue;
+                        }
+                        target.getPatterns()
+                            .setInventorySlotContents(slot, expectedUploadedPattern.copy());
+                        remaining--;
+                    }
+                }
+                if (remaining != 0) throw new AssertionError("not enough fixture slots for the conflict list cap");
+                matchingInterfaces.get(RECIPE_POOL_TARGETS - 1)
+                    .getPatterns()
+                    .setInventorySlotContents(0, null);
+                terminalPatterns.setInventorySlotContents(1, expectedUploadedPattern.copy());
+                container.detectAndSendChanges();
+                recipePoolFixtureStep = 31;
+            }
+            case 32 -> {
+                if (terminalPatterns.getStackInSlot(1) != null) return;
+                IInventory first = matchingInterfaces.get(0)
+                    .getPatterns();
+                if (!ItemStack.areItemStacksEqual(first.getStackInSlot(0), duplicateScopeAlternative)) {
+                    throw new AssertionError("bulk extraction removed a different recipe with the same output");
+                }
+                int remaining = 0;
+                for (TileInterface source : matchingInterfaces.subList(0, RECIPE_POOL_TARGETS - 2)) {
+                    for (int slot = 0; slot < source.numSlots(); slot++) {
+                        if (Patterns.sameEncodedPattern(
+                            expectedUploadedPattern,
+                            source.getPatterns()
+                                .getStackInSlot(slot))) {
+                            remaining++;
+                        }
+                    }
+                }
+                int extracted = Arrays.stream(player.inventory.mainInventory)
+                    .filter(stack -> Patterns.sameEncodedPattern(expectedUploadedPattern, stack))
+                    .mapToInt(stack -> stack.stackSize)
+                    .sum();
+                if (remaining != 1 || extracted != RecipePoolMatches.MAX_CONFLICTS) {
+                    throw new AssertionError(
+                        "bulk extraction expected " + RecipePoolMatches.MAX_CONFLICTS
+                            + " recovered and one remaining, got "
+                            + extracted
+                            + " recovered and "
+                            + remaining
+                            + " remaining");
+                }
+                IInventory destination = matchingInterfaces.get(RECIPE_POOL_TARGETS - 1)
+                    .getPatterns();
+                assertPatternInventory(destination, expectedUploadedPattern, "bulk conflict fixture destination");
+                destination.setInventorySlotContents(0, namedRoutingPattern.copy());
+                for (TileInterface source : matchingInterfaces.subList(0, RECIPE_POOL_TARGETS - 2)) {
+                    for (int slot = 0; slot < source.numSlots(); slot++) {
+                        source.getPatterns()
+                            .setInventorySlotContents(
+                                slot,
+                                source == matchingInterfaces.get(0) ? pattern(10 + slot) : null);
+                    }
+                }
+                for (int slot = 0; slot < player.inventory.mainInventory.length; slot++) {
+                    if (Patterns.sameEncodedPattern(expectedUploadedPattern, player.inventory.getStackInSlot(slot))) {
+                        player.inventory.setInventorySlotContents(slot, null);
+                    }
+                }
+                player.inventory.markDirty();
+                player.inventoryContainer.detectAndSendChanges();
+                recipePoolFixtureStep = 33;
+            }
         }
     }
 
@@ -1894,6 +2011,159 @@ public final class QuickTerminalRenderChecks {
             .equals(RememberedChoices.providerKey(provider))) {
             throw new AssertionError("the successful routing action did not remember its actual provider");
         }
+    }
+
+    private void placeRoutingTunnels(EntityPlayerMP player, int x, int y, int z) {
+        World world = player.worldObj;
+        var definitions = AEApi.instance()
+            .definitions();
+        var parts = definitions.parts();
+        placeFixtureBlock(
+            world,
+            x - 1,
+            y,
+            z,
+            definitions.blocks()
+                .energyCellCreative()
+                .maybeStack(1)
+                .get());
+        for (int offset = 0; offset < 3; offset++) {
+            int partX = x + offset;
+            var cable = parts.cableGlass()
+                .stack(AEColor.Transparent, 1);
+            var tunnel = parts.p2PTunnelMEInterface()
+                .maybeStack(1)
+                .get();
+            if (!PartPlacement.placeItemPart(cable, player, world, partX, y, z, ForgeDirection.DOWN)
+                || !PartPlacement.placeItemPart(tunnel, player, world, partX, y, z, ForgeDirection.SOUTH)) {
+                throw new AssertionError("could not place the ME interface tunnel fixture at " + partX);
+            }
+            var host = PartPlacement.getExistingHost(world.getTileEntity(partX, y, z));
+            recipePoolTunnels.add((PartP2PInterface) host.getPart(ForgeDirection.SOUTH));
+        }
+        placeFixtureMachine(world, x + 1, y, z + 1, ItemList.Machine_LV_Macerator.get(1));
+        placeFixtureMachine(world, x + 2, y, z + 1, ItemList.Machine_LV_Compressor.get(1));
+    }
+
+    private void checkRoutingTunnels(EntityPlayerMP player) throws Exception {
+        var input = recipePoolTunnels.get(0);
+        var matchingOutput = recipePoolTunnels.get(1);
+        var wrongOutput = recipePoolTunnels.get(2);
+        var cache = input.getProxy()
+            .getP2P();
+        long frequency = 42;
+        cache.updateFreq(input, frequency);
+        matchingOutput.output = true;
+        cache.updateFreq(matchingOutput, frequency);
+        if (matchingOutput.getInput() != input) throw new AssertionError("the matching P2P output did not link");
+
+        var map = RecipeMaps.maceratorRecipes;
+        ItemStack pattern = map.getAllRecipes()
+            .stream()
+            .filter(
+                recipe -> recipe.mEUt > 0 && recipe.mEUt <= GTValues.V[VoltageIndex.LV]
+                    && recipe.mInputs.length == 1
+                    && recipe.mInputs[0] != null
+                    && recipe.mInputs[0].stackSize > 0
+                    && recipe.mOutputs.length == 1
+                    && recipe.mOutputs[0] != null
+                    && recipe.mOutputs[0].stackSize > 0
+                    && recipe.mFluidInputs.length == 0
+                    && recipe.mFluidOutputs.length == 0
+                    && recipe.getOutputChance(0) >= 10000)
+            .map(recipe -> processingPattern(recipe.mOutputs[0], AEItemStack.create(recipe.mInputs[0])))
+            .filter(candidate -> {
+                var contents = PatternContents.of(candidate, player.worldObj);
+                return contents.recipeIn(map, List.of()) != null && !contents.startsOtherRecipe(map, List.of());
+            })
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("no simple LV macerator recipe for the P2P fixture"));
+        PatternRecipeMap.write(pattern, map.unlocalizedName);
+        var grid = input.getProxy()
+            .getGrid();
+        var eligible = RecipeRoutingSearch.find(player, grid, pattern, "")
+            .rows();
+        if (eligible.size() != 1 || eligible.get(0)
+            .provider() != input
+            || !eligible.get(0)
+                .available()) {
+            throw new AssertionError("a compatible tunnel must offer its input once: " + eligible);
+        }
+
+        wrongOutput.output = true;
+        cache.updateFreq(wrongOutput, frequency);
+        if (wrongOutput.getInput() != input) throw new AssertionError("the mismatching P2P output did not link");
+
+        var mixed = RecipeRoutingSearch.find(player, grid, pattern, "")
+            .rows();
+        if (mixed.stream()
+            .anyMatch(RecipeRoutingSearch.Row::available)
+            || RecipeRoutingSearch.canPlace(player, grid, pattern, eligible.get(0))) {
+            throw new AssertionError("the compressor branch did not block the macerator pattern: " + mixed);
+        }
+        System.out.println("[quick-terminal-render-qa] PASS mixed interface tunnel rejected on lookup and upload");
+    }
+
+    private static PartPatternRepeater placeRoutingRepeater(EntityPlayerMP player, int x, int y, int z,
+        ForgeDirection side) {
+        World world = player.worldObj;
+        var definitions = AEApi.instance()
+            .definitions();
+        var parts = definitions.parts();
+        var repeater = parts.patternRepeater()
+            .maybeStack(1)
+            .get();
+        var cable = parts.cableGlass()
+            .stack(AEColor.Transparent, 1);
+        placeFixtureBlock(
+            world,
+            x - side.offsetX,
+            y,
+            z,
+            definitions.blocks()
+                .energyCellCreative()
+                .maybeStack(1)
+                .get());
+        if (!PartPlacement.placeItemPart(repeater, player, world, x, y, z, side)
+            || !PartPlacement.placeItemPart(cable, player, world, x, y, z, ForgeDirection.DOWN)) {
+            throw new AssertionError("could not place the pattern repeater fixture at " + x);
+        }
+        var host = PartPlacement.getExistingHost(world.getTileEntity(x, y, z));
+        return (PartPatternRepeater) host.getPart(side);
+    }
+
+    private void checkRoutingRepeaterDirection() throws Exception {
+        setRepeaterProvider(providerRepeater);
+        var providerGrid = providerRepeater.getProxy()
+            .getGrid();
+        var accessorGrid = accessorRepeater.getProxy()
+            .getGrid();
+        if (providerGrid == accessorGrid || providerRepeater.getPair() != accessorRepeater
+            || accessorRepeater.getPair() != providerRepeater) {
+            throw new AssertionError("the repeaters must pair across separate grids");
+        }
+        if (!GridAccess.linkedGrids(providerGrid)
+            .equals(List.of(providerGrid, accessorGrid))
+            || !GridAccess.linkedGrids(accessorGrid)
+                .equals(List.of(accessorGrid))) {
+            throw new AssertionError("a pattern repeater must expose the accessor grid only to the provider");
+        }
+        setRepeaterProvider(accessorRepeater);
+        if (!GridAccess.linkedGrids(providerGrid)
+            .equals(List.of(providerGrid))
+            || !GridAccess.linkedGrids(accessorGrid)
+                .equals(List.of(accessorGrid))) {
+            throw new AssertionError("two repeater providers must not expose either grid");
+        }
+        System.out.println("[quick-terminal-render-qa] PASS directional pattern repeater reachability");
+    }
+
+    private static void setRepeaterProvider(PartPatternRepeater repeater) {
+        var nbt = new NBTTagCompound();
+        repeater.writeToNBT(nbt);
+        nbt.setBoolean(PartPatternRepeater.NBT_MODE, true);
+        repeater.readFromNBT(nbt);
+        repeater.gridChanged();
     }
 
     private void checkRoutingSupport(EntityPlayerMP player) {
@@ -2310,14 +2580,86 @@ public final class QuickTerminalRenderChecks {
                 }
             }
             case 6 -> {
-                screenshot("recipe-pool-filtered");
-                recipePoolFixtureStep = 3;
+                if (!sidebarCurrent) return;
                 TileInterface mv = matchingInterfaces.get(RECIPE_POOL_TARGETS - 1);
                 interfaceListBeforeRouting = embeddedInterfaceList(terminal);
                 assertEmbeddedPattern(terminal, mv, null);
-                clickPanelRow(terminal, panel, click, machineIndexAt(results, mv.xCoord, mv.yCoord, mv.zCoord));
+                int index = machineIndexAt(results, mv.xCoord, mv.yCoord, mv.zCoord);
+                if (!triedStaleUpload) {
+                    triedStaleUpload = true;
+                    useStaleRoutingSnapshot(container);
+                    clickPanelRow(terminal, panel, click, index);
+                    return;
+                }
+                if (matchesBeforeActionTimeout == null) {
+                    assertRejectedRoutingAction(panel, results, patterns);
+                    matchesBeforeActionTimeout = results;
+                    long timeout = field(PatternRoutingPanel.class, "REPLY_TIMEOUT_MS").getLong(null);
+                    field(PatternRoutingPanel.class, "actionSentAt")
+                        .setLong(panel, System.currentTimeMillis() - timeout);
+                    return;
+                }
+                if (results == matchesBeforeActionTimeout) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                assertRoutingActionCleared(panel, patterns);
+                System.out.println("[quick-terminal-render-qa] PASS missing action reply triggers a fresh lookup");
+                screenshot("recipe-pool-filtered");
+                recipePoolFixtureStep = 3;
+                clickPanelRow(terminal, panel, click, index);
             }
             case 7 -> {
+                if (recipePoolFixtureStep == 31) {
+                    if (!sidebarCurrent || !maceratorPool.equals(results.poolId())
+                        || !ItemStack.areItemStacksEqual(expectedUploadedPattern, patterns.getStackInSlot(1))) return;
+                    assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                    int conflicts = results.conflicts()
+                        .size();
+                    long duplicates = results.conflicts()
+                        .stream()
+                        .filter(RecipePoolMatches.Conflict::samePattern)
+                        .count();
+                    if (conflicts != RecipePoolMatches.MAX_CONFLICTS || duplicates != conflicts) {
+                        throw new AssertionError(
+                            "bulk confirmation expected " + RecipePoolMatches.MAX_CONFLICTS
+                                + " duplicates, got "
+                                + duplicates
+                                + " duplicate rows of "
+                                + conflicts
+                                + " conflict rows");
+                    }
+                    TileInterface target = matchingInterfaces.get(RECIPE_POOL_TARGETS - 1);
+                    clickPanelRow(
+                        terminal,
+                        panel,
+                        click,
+                        machineIndexAt(results, target.xCoord, target.yCoord, target.zCoord));
+                    recipePoolFixtureStep = 34;
+                    return;
+                }
+                if (recipePoolFixtureStep == 34) {
+                    GuiButton yes = (GuiButton) field(PatternRoutingPanel.class, "dialogYes").get(panel);
+                    if (!yes.visible) return;
+                    screenshot("recipe-pool-bounded-duplicate-confirmation");
+                    recipePoolFixtureStep = 32;
+                    clickButton(terminal, yes, click);
+                    if (field(PatternRoutingPanel.class, "actionSentAt").getLong(panel) == 0) {
+                        throw new AssertionError("clicking bulk confirmation did not send the upload action");
+                    }
+                    return;
+                }
+                if (recipePoolFixtureStep == 32 && results != null
+                    && !results.status()
+                        .isUploaded()) {
+                    throw new AssertionError("bulk upload failed with " + results.status());
+                }
+                if (recipePoolFixtureStep == 33) {
+                    if (patterns.getStackInSlot(1) != null || results == null) return;
+                    assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+                    System.out.println(
+                        "[quick-terminal-render-qa] PASS bulk duplicate extraction respects the confirmed list");
+                    recipePoolFixtureStep = 5;
+                    break;
+                }
                 if (recipePoolFixtureStep != 4 || patterns.getStackInSlot(1) != null || results == null) return;
                 assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
                 assertEmbeddedPattern(
@@ -2329,7 +2671,8 @@ public final class QuickTerminalRenderChecks {
                 }
                 assertBlankCount(patterns, 2);
                 screenshot("recipe-pool-uploaded");
-                recipePoolFixtureStep = 5;
+                recipePoolFixtureStep = 30;
+                return;
             }
             case 8 -> {
                 if (recipePoolFixtureStep != 7) return;
@@ -2382,16 +2725,27 @@ public final class QuickTerminalRenderChecks {
                 if (!visible || results == null || patterns.getStackInSlot(1) == null) return;
                 expectedUploadedPattern = assertEncodedRecipe(patterns, minecraft.theWorld, furnacePool, 0);
                 if (results.conflicts()
-                    .size() != 1) {
-                    throw new AssertionError("expected the existing furnace pattern in conflicts: " + results);
+                    .size() != 1
+                    || !results.conflicts()
+                        .get(0)
+                        .samePattern()) {
+                    throw new AssertionError("expected the existing furnace pattern marked as a duplicate: " + results);
                 }
             }
             case 14 -> {
+                if (!sidebarCurrent) return;
                 GuiButton extract = panelButtons(panel, "extractButtons").get(0);
                 if (!extract.visible) return;
-                screenshot("recipe-pool-conflicts");
                 interfaceListBeforeRouting = embeddedInterfaceList(terminal);
                 assertEmbeddedPattern(terminal, recipePoolPatternBus, expectedExtractedPattern);
+                if (!triedStaleExtraction) {
+                    triedStaleExtraction = true;
+                    useStaleRoutingSnapshot(container);
+                    clickButton(terminal, extract, click);
+                    return;
+                }
+                assertRejectedRoutingAction(panel, results, patterns);
+                screenshot("recipe-pool-conflicts");
                 recipePoolFixtureStep = 11;
                 clickButton(terminal, extract, click);
             }
@@ -2512,6 +2866,25 @@ public final class QuickTerminalRenderChecks {
             }
         }
         step++;
+    }
+
+    private static void useStaleRoutingSnapshot(QuickEncodingTerminalContainer client) throws Exception {
+        var snapshot = field(QuickEncodingTerminalContainer.class, "recipePoolSnapshotId");
+        snapshot.setInt(client, snapshot.getInt(client) - 1);
+    }
+
+    private void assertRejectedRoutingAction(PatternRoutingPanel panel, RecipePoolMatches results, IInventory patterns)
+        throws Exception {
+        assertRecipePoolStatus(results, RecipePoolMatches.Status.TARGET_UNAVAILABLE);
+        assertRoutingActionCleared(panel, patterns);
+        System.out.println("[quick-terminal-render-qa] PASS stale routing snapshot rejected and refreshed");
+    }
+
+    private void assertRoutingActionCleared(PatternRoutingPanel panel, IInventory patterns) throws Exception {
+        if (field(PatternRoutingPanel.class, "actionSentAt").getLong(panel) != 0
+            || !ItemStack.areItemStacksEqual(expectedUploadedPattern, patterns.getStackInSlot(1))) {
+            throw new AssertionError("an interrupted routing action did not release the sidebar and retain the output");
+        }
     }
 
     private void assertHadronRouting(RecipePoolMatches results) {

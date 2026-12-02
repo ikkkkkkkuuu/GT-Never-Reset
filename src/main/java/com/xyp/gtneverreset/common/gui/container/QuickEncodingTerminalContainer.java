@@ -445,27 +445,29 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         return recipePoolMatches;
     }
 
-    public void requestRecipePoolMatchUpload(int row, boolean extractDuplicates) {
+    public boolean requestRecipePoolMatchUpload(int row, boolean extractDuplicates) {
         if (recipePoolMatches == null || row < 0
             || row >= recipePoolMatches.machines()
                 .size()
             || !recipePoolMatches.machines()
                 .get(row)
                 .available())
-            return;
+            return false;
         recipePoolMatches = null;
         incomingRecipePoolMatches.clear();
         uploadRecipePoolMatchAction.send(recipePoolSelection(extractDuplicates ? row | Integer.MIN_VALUE : row));
+        return true;
     }
 
-    public void requestExtractRecipePoolConflict(int conflict) {
+    public boolean requestExtractRecipePoolConflict(int conflict) {
         if (recipePoolMatches == null || conflict < 0
             || conflict >= recipePoolMatches.conflicts()
                 .size())
-            return;
+            return false;
         recipePoolMatches = null;
         incomingRecipePoolMatches.clear();
         extractRecipePoolConflictAction.send(recipePoolSelection(conflict));
+        return true;
     }
 
     public void requestHighlightRecipePoolProvider(int row, boolean conflict) {
@@ -915,20 +917,20 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
 
     private void queueRecipePoolMatches(Query query, Status outcome) {
         if (!(getPlayerInv().player instanceof EntityPlayerMP player)) return;
+        recipePoolSearch = null;
         RecipeRoutingTasks
             .submit(player, () -> { if (player.openContainer == this) sendRecipePoolMatches(query, outcome); });
     }
 
     private void sendRecipePoolMatches(Query query, Status outcome) {
-        recipePoolSearch = null;
         int requestId = query.requestId();
         int snapshotId = ++recipePoolSnapshotId;
         ItemStack pattern = encodedPatternSlot.getStack();
         IGrid grid = recipePoolGrid();
-        if (outcome == Status.UPLOADED || grid == null
+        if (outcome.isUploaded() || grid == null
             || pattern == null
             || !(pattern.getItem() instanceof ItemEncodedPattern)) {
-            Status status = outcome == Status.UPLOADED ? outcome
+            Status status = outcome.isUploaded() ? outcome
                 : pattern == null ? Status.NO_PATTERN : Status.TARGET_UNAVAILABLE;
             sendRecipePoolResult(requestId, snapshotId, new RecipePoolMatches("", List.of(), false, status));
             return;
@@ -940,7 +942,11 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         RecipeRoutingTasks.record(player, grid, pattern, localizedCategory);
         RecipeRoutingSearch.Result result = RecipeRoutingSearch
             .find(player, grid, pattern, localizedCategory, getDualTerminal());
-        recipePoolSearch = new RecipePoolSearch(query, snapshotId, pattern, pattern.copy(), grid, result);
+        var conflicts = result.conflicts()
+            .stream()
+            .limit(RecipePoolMatches.MAX_CONFLICTS)
+            .toList();
+        recipePoolSearch = new RecipePoolSearch(query, snapshotId, pattern, pattern.copy(), grid, result, conflicts);
         var rows = result.rows()
             .stream()
             .map(
@@ -960,16 +966,14 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
                     row.reason(),
                     row.setup()))
             .toList();
-        var conflicts = result.conflicts()
-            .stream()
-            .limit(RecipePoolMatches.MAX_CONFLICTS)
-            .map(conflict -> new RecipePoolMatches.Conflict(conflict.name(), conflict.icon()))
+        var conflictRows = conflicts.stream()
+            .map(conflict -> new RecipePoolMatches.Conflict(conflict.name(), conflict.icon(), conflict.samePattern()))
             .toList();
         Status status = outcome == Status.READY && rows.isEmpty() && result.unformed() ? Status.UNFORMED : outcome;
         sendRecipePoolResult(
             requestId,
             snapshotId,
-            new RecipePoolMatches(result.pool(), rows, conflicts, result.truncated(), status));
+            new RecipePoolMatches(result.pool(), rows, conflictRows, result.truncated(), status));
     }
 
     private void sendRecipePoolResult(int requestId, int snapshotId, RecipePoolMatches result) {
@@ -996,17 +1000,21 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         int rowIndex = (int) selection & Integer.MAX_VALUE;
         if (search == null || rowIndex >= search.result()
             .rows()
-            .size()) return;
+            .size()) {
+            refreshStaleRecipePoolSearch();
+            return;
+        }
         var row = search.result()
             .rows()
             .get(rowIndex);
         EntityPlayerMP player = (EntityPlayerMP) getPlayerInv().player;
-        boolean removeDuplicates = (int) selection < 0;
-        if (removeDuplicates && !hasRoomForPatterns(
+        var duplicates = (int) selection < 0 ? search.conflicts()
+            .stream()
+            .filter(RecipeRoutingSearch.Conflict::samePattern)
+            .toList() : List.<RecipeRoutingSearch.Conflict>of();
+        if (!duplicates.isEmpty() && !hasRoomForPatterns(
             player.inventory,
-            search.result()
-                .conflicts()
-                .stream()
+            duplicates.stream()
                 .map(RecipeRoutingSearch.Conflict::pattern)
                 .toList())) {
             queueRecipePoolMatches(search.query(), Status.EXTRACT_FAILED);
@@ -1016,18 +1024,21 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             && GridAccess.isReachableProvider(row.provider(), search.grid(), player)
             && RecipeRoutingSearch.canPlace(player, search.grid(), search.pattern(), row)
             && uploadRecipePoolRow(row.provider(), search.pattern(), search.grid(), player);
+        Status outcome = Status.TARGET_UNAVAILABLE;
         if (sent) {
+            outcome = Status.UPLOADED;
             RememberedChoices.remember(
                 player,
                 search.result()
                     .preferenceKey(),
                 row.provider());
-            if (removeDuplicates) {
-                for (RecipeRoutingSearch.Conflict conflict : search.result()
-                    .conflicts()) extractRecipePoolConflict(player, search.grid(), conflict);
+            for (RecipeRoutingSearch.Conflict conflict : duplicates) {
+                if (!extractRecipePoolConflict(player, search.grid(), conflict)) {
+                    outcome = Status.UPLOADED_WITH_EXTRACTION_FAILURE;
+                }
             }
         }
-        queueRecipePoolMatches(search.query(), sent ? Status.UPLOADED : Status.TARGET_UNAVAILABLE);
+        queueRecipePoolMatches(search.query(), outcome);
     }
 
     private RecipePoolSearch recipePoolSearchFor(long selection) {
@@ -1036,6 +1047,11 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             return null;
         ItemStack pattern = encodedPatternSlot.getStack();
         return pattern == search.pattern() && ItemStack.areItemStacksEqual(pattern, search.snapshot()) ? search : null;
+    }
+
+    private void refreshStaleRecipePoolSearch() {
+        // A search that was already invalidated has a replacement queued for the client.
+        if (recipePoolSearch != null) queueRecipePoolMatches(recipePoolSearch.query(), Status.TARGET_UNAVAILABLE);
     }
 
     private boolean uploadRecipePoolRow(IInterfaceViewable provider, ItemStack pattern, IGrid grid,
@@ -1068,18 +1084,16 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         RecipePoolSearch search = recipePoolSearchFor(selection);
         int index = (int) selection;
         if (search == null || index < 0
-            || index >= Math.min(
-                search.result()
-                    .conflicts()
-                    .size(),
-                RecipePoolMatches.MAX_CONFLICTS))
+            || index >= search.conflicts()
+                .size()) {
+            refreshStaleRecipePoolSearch();
             return;
+        }
         EntityPlayerMP player = (EntityPlayerMP) getPlayerInv().player;
         boolean extracted = extractRecipePoolConflict(
             player,
             search.grid(),
-            search.result()
-                .conflicts()
+            search.conflicts()
                 .get(index));
         queueRecipePoolMatches(search.query(), extracted ? Status.READY : Status.EXTRACT_FAILED);
     }
@@ -1103,7 +1117,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         }
         player.inventoryContainer.detectAndSendChanges();
         updateRecipePoolInventory(provider, inventory, conflict.slot(), existing);
-        return remaining.stackSize < existing.stackSize;
+        return remaining.stackSize <= 0;
     }
 
     private static boolean hasRoomForPatterns(InventoryPlayer inventory, List<ItemStack> patterns) {
@@ -1142,13 +1156,9 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         IInterfaceViewable provider;
         if (index < 0) {
             index &= Integer.MAX_VALUE;
-            if (index >= Math.min(
-                search.result()
-                    .conflicts()
-                    .size(),
-                RecipePoolMatches.MAX_CONFLICTS)) return;
-            provider = search.result()
-                .conflicts()
+            if (index >= search.conflicts()
+                .size()) return;
+            provider = search.conflicts()
                 .get(index)
                 .provider();
         } else {
@@ -1632,7 +1642,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     }
 
     private record RecipePoolSearch(Query query, int snapshotId, ItemStack pattern, ItemStack snapshot, IGrid grid,
-        RecipeRoutingSearch.Result result) {}
+        RecipeRoutingSearch.Result result, List<RecipeRoutingSearch.Conflict> conflicts) {}
 
     private static final class QuickTerminalPrimaryGui extends PrimaryGui {
 

@@ -118,7 +118,7 @@ public final class MachineLocator {
         return null;
     }
 
-    /** Real inputs reached by this provider, including redirect blocks, subnet inputs and P2P outputs. */
+    /** Real inputs reached from this provider's own faces, including redirect blocks and subnet inputs. */
     public static List<TileEntity> deliveryTargets(IInterfaceViewable view) {
         Lookup lookup = LOOKUP.get();
         if (lookup == null) return deliveryTargets(view, new Lookup(List.of()));
@@ -141,8 +141,6 @@ public final class MachineLocator {
             }
         }
         addTargetsAround(view, lookup, destinations);
-        for (IInterfaceViewable output : ProviderCompat.p2pOutputsOf(view))
-            addTargetsAround(output, lookup, destinations);
         return List.copyOf(destinations);
     }
 

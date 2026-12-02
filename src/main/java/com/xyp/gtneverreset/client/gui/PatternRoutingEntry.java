@@ -25,6 +25,7 @@ final class PatternRoutingEntry {
     int freeSlots;
     boolean takesCard;
     boolean available;
+    boolean samePattern;
     String reason = "";
     String reasonText = "";
     String reasonFlag;

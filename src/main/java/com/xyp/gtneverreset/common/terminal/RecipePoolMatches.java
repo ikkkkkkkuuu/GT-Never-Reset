@@ -23,20 +23,26 @@ public record RecipePoolMatches(String poolId, List<Machine> machines, List<Conf
     }
 
     public enum Status {
+
         READY,
         NO_PATTERN,
         NO_POOL,
         UNFORMED,
         UPLOADED,
         TARGET_UNAVAILABLE,
-        EXTRACT_FAILED
+        EXTRACT_FAILED,
+        UPLOADED_WITH_EXTRACTION_FAILURE;
+
+        public boolean isUploaded() {
+            return this == UPLOADED || this == UPLOADED_WITH_EXTRACTION_FAILURE;
+        }
     }
 
     /** The machine and provider names can be localization keys or names supplied by the player. */
     public record Machine(String name, String providerName, ItemStack icon, long voltage, int dimension, int x, int y,
         int z, boolean available, boolean full, int freeSlots, int flags, String reason, List<ItemStack> setup) {}
 
-    public record Conflict(String name, ItemStack icon) {}
+    public record Conflict(String name, ItemStack icon, boolean samePattern) {}
 
     public record Query(int requestId, String poolId, String localizedCategory) {
 
@@ -110,6 +116,7 @@ public record RecipePoolMatches(String poolId, List<Machine> machines, List<Conf
                 StreamCodecs.string()
                     .write(buffer, conflict.name());
                 writeIcon(buffer, conflict.icon());
+                buffer.writeBoolean(conflict.samePattern());
             }
         }
 
@@ -169,7 +176,8 @@ public record RecipePoolMatches(String poolId, List<Machine> machines, List<Conf
                 new Conflict(
                     StreamCodecs.string()
                         .read(buffer),
-                    readIcon(buffer)));
+                    readIcon(buffer),
+                    buffer.readBoolean()));
             return new Batch(
                 requestId,
                 snapshotId,
