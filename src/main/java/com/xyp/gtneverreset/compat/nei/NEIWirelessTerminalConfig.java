@@ -41,7 +41,7 @@ public final class NEIWirelessTerminalConfig implements IConfigureNEI {
         });
         for (String identifier : new String[] { "crafting", "crafting2x2", "smelting", "brewing",
             "thaumcraft.arcane.shaped", "thaumcraft.arcane.shapeless", "thaumcraft.wands", "thaumcraft.alchemy",
-            "thaumcraft.infusion" }) register(identifier);
+            "thaumcraft.infusion", TerminalRecipeIngredients.PETAL_APOTHECARY }) register(identifier);
         for (RecipeCategory category : RecipeCategory.ALL_RECIPE_CATEGORIES.values())
             register(category.unlocalizedName);
     }

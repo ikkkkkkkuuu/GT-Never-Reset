@@ -24,6 +24,7 @@ import com.xyp.gtneverreset.common.block.blocks.BlockFluxConnector;
 import com.xyp.gtneverreset.common.entity.StableEndCrystalEntity;
 import com.xyp.gtneverreset.compat.betterquesting.QuestSkipMenu;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodMagicCompat;
+import com.xyp.gtneverreset.compat.botania.BotaniaCompat;
 import com.xyp.gtneverreset.compat.nei.NEIWirelessTerminalConfig;
 import com.xyp.gtneverreset.compat.nei.WildcardRecipeImport;
 import com.xyp.gtneverreset.compat.neoecoae.NeoEcoPatternUploadCompat;
@@ -100,6 +101,7 @@ public final class ClientLoader {
     private static void registerPackagedCoreRenderers() {
         if (ModList.Thaumcraft.isModLoaded()) ThaumcraftCompat.registerRenderers();
         if (ModList.BloodMagic.isModLoaded()) BloodMagicCompat.registerRenderers();
+        if (ModList.Botania.isModLoaded()) BotaniaCompat.registerPackagedCoreRenderer();
         MinecraftForgeClient.registerItemRenderer(
             GTNRItemList.AssemblyLineCore.getItem(),
             new PackagedCoreRenderer(() -> ItemList.Machine_Multi_Assemblyline.get(1)));

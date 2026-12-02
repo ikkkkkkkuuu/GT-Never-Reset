@@ -441,7 +441,6 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
                     expected.copy(),
                     details.getPattern()));
             if (!adapter.returnsImmediately()) altarStatus = AltarStatus.Running;
-            else if (altarStatus != AltarStatus.CrucibleReady) altarStatus = AltarStatus.ArcaneReady;
             if (craftingLock == PackagedCraftingLock.Pulse) {
                 pulseLocked = true;
                 previousRedstone = worldObj.isBlockIndirectlyGettingPowered(xCoord, yCoord, zCoord);

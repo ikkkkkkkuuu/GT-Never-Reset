@@ -141,6 +141,7 @@ public final class ArcaneWorkbenchAdapter implements PackagedCoreRegistry.Adapte
         workbench.markDirty();
         owner.worldObj.markBlockForUpdate(target.x, target.y, target.z);
         provider.commitArcaneReturns(planned);
+        provider.setAltarStatus(AltarStatus.ArcaneReady);
         // The AE CPU relinquishes the supplied items only when this dispatch returns success.
         result.onCrafting(owner.worldObj, owner, result.stackSize);
         FMLCommonHandler.instance()

@@ -24,6 +24,7 @@ public enum GTNRItemList implements IItemContainer {
     ThaumcraftCrucibleCore,
     ArcaneWorkbenchCore,
     ThaumcraftInfusionCore,
+    PetalApothecaryCore,
 
     WirelessDualInterfaceTerminal,
     WirelessFrequencyCard,

@@ -9,6 +9,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
+import com.xyp.gtneverreset.compat.botania.BotaniaCompat;
 import com.xyp.gtnrlib.mod.ModList;
 
 /** Common upstream core base; the client renderer adds the installed target mod's own item icon. */
@@ -88,6 +89,20 @@ public final class ItemPackagedCore extends Item {
             // # Thaumic Energistics can supply missing Vis from matching AE primal essentia.
             // # zh_CN Vis 不足时，可通过神秘能源将 ME 中对应的基础源质转化为 Vis。
             lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane_vis"));
+        }
+        if (BotaniaCompat.PETAL_APOTHECARY_ADAPTER.equals(adapterId)) {
+            // #tr gtnr.tooltip.packaged.petal_apothecary_pattern
+            // # Encode the ingredients, one seed and the output for a single craft in a processing pattern.
+            // # zh_CN 用处理样板填写单次合成的材料、一粒种子和产物。
+            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_pattern"));
+            // #tr gtnr.tooltip.packaged.petal_apothecary_water
+            // # Keep the apothecary empty of items and lava. Each craft consumes one fill of water.
+            // # zh_CN 花药台内须无物品和岩浆，每次合成消耗一份水。
+            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_water"));
+            // #tr gtnr.tooltip.packaged.petal_apothecary_me_water
+            // # Refill it between crafts or encode 1,000 mB of water in an Ultimate Encoded Pattern.
+            // # zh_CN 每次合成后可补水，也可在终极编码样板中填写 1000 mB 水。
+            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_me_water"));
         }
         if ("thaumcraft_infusion".equals(adapterId)) {
             // #tr gtnr.tooltip.packaged.infusion

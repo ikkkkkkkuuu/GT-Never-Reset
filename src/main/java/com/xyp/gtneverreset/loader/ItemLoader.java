@@ -24,6 +24,7 @@ import com.xyp.gtneverreset.common.item.items.WirelessPowerCard;
 import com.xyp.gtneverreset.common.machine.packaged.AssemblyLineAdapter;
 import com.xyp.gtneverreset.common.machine.packaged.CircuitAssemblyLineAdapter;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodMagicCompat;
+import com.xyp.gtneverreset.compat.botania.BotaniaCompat;
 import com.xyp.gtneverreset.compat.thaumcraft.ThaumcraftCompat;
 import com.xyp.gtneverreset.config.ToolsConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -148,6 +149,7 @@ public final class ItemLoader {
         GameRegistry.registerItem(pickaxe, pickaxe.getUnlocalizedName());
         GTNRItemList.VeinMiningPickaxe.set(new ItemStack(pickaxe, 1));
         if (ModList.BloodMagic.isModLoaded()) BloodMagicCompat.registerPackagedCores();
+        if (ModList.Botania.isModLoaded()) BotaniaCompat.registerPackagedCore();
 
         PackagedCoreRegistry.register("assembly_line", new AssemblyLineAdapter(false));
         PackagedCoreRegistry.register("advanced_assembly_line", new AssemblyLineAdapter(true));
