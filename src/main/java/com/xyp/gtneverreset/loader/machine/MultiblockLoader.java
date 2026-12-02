@@ -9,13 +9,8 @@ import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicatorController;
-import com.xyp.gtneverreset.common.machine.multiblock.EyeOfHarmonyController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
-import com.xyp.gtneverreset.common.machine.multiblock.HomogenyController;
-import com.xyp.gtneverreset.common.machine.multiblock.KerrCompressorModule;
-import com.xyp.gtneverreset.common.machine.multiblock.KerrErgosphereEngineController;
-import com.xyp.gtneverreset.common.machine.multiblock.KerrExtractorModule;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeCropBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeFragmentWorldCollector;
@@ -32,10 +27,6 @@ import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
-import com.xyp.gtneverreset.loader.BeyondTheStarsContentLoader;
-import com.xyp.gtneverreset.loader.NuclearFuelContentLoader;
-import com.xyp.gtneverreset.loader.NuclearPlantContentLoader;
-import com.xyp.gtneverreset.loader.QuasarContentLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.text.AnimatedText;
@@ -49,12 +40,6 @@ import gregtech.api.util.GTUtility;
 public final class MultiblockLoader {
 
     public static void registry() {
-        if (BeyondTheStarsContentLoader.isEnabled()) {
-            registerBeyondTheStarsMultiblocks();
-            QuasarContentLoader.registerMultiblocks();
-            NuclearPlantContentLoader.registerMultiblocks();
-            NuclearFuelContentLoader.registerMultiblocks();
-        }
         register(
             GTNRItemList.LightHunterSpaceStation,
             new LightHunterSpaceStation(
@@ -407,55 +392,6 @@ public final class MultiblockLoader {
                 key,
                 category,
                 grade));
-    }
-
-    private static void registerBeyondTheStarsMultiblocks() {
-        // #tr gtnr.machine.bts_eye_of_harmony.name
-        // # Eye of Harmony
-        // # zh_CN 和谐之眼
-        GTNRItemList.BeyondEyeOfHarmony.set(
-            new EyeOfHarmonyController(
-                GTNRMachineID.BeyondEyeOfHarmony.id,
-                "gtneverreset.bts_eye_of_harmony",
-                StatCollector.translateToLocal("gtnr.machine.bts_eye_of_harmony.name")));
-        // #tr gtnr.machine.bts_kerr_engine.name
-        // # Kerr Ergosphere Engine
-        // # zh_CN 克尔能层引擎
-        GTNRItemList.BeyondKerrEngine.set(
-            new KerrErgosphereEngineController(
-                GTNRMachineID.BeyondKerrEngine.id,
-                "gtneverreset.bts_kerr_engine",
-                StatCollector.translateToLocal("gtnr.machine.bts_kerr_engine.name")));
-        // #tr gtnr.machine.bts_kerr_compressor.name
-        // # Kerr Compressor Module
-        // # zh_CN 克尔压缩模块
-        GTNRItemList.BeyondKerrCompressor.set(
-            new KerrCompressorModule(
-                GTNRMachineID.BeyondKerrCompressor.id,
-                "gtneverreset.bts_kerr_compressor",
-                StatCollector.translateToLocal("gtnr.machine.bts_kerr_compressor.name")));
-        // #tr gtnr.machine.bts_kerr_extractor.name
-        // # Kerr Extractor Module
-        // # zh_CN 克尔提取模块
-        GTNRItemList.BeyondKerrExtractor.set(
-            new KerrExtractorModule(
-                GTNRMachineID.BeyondKerrExtractor.id,
-                "gtneverreset.bts_kerr_extractor",
-                StatCollector.translateToLocal("gtnr.machine.bts_kerr_extractor.name")));
-        // #tr gtnr.machine.bts_homogeny.name
-        // # The Homogeny
-        // # zh_CN 恒星均质机
-        GTNRItemList.BeyondHomogeny.set(
-            new HomogenyController(
-                GTNRMachineID.BeyondHomogeny.id,
-                "gtneverreset.bts_homogeny",
-                StatCollector.translateToLocal("gtnr.machine.bts_homogeny.name")));
-        AnimatedTooltipHandler.addItemTooltip(GTNRItemList.BeyondHomogeny.get(1), AnimatedText.BEYOND_THE_STARS);
-
-        for (GTNRItemList item : new GTNRItemList[] { GTNRItemList.BeyondEyeOfHarmony, GTNRItemList.BeyondKerrEngine,
-            GTNRItemList.BeyondKerrCompressor, GTNRItemList.BeyondKerrExtractor }) {
-            AnimatedTooltipHandler.addItemTooltip(item.get(1), AnimatedText.BEYOND_THE_STARS);
-        }
     }
 
     private static void register(GTNRItemList item, MTEEnhancedMultiBlockBase<?> machine) {
