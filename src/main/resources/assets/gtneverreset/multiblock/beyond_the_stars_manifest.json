@@ -1,0 +1,6162 @@
+{
+  "format": "MBS1",
+  "sha": "7796eeb6b7823f938be225118e9e1e7fa0c89d83",
+  "machines": {
+    "homogeny": {
+      "mte": 28130,
+      "controllerVoxel": [
+        34,
+        0,
+        3
+      ],
+      "outVoxel": [
+        1,
+        0,
+        0
+      ],
+      "turns": 1,
+      "centre": {
+        "rel": [
+          3,
+          0,
+          34
+        ]
+      },
+      "pieces": {
+        "homog_t1": "T1 (UMV): column, helix, rails, volute + throat, 3 feed vessels; required",
+        "homog_t2": "T2 (UXV) middle stirring ring, 3 more vessels, outer spokes; optional, counts with homog_t1",
+        "homog_t3": "T3 (MAX) tilted outer ring, clamps and tail; optional, counts only with homog_t2"
+      }
+    },
+    "kerr": {
+      "controllerVoxel": [
+        0,
+        0,
+        38
+      ],
+      "pieces": {
+        "kerr_t1": "required without the Density Upgrade",
+        "kerr_t2": "required with the Density Upgrade (replaces kerr_t1)",
+        "kerr_slots": "hint only: where each module controller stands"
+      },
+      "slots": {
+        "compressor": {
+          "piece": "kerr_compressor",
+          "mte": 28117,
+          "mark": "1",
+          "rel": [
+            0,
+            4,
+            77
+          ],
+          "keeRel": [
+            0,
+            -4,
+            77
+          ],
+          "facingAbc": [
+            0,
+            0,
+            1
+          ],
+          "turns": 2,
+          "controllerVoxel": [
+            0,
+            -4,
+            -39
+          ],
+          "legacyCoreRel": [
+            0,
+            2,
+            78
+          ]
+        },
+        "extractor": {
+          "piece": "kerr_extractor",
+          "mte": 28118,
+          "mark": "2",
+          "rel": [
+            36,
+            0,
+            51
+          ],
+          "keeRel": [
+            -51,
+            0,
+            36
+          ],
+          "facingAbc": [
+            1,
+            0,
+            0
+          ],
+          "turns": 1,
+          "controllerVoxel": [
+            36,
+            0,
+            -13
+          ],
+          "legacyCoreRel": [
+            31,
+            0,
+            49
+          ]
+        }
+      },
+      "centre": {
+        "rel": [
+          0,
+          0,
+          38
+        ]
+      }
+    },
+    "kerr_compressor": {
+      "mte": 28117,
+      "pieces": {
+        "kerr_compressor": "the whole machine: the south arc, in its own frame"
+      }
+    },
+    "kerr_extractor": {
+      "mte": 28118,
+      "pieces": {
+        "kerr_extractor": "the whole machine: the east arc, in its own frame"
+      }
+    },
+    "eye": {
+      "controllerVoxel": [
+        0,
+        -40,
+        40
+      ],
+      "pieces": [
+        "eye_core",
+        "eye_beam",
+        "eye_jet",
+        "eye_arms",
+        "eye_arms2",
+        "eye_rim",
+        "eye_rail",
+        "eye_halo",
+        "eye_jet9"
+      ],
+      "jet9": {
+        "collars": [
+          {
+            "yVoxel": 30,
+            "radius": 14,
+            "outerRadius": 14.6,
+            "centreRel": [
+              0,
+              -70,
+              40
+            ]
+          },
+          {
+            "yVoxel": 44,
+            "radius": 12.32,
+            "outerRadius": 12.92,
+            "centreRel": [
+              0,
+              -84,
+              40
+            ]
+          },
+          {
+            "yVoxel": 58,
+            "radius": 10.64,
+            "outerRadius": 11.24,
+            "centreRel": [
+              0,
+              -98,
+              40
+            ]
+          },
+          {
+            "yVoxel": 72,
+            "radius": 8.96,
+            "outerRadius": 9.56,
+            "centreRel": [
+              0,
+              -112,
+              40
+            ]
+          },
+          {
+            "yVoxel": 86,
+            "radius": 7.28,
+            "outerRadius": 7.88,
+            "centreRel": [
+              0,
+              -126,
+              40
+            ]
+          }
+        ],
+        "axisTopRel": [
+          0,
+          -126,
+          40
+        ],
+        "axisBottomRel": [
+          0,
+          -40,
+          40
+        ],
+        "beamVoxelY": [
+          20,
+          92
+        ]
+      }
+    },
+    "quasar": {
+      "mte": 28120,
+      "controllerVoxel": [
+        0,
+        -15,
+        72
+      ],
+      "turns": 0,
+      "centre": {
+        "rel": [
+          0,
+          -15,
+          72
+        ]
+      },
+      "pieces": {
+        "quasar": "the whole machine; the hole, disc, jets and throats are render cells (skipped)",
+        "quasar_lattice": "SMBH v1 (smbh-v1.md §1.1): the Supermassive Lattice, optional; built with the 'lattice' channel; counts only after Saturation, on MagMatter coils"
+      },
+      "channels": {
+        "coil": {
+          "char": "H",
+          "tiers": [
+            "Infinity",
+            "Transcendent Metal",
+            "SpaceTime",
+            "MagMatter"
+          ],
+          "note": "Disc Field Coil T1-T4: b <= tier; mass caps 256 / 1,024 / 2,048 / 4,096 SM; every coil one tier"
+        },
+        "lattice": {
+          "char": "N",
+          "piece": "quasar_lattice",
+          "tiers": [
+            "Superdense Ergomatter",
+            "White Hole Matter",
+            "Universium",
+            "Constrained Eternity"
+          ],
+          "note": "Containment Node L1-L4: safe limit / top 16,384 / 65,536, 65,536 / 262,144, 262,144 / 4,194,304, 4,194,304 / 67,108,864 SM; every node one tier; unset = no lattice"
+        }
+      },
+      "slots": {
+        "top": {
+          "portVoxel": [
+            0,
+            81,
+            0
+          ],
+          "portRel": [
+            0,
+            -96,
+            72
+          ],
+          "axisAbc": [
+            0,
+            -1,
+            0
+          ],
+          "crownControllerVoxel": [
+            12,
+            81,
+            0
+          ],
+          "crownControllerRel": [
+            12,
+            -96,
+            72
+          ],
+          "crownFacingAbc": [
+            1,
+            0,
+            0
+          ],
+          "crownFlippedVertically": false
+        },
+        "bottom": {
+          "portVoxel": [
+            0,
+            -81,
+            0
+          ],
+          "portRel": [
+            0,
+            66,
+            72
+          ],
+          "axisAbc": [
+            0,
+            1,
+            0
+          ],
+          "crownControllerVoxel": [
+            12,
+            -81,
+            0
+          ],
+          "crownControllerRel": [
+            12,
+            66,
+            72
+          ],
+          "crownFacingAbc": [
+            1,
+            0,
+            0
+          ],
+          "crownFlippedVertically": true
+        }
+      }
+    },
+    "crown": {
+      "mte": 28124,
+      "turns": 1,
+      "pieces": {
+        "crown_mk1": "Mk I (32 Bu/t)",
+        "crown_mk2": "Mk II (512 Bu/t)",
+        "crown_mk3": "Mk III (8,192 Bu/t)",
+        "crown_mk4": "Mk IV, the Event Horizon Crown (524,288 Bu/t; SMBH v1)"
+      },
+      "channels": {
+        "crown": {
+          "pieces": [
+            "crown_mk1",
+            "crown_mk2",
+            "crown_mk3",
+            "crown_mk4"
+          ],
+          "note": "alternative whole shapes (not additive); the Mk is the biggest that checks; the hologram builds the channel's Mk"
+        }
+      },
+      "intake": {
+        "crown_mk1": {
+          "rel": [
+            0,
+            0,
+            12
+          ],
+          "axisAbc": [
+            0,
+            -1,
+            0
+          ]
+        },
+        "crown_mk2": {
+          "rel": [
+            0,
+            0,
+            12
+          ],
+          "axisAbc": [
+            0,
+            -1,
+            0
+          ]
+        },
+        "crown_mk3": {
+          "rel": [
+            0,
+            0,
+            12
+          ],
+          "axisAbc": [
+            0,
+            -1,
+            0
+          ]
+        },
+        "crown_mk4": {
+          "rel": [
+            0,
+            0,
+            12
+          ],
+          "axisAbc": [
+            0,
+            -1,
+            0
+          ]
+        }
+      },
+      "stack": {
+        "crown_mk1": {
+          "rel": [
+            0,
+            -9,
+            0
+          ],
+          "sharedCells": 0
+        },
+        "crown_mk2": {
+          "rel": [
+            0,
+            -14,
+            0
+          ],
+          "sharedCells": 0
+        },
+        "crown_mk3": {
+          "rel": [
+            0,
+            -18,
+            0
+          ],
+          "sharedCells": 0
+        },
+        "crown_mk4": {
+          "rel": [
+            0,
+            -23,
+            0
+          ],
+          "sharedCells": 0
+        }
+      }
+    },
+    "conduit_mouth": {
+      "mte": 28121,
+      "turns": 3,
+      "pieces": {
+        "conduit_mouth": "one mouth; a pair is two mouths linked with a data stick"
+      },
+      "throats": [
+        {
+          "role": "throat (dock: on a jet axis; pair: emits along +normal)",
+          "radius": 15,
+          "centreVoxel": [
+            -44,
+            0,
+            0
+          ],
+          "centreRel": [
+            0,
+            -17,
+            5
+          ],
+          "normalAbc": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    "conduit_mirror": {
+      "mte": 28122,
+      "turns": 3,
+      "pieces": {
+        "conduit_mirror": "v1: the 90 deg corner; any facing"
+      },
+      "throats": [
+        {
+          "role": "in",
+          "radius": 4.2,
+          "centreVoxel": [
+            -16,
+            0,
+            0
+          ],
+          "centreRel": [
+            -2,
+            -5,
+            -11
+          ],
+          "normalAbc": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "role": "out",
+          "radius": 4.2,
+          "centreVoxel": [
+            0,
+            0,
+            16
+          ],
+          "centreRel": [
+            14,
+            -5,
+            5
+          ],
+          "normalAbc": [
+            1,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "conduit_junction": {
+      "mte": 28123,
+      "turns": 0,
+      "pieces": {
+        "conduit_junction": "split and combine are a GUI mode of the same building"
+      },
+      "throats": [
+        {
+          "role": "big: split in / combine out",
+          "radius": 9.6,
+          "centreVoxel": [
+            -45,
+            0,
+            0
+          ],
+          "centreRel": [
+            -45,
+            15,
+            0
+          ],
+          "normalAbc": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "role": "out1 / in1 (0 deg)",
+          "radius": 6.8,
+          "centreVoxel": [
+            43,
+            0,
+            0
+          ],
+          "centreRel": [
+            43,
+            15,
+            0
+          ],
+          "normalAbc": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "role": "out2 / in2 (+60 deg)",
+          "radius": 6.8,
+          "centreVoxel": [
+            21.5,
+            0,
+            37.239
+          ],
+          "centreRel": [
+            22,
+            15,
+            -37
+          ],
+          "normalAbc": [
+            0.5,
+            0,
+            -0.866025
+          ]
+        },
+        {
+          "role": "out3 / in3 (-60 deg; split: the fixed GUI share off the top)",
+          "radius": 6.8,
+          "centreVoxel": [
+            21.5,
+            0,
+            -37.239
+          ],
+          "centreRel": [
+            22,
+            15,
+            37
+          ],
+          "normalAbc": [
+            0.5,
+            0,
+            0.866025
+          ]
+        }
+      ]
+    }
+  },
+  "pieces": {
+    "homog_t1": {
+      "machine": "homogeny",
+      "file": "homog_t1.mbs",
+      "w": 69,
+      "h": 70,
+      "d": 73,
+      "off": [
+        24,
+        35,
+        2
+      ],
+      "blocks": 17783,
+      "bom": [
+        {
+          "ch": "Z",
+          "count": 5618,
+          "role": "column_glass",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "A",
+          "count": 3200,
+          "role": "volute_shell",
+          "block": "NEW slCasing3:0 Stirring Band Casing"
+        },
+        {
+          "ch": "M",
+          "count": 2430,
+          "role": "column_cap",
+          "block": "Casings.ReinforcedTemporalStructureCasing (TecTech EOH, x32 in the BEC since ruling 11a; was Godforge casing + lens glass, B-80)"
+        },
+        {
+          "ch": "O",
+          "count": 2246,
+          "role": "rail",
+          "block": "slCasing:13 Bastion Plate (existing)"
+        },
+        {
+          "ch": "B",
+          "count": 1873,
+          "role": "shear_helix",
+          "block": "NEW slCasing3:1 Shear Helix Coil"
+        },
+        {
+          "ch": "J",
+          "count": 1290,
+          "role": "band_lining",
+          "block": "slCasing2:2 Harmonic Lining (existing)"
+        },
+        {
+          "ch": "C",
+          "count": 690,
+          "role": "feed_vessel",
+          "block": "NEW slCasing3:2 Feed Vessel Casing"
+        },
+        {
+          "ch": "K",
+          "count": 303,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "D",
+          "count": 120,
+          "role": "vortex_inlet",
+          "block": "NEW slCasing3:3 Vortex Inlet"
+        },
+        {
+          "ch": "E",
+          "count": 5,
+          "role": "region_crystal",
+          "block": "NEW slCasing3:5 Region Crystal"
+        },
+        {
+          "ch": "h",
+          "count": 3,
+          "role": "feed_socket",
+          "block": "private feed Input Hatch element (MTEHatchInput), else fallback"
+        },
+        {
+          "ch": "e",
+          "count": 2,
+          "role": "energy_socket",
+          "block": "HatchElement.Energy / ExoticEnergy, else fallback"
+        },
+        {
+          "ch": "o",
+          "count": 2,
+          "role": "output_socket",
+          "block": "HatchElement.OutputHatch, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "The Homogeny controller (MTE 28130)"
+        }
+      ],
+      "socketCounts": {
+        "e": 2,
+        "h": 3,
+        "o": 2,
+        "~": 1
+      },
+      "sockets": {
+        "e": [
+          {
+            "abc": [
+              42,
+              62,
+              41
+            ],
+            "rel": [
+              18,
+              27,
+              39
+            ],
+            "voxel": [
+              -5,
+              -27,
+              -15
+            ]
+          },
+          {
+            "abc": [
+              32,
+              62,
+              51
+            ],
+            "rel": [
+              8,
+              27,
+              49
+            ],
+            "voxel": [
+              -15,
+              -27,
+              -5
+            ]
+          }
+        ],
+        "h": [
+          {
+            "abc": [
+              8,
+              27,
+              3
+            ],
+            "rel": [
+              -16,
+              -8,
+              1
+            ],
+            "voxel": [
+              33,
+              8,
+              19
+            ]
+          },
+          {
+            "abc": [
+              65,
+              27,
+              36
+            ],
+            "rel": [
+              41,
+              -8,
+              34
+            ],
+            "voxel": [
+              0,
+              8,
+              -38
+            ]
+          },
+          {
+            "abc": [
+              8,
+              27,
+              69
+            ],
+            "rel": [
+              -16,
+              -8,
+              67
+            ],
+            "voxel": [
+              -33,
+              8,
+              19
+            ]
+          }
+        ],
+        "o": [
+          {
+            "abc": [
+              28,
+              32,
+              6
+            ],
+            "rel": [
+              4,
+              -3,
+              4
+            ],
+            "voxel": [
+              30,
+              3,
+              -1
+            ]
+          },
+          {
+            "abc": [
+              28,
+              38,
+              6
+            ],
+            "rel": [
+              4,
+              3,
+              4
+            ],
+            "voxel": [
+              30,
+              -3,
+              -1
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              24,
+              35,
+              2
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              34,
+              0,
+              3
+            ]
+          }
+        ]
+      }
+    },
+    "homog_t2": {
+      "machine": "homogeny",
+      "file": "homog_t2.mbs",
+      "w": 103,
+      "h": 16,
+      "d": 113,
+      "off": [
+        48,
+        8,
+        22
+      ],
+      "blocks": 10815,
+      "bom": [
+        {
+          "ch": "G",
+          "count": 7109,
+          "role": "stirring_ring_shell",
+          "block": "slCasing:12 Galactic Shell Plating (existing)"
+        },
+        {
+          "ch": "J",
+          "count": 1745,
+          "role": "band_lining",
+          "block": "slCasing2:2 Harmonic Lining (existing)"
+        },
+        {
+          "ch": "K",
+          "count": 833,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "C",
+          "count": 690,
+          "role": "feed_vessel",
+          "block": "NEW slCasing3:2 Feed Vessel Casing"
+        },
+        {
+          "ch": "O",
+          "count": 228,
+          "role": "rail",
+          "block": "slCasing:13 Bastion Plate (existing)"
+        },
+        {
+          "ch": "Z",
+          "count": 120,
+          "role": "column_glass",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "D",
+          "count": 84,
+          "role": "vortex_inlet",
+          "block": "NEW slCasing3:3 Vortex Inlet"
+        },
+        {
+          "ch": "g",
+          "count": 3,
+          "role": "grb_receptor",
+          "block": "GRB Receptor Port (MTE 28125): the quasar link (speed bonus, Entanglement Medium needs sigma >= 1), else fallback Galactic Shell Plating, so a build from before P4 stays formed"
+        },
+        {
+          "ch": "h",
+          "count": 3,
+          "role": "feed_socket",
+          "block": "private feed Input Hatch element (MTEHatchInput), else fallback"
+        }
+      ],
+      "socketCounts": {
+        "g": 3,
+        "h": 3
+      },
+      "sockets": {
+        "g": [
+          {
+            "abc": [
+              79,
+              8,
+              8
+            ],
+            "rel": [
+              31,
+              0,
+              -14
+            ],
+            "voxel": [
+              48,
+              0,
+              -28
+            ]
+          },
+          {
+            "abc": [
+              0,
+              8,
+              56
+            ],
+            "rel": [
+              -48,
+              0,
+              34
+            ],
+            "voxel": [
+              0,
+              0,
+              51
+            ]
+          },
+          {
+            "abc": [
+              79,
+              8,
+              104
+            ],
+            "rel": [
+              31,
+              0,
+              82
+            ],
+            "voxel": [
+              -48,
+              0,
+              -28
+            ]
+          }
+        ],
+        "h": [
+          {
+            "abc": [
+              70,
+              0,
+              23
+            ],
+            "rel": [
+              22,
+              -8,
+              1
+            ],
+            "voxel": [
+              33,
+              8,
+              -19
+            ]
+          },
+          {
+            "abc": [
+              13,
+              0,
+              56
+            ],
+            "rel": [
+              -35,
+              -8,
+              34
+            ],
+            "voxel": [
+              0,
+              8,
+              38
+            ]
+          },
+          {
+            "abc": [
+              70,
+              0,
+              89
+            ],
+            "rel": [
+              22,
+              -8,
+              67
+            ],
+            "voxel": [
+              -33,
+              8,
+              -19
+            ]
+          }
+        ]
+      },
+      "cellsKeptByEarlierPiece": 30
+    },
+    "homog_t3": {
+      "machine": "homogeny",
+      "file": "homog_t3.mbs",
+      "w": 145,
+      "h": 52,
+      "d": 130,
+      "off": [
+        69,
+        30,
+        31
+      ],
+      "blocks": 13002,
+      "bom": [
+        {
+          "ch": "F",
+          "count": 8489,
+          "role": "outer_ring_shell",
+          "block": "NEW slCasing3:10 Eternity Shell Casing"
+        },
+        {
+          "ch": "J",
+          "count": 3131,
+          "role": "band_lining",
+          "block": "slCasing2:2 Harmonic Lining (existing)"
+        },
+        {
+          "ch": "K",
+          "count": 736,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "P",
+          "count": 484,
+          "role": "ring_trim",
+          "block": "slCasing:14 Casimir Plate (existing)"
+        },
+        {
+          "ch": "O",
+          "count": 83,
+          "role": "rail",
+          "block": "slCasing:13 Bastion Plate (existing)"
+        },
+        {
+          "ch": "E",
+          "count": 79,
+          "role": "region_crystal",
+          "block": "NEW slCasing3:5 Region Crystal"
+        }
+      ],
+      "socketCounts": {},
+      "sockets": {},
+      "cellsKeptByEarlierPiece": 45
+    },
+    "conduit_junction": {
+      "machine": "conduit_junction",
+      "file": "conduit_junction.mbs",
+      "w": 89,
+      "h": 30,
+      "d": 83,
+      "off": [
+        45,
+        0,
+        41
+      ],
+      "blocks": 17233,
+      "bom": [
+        {
+          "ch": "E",
+          "count": 8647,
+          "role": "chamber_shell",
+          "block": "Casings.ReinforcedSpatialStructureCasing (TecTech EOH)"
+        },
+        {
+          "ch": "P",
+          "count": 7145,
+          "role": "casimir",
+          "block": "slCasing:14 Casimir Plate (existing)"
+        },
+        {
+          "ch": "C",
+          "count": 648,
+          "role": "collimator",
+          "block": "NEW Jet Collimator Ring"
+        },
+        {
+          "ch": "A",
+          "count": 488,
+          "role": "throat_rings",
+          "block": "Casings.ReinforcedTemporalStructureCasing (TecTech EOH)"
+        },
+        {
+          "ch": "G",
+          "count": 294,
+          "role": "chamber_glass",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "u",
+          "count": 6,
+          "role": "fuel_socket",
+          "block": "private Throat Fuel element: any Input Hatch, ME stocking included (one leg in use = one throat's upkeep), else fallback"
+        },
+        {
+          "ch": "c",
+          "count": 2,
+          "role": "burst_control_socket",
+          "block": "MTEHatchBurstControl (MTE 28126): the split's analog level s; the second is spare (a future out-3 control), else fallback"
+        },
+        {
+          "ch": "e",
+          "count": 1,
+          "role": "energy_socket",
+          "block": "HatchElement.Energy, optional (no EU upkeep is specified), else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Conduit Junction controller (MTE 28123); split / combine is a GUI mode, the building is the same"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "c": 2,
+        "e": 1,
+        "m": 1,
+        "u": 6,
+        "~": 1
+      },
+      "sockets": {
+        "c": [
+          {
+            "abc": [
+              45,
+              0,
+              39
+            ],
+            "rel": [
+              0,
+              0,
+              -2
+            ],
+            "voxel": [
+              0,
+              15,
+              2
+            ]
+          },
+          {
+            "abc": [
+              45,
+              0,
+              43
+            ],
+            "rel": [
+              0,
+              0,
+              2
+            ],
+            "voxel": [
+              0,
+              15,
+              -2
+            ]
+          }
+        ],
+        "e": [
+          {
+            "abc": [
+              43,
+              0,
+              41
+            ],
+            "rel": [
+              -2,
+              0,
+              0
+            ],
+            "voxel": [
+              -2,
+              15,
+              0
+            ]
+          }
+        ],
+        "m": [
+          {
+            "abc": [
+              47,
+              0,
+              41
+            ],
+            "rel": [
+              2,
+              0,
+              0
+            ],
+            "voxel": [
+              2,
+              15,
+              0
+            ]
+          }
+        ],
+        "u": [
+          {
+            "abc": [
+              45,
+              15,
+              26
+            ],
+            "rel": [
+              0,
+              15,
+              -15
+            ],
+            "voxel": [
+              0,
+              0,
+              15
+            ]
+          },
+          {
+            "abc": [
+              35,
+              15,
+              30
+            ],
+            "rel": [
+              -10,
+              15,
+              -11
+            ],
+            "voxel": [
+              -10,
+              0,
+              11
+            ]
+          },
+          {
+            "abc": [
+              58,
+              15,
+              34
+            ],
+            "rel": [
+              13,
+              15,
+              -7
+            ],
+            "voxel": [
+              13,
+              0,
+              7
+            ]
+          },
+          {
+            "abc": [
+              58,
+              15,
+              49
+            ],
+            "rel": [
+              13,
+              15,
+              8
+            ],
+            "voxel": [
+              13,
+              0,
+              -8
+            ]
+          },
+          {
+            "abc": [
+              35,
+              15,
+              52
+            ],
+            "rel": [
+              -10,
+              15,
+              11
+            ],
+            "voxel": [
+              -10,
+              0,
+              -11
+            ]
+          },
+          {
+            "abc": [
+              45,
+              15,
+              56
+            ],
+            "rel": [
+              0,
+              15,
+              15
+            ],
+            "voxel": [
+              0,
+              0,
+              -15
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              45,
+              0,
+              41
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              0,
+              15,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "conduit_mirror": {
+      "machine": "conduit_mirror",
+      "file": "conduit_mirror.mbs",
+      "w": 23,
+      "h": 13,
+      "d": 24,
+      "off": [
+        8,
+        11,
+        11
+      ],
+      "blocks": 1703,
+      "bom": [
+        {
+          "ch": "E",
+          "count": 1071,
+          "role": "housing",
+          "block": "Casings.ReinforcedSpatialStructureCasing (TecTech EOH)"
+        },
+        {
+          "ch": "P",
+          "count": 422,
+          "role": "casimir",
+          "block": "slCasing:14 Casimir Plate (existing)"
+        },
+        {
+          "ch": "A",
+          "count": 128,
+          "role": "throat_rings",
+          "block": "Casings.ReinforcedTemporalStructureCasing (TecTech EOH)"
+        },
+        {
+          "ch": "M",
+          "count": 63,
+          "role": "mirror",
+          "block": "slCasing:1 Superradiant Mirror Casing (existing, the Kerr's)"
+        },
+        {
+          "ch": "C",
+          "count": 16,
+          "role": "collimator",
+          "block": "NEW Jet Collimator Ring"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Conduit Mirror controller (MTE 28122)"
+        },
+        {
+          "ch": "u",
+          "count": 1,
+          "role": "fuel_socket",
+          "block": "private Throat Fuel element: any Input Hatch, ME stocking included, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "m": 1,
+        "u": 1,
+        "~": 1
+      },
+      "sockets": {
+        "m": [
+          {
+            "abc": [
+              6,
+              11,
+              11
+            ],
+            "rel": [
+              -2,
+              0,
+              0
+            ],
+            "voxel": [
+              -5,
+              -5,
+              0
+            ]
+          }
+        ],
+        "u": [
+          {
+            "abc": [
+              12,
+              6,
+              22
+            ],
+            "rel": [
+              4,
+              -5,
+              11
+            ],
+            "voxel": [
+              6,
+              0,
+              6
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              8,
+              11,
+              11
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              -5,
+              -5,
+              2
+            ]
+          }
+        ]
+      }
+    },
+    "conduit_mouth": {
+      "machine": "conduit_mouth",
+      "file": "conduit_mouth.mbs",
+      "w": 39,
+      "h": 42,
+      "d": 10,
+      "off": [
+        19,
+        39,
+        0
+      ],
+      "blocks": 1404,
+      "bom": [
+        {
+          "ch": "A",
+          "count": 413,
+          "role": "outer_rings",
+          "block": "Casings.ReinforcedTemporalStructureCasing (TecTech EOH; ruling 1)"
+        },
+        {
+          "ch": "E",
+          "count": 412,
+          "role": "throat_shell",
+          "block": "Casings.ReinforcedSpatialStructureCasing (TecTech EOH; quasar-p4.md §6.2: conduit shells)"
+        },
+        {
+          "ch": "C",
+          "count": 392,
+          "role": "collimator",
+          "block": "NEW Jet Collimator Ring"
+        },
+        {
+          "ch": "P",
+          "count": 144,
+          "role": "casimir",
+          "block": "slCasing:14 Casimir Plate (existing)"
+        },
+        {
+          "ch": "I",
+          "count": 32,
+          "role": "fuel_injector",
+          "block": "NEW Rim Gas Injector"
+        },
+        {
+          "ch": "u",
+          "count": 8,
+          "role": "fuel_socket",
+          "block": "private Throat Fuel element: any Input Hatch, ME stocking included (Molten SpaceTime before T7, Ergomatter after), else fallback"
+        },
+        {
+          "ch": "e",
+          "count": 1,
+          "role": "energy_socket",
+          "block": "HatchElement.Energy, optional (no EU upkeep is specified), else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Wormhole Mouth controller (MTE 28121)"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "e": 1,
+        "m": 1,
+        "u": 8,
+        "~": 1
+      },
+      "sockets": {
+        "e": [
+          {
+            "abc": [
+              17,
+              39,
+              0
+            ],
+            "rel": [
+              -2,
+              0,
+              0
+            ],
+            "voxel": [
+              -49,
+              -17,
+              -2
+            ]
+          }
+        ],
+        "m": [
+          {
+            "abc": [
+              21,
+              39,
+              0
+            ],
+            "rel": [
+              2,
+              0,
+              0
+            ],
+            "voxel": [
+              -49,
+              -17,
+              2
+            ]
+          }
+        ],
+        "u": [
+          {
+            "abc": [
+              11,
+              3,
+              5
+            ],
+            "rel": [
+              -8,
+              -36,
+              5
+            ],
+            "voxel": [
+              -44,
+              19,
+              -8
+            ]
+          },
+          {
+            "abc": [
+              27,
+              3,
+              5
+            ],
+            "rel": [
+              8,
+              -36,
+              5
+            ],
+            "voxel": [
+              -44,
+              19,
+              8
+            ]
+          },
+          {
+            "abc": [
+              0,
+              14,
+              5
+            ],
+            "rel": [
+              -19,
+              -25,
+              5
+            ],
+            "voxel": [
+              -44,
+              8,
+              -19
+            ]
+          },
+          {
+            "abc": [
+              38,
+              14,
+              5
+            ],
+            "rel": [
+              19,
+              -25,
+              5
+            ],
+            "voxel": [
+              -44,
+              8,
+              19
+            ]
+          },
+          {
+            "abc": [
+              0,
+              30,
+              5
+            ],
+            "rel": [
+              -19,
+              -9,
+              5
+            ],
+            "voxel": [
+              -44,
+              -8,
+              -19
+            ]
+          },
+          {
+            "abc": [
+              38,
+              30,
+              5
+            ],
+            "rel": [
+              19,
+              -9,
+              5
+            ],
+            "voxel": [
+              -44,
+              -8,
+              19
+            ]
+          },
+          {
+            "abc": [
+              11,
+              41,
+              5
+            ],
+            "rel": [
+              -8,
+              2,
+              5
+            ],
+            "voxel": [
+              -44,
+              -19,
+              -8
+            ]
+          },
+          {
+            "abc": [
+              27,
+              41,
+              5
+            ],
+            "rel": [
+              8,
+              2,
+              5
+            ],
+            "voxel": [
+              -44,
+              -19,
+              8
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              19,
+              39,
+              0
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              -49,
+              -17,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "crown_mk1": {
+      "machine": "crown",
+      "file": "crown_mk1.mbs",
+      "w": 33,
+      "h": 17,
+      "d": 33,
+      "off": [
+        16,
+        16,
+        4
+      ],
+      "blocks": 1835,
+      "bom": [
+        {
+          "ch": "R",
+          "count": 643,
+          "role": "radiator_petal",
+          "block": "NEW Radiator Petal"
+        },
+        {
+          "ch": "A",
+          "count": 488,
+          "role": "base_casing",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (sBlockCasings10:11, BHC)"
+        },
+        {
+          "ch": "F",
+          "count": 404,
+          "role": "thermaliser",
+          "block": "NEW Burst Thermaliser Casing"
+        },
+        {
+          "ch": "C",
+          "count": 297,
+          "role": "collimator",
+          "block": "NEW Jet Collimator Ring"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Burst Thermaliser Crown controller (MTE 28124); Mk I/II/III/IV = which of crown_mk1/2/3/4 checks (channel 'crown')"
+        },
+        {
+          "ch": "r",
+          "count": 1,
+          "role": "grb_receptor",
+          "block": "GRB Receptor Port (MTE 28125): a conduit can feed a remote crown, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "m": 1,
+        "r": 1,
+        "~": 1
+      },
+      "sockets": {
+        "m": [
+          {
+            "abc": [
+              16,
+              16,
+              28
+            ],
+            "rel": [
+              0,
+              0,
+              24
+            ],
+            "voxel": [
+              -12,
+              -30,
+              0
+            ]
+          }
+        ],
+        "r": [
+          {
+            "abc": [
+              4,
+              16,
+              16
+            ],
+            "rel": [
+              -12,
+              0,
+              12
+            ],
+            "voxel": [
+              0,
+              -30,
+              12
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              16,
+              16,
+              4
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              12,
+              -30,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "crown_mk2": {
+      "machine": "crown",
+      "file": "crown_mk2.mbs",
+      "w": 49,
+      "h": 23,
+      "d": 49,
+      "off": [
+        24,
+        22,
+        12
+      ],
+      "blocks": 2811,
+      "bom": [
+        {
+          "ch": "R",
+          "count": 1428,
+          "role": "radiator_petal",
+          "block": "NEW Radiator Petal"
+        },
+        {
+          "ch": "F",
+          "count": 536,
+          "role": "thermaliser",
+          "block": "NEW Burst Thermaliser Casing"
+        },
+        {
+          "ch": "A",
+          "count": 472,
+          "role": "base_casing",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (sBlockCasings10:11, BHC)"
+        },
+        {
+          "ch": "C",
+          "count": 372,
+          "role": "collimator",
+          "block": "NEW Jet Collimator Ring"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Burst Thermaliser Crown controller (MTE 28124); Mk I/II/III/IV = which of crown_mk1/2/3/4 checks (channel 'crown')"
+        },
+        {
+          "ch": "r",
+          "count": 1,
+          "role": "grb_receptor",
+          "block": "GRB Receptor Port (MTE 28125): a conduit can feed a remote crown, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "m": 1,
+        "r": 1,
+        "~": 1
+      },
+      "sockets": {
+        "m": [
+          {
+            "abc": [
+              24,
+              22,
+              36
+            ],
+            "rel": [
+              0,
+              0,
+              24
+            ],
+            "voxel": [
+              -12,
+              -30,
+              0
+            ]
+          }
+        ],
+        "r": [
+          {
+            "abc": [
+              12,
+              22,
+              24
+            ],
+            "rel": [
+              -12,
+              0,
+              12
+            ],
+            "voxel": [
+              0,
+              -30,
+              12
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              24,
+              22,
+              12
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              12,
+              -30,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "crown_mk3": {
+      "machine": "crown",
+      "file": "crown_mk3.mbs",
+      "w": 65,
+      "h": 29,
+      "d": 65,
+      "off": [
+        32,
+        28,
+        20
+      ],
+      "blocks": 4422,
+      "bom": [
+        {
+          "ch": "R",
+          "count": 2803,
+          "role": "radiator_petal",
+          "block": "NEW Radiator Petal"
+        },
+        {
+          "ch": "F",
+          "count": 692,
+          "role": "thermaliser",
+          "block": "NEW Burst Thermaliser Casing"
+        },
+        {
+          "ch": "A",
+          "count": 472,
+          "role": "base_casing",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (sBlockCasings10:11, BHC)"
+        },
+        {
+          "ch": "C",
+          "count": 452,
+          "role": "collimator",
+          "block": "NEW Jet Collimator Ring"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Burst Thermaliser Crown controller (MTE 28124); Mk I/II/III/IV = which of crown_mk1/2/3/4 checks (channel 'crown')"
+        },
+        {
+          "ch": "r",
+          "count": 1,
+          "role": "grb_receptor",
+          "block": "GRB Receptor Port (MTE 28125): a conduit can feed a remote crown, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "m": 1,
+        "r": 1,
+        "~": 1
+      },
+      "sockets": {
+        "m": [
+          {
+            "abc": [
+              32,
+              28,
+              44
+            ],
+            "rel": [
+              0,
+              0,
+              24
+            ],
+            "voxel": [
+              -12,
+              -30,
+              0
+            ]
+          }
+        ],
+        "r": [
+          {
+            "abc": [
+              20,
+              28,
+              32
+            ],
+            "rel": [
+              -12,
+              0,
+              12
+            ],
+            "voxel": [
+              0,
+              -30,
+              12
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              32,
+              28,
+              20
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              12,
+              -30,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "crown_mk4": {
+      "machine": "crown",
+      "file": "crown_mk4.mbs",
+      "w": 81,
+      "h": 35,
+      "d": 81,
+      "off": [
+        40,
+        34,
+        28
+      ],
+      "blocks": 6418,
+      "bom": [
+        {
+          "ch": "R",
+          "count": 4599,
+          "role": "radiator_petal",
+          "block": "NEW Radiator Petal"
+        },
+        {
+          "ch": "X",
+          "count": 852,
+          "role": "horizon_thermaliser",
+          "block": "NEW slCasing4:5 Event Horizon Thermaliser Casing (Crown Mk IV, smbh-v1.md §8.1)"
+        },
+        {
+          "ch": "C",
+          "count": 492,
+          "role": "collimator",
+          "block": "NEW Jet Collimator Ring"
+        },
+        {
+          "ch": "A",
+          "count": 472,
+          "role": "base_casing",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (sBlockCasings10:11, BHC)"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Burst Thermaliser Crown controller (MTE 28124); Mk I/II/III/IV = which of crown_mk1/2/3/4 checks (channel 'crown')"
+        },
+        {
+          "ch": "r",
+          "count": 1,
+          "role": "grb_receptor",
+          "block": "GRB Receptor Port (MTE 28125): a conduit can feed a remote crown, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "m": 1,
+        "r": 1,
+        "~": 1
+      },
+      "sockets": {
+        "m": [
+          {
+            "abc": [
+              40,
+              34,
+              52
+            ],
+            "rel": [
+              0,
+              0,
+              24
+            ],
+            "voxel": [
+              -12,
+              -30,
+              0
+            ]
+          }
+        ],
+        "r": [
+          {
+            "abc": [
+              28,
+              34,
+              40
+            ],
+            "rel": [
+              -12,
+              0,
+              12
+            ],
+            "voxel": [
+              0,
+              -30,
+              12
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              40,
+              34,
+              28
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              12,
+              -30,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "eye_core": {
+      "machine": "eye",
+      "file": "eye_core.mbs",
+      "w": 102,
+      "h": 52,
+      "d": 80,
+      "off": [
+        50,
+        50,
+        0
+      ],
+      "blocks": 19245,
+      "bom": [
+        {
+          "ch": "U",
+          "count": 9030,
+          "role": "band_shell",
+          "block": "Casings.ReinforcedSpatialStructureCasing (TTCasingsContainer.sBlockCasingsBA0:11)"
+        },
+        {
+          "ch": "Q",
+          "count": 4699,
+          "role": "plinth",
+          "block": "Casings.ReinforcedTemporalStructureCasing (BA0:10)"
+        },
+        {
+          "ch": "J",
+          "count": 3232,
+          "role": "band_lining",
+          "block": "Casings.InfiniteSpacetimeEnergyBoundaryCasing (BA0:12)"
+        },
+        {
+          "ch": "Z",
+          "count": 1541,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "A",
+          "count": 339,
+          "role": "window_band_shell",
+          "block": "Casings.QuantumGlass (TecTech) window pane; also accepts the old Reinforced Spatial Structure Casing (BA0:11), so an Eye built before the window bands still forms"
+        },
+        {
+          "ch": "W",
+          "count": 188,
+          "role": "compression_field",
+          "block": "TTCasingsContainer.SpacetimeCompressionFieldGenerators metas 0-8, ofBlocksTiered (as TecTech's EOH)"
+        },
+        {
+          "ch": "X",
+          "count": 138,
+          "role": "dilation_field",
+          "block": "TTCasingsContainer.TimeAccelerationFieldGenerator metas 0-8, ofBlocksTiered"
+        },
+        {
+          "ch": "Y",
+          "count": 48,
+          "role": "stabilisation_field",
+          "block": "TTCasingsContainer.StabilisationFieldGenerators metas 0-8, ofBlocksTiered"
+        },
+        {
+          "ch": "f",
+          "count": 8,
+          "role": "field_socket",
+          "block": "EyeHatchElement.Field (MTEHatchInput, unbuffered trims; ME stocking hatches are walked but never drained), else fallback"
+        },
+        {
+          "ch": "n",
+          "count": 8,
+          "role": "sensor_socket",
+          "block": "EyeHatchElement.Sensor (MTEHatchStellarFieldSensor, MTE 28116), else fallback"
+        },
+        {
+          "ch": "h",
+          "count": 5,
+          "role": "gas_socket",
+          "block": "EyeHatchElement.Gas (MTEHatchInput, private -> H/He buffers), else fallback"
+        },
+        {
+          "ch": "d",
+          "count": 4,
+          "role": "directive_socket",
+          "block": "EyeHatchElement.Directive (MTEHatchDirective, MTE 28127; sets Field / Events / Transition / Slots / any, chosen in its GUI), else fallback"
+        },
+        {
+          "ch": "o",
+          "count": 2,
+          "role": "me_output_socket",
+          "block": "EyeHatchElement.OutputBus (MTEHatchOutputBusME) and OutputHatch (MTEHatchOutputME), else fallback"
+        },
+        {
+          "ch": "p",
+          "count": 1,
+          "role": "slot_bus",
+          "block": "private Slot Bus element (an Input Bus, ME input bus included): planet items and companion star charts for planets mode / companions (T7+), else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Eye of Harmony controller (MTE 28115)"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "d": 4,
+        "f": 8,
+        "h": 5,
+        "m": 1,
+        "n": 8,
+        "o": 2,
+        "p": 1,
+        "~": 1
+      },
+      "sockets": {
+        "d": [
+          {
+            "abc": [
+              48,
+              49,
+              1
+            ],
+            "rel": [
+              -2,
+              -1,
+              1
+            ],
+            "voxel": [
+              -2,
+              -39,
+              39
+            ]
+          },
+          {
+            "abc": [
+              50,
+              49,
+              1
+            ],
+            "rel": [
+              0,
+              -1,
+              1
+            ],
+            "voxel": [
+              0,
+              -39,
+              39
+            ]
+          },
+          {
+            "abc": [
+              52,
+              49,
+              1
+            ],
+            "rel": [
+              2,
+              -1,
+              1
+            ],
+            "voxel": [
+              2,
+              -39,
+              39
+            ]
+          },
+          {
+            "abc": [
+              54,
+              49,
+              1
+            ],
+            "rel": [
+              4,
+              -1,
+              1
+            ],
+            "voxel": [
+              4,
+              -39,
+              39
+            ]
+          }
+        ],
+        "f": [
+          {
+            "abc": [
+              59,
+              11,
+              13
+            ],
+            "rel": [
+              9,
+              -39,
+              13
+            ],
+            "voxel": [
+              9,
+              -1,
+              27
+            ]
+          },
+          {
+            "abc": [
+              24,
+              11,
+              20
+            ],
+            "rel": [
+              -26,
+              -39,
+              20
+            ],
+            "voxel": [
+              -26,
+              -1,
+              20
+            ]
+          },
+          {
+            "abc": [
+              76,
+              11,
+              20
+            ],
+            "rel": [
+              26,
+              -39,
+              20
+            ],
+            "voxel": [
+              26,
+              -1,
+              20
+            ]
+          },
+          {
+            "abc": [
+              15,
+              11,
+              33
+            ],
+            "rel": [
+              -35,
+              -39,
+              33
+            ],
+            "voxel": [
+              -35,
+              -1,
+              7
+            ]
+          },
+          {
+            "abc": [
+              85,
+              11,
+              47
+            ],
+            "rel": [
+              35,
+              -39,
+              47
+            ],
+            "voxel": [
+              35,
+              -1,
+              -7
+            ]
+          },
+          {
+            "abc": [
+              24,
+              11,
+              60
+            ],
+            "rel": [
+              -26,
+              -39,
+              60
+            ],
+            "voxel": [
+              -26,
+              -1,
+              -20
+            ]
+          },
+          {
+            "abc": [
+              76,
+              11,
+              60
+            ],
+            "rel": [
+              26,
+              -39,
+              60
+            ],
+            "voxel": [
+              26,
+              -1,
+              -20
+            ]
+          },
+          {
+            "abc": [
+              41,
+              11,
+              67
+            ],
+            "rel": [
+              -9,
+              -39,
+              67
+            ],
+            "voxel": [
+              -9,
+              -1,
+              -27
+            ]
+          }
+        ],
+        "h": [
+          {
+            "abc": [
+              25,
+              50,
+              6
+            ],
+            "rel": [
+              -25,
+              0,
+              6
+            ],
+            "voxel": [
+              -25,
+              -40,
+              34
+            ]
+          },
+          {
+            "abc": [
+              75,
+              50,
+              6
+            ],
+            "rel": [
+              25,
+              0,
+              6
+            ],
+            "voxel": [
+              25,
+              -40,
+              34
+            ]
+          },
+          {
+            "abc": [
+              101,
+              50,
+              40
+            ],
+            "rel": [
+              51,
+              0,
+              40
+            ],
+            "voxel": [
+              51,
+              -40,
+              0
+            ]
+          },
+          {
+            "abc": [
+              25,
+              50,
+              74
+            ],
+            "rel": [
+              -25,
+              0,
+              74
+            ],
+            "voxel": [
+              -25,
+              -40,
+              -34
+            ]
+          },
+          {
+            "abc": [
+              75,
+              50,
+              74
+            ],
+            "rel": [
+              25,
+              0,
+              74
+            ],
+            "voxel": [
+              25,
+              -40,
+              -34
+            ]
+          }
+        ],
+        "m": [
+          {
+            "abc": [
+              52,
+              50,
+              0
+            ],
+            "rel": [
+              2,
+              0,
+              0
+            ],
+            "voxel": [
+              2,
+              -40,
+              40
+            ]
+          }
+        ],
+        "n": [
+          {
+            "abc": [
+              59,
+              10,
+              13
+            ],
+            "rel": [
+              9,
+              -40,
+              13
+            ],
+            "voxel": [
+              9,
+              0,
+              27
+            ]
+          },
+          {
+            "abc": [
+              24,
+              10,
+              20
+            ],
+            "rel": [
+              -26,
+              -40,
+              20
+            ],
+            "voxel": [
+              -26,
+              0,
+              20
+            ]
+          },
+          {
+            "abc": [
+              76,
+              10,
+              20
+            ],
+            "rel": [
+              26,
+              -40,
+              20
+            ],
+            "voxel": [
+              26,
+              0,
+              20
+            ]
+          },
+          {
+            "abc": [
+              15,
+              10,
+              33
+            ],
+            "rel": [
+              -35,
+              -40,
+              33
+            ],
+            "voxel": [
+              -35,
+              0,
+              7
+            ]
+          },
+          {
+            "abc": [
+              85,
+              10,
+              47
+            ],
+            "rel": [
+              35,
+              -40,
+              47
+            ],
+            "voxel": [
+              35,
+              0,
+              -7
+            ]
+          },
+          {
+            "abc": [
+              24,
+              10,
+              60
+            ],
+            "rel": [
+              -26,
+              -40,
+              60
+            ],
+            "voxel": [
+              -26,
+              0,
+              -20
+            ]
+          },
+          {
+            "abc": [
+              76,
+              10,
+              60
+            ],
+            "rel": [
+              26,
+              -40,
+              60
+            ],
+            "voxel": [
+              26,
+              0,
+              -20
+            ]
+          },
+          {
+            "abc": [
+              41,
+              10,
+              67
+            ],
+            "rel": [
+              -9,
+              -40,
+              67
+            ],
+            "voxel": [
+              -9,
+              0,
+              -27
+            ]
+          }
+        ],
+        "o": [
+          {
+            "abc": [
+              48,
+              50,
+              0
+            ],
+            "rel": [
+              -2,
+              0,
+              0
+            ],
+            "voxel": [
+              -2,
+              -40,
+              40
+            ]
+          },
+          {
+            "abc": [
+              54,
+              50,
+              0
+            ],
+            "rel": [
+              4,
+              0,
+              0
+            ],
+            "voxel": [
+              4,
+              -40,
+              40
+            ]
+          }
+        ],
+        "p": [
+          {
+            "abc": [
+              50,
+              51,
+              1
+            ],
+            "rel": [
+              0,
+              1,
+              1
+            ],
+            "voxel": [
+              0,
+              -41,
+              39
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              50,
+              50,
+              0
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              0,
+              -40,
+              40
+            ]
+          }
+        ]
+      }
+    },
+    "eye_beam": {
+      "machine": "eye",
+      "file": "eye_beam.mbs",
+      "w": 92,
+      "h": 9,
+      "d": 69,
+      "off": [
+        45,
+        55,
+        -6
+      ],
+      "blocks": 4343,
+      "bom": [
+        {
+          "ch": "R",
+          "count": 2856,
+          "role": "beam_band",
+          "block": "NEW slCasing:10 Beam Band Casing"
+        },
+        {
+          "ch": "J",
+          "count": 1106,
+          "role": "band_lining",
+          "block": "Casings.InfiniteSpacetimeEnergyBoundaryCasing (BA0:12)"
+        },
+        {
+          "ch": "Z",
+          "count": 375,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "s",
+          "count": 6,
+          "role": "stellar_socket_beam",
+          "block": "EyeHatchElement.Stellar (MTEHatchInput, private -> stellar buffers), else fallback"
+        }
+      ],
+      "socketCounts": {
+        "s": 6
+      },
+      "sockets": {
+        "s": [
+          {
+            "abc": [
+              45,
+              2,
+              0
+            ],
+            "rel": [
+              0,
+              -53,
+              6
+            ],
+            "voxel": [
+              0,
+              13,
+              34
+            ]
+          },
+          {
+            "abc": [
+              5,
+              2,
+              17
+            ],
+            "rel": [
+              -40,
+              -53,
+              23
+            ],
+            "voxel": [
+              -40,
+              13,
+              17
+            ]
+          },
+          {
+            "abc": [
+              85,
+              2,
+              17
+            ],
+            "rel": [
+              40,
+              -53,
+              23
+            ],
+            "voxel": [
+              40,
+              13,
+              17
+            ]
+          },
+          {
+            "abc": [
+              5,
+              2,
+              51
+            ],
+            "rel": [
+              -40,
+              -53,
+              57
+            ],
+            "voxel": [
+              -40,
+              13,
+              -17
+            ]
+          },
+          {
+            "abc": [
+              85,
+              2,
+              51
+            ],
+            "rel": [
+              40,
+              -53,
+              57
+            ],
+            "voxel": [
+              40,
+              13,
+              -17
+            ]
+          },
+          {
+            "abc": [
+              45,
+              2,
+              68
+            ],
+            "rel": [
+              0,
+              -53,
+              74
+            ],
+            "voxel": [
+              0,
+              13,
+              -34
+            ]
+          }
+        ]
+      },
+      "cellsKeptByEarlierPiece": 115
+    },
+    "eye_jet": {
+      "machine": "eye",
+      "file": "eye_jet.mbs",
+      "w": 97,
+      "h": 12,
+      "d": 67,
+      "off": [
+        48,
+        33,
+        -10
+      ],
+      "blocks": 3984,
+      "bom": [
+        {
+          "ch": "S",
+          "count": 2750,
+          "role": "jet_crescent",
+          "block": "NEW slCasing:11 Jet Crescent Casing"
+        },
+        {
+          "ch": "J",
+          "count": 908,
+          "role": "band_lining",
+          "block": "Casings.InfiniteSpacetimeEnergyBoundaryCasing (BA0:12)"
+        },
+        {
+          "ch": "Z",
+          "count": 321,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "t",
+          "count": 5,
+          "role": "stellar_socket_jet",
+          "block": "EyeHatchElement.Stellar, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "t": 5
+      },
+      "sockets": {
+        "t": [
+          {
+            "abc": [
+              86,
+              11,
+              10
+            ],
+            "rel": [
+              38,
+              -22,
+              20
+            ],
+            "voxel": [
+              38,
+              -18,
+              20
+            ]
+          },
+          {
+            "abc": [
+              4,
+              11,
+              39
+            ],
+            "rel": [
+              -44,
+              -22,
+              49
+            ],
+            "voxel": [
+              -44,
+              -18,
+              -9
+            ]
+          },
+          {
+            "abc": [
+              92,
+              11,
+              39
+            ],
+            "rel": [
+              44,
+              -22,
+              49
+            ],
+            "voxel": [
+              44,
+              -18,
+              -9
+            ]
+          },
+          {
+            "abc": [
+              29,
+              11,
+              61
+            ],
+            "rel": [
+              -19,
+              -22,
+              71
+            ],
+            "voxel": [
+              -19,
+              -18,
+              -31
+            ]
+          },
+          {
+            "abc": [
+              67,
+              11,
+              61
+            ],
+            "rel": [
+              19,
+              -22,
+              71
+            ],
+            "voxel": [
+              19,
+              -18,
+              -31
+            ]
+          }
+        ]
+      },
+      "cellsKeptByEarlierPiece": 100
+    },
+    "eye_arms": {
+      "machine": "eye",
+      "file": "eye_arms.mbs",
+      "w": 95,
+      "h": 10,
+      "d": 137,
+      "off": [
+        47,
+        44,
+        28
+      ],
+      "blocks": 6137,
+      "bom": [
+        {
+          "ch": "T",
+          "count": 4981,
+          "role": "galactic_shell",
+          "block": "NEW slCasing:12 Galactic Shell Plating (T4-T6 bands, D-49 R-12)"
+        },
+        {
+          "ch": "J",
+          "count": 752,
+          "role": "band_lining",
+          "block": "Casings.InfiniteSpacetimeEnergyBoundaryCasing (BA0:12)"
+        },
+        {
+          "ch": "Z",
+          "count": 404,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        }
+      ],
+      "socketCounts": {},
+      "sockets": {},
+      "cellsKeptByEarlierPiece": 84
+    },
+    "eye_arms2": {
+      "machine": "eye",
+      "file": "eye_arms2.mbs",
+      "w": 135,
+      "h": 11,
+      "d": 83,
+      "off": [
+        67,
+        44,
+        1
+      ],
+      "blocks": 5860,
+      "bom": [
+        {
+          "ch": "T",
+          "count": 4697,
+          "role": "galactic_shell",
+          "block": "NEW slCasing:12 Galactic Shell Plating (T4-T6 bands, D-49 R-12)"
+        },
+        {
+          "ch": "J",
+          "count": 759,
+          "role": "band_lining",
+          "block": "Casings.InfiniteSpacetimeEnergyBoundaryCasing (BA0:12)"
+        },
+        {
+          "ch": "Z",
+          "count": 404,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        }
+      ],
+      "socketCounts": {},
+      "sockets": {},
+      "cellsKeptByEarlierPiece": 73
+    },
+    "eye_rim": {
+      "machine": "eye",
+      "file": "eye_rim.mbs",
+      "w": 158,
+      "h": 8,
+      "d": 149,
+      "off": [
+        78,
+        42,
+        34
+      ],
+      "blocks": 10989,
+      "bom": [
+        {
+          "ch": "T",
+          "count": 7154,
+          "role": "galactic_shell",
+          "block": "NEW slCasing:12 Galactic Shell Plating (T4-T6 bands, D-49 R-12)"
+        },
+        {
+          "ch": "J",
+          "count": 3078,
+          "role": "band_lining",
+          "block": "Casings.InfiniteSpacetimeEnergyBoundaryCasing (BA0:12)"
+        },
+        {
+          "ch": "Z",
+          "count": 753,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "g",
+          "count": 4,
+          "role": "stellar_socket_rim",
+          "block": "EyeHatchElement.Stellar, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "g": 4
+      },
+      "sockets": {
+        "g": [
+          {
+            "abc": [
+              24,
+              0,
+              23
+            ],
+            "rel": [
+              -54,
+              -42,
+              -11
+            ],
+            "voxel": [
+              -54,
+              2,
+              51
+            ]
+          },
+          {
+            "abc": [
+              132,
+              0,
+              23
+            ],
+            "rel": [
+              54,
+              -42,
+              -11
+            ],
+            "voxel": [
+              54,
+              2,
+              51
+            ]
+          },
+          {
+            "abc": [
+              24,
+              0,
+              125
+            ],
+            "rel": [
+              -54,
+              -42,
+              91
+            ],
+            "voxel": [
+              -54,
+              2,
+              -51
+            ]
+          },
+          {
+            "abc": [
+              132,
+              0,
+              125
+            ],
+            "rel": [
+              54,
+              -42,
+              91
+            ],
+            "voxel": [
+              54,
+              2,
+              -51
+            ]
+          }
+        ]
+      },
+      "cellsKeptByEarlierPiece": 112
+    },
+    "eye_rail": {
+      "machine": "eye",
+      "file": "eye_rail.mbs",
+      "w": 183,
+      "h": 31,
+      "d": 175,
+      "off": [
+        91,
+        57,
+        47
+      ],
+      "blocks": 15390,
+      "bom": [
+        {
+          "ch": "B",
+          "count": 9954,
+          "role": "rail_halo_shell",
+          "block": "slCasing:13 Bastion Plate (existing)"
+        },
+        {
+          "ch": "J",
+          "count": 3846,
+          "role": "band_lining",
+          "block": "Casings.InfiniteSpacetimeEnergyBoundaryCasing (BA0:12)"
+        },
+        {
+          "ch": "Z",
+          "count": 913,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "P",
+          "count": 669,
+          "role": "rail_trim",
+          "block": "slCasing:14 Casimir Plate (existing)"
+        },
+        {
+          "ch": "r",
+          "count": 8,
+          "role": "grb_receptor",
+          "block": "GRB Receptor Port (MTEHatchGRBReceptor, MTE 28125); its group is the manifest's sockets.r[i].group (match the hatch's offset from the controller), else fallback"
+        }
+      ],
+      "socketCounts": {
+        "r": 8
+      },
+      "sockets": {
+        "r": [
+          {
+            "abc": [
+              56,
+              4,
+              7
+            ],
+            "rel": [
+              -35,
+              -53,
+              -40
+            ],
+            "voxel": [
+              -35,
+              13,
+              80
+            ],
+            "group": "rail-high"
+          },
+          {
+            "abc": [
+              126,
+              4,
+              7
+            ],
+            "rel": [
+              35,
+              -53,
+              -40
+            ],
+            "voxel": [
+              35,
+              13,
+              80
+            ],
+            "group": "rail-high"
+          },
+          {
+            "abc": [
+              7,
+              10,
+              54
+            ],
+            "rel": [
+              -84,
+              -47,
+              7
+            ],
+            "voxel": [
+              -84,
+              7,
+              33
+            ],
+            "group": "rail-high"
+          },
+          {
+            "abc": [
+              175,
+              10,
+              54
+            ],
+            "rel": [
+              84,
+              -47,
+              7
+            ],
+            "voxel": [
+              84,
+              7,
+              33
+            ],
+            "group": "rail-high"
+          },
+          {
+            "abc": [
+              7,
+              20,
+              120
+            ],
+            "rel": [
+              -84,
+              -37,
+              73
+            ],
+            "voxel": [
+              -84,
+              -3,
+              -33
+            ],
+            "group": "rail-low"
+          },
+          {
+            "abc": [
+              175,
+              20,
+              120
+            ],
+            "rel": [
+              84,
+              -37,
+              73
+            ],
+            "voxel": [
+              84,
+              -3,
+              -33
+            ],
+            "group": "rail-low"
+          },
+          {
+            "abc": [
+              56,
+              26,
+              167
+            ],
+            "rel": [
+              -35,
+              -31,
+              120
+            ],
+            "voxel": [
+              -35,
+              -9,
+              -80
+            ],
+            "group": "rail-low"
+          },
+          {
+            "abc": [
+              126,
+              26,
+              167
+            ],
+            "rel": [
+              35,
+              -31,
+              120
+            ],
+            "voxel": [
+              35,
+              -9,
+              -80
+            ],
+            "group": "rail-low"
+          }
+        ]
+      },
+      "cellsKeptByEarlierPiece": 36
+    },
+    "eye_halo": {
+      "machine": "eye",
+      "file": "eye_halo.mbs",
+      "w": 196,
+      "h": 62,
+      "d": 218,
+      "off": [
+        98,
+        71,
+        71
+      ],
+      "blocks": 3709,
+      "bom": [
+        {
+          "ch": "B",
+          "count": 3355,
+          "role": "rail_halo_shell",
+          "block": "slCasing:13 Bastion Plate (existing)"
+        },
+        {
+          "ch": "Z",
+          "count": 346,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "r",
+          "count": 8,
+          "role": "grb_receptor",
+          "block": "GRB Receptor Port (MTEHatchGRBReceptor, MTE 28125); its group is the manifest's sockets.r[i].group (match the hatch's offset from the controller), else fallback"
+        }
+      ],
+      "socketCounts": {
+        "r": 8
+      },
+      "sockets": {
+        "r": [
+          {
+            "abc": [
+              121,
+              14,
+              25
+            ],
+            "rel": [
+              23,
+              -57,
+              -46
+            ],
+            "voxel": [
+              23,
+              17,
+              86
+            ],
+            "group": "halo"
+          },
+          {
+            "abc": [
+              65,
+              15,
+              28
+            ],
+            "rel": [
+              -33,
+              -56,
+              -43
+            ],
+            "voxel": [
+              -33,
+              16,
+              83
+            ],
+            "group": "halo"
+          },
+          {
+            "abc": [
+              170,
+              18,
+              54
+            ],
+            "rel": [
+              72,
+              -53,
+              -17
+            ],
+            "voxel": [
+              72,
+              13,
+              57
+            ],
+            "group": "halo"
+          },
+          {
+            "abc": [
+              20,
+              19,
+              61
+            ],
+            "rel": [
+              -78,
+              -52,
+              -10
+            ],
+            "voxel": [
+              -78,
+              12,
+              50
+            ],
+            "group": "halo"
+          },
+          {
+            "abc": [
+              175,
+              39,
+              162
+            ],
+            "rel": [
+              77,
+              -32,
+              91
+            ],
+            "voxel": [
+              77,
+              -8,
+              -51
+            ],
+            "group": "halo"
+          },
+          {
+            "abc": [
+              22,
+              39,
+              163
+            ],
+            "rel": [
+              -76,
+              -32,
+              92
+            ],
+            "voxel": [
+              -76,
+              -8,
+              -52
+            ],
+            "group": "halo"
+          },
+          {
+            "abc": [
+              132,
+              44,
+              194
+            ],
+            "rel": [
+              34,
+              -27,
+              123
+            ],
+            "voxel": [
+              34,
+              -13,
+              -83
+            ],
+            "group": "halo"
+          },
+          {
+            "abc": [
+              67,
+              44,
+              195
+            ],
+            "rel": [
+              -31,
+              -27,
+              124
+            ],
+            "voxel": [
+              -31,
+              -13,
+              -84
+            ],
+            "group": "halo"
+          }
+        ]
+      }
+    },
+    "kerr_compressor": {
+      "machine": "kerr_compressor",
+      "file": "kerr_compressor.mbs",
+      "w": 33,
+      "h": 11,
+      "d": 20,
+      "off": [
+        16,
+        9,
+        1
+      ],
+      "blocks": 965,
+      "bom": [
+        {
+          "ch": "I",
+          "count": 632,
+          "role": "compressor_shell",
+          "block": "Casings.BackgroundRadiationAbsorbentCasing (sBlockCasings10:12, BHC)"
+        },
+        {
+          "ch": "J",
+          "count": 253,
+          "role": "arc_lining",
+          "block": "NEW slCasing2:2 Harmonic Lining"
+        },
+        {
+          "ch": "K",
+          "count": 60,
+          "role": "glass_channel",
+          "block": "Casings.HawkingRadiationRealignmentFocus (sBlockGlass1:4, the BHC's glass)"
+        },
+        {
+          "ch": "G",
+          "count": 12,
+          "role": "beam_pipe",
+          "block": "Casings.ParticleBeamGuidancePipeCasing"
+        },
+        {
+          "ch": "c",
+          "count": 7,
+          "role": "module_io",
+          "block": "HatchElement InputBus / InputHatch / OutputBus / OutputHatch / Energy / ExoticEnergy (the module's own standard lists), else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Kerr Compressor Module controller (MTE 28117)"
+        }
+      ],
+      "socketCounts": {
+        "c": 7,
+        "~": 1
+      },
+      "sockets": {
+        "c": [
+          {
+            "abc": [
+              16,
+              3,
+              0
+            ],
+            "rel": [
+              0,
+              -6,
+              -1
+            ],
+            "voxel": [
+              0,
+              2,
+              -40
+            ]
+          },
+          {
+            "abc": [
+              16,
+              5,
+              0
+            ],
+            "rel": [
+              0,
+              -4,
+              -1
+            ],
+            "voxel": [
+              0,
+              0,
+              -40
+            ]
+          },
+          {
+            "abc": [
+              16,
+              7,
+              0
+            ],
+            "rel": [
+              0,
+              -2,
+              -1
+            ],
+            "voxel": [
+              0,
+              -2,
+              -40
+            ]
+          },
+          {
+            "abc": [
+              13,
+              5,
+              8
+            ],
+            "rel": [
+              -3,
+              -4,
+              7
+            ],
+            "voxel": [
+              3,
+              0,
+              -32
+            ]
+          },
+          {
+            "abc": [
+              19,
+              5,
+              8
+            ],
+            "rel": [
+              3,
+              -4,
+              7
+            ],
+            "voxel": [
+              -3,
+              0,
+              -32
+            ]
+          },
+          {
+            "abc": [
+              8,
+              5,
+              9
+            ],
+            "rel": [
+              -8,
+              -4,
+              8
+            ],
+            "voxel": [
+              8,
+              0,
+              -31
+            ]
+          },
+          {
+            "abc": [
+              24,
+              5,
+              9
+            ],
+            "rel": [
+              8,
+              -4,
+              8
+            ],
+            "voxel": [
+              -8,
+              0,
+              -31
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              16,
+              9,
+              1
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              0,
+              -4,
+              -39
+            ]
+          }
+        ]
+      }
+    },
+    "kerr_extractor": {
+      "machine": "kerr_extractor",
+      "file": "kerr_extractor.mbs",
+      "w": 16,
+      "h": 11,
+      "d": 9,
+      "off": [
+        8,
+        5,
+        1
+      ],
+      "blocks": 499,
+      "bom": [
+        {
+          "ch": "N",
+          "count": 312,
+          "role": "extractor_shell",
+          "block": "NEW slCasing:15 Ergosphere Extraction Casing"
+        },
+        {
+          "ch": "J",
+          "count": 137,
+          "role": "arc_lining",
+          "block": "NEW slCasing2:2 Harmonic Lining"
+        },
+        {
+          "ch": "K",
+          "count": 44,
+          "role": "glass_channel",
+          "block": "Casings.HawkingRadiationRealignmentFocus (sBlockGlass1:4, the BHC's glass)"
+        },
+        {
+          "ch": "x",
+          "count": 5,
+          "role": "module_io",
+          "block": "HatchElement InputBus / OutputBus / Energy / ExoticEnergy (item buses only: GT's extractor map), else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Kerr Extractor Module controller (MTE 28118)"
+        }
+      ],
+      "socketCounts": {
+        "x": 5,
+        "~": 1
+      },
+      "sockets": {
+        "x": [
+          {
+            "abc": [
+              8,
+              3,
+              1
+            ],
+            "rel": [
+              0,
+              -2,
+              0
+            ],
+            "voxel": [
+              36,
+              2,
+              -13
+            ]
+          },
+          {
+            "abc": [
+              8,
+              7,
+              1
+            ],
+            "rel": [
+              0,
+              2,
+              0
+            ],
+            "voxel": [
+              36,
+              -2,
+              -13
+            ]
+          },
+          {
+            "abc": [
+              3,
+              5,
+              5
+            ],
+            "rel": [
+              -5,
+              0,
+              4
+            ],
+            "voxel": [
+              32,
+              0,
+              -8
+            ]
+          },
+          {
+            "abc": [
+              6,
+              5,
+              6
+            ],
+            "rel": [
+              -2,
+              0,
+              5
+            ],
+            "voxel": [
+              31,
+              0,
+              -11
+            ]
+          },
+          {
+            "abc": [
+              9,
+              5,
+              8
+            ],
+            "rel": [
+              1,
+              0,
+              7
+            ],
+            "voxel": [
+              29,
+              0,
+              -14
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              8,
+              5,
+              1
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              36,
+              0,
+              -13
+            ]
+          }
+        ]
+      }
+    },
+    "kerr_slots": {
+      "machine": "kerr_slots",
+      "file": "kerr_slots.mbs",
+      "w": 37,
+      "h": 5,
+      "d": 27,
+      "off": [
+        0,
+        0,
+        -51
+      ],
+      "blocks": 2,
+      "bom": [
+        {
+          "ch": "1",
+          "count": 1,
+          "role": "compressor_slot",
+          "block": "StructureLib ofHint(7): the Kerr Compressor Module controller goes here"
+        },
+        {
+          "ch": "2",
+          "count": 1,
+          "role": "extractor_slot",
+          "block": "StructureLib ofHint(8): the Kerr Extractor Module controller goes here"
+        }
+      ],
+      "socketCounts": {},
+      "sockets": {}
+    },
+    "kerr_t1": {
+      "machine": "kerr",
+      "file": "kerr_t1.mbs",
+      "w": 76,
+      "h": 65,
+      "d": 71,
+      "off": [
+        38,
+        32,
+        0
+      ],
+      "blocks": 10893,
+      "bom": [
+        {
+          "ch": "B",
+          "count": 3186,
+          "role": "cage_frame",
+          "block": "GTStructureUtility.ofFrame(Materials.NaquadahAlloy) (BHC frame)"
+        },
+        {
+          "ch": "D",
+          "count": 1956,
+          "role": "mirror_backing",
+          "block": "NEW slCasing:2 Mirror Backing Casing"
+        },
+        {
+          "ch": "C",
+          "count": 1672,
+          "role": "mirror",
+          "block": "NEW slCasing:1 Superradiant Mirror Casing"
+        },
+        {
+          "ch": "A",
+          "count": 1280,
+          "role": "cage_casing",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (GregTechAPI.sBlockCasings10:11, BHC)"
+        },
+        {
+          "ch": "H",
+          "count": 842,
+          "role": "field_coil",
+          "block": "NEW slCasing:6 Ergosphere Field Coil"
+        },
+        {
+          "ch": "S",
+          "count": 535,
+          "role": "window_cage_casing",
+          "block": "Casings.QuantumGlass (TecTech) window pane; also accepts the old Extreme Density Space-Bending Casing (sBlockCasings10:11), so a Kerr built before the window bands still forms"
+        },
+        {
+          "ch": "L",
+          "count": 512,
+          "role": "arc_shell",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (governor and dump arc shells)"
+        },
+        {
+          "ch": "E",
+          "count": 232,
+          "role": "injector_rail",
+          "block": "NEW slCasing:3/4/5 Bolt Injector Rail Mk I/II/III, ofBlocksTiered (lowest tier sets the bolt cap)"
+        },
+        {
+          "ch": "F",
+          "count": 208,
+          "role": "quadrupole",
+          "block": "NEW slCasing:7 Beam Focusing Quadrupole"
+        },
+        {
+          "ch": "T",
+          "count": 165,
+          "role": "window_arc_shell",
+          "block": "Casings.QuantumGlass (TecTech) window pane; also accepts the old Extreme Density Space-Bending Casing (sBlockCasings10:11), so a Kerr built before the window bands still forms"
+        },
+        {
+          "ch": "M",
+          "count": 160,
+          "role": "beam_dump",
+          "block": "NEW slCasing:8 Beam Dump"
+        },
+        {
+          "ch": "K",
+          "count": 95,
+          "role": "glass_channel",
+          "block": "Casings.HawkingRadiationRealignmentFocus (sBlockGlass1:4, the BHC's glass)"
+        },
+        {
+          "ch": "G",
+          "count": 20,
+          "role": "beam_pipe",
+          "block": "Casings.ParticleBeamGuidancePipeCasing"
+        },
+        {
+          "ch": "J",
+          "count": 10,
+          "role": "arc_lining",
+          "block": "NEW slCasing2:2 Harmonic Lining (the white inner face; round-4 ruling, BHC family)"
+        },
+        {
+          "ch": "u",
+          "count": 8,
+          "role": "utility_socket",
+          "block": "BHC utility hatch MTEBlackHoleUtility (MetaTileEntityIDs.HATCH_BLACK_HOLE_UTILITY 3012, redstone hole-state output), or a Directive Hatch (28127), or (P4, quasar-p4.md §3.1) a GRB Receptor Port (28125): the KEE's quasar link; optional, else fallback"
+        },
+        {
+          "ch": "b",
+          "count": 8,
+          "role": "bolt_bus",
+          "block": "KerrHatchElement.BoltBus (private input bus list), else fallback"
+        },
+        {
+          "ch": "e",
+          "count": 2,
+          "role": "energy_socket",
+          "block": "HatchElement.Energy / ExoticEnergy, else fallback"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Kerr Ergosphere Engine controller (MTE 28114)"
+        }
+      ],
+      "socketCounts": {
+        "b": 8,
+        "e": 2,
+        "m": 1,
+        "u": 8,
+        "~": 1
+      },
+      "sockets": {
+        "b": [
+          {
+            "abc": [
+              14,
+              27,
+              14
+            ],
+            "rel": [
+              -24,
+              -5,
+              14
+            ],
+            "voxel": [
+              -24,
+              5,
+              24
+            ]
+          },
+          {
+            "abc": [
+              62,
+              27,
+              14
+            ],
+            "rel": [
+              24,
+              -5,
+              14
+            ],
+            "voxel": [
+              24,
+              5,
+              24
+            ]
+          },
+          {
+            "abc": [
+              14,
+              37,
+              14
+            ],
+            "rel": [
+              -24,
+              5,
+              14
+            ],
+            "voxel": [
+              -24,
+              -5,
+              24
+            ]
+          },
+          {
+            "abc": [
+              62,
+              37,
+              14
+            ],
+            "rel": [
+              24,
+              5,
+              14
+            ],
+            "voxel": [
+              24,
+              -5,
+              24
+            ]
+          },
+          {
+            "abc": [
+              14,
+              27,
+              62
+            ],
+            "rel": [
+              -24,
+              -5,
+              62
+            ],
+            "voxel": [
+              -24,
+              5,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              62,
+              27,
+              62
+            ],
+            "rel": [
+              24,
+              -5,
+              62
+            ],
+            "voxel": [
+              24,
+              5,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              14,
+              37,
+              62
+            ],
+            "rel": [
+              -24,
+              5,
+              62
+            ],
+            "voxel": [
+              -24,
+              -5,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              62,
+              37,
+              62
+            ],
+            "rel": [
+              24,
+              5,
+              62
+            ],
+            "voxel": [
+              24,
+              -5,
+              -24
+            ]
+          }
+        ],
+        "e": [
+          {
+            "abc": [
+              40,
+              32,
+              0
+            ],
+            "rel": [
+              2,
+              0,
+              0
+            ],
+            "voxel": [
+              2,
+              0,
+              38
+            ]
+          },
+          {
+            "abc": [
+              42,
+              32,
+              0
+            ],
+            "rel": [
+              4,
+              0,
+              0
+            ],
+            "voxel": [
+              4,
+              0,
+              38
+            ]
+          }
+        ],
+        "m": [
+          {
+            "abc": [
+              36,
+              32,
+              0
+            ],
+            "rel": [
+              -2,
+              0,
+              0
+            ],
+            "voxel": [
+              -2,
+              0,
+              38
+            ]
+          }
+        ],
+        "u": [
+          {
+            "abc": [
+              14,
+              26,
+              14
+            ],
+            "rel": [
+              -24,
+              -6,
+              14
+            ],
+            "voxel": [
+              -24,
+              6,
+              24
+            ]
+          },
+          {
+            "abc": [
+              62,
+              26,
+              14
+            ],
+            "rel": [
+              24,
+              -6,
+              14
+            ],
+            "voxel": [
+              24,
+              6,
+              24
+            ]
+          },
+          {
+            "abc": [
+              14,
+              38,
+              14
+            ],
+            "rel": [
+              -24,
+              6,
+              14
+            ],
+            "voxel": [
+              -24,
+              -6,
+              24
+            ]
+          },
+          {
+            "abc": [
+              62,
+              38,
+              14
+            ],
+            "rel": [
+              24,
+              6,
+              14
+            ],
+            "voxel": [
+              24,
+              -6,
+              24
+            ]
+          },
+          {
+            "abc": [
+              14,
+              26,
+              62
+            ],
+            "rel": [
+              -24,
+              -6,
+              62
+            ],
+            "voxel": [
+              -24,
+              6,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              62,
+              26,
+              62
+            ],
+            "rel": [
+              24,
+              -6,
+              62
+            ],
+            "voxel": [
+              24,
+              6,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              14,
+              38,
+              62
+            ],
+            "rel": [
+              -24,
+              6,
+              62
+            ],
+            "voxel": [
+              -24,
+              -6,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              62,
+              38,
+              62
+            ],
+            "rel": [
+              24,
+              6,
+              62
+            ],
+            "voxel": [
+              24,
+              -6,
+              -24
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              38,
+              32,
+              0
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              0,
+              0,
+              38
+            ]
+          }
+        ]
+      }
+    },
+    "kerr_t2": {
+      "machine": "kerr",
+      "file": "kerr_t2.mbs",
+      "w": 92,
+      "h": 65,
+      "d": 89,
+      "off": [
+        44,
+        32,
+        6
+      ],
+      "blocks": 25052,
+      "bom": [
+        {
+          "ch": "O",
+          "count": 8132,
+          "role": "bastion",
+          "block": "NEW slCasing:13 Bastion Plate"
+        },
+        {
+          "ch": "J",
+          "count": 3923,
+          "role": "arc_lining",
+          "block": "NEW slCasing2:2 Harmonic Lining (the white inner face; round-4 ruling, BHC family)"
+        },
+        {
+          "ch": "B",
+          "count": 3186,
+          "role": "cage_frame",
+          "block": "GTStructureUtility.ofFrame(Materials.NaquadahAlloy) (BHC frame)"
+        },
+        {
+          "ch": "D",
+          "count": 1956,
+          "role": "mirror_backing",
+          "block": "NEW slCasing:2 Mirror Backing Casing"
+        },
+        {
+          "ch": "C",
+          "count": 1672,
+          "role": "mirror",
+          "block": "NEW slCasing:1 Superradiant Mirror Casing"
+        },
+        {
+          "ch": "K",
+          "count": 1537,
+          "role": "glass_channel",
+          "block": "Casings.HawkingRadiationRealignmentFocus (sBlockGlass1:4, the BHC's glass)"
+        },
+        {
+          "ch": "A",
+          "count": 1280,
+          "role": "cage_casing",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (GregTechAPI.sBlockCasings10:11, BHC)"
+        },
+        {
+          "ch": "H",
+          "count": 842,
+          "role": "field_coil",
+          "block": "NEW slCasing:6 Ergosphere Field Coil"
+        },
+        {
+          "ch": "P",
+          "count": 662,
+          "role": "casimir",
+          "block": "NEW slCasing:14 Casimir Plate"
+        },
+        {
+          "ch": "S",
+          "count": 535,
+          "role": "window_cage_casing",
+          "block": "Casings.QuantumGlass (TecTech) window pane; also accepts the old Extreme Density Space-Bending Casing (sBlockCasings10:11), so a Kerr built before the window bands still forms"
+        },
+        {
+          "ch": "L",
+          "count": 512,
+          "role": "arc_shell",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (governor and dump arc shells)"
+        },
+        {
+          "ch": "E",
+          "count": 232,
+          "role": "injector_rail",
+          "block": "NEW slCasing:3/4/5 Bolt Injector Rail Mk I/II/III, ofBlocksTiered (lowest tier sets the bolt cap)"
+        },
+        {
+          "ch": "F",
+          "count": 208,
+          "role": "quadrupole",
+          "block": "NEW slCasing:7 Beam Focusing Quadrupole"
+        },
+        {
+          "ch": "T",
+          "count": 165,
+          "role": "window_arc_shell",
+          "block": "Casings.QuantumGlass (TecTech) window pane; also accepts the old Extreme Density Space-Bending Casing (sBlockCasings10:11), so a Kerr built before the window bands still forms"
+        },
+        {
+          "ch": "M",
+          "count": 160,
+          "role": "beam_dump",
+          "block": "NEW slCasing:8 Beam Dump"
+        },
+        {
+          "ch": "G",
+          "count": 30,
+          "role": "beam_pipe",
+          "block": "Casings.ParticleBeamGuidancePipeCasing"
+        },
+        {
+          "ch": "u",
+          "count": 8,
+          "role": "utility_socket",
+          "block": "BHC utility hatch MTEBlackHoleUtility (MetaTileEntityIDs.HATCH_BLACK_HOLE_UTILITY 3012, redstone hole-state output), or a Directive Hatch (28127), or (P4, quasar-p4.md §3.1) a GRB Receptor Port (28125): the KEE's quasar link; optional, else fallback"
+        },
+        {
+          "ch": "b",
+          "count": 8,
+          "role": "bolt_bus",
+          "block": "KerrHatchElement.BoltBus (private input bus list), else fallback"
+        },
+        {
+          "ch": "e",
+          "count": 2,
+          "role": "energy_socket",
+          "block": "HatchElement.Energy / ExoticEnergy, else fallback"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Kerr Ergosphere Engine controller (MTE 28114)"
+        }
+      ],
+      "socketCounts": {
+        "b": 8,
+        "e": 2,
+        "m": 1,
+        "u": 8,
+        "~": 1
+      },
+      "sockets": {
+        "b": [
+          {
+            "abc": [
+              20,
+              27,
+              20
+            ],
+            "rel": [
+              -24,
+              -5,
+              14
+            ],
+            "voxel": [
+              -24,
+              5,
+              24
+            ]
+          },
+          {
+            "abc": [
+              68,
+              27,
+              20
+            ],
+            "rel": [
+              24,
+              -5,
+              14
+            ],
+            "voxel": [
+              24,
+              5,
+              24
+            ]
+          },
+          {
+            "abc": [
+              20,
+              37,
+              20
+            ],
+            "rel": [
+              -24,
+              5,
+              14
+            ],
+            "voxel": [
+              -24,
+              -5,
+              24
+            ]
+          },
+          {
+            "abc": [
+              68,
+              37,
+              20
+            ],
+            "rel": [
+              24,
+              5,
+              14
+            ],
+            "voxel": [
+              24,
+              -5,
+              24
+            ]
+          },
+          {
+            "abc": [
+              20,
+              27,
+              68
+            ],
+            "rel": [
+              -24,
+              -5,
+              62
+            ],
+            "voxel": [
+              -24,
+              5,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              68,
+              27,
+              68
+            ],
+            "rel": [
+              24,
+              -5,
+              62
+            ],
+            "voxel": [
+              24,
+              5,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              20,
+              37,
+              68
+            ],
+            "rel": [
+              -24,
+              5,
+              62
+            ],
+            "voxel": [
+              -24,
+              -5,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              68,
+              37,
+              68
+            ],
+            "rel": [
+              24,
+              5,
+              62
+            ],
+            "voxel": [
+              24,
+              -5,
+              -24
+            ]
+          }
+        ],
+        "e": [
+          {
+            "abc": [
+              46,
+              32,
+              6
+            ],
+            "rel": [
+              2,
+              0,
+              0
+            ],
+            "voxel": [
+              2,
+              0,
+              38
+            ]
+          },
+          {
+            "abc": [
+              48,
+              32,
+              6
+            ],
+            "rel": [
+              4,
+              0,
+              0
+            ],
+            "voxel": [
+              4,
+              0,
+              38
+            ]
+          }
+        ],
+        "m": [
+          {
+            "abc": [
+              42,
+              32,
+              6
+            ],
+            "rel": [
+              -2,
+              0,
+              0
+            ],
+            "voxel": [
+              -2,
+              0,
+              38
+            ]
+          }
+        ],
+        "u": [
+          {
+            "abc": [
+              20,
+              26,
+              20
+            ],
+            "rel": [
+              -24,
+              -6,
+              14
+            ],
+            "voxel": [
+              -24,
+              6,
+              24
+            ]
+          },
+          {
+            "abc": [
+              68,
+              26,
+              20
+            ],
+            "rel": [
+              24,
+              -6,
+              14
+            ],
+            "voxel": [
+              24,
+              6,
+              24
+            ]
+          },
+          {
+            "abc": [
+              20,
+              38,
+              20
+            ],
+            "rel": [
+              -24,
+              6,
+              14
+            ],
+            "voxel": [
+              -24,
+              -6,
+              24
+            ]
+          },
+          {
+            "abc": [
+              68,
+              38,
+              20
+            ],
+            "rel": [
+              24,
+              6,
+              14
+            ],
+            "voxel": [
+              24,
+              -6,
+              24
+            ]
+          },
+          {
+            "abc": [
+              20,
+              26,
+              68
+            ],
+            "rel": [
+              -24,
+              -6,
+              62
+            ],
+            "voxel": [
+              -24,
+              6,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              68,
+              26,
+              68
+            ],
+            "rel": [
+              24,
+              -6,
+              62
+            ],
+            "voxel": [
+              24,
+              6,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              20,
+              38,
+              68
+            ],
+            "rel": [
+              -24,
+              6,
+              62
+            ],
+            "voxel": [
+              -24,
+              -6,
+              -24
+            ]
+          },
+          {
+            "abc": [
+              68,
+              38,
+              68
+            ],
+            "rel": [
+              24,
+              6,
+              62
+            ],
+            "voxel": [
+              24,
+              -6,
+              -24
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              44,
+              32,
+              6
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              0,
+              0,
+              38
+            ]
+          }
+        ]
+      }
+    },
+    "quasar": {
+      "machine": "quasar",
+      "file": "quasar.mbs",
+      "w": 143,
+      "h": 161,
+      "d": 144,
+      "off": [
+        71,
+        95,
+        0
+      ],
+      "blocks": 51984,
+      "bom": [
+        {
+          "ch": "E",
+          "count": 27815,
+          "role": "eddington_wall",
+          "block": "NEW Eddington Wall Casing"
+        },
+        {
+          "ch": "A",
+          "count": 10730,
+          "role": "cage_casing",
+          "block": "Casings.ExtremeDensitySpaceBendingCasing (GregTechAPI.sBlockCasings10:11, BHC; the Kerr family)"
+        },
+        {
+          "ch": "B",
+          "count": 6392,
+          "role": "cage_frame",
+          "block": "GTStructureUtility.ofFrame(Materials.NaquadahAlloy) (the Kerr's frame)"
+        },
+        {
+          "ch": "H",
+          "count": 3354,
+          "role": "disc_field_coil",
+          "block": "NEW Disc Field Coil T1-T4 (Infinity / Transcendent Metal / SpaceTime / MagMatter), ofBlocksTiered on channel 'coil'; every coil the same tier; the tier caps b and the hole's mass (256 / 1,024 / 2,048 / 4,096 SM)"
+        },
+        {
+          "ch": "G",
+          "count": 1528,
+          "role": "wall_glass",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "T",
+          "count": 1352,
+          "role": "tank_wall",
+          "block": "Casings.BackgroundRadiationAbsorbentCasing (sBlockCasings10:12, BHC)"
+        },
+        {
+          "ch": "C",
+          "count": 596,
+          "role": "collimator",
+          "block": "NEW Jet Collimator Ring"
+        },
+        {
+          "ch": "I",
+          "count": 112,
+          "role": "rim_injector",
+          "block": "NEW Rim Gas Injector"
+        },
+        {
+          "ch": "P",
+          "count": 64,
+          "role": "casimir",
+          "block": "slCasing:14 Casimir Plate (existing)"
+        },
+        {
+          "ch": "h",
+          "count": 24,
+          "role": "gas_socket",
+          "block": "private Rim Gas Injector element: any Input Hatch, ME stocking included (buffered feed, quasar-p4.md §1.5), else fallback"
+        },
+        {
+          "ch": "c",
+          "count": 4,
+          "role": "burst_control_socket",
+          "block": "MTEHatchBurstControl (MTE 28126): purge on a rising edge, or b mode, set in its GUI, else fallback"
+        },
+        {
+          "ch": "t",
+          "count": 4,
+          "role": "trim_socket",
+          "block": "private Trim element: a plain Input Hatch ONLY (no ME stocking: D-49's rule), gas pulse / Spatially Enlarged Fluid, else fallback"
+        },
+        {
+          "ch": "e",
+          "count": 3,
+          "role": "energy_socket",
+          "block": "HatchElement.Energy / ExoticEnergy, else fallback"
+        },
+        {
+          "ch": "d",
+          "count": 2,
+          "role": "directive_socket",
+          "block": "MTEHatchDirective (MTE 28127), set Disc, else fallback"
+        },
+        {
+          "ch": "n",
+          "count": 2,
+          "role": "sensor_socket",
+          "block": "MTEHatchStellarFieldSensor (MTE 28116), quasar channels, else fallback"
+        },
+        {
+          "ch": "m",
+          "count": 1,
+          "role": "maintenance_socket",
+          "block": "HatchElement.Maintenance, else fallback"
+        },
+        {
+          "ch": "~",
+          "count": 1,
+          "role": "controller",
+          "block": "Quasar Engine controller (MTE 28120)"
+        }
+      ],
+      "socketCounts": {
+        "c": 4,
+        "d": 2,
+        "e": 3,
+        "h": 24,
+        "m": 1,
+        "n": 2,
+        "t": 4,
+        "~": 1
+      },
+      "sockets": {
+        "c": [
+          {
+            "abc": [
+              71,
+              0,
+              60
+            ],
+            "rel": [
+              0,
+              -95,
+              60
+            ],
+            "voxel": [
+              0,
+              80,
+              12
+            ]
+          },
+          {
+            "abc": [
+              71,
+              160,
+              60
+            ],
+            "rel": [
+              0,
+              65,
+              60
+            ],
+            "voxel": [
+              0,
+              -80,
+              12
+            ]
+          },
+          {
+            "abc": [
+              71,
+              0,
+              84
+            ],
+            "rel": [
+              0,
+              -95,
+              84
+            ],
+            "voxel": [
+              0,
+              80,
+              -12
+            ]
+          },
+          {
+            "abc": [
+              71,
+              160,
+              84
+            ],
+            "rel": [
+              0,
+              65,
+              84
+            ],
+            "voxel": [
+              0,
+              -80,
+              -12
+            ]
+          }
+        ],
+        "d": [
+          {
+            "abc": [
+              69,
+              97,
+              0
+            ],
+            "rel": [
+              -2,
+              2,
+              0
+            ],
+            "voxel": [
+              -2,
+              -17,
+              72
+            ]
+          },
+          {
+            "abc": [
+              73,
+              97,
+              0
+            ],
+            "rel": [
+              2,
+              2,
+              0
+            ],
+            "voxel": [
+              2,
+              -17,
+              72
+            ]
+          }
+        ],
+        "e": [
+          {
+            "abc": [
+              73,
+              95,
+              0
+            ],
+            "rel": [
+              2,
+              0,
+              0
+            ],
+            "voxel": [
+              2,
+              -15,
+              72
+            ]
+          },
+          {
+            "abc": [
+              74,
+              95,
+              0
+            ],
+            "rel": [
+              3,
+              0,
+              0
+            ],
+            "voxel": [
+              3,
+              -15,
+              72
+            ]
+          },
+          {
+            "abc": [
+              75,
+              95,
+              0
+            ],
+            "rel": [
+              4,
+              0,
+              0
+            ],
+            "voxel": [
+              4,
+              -15,
+              72
+            ]
+          }
+        ],
+        "h": [
+          {
+            "abc": [
+              62,
+              80,
+              5
+            ],
+            "rel": [
+              -9,
+              -15,
+              5
+            ],
+            "voxel": [
+              -9,
+              0,
+              67
+            ]
+          },
+          {
+            "abc": [
+              80,
+              80,
+              5
+            ],
+            "rel": [
+              9,
+              -15,
+              5
+            ],
+            "voxel": [
+              9,
+              0,
+              67
+            ]
+          },
+          {
+            "abc": [
+              45,
+              80,
+              9
+            ],
+            "rel": [
+              -26,
+              -15,
+              9
+            ],
+            "voxel": [
+              -26,
+              0,
+              63
+            ]
+          },
+          {
+            "abc": [
+              97,
+              80,
+              9
+            ],
+            "rel": [
+              26,
+              -15,
+              9
+            ],
+            "voxel": [
+              26,
+              0,
+              63
+            ]
+          },
+          {
+            "abc": [
+              30,
+              80,
+              18
+            ],
+            "rel": [
+              -41,
+              -15,
+              18
+            ],
+            "voxel": [
+              -41,
+              0,
+              54
+            ]
+          },
+          {
+            "abc": [
+              112,
+              80,
+              18
+            ],
+            "rel": [
+              41,
+              -15,
+              18
+            ],
+            "voxel": [
+              41,
+              0,
+              54
+            ]
+          },
+          {
+            "abc": [
+              17,
+              80,
+              31
+            ],
+            "rel": [
+              -54,
+              -15,
+              31
+            ],
+            "voxel": [
+              -54,
+              0,
+              41
+            ]
+          },
+          {
+            "abc": [
+              125,
+              80,
+              31
+            ],
+            "rel": [
+              54,
+              -15,
+              31
+            ],
+            "voxel": [
+              54,
+              0,
+              41
+            ]
+          },
+          {
+            "abc": [
+              8,
+              80,
+              46
+            ],
+            "rel": [
+              -63,
+              -15,
+              46
+            ],
+            "voxel": [
+              -63,
+              0,
+              26
+            ]
+          },
+          {
+            "abc": [
+              134,
+              80,
+              46
+            ],
+            "rel": [
+              63,
+              -15,
+              46
+            ],
+            "voxel": [
+              63,
+              0,
+              26
+            ]
+          },
+          {
+            "abc": [
+              4,
+              80,
+              63
+            ],
+            "rel": [
+              -67,
+              -15,
+              63
+            ],
+            "voxel": [
+              -67,
+              0,
+              9
+            ]
+          },
+          {
+            "abc": [
+              138,
+              80,
+              63
+            ],
+            "rel": [
+              67,
+              -15,
+              63
+            ],
+            "voxel": [
+              67,
+              0,
+              9
+            ]
+          },
+          {
+            "abc": [
+              4,
+              80,
+              81
+            ],
+            "rel": [
+              -67,
+              -15,
+              81
+            ],
+            "voxel": [
+              -67,
+              0,
+              -9
+            ]
+          },
+          {
+            "abc": [
+              138,
+              80,
+              81
+            ],
+            "rel": [
+              67,
+              -15,
+              81
+            ],
+            "voxel": [
+              67,
+              0,
+              -9
+            ]
+          },
+          {
+            "abc": [
+              8,
+              80,
+              98
+            ],
+            "rel": [
+              -63,
+              -15,
+              98
+            ],
+            "voxel": [
+              -63,
+              0,
+              -26
+            ]
+          },
+          {
+            "abc": [
+              134,
+              80,
+              98
+            ],
+            "rel": [
+              63,
+              -15,
+              98
+            ],
+            "voxel": [
+              63,
+              0,
+              -26
+            ]
+          },
+          {
+            "abc": [
+              17,
+              80,
+              113
+            ],
+            "rel": [
+              -54,
+              -15,
+              113
+            ],
+            "voxel": [
+              -54,
+              0,
+              -41
+            ]
+          },
+          {
+            "abc": [
+              125,
+              80,
+              113
+            ],
+            "rel": [
+              54,
+              -15,
+              113
+            ],
+            "voxel": [
+              54,
+              0,
+              -41
+            ]
+          },
+          {
+            "abc": [
+              30,
+              80,
+              126
+            ],
+            "rel": [
+              -41,
+              -15,
+              126
+            ],
+            "voxel": [
+              -41,
+              0,
+              -54
+            ]
+          },
+          {
+            "abc": [
+              112,
+              80,
+              126
+            ],
+            "rel": [
+              41,
+              -15,
+              126
+            ],
+            "voxel": [
+              41,
+              0,
+              -54
+            ]
+          },
+          {
+            "abc": [
+              45,
+              80,
+              135
+            ],
+            "rel": [
+              -26,
+              -15,
+              135
+            ],
+            "voxel": [
+              -26,
+              0,
+              -63
+            ]
+          },
+          {
+            "abc": [
+              97,
+              80,
+              135
+            ],
+            "rel": [
+              26,
+              -15,
+              135
+            ],
+            "voxel": [
+              26,
+              0,
+              -63
+            ]
+          },
+          {
+            "abc": [
+              62,
+              80,
+              139
+            ],
+            "rel": [
+              -9,
+              -15,
+              139
+            ],
+            "voxel": [
+              -9,
+              0,
+              -67
+            ]
+          },
+          {
+            "abc": [
+              80,
+              80,
+              139
+            ],
+            "rel": [
+              9,
+              -15,
+              139
+            ],
+            "voxel": [
+              9,
+              0,
+              -67
+            ]
+          }
+        ],
+        "m": [
+          {
+            "abc": [
+              69,
+              95,
+              0
+            ],
+            "rel": [
+              -2,
+              0,
+              0
+            ],
+            "voxel": [
+              -2,
+              -15,
+              72
+            ]
+          }
+        ],
+        "n": [
+          {
+            "abc": [
+              69,
+              93,
+              0
+            ],
+            "rel": [
+              -2,
+              -2,
+              0
+            ],
+            "voxel": [
+              -2,
+              -13,
+              72
+            ]
+          },
+          {
+            "abc": [
+              73,
+              93,
+              0
+            ],
+            "rel": [
+              2,
+              -2,
+              0
+            ],
+            "voxel": [
+              2,
+              -13,
+              72
+            ]
+          }
+        ],
+        "t": [
+          {
+            "abc": [
+              25,
+              105,
+              26
+            ],
+            "rel": [
+              -46,
+              10,
+              26
+            ],
+            "voxel": [
+              -46,
+              -25,
+              46
+            ]
+          },
+          {
+            "abc": [
+              117,
+              105,
+              26
+            ],
+            "rel": [
+              46,
+              10,
+              26
+            ],
+            "voxel": [
+              46,
+              -25,
+              46
+            ]
+          },
+          {
+            "abc": [
+              25,
+              105,
+              118
+            ],
+            "rel": [
+              -46,
+              10,
+              118
+            ],
+            "voxel": [
+              -46,
+              -25,
+              -46
+            ]
+          },
+          {
+            "abc": [
+              117,
+              105,
+              118
+            ],
+            "rel": [
+              46,
+              10,
+              118
+            ],
+            "voxel": [
+              46,
+              -25,
+              -46
+            ]
+          }
+        ],
+        "~": [
+          {
+            "abc": [
+              71,
+              95,
+              0
+            ],
+            "rel": [
+              0,
+              0,
+              0
+            ],
+            "voxel": [
+              0,
+              -15,
+              72
+            ]
+          }
+        ]
+      }
+    },
+    "quasar_lattice": {
+      "machine": "quasar",
+      "file": "quasar_lattice.mbs",
+      "w": 179,
+      "h": 101,
+      "d": 179,
+      "off": [
+        89,
+        65,
+        17
+      ],
+      "blocks": 8484,
+      "bom": [
+        {
+          "ch": "L",
+          "count": 8436,
+          "role": "lattice_frame",
+          "block": "NEW slCasing4:0 Lattice Frame Casing"
+        },
+        {
+          "ch": "N",
+          "count": 48,
+          "role": "containment_node",
+          "block": "NEW slCasing4:1-4 Containment Node L1-L4 (Superdense Ergomatter / White Hole Matter / Universium / Constrained Eternity), ofBlocksTiered on channel 'lattice'; every node the same tier; counts only after Saturation, on MagMatter coils"
+        }
+      ],
+      "socketCounts": {},
+      "sockets": {}
+    },
+    "eye_jet9": {
+      "machine": "eye",
+      "file": "eye_jet9.mbs",
+      "w": 55,
+      "h": 85,
+      "d": 47,
+      "off": [
+        27,
+        132,
+        -17
+      ],
+      "blocks": 6848,
+      "bom": [
+        {
+          "ch": "B",
+          "count": 5271,
+          "role": "rail_halo_shell",
+          "block": "slCasing:13 Bastion Plate (existing)"
+        },
+        {
+          "ch": "Z",
+          "count": 972,
+          "role": "glass_channel",
+          "block": "Casings.QuantumGlass (TecTech)"
+        },
+        {
+          "ch": "J",
+          "count": 598,
+          "role": "band_lining",
+          "block": "Casings.InfiniteSpacetimeEnergyBoundaryCasing (BA0:12)"
+        },
+        {
+          "ch": "r",
+          "count": 5,
+          "role": "grb_receptor",
+          "block": "GRB Receptor Port (MTEHatchGRBReceptor, MTE 28125); its group is the manifest's sockets.r[i].group (match the hatch's offset from the controller), else fallback"
+        },
+        {
+          "ch": "i",
+          "count": 2,
+          "role": "pellet_injector_socket",
+          "block": "Pellet Injector Hatch (MTE 28128) or a Burst Control Hatch (MTE 28126) for the injector's rate, else fallback"
+        }
+      ],
+      "socketCounts": {
+        "i": 2,
+        "r": 5
+      },
+      "sockets": {
+        "i": [
+          {
+            "abc": [
+              24,
+              6,
+              16
+            ],
+            "rel": [
+              -3,
+              -126,
+              33
+            ],
+            "voxel": [
+              -3,
+              86,
+              7
+            ]
+          },
+          {
+            "abc": [
+              30,
+              6,
+              16
+            ],
+            "rel": [
+              3,
+              -126,
+              33
+            ],
+            "voxel": [
+              3,
+              86,
+              7
+            ]
+          }
+        ],
+        "r": [
+          {
+            "abc": [
+              27,
+              61,
+              8
+            ],
+            "rel": [
+              0,
+              -71,
+              25
+            ],
+            "voxel": [
+              0,
+              31,
+              15
+            ],
+            "group": "collar"
+          },
+          {
+            "abc": [
+              27,
+              48,
+              10
+            ],
+            "rel": [
+              0,
+              -84,
+              27
+            ],
+            "voxel": [
+              0,
+              44,
+              13
+            ],
+            "group": "collar"
+          },
+          {
+            "abc": [
+              27,
+              34,
+              12
+            ],
+            "rel": [
+              0,
+              -98,
+              29
+            ],
+            "voxel": [
+              0,
+              58,
+              11
+            ],
+            "group": "collar"
+          },
+          {
+            "abc": [
+              25,
+              20,
+              14
+            ],
+            "rel": [
+              -2,
+              -112,
+              31
+            ],
+            "voxel": [
+              -2,
+              72,
+              9
+            ],
+            "group": "collar"
+          },
+          {
+            "abc": [
+              27,
+              6,
+              15
+            ],
+            "rel": [
+              0,
+              -126,
+              32
+            ],
+            "voxel": [
+              0,
+              86,
+              8
+            ],
+            "group": "collar"
+          }
+        ]
+      },
+      "cellsKeptByEarlierPiece": 156
+    }
+  }
+}

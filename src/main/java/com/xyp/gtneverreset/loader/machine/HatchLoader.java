@@ -3,6 +3,9 @@ package com.xyp.gtneverreset.loader.machine;
 import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
+import com.xyp.gtneverreset.common.machine.hatch.BeyondDirectiveHatch;
+import com.xyp.gtneverreset.common.machine.hatch.BeyondPelletInjectorHatch;
+import com.xyp.gtneverreset.common.machine.hatch.BeyondStellarFieldSensorHatch;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternMirror;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
@@ -18,6 +21,9 @@ import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
 import com.xyp.gtneverreset.common.machine.hatch.VaultPortHatch;
+import com.xyp.gtneverreset.loader.BeyondTheStarsContentLoader;
+import com.xyp.gtneverreset.loader.NuclearPlantContentLoader;
+import com.xyp.gtneverreset.loader.QuasarContentLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
@@ -26,6 +32,11 @@ import com.xyp.gtneverreset.utils.text.AnimatedText;
 public final class HatchLoader {
 
     public static void registry() {
+        if (BeyondTheStarsContentLoader.isEnabled()) {
+            registerBeyondTheStarsHatches();
+            QuasarContentLoader.registerHatches();
+            NuclearPlantContentLoader.registerHatches();
+        }
         GTNRItemList.FragmentDimensionHatch.set(
             new FragmentDimensionHatch(
                 GTNRMachineID.FragmentDimensionHatch.id,
@@ -525,4 +536,34 @@ public final class HatchLoader {
         AnimatedTooltipHandler.addItemTooltip(GTNRItemList.VaultPortHatch.get(1), AnimatedText.GT_NEVER_RESET);
     }
 
+    private static void registerBeyondTheStarsHatches() {
+        // #tr gtnr.machine.bts_stellar_field_sensor.name
+        // # Stellar Field Sensor Hatch
+        // # zh_CN 恒星场传感仓
+        GTNRItemList.BeyondStellarFieldSensor.set(
+            new BeyondStellarFieldSensorHatch(
+                GTNRMachineID.BeyondStellarFieldSensor.id,
+                "gtneverreset.bts_stellar_field_sensor",
+                StatCollector.translateToLocal("gtnr.machine.bts_stellar_field_sensor.name")));
+        // #tr gtnr.machine.bts_directive.name
+        // # Directive Hatch
+        // # zh_CN 指令仓
+        GTNRItemList.BeyondDirective.set(
+            new BeyondDirectiveHatch(
+                GTNRMachineID.BeyondDirective.id,
+                "gtneverreset.bts_directive",
+                StatCollector.translateToLocal("gtnr.machine.bts_directive.name")));
+        AnimatedTooltipHandler
+            .addItemTooltip(GTNRItemList.BeyondStellarFieldSensor.get(1), AnimatedText.BEYOND_THE_STARS);
+        AnimatedTooltipHandler.addItemTooltip(GTNRItemList.BeyondDirective.get(1), AnimatedText.BEYOND_THE_STARS);
+        // #tr gtnr.machine.bts_pellet_injector.name
+        // # Pellet Injector Hatch
+        // # zh_CN 弹丸注入仓
+        GTNRItemList.BeyondPelletInjector.set(
+            new BeyondPelletInjectorHatch(
+                GTNRMachineID.BeyondPelletInjector.id,
+                "gtneverreset.bts_pellet_injector",
+                StatCollector.translateToLocal("gtnr.machine.bts_pellet_injector.name")));
+        AnimatedTooltipHandler.addItemTooltip(GTNRItemList.BeyondPelletInjector.get(1), AnimatedText.BEYOND_THE_STARS);
+    }
 }

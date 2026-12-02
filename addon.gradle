@@ -553,9 +553,11 @@ tasks.named('collectLibraryArtifacts') {
 // Keep upstream source and license records outside runtime source directories.
 tasks.named("processResources") {
     from("licenses/ports") { into "META-INF" }
+    from("licenses/beyond-the-stars") { into "META-INF/licenses/beyond-the-stars" }
 }
 tasks.named("sourcesJar", Jar) {
     from("licenses/ports") { into "META-INF" }
+    from("licenses/beyond-the-stars") { into "META-INF/licenses/beyond-the-stars" }
     from("licenses/overloaded-provider/LICENSE-CODE-LGPL-3.0.txt") { into "META-INF/licenses/overloaded-provider" }
 }
 
