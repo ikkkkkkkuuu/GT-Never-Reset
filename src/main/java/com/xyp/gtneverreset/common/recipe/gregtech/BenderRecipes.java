@@ -1,10 +1,17 @@
 package com.xyp.gtneverreset.common.recipe.gregtech;
 
+import static gregtech.api.util.GTRecipeBuilder.SECONDS;
+
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 
+import com.xyp.gtneverreset.common.item.items.beyondthestars.SLP5Items;
+import com.xyp.gtneverreset.utils.recipes.BTSRecipeGuard;
+
+import gregtech.api.enums.GTValues;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
+import gregtech.api.enums.TierEU;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTOreDictUnificator;
@@ -119,4 +126,16 @@ public final class BenderRecipes {
         return inputAmount > 1 ? 3 : 1;
     }
 
+    public static void registerAttractorDarkMatter() {
+        BTSRecipeGuard.recipe(
+            "SL-M02",
+            () -> GTValues.RA.stdBuilder()
+                .itemInputs(
+                    BTSRecipeGuard.stack(SLP5Items.attractorDarkMatterPlate, 9),
+                    GTUtility.getIntegratedCircuit(9))
+                .itemOutputs(BTSRecipeGuard.stack(SLP5Items.attractorDarkMatterDensePlate, 1))
+                .duration(30 * SECONDS)
+                .eut(TierEU.RECIPE_UXV)
+                .addTo(RecipeMaps.benderRecipes));
+    }
 }

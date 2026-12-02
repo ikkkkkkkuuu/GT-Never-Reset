@@ -53,6 +53,12 @@ public final class ConfigRegistry {
             .toArray(Class<?>[]::new);
     }
 
+    public static void registerBeyondTheStars(boolean clientOnly) {
+        Class<?> type = clientOnly ? BeyondTheStarsClientConfig.class : BeyondTheStarsConfig.class;
+        CATEGORIES.put(type, clientOnly);
+        register(type);
+    }
+
     public static void register(Class<?>... types) {
         for (Class<?> type : types) {
             if (REGISTERED.contains(type)) continue;
