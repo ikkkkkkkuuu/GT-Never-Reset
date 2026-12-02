@@ -690,6 +690,19 @@ public final class AssemblerRecipes {
             .addTo(RecipeMaps.assemblerRecipes);
         GTRecipeBuilder.builder()
             .itemInputs(
+                Casings.HollowCasing.toStack(1),
+                ItemList.Field_Generator_LuV.get(4),
+                GTOreDictUnificator.get(OrePrefixes.wireGt04, Materials.SuperconductorLuV, 6),
+                new Object[] { OrePrefixes.circuit.get(Materials.UV), 4 },
+                ItemList.WetTransformer_UHV_UV.get(1),
+                GTOreDictUnificator.get(OrePrefixes.plate, Materials.VanadiumGallium, 12),
+                GTOreDictUnificator.get(OrePrefixes.plate, Materials.NaquadahEnriched, 8))
+            .itemOutputs(Casings.ContainmentFieldGenerator.toStack(1))
+            .duration(2 * SECONDS + SECONDS / 2)
+            .eut(TierEU.RECIPE_UV)
+            .addTo(RecipeMaps.assemblerRecipes);
+        GTRecipeBuilder.builder()
+            .itemInputs(
                 Casings.ContainmentFieldGenerator.toStack(4),
                 GTOreDictUnificator.get(OrePrefixes.foil, Materials.SpaceTime, 8),
                 GTOreDictUnificator.get(OrePrefixes.plate, Materials.Infinity, 4))
