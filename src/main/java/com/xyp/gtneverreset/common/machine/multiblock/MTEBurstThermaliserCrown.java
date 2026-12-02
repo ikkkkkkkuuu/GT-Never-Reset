@@ -46,6 +46,7 @@ import com.xyp.gtneverreset.common.block.blocks.beyondthestars.BlockSLCasing2;
 import com.xyp.gtneverreset.common.block.blocks.beyondthestars.BlockSLCasing4;
 import com.xyp.gtneverreset.common.block.blocks.beyondthestars.SLBlocks;
 import com.xyp.gtneverreset.common.gui.modularui.BTSFormat;
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.gui.modularui.BTSTip;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.CrownGui;
 import com.xyp.gtneverreset.common.machine.hatch.MTEHatchGRBReceptor;
@@ -57,6 +58,7 @@ import com.xyp.gtneverreset.common.quasar.burst.BurstReading;
 import com.xyp.gtneverreset.common.quasar.burst.BurstSource;
 import com.xyp.gtneverreset.common.quasar.burst.IBurstDock;
 import com.xyp.gtneverreset.common.quasar.burst.JetPacket;
+import com.xyp.gtneverreset.common.quasar.burst.JetPort;
 import com.xyp.gtneverreset.common.quasar.conduit.ConduitThroats;
 import com.xyp.gtneverreset.common.quasar.engine.BurstRouting;
 import com.xyp.gtneverreset.common.recipe.QuasarRecipeMaps;
@@ -143,8 +145,10 @@ public class MTEBurstThermaliserCrown extends MTEExtendedPowerMultiBlockBase<MTE
     private final QuietTileUpdate quietTileUpdate = new QuietTileUpdate();
     private UUID owner;
     private double lastStream, lastUsed, lastOver, lastClipped, lastRemote, lastJets, lastOverIn;
-    private String stackLine = "";
-    private String dockNote = "";
+    private int stackedMk;
+    private JetPort dockPort;
+    private boolean dockMisaligned;
+    private String dockSource = "";
     /** QA-B68: the quasar whose hole is shedding (docked jet or remote feed) last second, or "" when none. */
     private String shedSource = "";
     private long shedTick = Long.MIN_VALUE / 2;
@@ -445,10 +449,10 @@ public class MTEBurstThermaliserCrown extends MTEExtendedPowerMultiBlockBase<MTE
         lastUsed = used;
         lastOver = 0;
         lastClipped = 0;
-        stackLine = "";
+        stackedMk = 0;
         final MTEBurstThermaliserCrown above = lastOverIn > 1e-9 ? null : stacked();
         if (above != null) {
-            stackLine = "stacked: Mk " + roman(above.mk) + " above";
+            stackedMk = above.mk;
             if (over > 1e-9) {
                 above.addOverflow(crownKey(), over, now);
                 lastOver = over;
@@ -523,16 +527,12 @@ public class MTEBurstThermaliserCrown extends MTEExtendedPowerMultiBlockBase<MTE
         final int[] ia = intakeAxis(mk);
         final double[] mine = ConduitThroats.worldDir(getExtendedFacing(), new double[] { ia[0], ia[1], ia[2] });
         dockTick = now;
-        if (jetAxisDot(jetAxis, mine) < 0.999) {
-            dockNote = "misaligned on the " + jet.port.label.toLowerCase(Locale.ROOT)
-                + " jet port: stand on the cap (upside down under the bottom cap)";
-            return REFUSED;
-        }
-        dockNote = "docked on the " + jet.port.label.toLowerCase(Locale.ROOT)
-            + " jet port of the quasar at "
-            + jet.source.label();
+        dockPort = jet.port;
+        dockMisaligned = jetAxisDot(jetAxis, mine) < 0.999;
+        if (dockMisaligned) return REFUSED;
+        dockSource = jet.source.label();
         if (jet.shed) {
-            shedSource = jet.source.label();
+            shedSource = dockSource;
             shedTick = now;
         }
         final MTEBurstThermaliserCrown above = stacked();
@@ -603,9 +603,13 @@ public class MTEBurstThermaliserCrown extends MTEExtendedPowerMultiBlockBase<MTE
         return lastOver;
     }
 
-    /** "stacked: Mk II above", or "". */
+    /** Encoded label for the crown stacked above, or "". */
     public String getStackLine() {
-        return stackLine;
+        // #tr gtneverreset.beyond_the_stars.gui.crown.stack.above
+        // # stacked: Mk %s above
+        // # zh_CN 上方叠放了 Mk %s 热化冠
+        return stackedMk > 0 ? BTSText.lang("gtneverreset.beyond_the_stars.gui.crown.stack.above", roman(stackedMk))
+            : "";
     }
 
     /**
@@ -626,7 +630,47 @@ public class MTEBurstThermaliserCrown extends MTEExtendedPowerMultiBlockBase<MTE
         final long now = base == null || base.getWorld() == null ? 0
             : base.getWorld()
                 .getTotalWorldTime();
-        return now - dockTick < 60 ? dockNote : "";
+        if (dockPort == null || now - dockTick >= 60) return "";
+        // #tr gtneverreset.beyond_the_stars.gui.crown.port.orientation.top
+        // # top
+        // # zh_CN 上
+        // #tr gtneverreset.beyond_the_stars.gui.crown.port.orientation.bottom
+        // # bottom
+        // # zh_CN 下
+        final String orientation = BTSText.key(
+            dockPort == JetPort.TOP ? "gtneverreset.beyond_the_stars.gui.crown.port.orientation.top"
+                : "gtneverreset.beyond_the_stars.gui.crown.port.orientation.bottom");
+        // @formatter:off
+        // #tr gtneverreset.beyond_the_stars.gui.crown.port.misaligned.tip
+        // # misaligned on the %s jet port: stand on the cap (upside down under the bottom cap)
+        // # zh_CN 未对准%s喷口：接上喷口时正放在端盖上方，接下喷口时倒挂在端盖下方
+        // @formatter:on
+        if (dockMisaligned)
+            return BTSText.lang("gtneverreset.beyond_the_stars.gui.crown.port.misaligned.tip", orientation);
+        // #tr gtneverreset.beyond_the_stars.gui.crown.port.docked.tip
+        // # docked on the %s jet port of the quasar at %s
+        // # zh_CN 已与%s喷口对接，所在类星体位于 %s
+        return BTSText.lang("gtneverreset.beyond_the_stars.gui.crown.port.docked.tip", orientation, dockSource);
+    }
+
+    /** Short encoded caption accompanying a nonempty dock note. */
+    public String getDockCaption() {
+        // #tr gtneverreset.beyond_the_stars.gui.crown.port.misaligned
+        // # misaligned
+        // # zh_CN 未对准
+        if (dockMisaligned)
+            return BTSText.cat("§6", BTSText.lang("gtneverreset.beyond_the_stars.gui.crown.port.misaligned"));
+        // #tr gtneverreset.beyond_the_stars.gui.crown.port.top
+        // # top port
+        // # zh_CN 上喷口
+        // #tr gtneverreset.beyond_the_stars.gui.crown.port.bottom
+        // # bottom port
+        // # zh_CN 下喷口
+        return BTSText.cat(
+            "§b",
+            BTSText.lang(
+                dockPort == JetPort.TOP ? "gtneverreset.beyond_the_stars.gui.crown.port.top"
+                    : "gtneverreset.beyond_the_stars.gui.crown.port.bottom"));
     }
 
     public static String roman(int mk) {
@@ -635,9 +679,6 @@ public class MTEBurstThermaliserCrown extends MTEExtendedPowerMultiBlockBase<MTE
 
     public List<String> statusLines() {
         final List<String> out = new ArrayList<>();
-        final long now = getBaseMetaTileEntity() == null ? 0
-            : getBaseMetaTileEntity().getWorld()
-                .getTotalWorldTime();
         out.add(
             "Burst Thermaliser Crown"
                 + (mMachine ? " Mk " + roman(mk) + " (cap " + MTEQuasarEngine.buEu(BurstRouting.crownCap(mk)) + ")"
@@ -661,8 +702,10 @@ public class MTEBurstThermaliserCrown extends MTEExtendedPowerMultiBlockBase<MTE
         if (!shed.isEmpty()) out.add("Source shedding: makes nothing (the quasar at " + shed + " sheds its hole)");
         if (lastOver > 1e-9) out.add("Overflow " + MTEQuasarEngine.buEu(lastOver) + " to the crown above");
         if (lastClipped > 0.005) out.add("Clipped " + MTEQuasarEngine.buEu(lastClipped) + " (over the cap)");
-        if (!stackLine.isEmpty()) out.add(stackLine);
-        if (now - dockTick < 60 && !dockNote.isEmpty()) out.add(dockNote);
+        final String stack = getStackLine();
+        if (!stack.isEmpty()) out.add(BTSText.resolve(stack));
+        final String dock = getDockNote();
+        if (!dock.isEmpty()) out.add(BTSText.resolve(dock));
         else out.add("Jet port: none docked (the base centre must sit on a quasar's port cell)");
         if (receptorCount() > 0) out.add(
             "Receptor: " + remote.last()

@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.common.machine.eye.star;
 
 import static com.xyp.gtneverreset.common.machine.eye.field.StellarField.P;
 
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldState;
 import com.xyp.gtneverreset.common.machine.eye.field.StepInputs;
 import com.xyp.gtneverreset.common.machine.eye.field.StepResult;
@@ -41,12 +42,9 @@ public final class MassInfusion extends EyeTransition {
 
     @Override
     public String phaseLine() {
-        return "Mass Infusion: " + t
-            + " / "
-            + DURATION
-            + " s (P drift +"
-            + (int) SWELL
-            + "; survive it and Sol becomes"
-            + " Sirius A)";
+        // #tr gtneverreset.beyond_the_stars.eye.phase.mass_infusion
+        // # Mass Infusion: %s / %s s (P drift +%s; survive it and Sol becomes Sirius A)
+        // # zh_CN 质量注入：%s / %s s（P 漂移 +%s；撑过此阶段后，太阳变为天狼星 A）
+        return BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.mass_infusion", t, DURATION, (int) SWELL);
     }
 }

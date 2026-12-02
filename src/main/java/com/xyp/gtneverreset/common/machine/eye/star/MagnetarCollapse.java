@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import net.minecraft.nbt.NBTTagCompound;
 
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.eye.field.EventDef;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldState;
 import com.xyp.gtneverreset.common.machine.eye.field.MagnetarCollapseOverlay;
@@ -95,20 +96,31 @@ public final class MagnetarCollapse extends EyeTransition {
     public String phaseLine() {
         if (mc.phase == 1) {
             final int left = MagnetarCollapseOverlay.OVERFEED_SECONDS - mc.st;
-            return String.format(
-                Locale.ROOT,
-                "Magnetar Collapse, overfeed: M_ns %.2f / %.1f M☉, %d s to the collapse%s (WDM 61.44 + BDM 15.36 L/s"
-                    + " x p; a purge timed onto the collapse second cancels the shock)",
-                mc.Mns,
-                MagnetarCollapseOverlay.MNS_START + MagnetarCollapseOverlay.MNS_RISE,
+            // @formatter:off
+            // #tr gtneverreset.beyond_the_stars.eye.phase.magnetar_collapse.countdown
+            // # {\\SPACE}(COUNTDOWN)
+            // # zh_CN （倒计时）
+            // #tr gtneverreset.beyond_the_stars.eye.phase.magnetar_collapse.overfeed
+            // # Magnetar Collapse, overfeed: M_ns %s / %s M☉, %s s to the collapse%s (WDM 61.44 + BDM 15.36 L/s x p; a purge timed onto the collapse second cancels the shock)
+            // # zh_CN 磁星坍缩，过量供给：M_ns %s / %s M☉，距坍缩还有 %s s%s（白矮星物质 61.44 + 黑矮星物质 15.36 L/s × p；在坍缩当秒启动吹扫可抵消冲击）
+            // @formatter:on
+            return BTSText.lang(
+                "gtneverreset.beyond_the_stars.eye.phase.magnetar_collapse.overfeed",
+                String.format(Locale.ROOT, "%.2f", mc.Mns),
+                String
+                    .format(Locale.ROOT, "%.1f", MagnetarCollapseOverlay.MNS_START + MagnetarCollapseOverlay.MNS_RISE),
                 left,
-                left <= MagnetarCollapseOverlay.OVERFEED_SECONDS - MagnetarCollapseOverlay.COUNTDOWN_AT ? " (COUNTDOWN)"
+                left <= MagnetarCollapseOverlay.OVERFEED_SECONDS - MagnetarCollapseOverlay.COUNTDOWN_AT
+                    ? BTSText.key("gtneverreset.beyond_the_stars.eye.phase.magnetar_collapse.countdown")
                     : "");
         }
-        return String.format(
-            Locale.ROOT,
-            "Magnetar Collapse, halo capture: %d / %d s, Stable streak %d / %d s (counts from %d s); the shock was"
-                + " P %s -> %s (%s cancelled %.0f)",
+        // @formatter:off
+        // #tr gtneverreset.beyond_the_stars.eye.phase.magnetar_collapse.halo
+        // # Magnetar Collapse, halo capture: %s / %s s, Stable streak %s / %s s (counts from %s s); the shock was P %s -> %s (%s cancelled %s)
+        // # zh_CN 磁星坍缩，星系晕俘获：%s / %s s，连续稳定 %s / %s s（从 %s s 开始计数）；冲击使 P 从 %s 变为 %s（%s 抵消了 %s 点）
+        // @formatter:on
+        return BTSText.lang(
+            "gtneverreset.beyond_the_stars.eye.phase.magnetar_collapse.halo",
             mc.st,
             MagnetarCollapseOverlay.CAPTURE_SECONDS,
             mc.streak,
@@ -117,7 +129,7 @@ public final class MagnetarCollapse extends EyeTransition {
             StellarField.fmtSigned(mc.shockP0),
             StellarField.fmtSigned(mc.shockP),
             com.xyp.gtneverreset.common.gui.modularui.BTSFormat.buEuShort(mc.shockG),
-            mc.shockCancel);
+            String.format(Locale.ROOT, "%.0f", mc.shockCancel));
     }
 
     /** 0..1 for the GUI bar: the overfeed is the first third, the capture the rest. */

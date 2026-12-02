@@ -5,6 +5,7 @@ import java.util.Locale;
 import net.minecraft.nbt.NBTTagCompound;
 
 import com.xyp.gtneverreset.common.gui.modularui.BTSFormat;
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.eye.field.AttractorField;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldState;
 import com.xyp.gtneverreset.common.machine.eye.field.InfallOverlay;
@@ -85,22 +86,42 @@ public final class Infall extends EyeTransition {
 
     @Override
     public String phaseLine() {
-        if (in == null) return "The Infall, starting";
+        // #tr gtneverreset.beyond_the_stars.eye.phase.infall.start
+        // # The Infall, starting
+        // # zh_CN 坠入跃迁，正在启动
+        if (in == null) return BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.infall.start");
         if (in.phase() < 3) {
             final int toFlow = AttractorField.FORCED_AT - in.st;
-            return String.format(
-                Locale.ROOT,
-                "The Infall, %d / %d s: demand %s (6 -> 24 Bu/t), V ramp %.0f %%, Superdense Ergomatter 10 L/s x p; %s",
+            // @formatter:off
+            // #tr gtneverreset.beyond_the_stars.eye.phase.infall.demand
+            // # The Infall, %s / %s s: demand %s (6 -> 24 Bu/t), V ramp %s %%, Superdense Ergomatter 10 L/s x p;
+            // # zh_CN 坠入跃迁，%s / %s s：需求 %s（6 → 24 Bu/t），V 升高进度 %s%%，消耗超致密能层物质 10 L/s × p；
+            // @formatter:on
+            final String stage = BTSText.lang(
+                "gtneverreset.beyond_the_stars.eye.phase.infall.demand",
                 in.st,
                 InfallOverlay.DURATION,
                 BTSFormat.buEuShort(in.demand()),
-                100 * in.vRamp(),
-                toFlow > 0 ? "the forced flow of 6 arrives in " + toFlow + " s"
-                    : "the forced flow is in the core (hold it)");
+                String.format(Locale.ROOT, "%.0f", 100 * in.vRamp()));
+            if (toFlow > 0) {
+                // #tr gtneverreset.beyond_the_stars.eye.phase.infall.flow_arrival
+                // # the forced flow of 6 arrives in %s s
+                // # zh_CN %s s 后强制出现规模为 6 的星系流
+                return BTSText.cat(
+                    stage,
+                    " ",
+                    BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.infall.flow_arrival", toFlow));
+            }
+            // #tr gtneverreset.beyond_the_stars.eye.phase.infall.flow_hold
+            // # the forced flow is in the core (hold it)
+            // # zh_CN 强制星系流已进入核心，请维持束缚
+            return BTSText.cat(stage, " ", BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.infall.flow_hold"));
         }
-        return String.format(
-            Locale.ROOT,
-            "The Infall, settle: Stable streak %d / %d s, deadline %d s (now %d s)",
+        // #tr gtneverreset.beyond_the_stars.eye.phase.infall.settle
+        // # The Infall, settle: Stable streak %s / %s s, deadline %s s (now %s s)
+        // # zh_CN 坠入跃迁，稳定阶段：连续稳定 %s / %s s，时限 %s s（当前 %s s）
+        return BTSText.lang(
+            "gtneverreset.beyond_the_stars.eye.phase.infall.settle",
             in.streak,
             InfallOverlay.SETTLE_STREAK,
             InfallOverlay.DEADLINE,

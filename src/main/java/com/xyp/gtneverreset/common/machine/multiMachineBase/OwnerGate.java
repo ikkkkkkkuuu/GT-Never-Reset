@@ -5,7 +5,9 @@ import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.IChatComponent;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.common.misc.spaceprojects.SpaceProjectManager;
@@ -40,15 +42,25 @@ public final class OwnerGate {
 
     /** {@link #mayControl}, and if not, tells the player whose machine it is. */
     public static boolean check(IGregTechTileEntity base, EntityPlayer player, String what) {
+        return check(base, player, new ChatComponentText(what));
+    }
+
+    public static boolean check(IGregTechTileEntity base, EntityPlayer player, IChatComponent action) {
         if (mayControl(base, player)) return true;
         final String owner = base.getOwnerName();
-        player.addChatComponentMessage(
-            new ChatComponentText(
-                EnumChatFormatting.RED + "Only "
-                    + (owner == null || owner.isEmpty() ? "its owner" : owner)
-                    + " or their team can "
-                    + what
-                    + " here."));
+        // #tr gtnr.bts.chat.owner_gate.owner
+        // # its owner
+        // # zh_CN 机器所有者
+        IChatComponent ownerName = owner == null || owner.isEmpty()
+            ? new ChatComponentTranslation("gtnr.bts.chat.owner_gate.owner")
+            : new ChatComponentText(owner);
+        // #tr gtnr.bts.chat.owner_gate.denied
+        // # Only %s or their team can %s here.
+        // # zh_CN 只有%s或其团队成员可以%s。
+        IChatComponent message = new ChatComponentTranslation("gtnr.bts.chat.owner_gate.denied", ownerName, action);
+        message.getChatStyle()
+            .setColor(EnumChatFormatting.RED);
+        player.addChatComponentMessage(message);
         return false;
     }
 }

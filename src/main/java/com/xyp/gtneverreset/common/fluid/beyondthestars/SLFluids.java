@@ -33,6 +33,9 @@ public final class SLFluids {
     private SLFluids() {}
 
     public static void register() {
+        // #tr fluid.btsexcitedstellarplasma
+        // # Excited Stellar Plasma Mixture
+        // # zh_CN 激发恒星等离子体混合物
         excitedStellarPlasma = liquid(
             "btsexcitedstellarplasma",
             "Excited Stellar Plasma Mixture",
@@ -40,7 +43,13 @@ public final class SLFluids {
             194,
             58,
             50_000);
+        // #tr fluid.btsrawhyperdenseplasma
+        // # Raw Hyperdense Stellar Plasma
+        // # zh_CN 粗超致密恒星等离子体
         rawHyperdensePlasma = liquid("btsrawhyperdenseplasma", "Raw Hyperdense Stellar Plasma", 210, 72, 42, 80_000);
+        // #tr fluid.btshyperdensestellarmixture
+        // # Hyperdense Stellar Mixture
+        // # zh_CN 超致密恒星混合物
         hyperdenseStellarMixture = liquid(
             "btshyperdensestellarmixture",
             "Hyperdense Stellar Mixture",
@@ -49,8 +58,17 @@ public final class SLFluids {
             58,
             120_000);
 
+        // #tr fluid.btspositronictengamslurry
+        // # Positronic Tengam Slurry
+        // # zh_CN 正电子腾艮浆液
         positronicTengamSlurry = liquid("btspositronictengamslurry", "Positronic Tengam Slurry", 196, 92, 214, 2_000);
+        // #tr fluid.btsantipolarizationagent
+        // # Antipolarization Agent
+        // # zh_CN 反极化剂
         antipolarizationAgent = liquid("btsantipolarizationagent", "Antipolarization Agent", 120, 230, 255, 4);
+        // #tr fluid.btsmagnetarmatter
+        // # Magnetar Matter
+        // # zh_CN 磁星物质
         magnetarMatter = liquid("btsmagnetarmatter", "Magnetar Matter", 214, 40, 140, 10_000_000);
     }
 

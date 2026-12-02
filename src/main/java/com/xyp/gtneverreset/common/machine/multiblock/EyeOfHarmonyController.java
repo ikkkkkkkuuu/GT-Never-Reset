@@ -1500,18 +1500,25 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
         // # zh_CN 和谐之眼尚未成型
         // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.tier2
         // # This target is Eye T2: build the beam band
+        // # zh_CN 目标星图需要和谐之眼 T2，请建造束流环带。
         // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.tier3
         // # This target is Eye T3: build the beam band and the jet crescent (bands are cumulative)
+        // # zh_CN 目标星图需要和谐之眼 T3，请建造束流环带和新月形喷流弧段。各阶结构需逐级叠加。
         // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.tier4
         // # This target is Eye T4: build the beam band, the jet crescent and the spiral arms, and install a Galactic Upgrade Core
+        // # zh_CN 目标星图需要和谐之眼 T4，请建造束流环带、新月形喷流弧段和旋臂，并安装银河升级核心。
         // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.tier5
         // # This target is Eye T5: build every band up to the second arms, and unlock T5
+        // # zh_CN 目标星图需要和谐之眼 T5，请建齐外侧旋臂及以下各阶环带并解锁 T5。
         // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.tier6
         // # This target is Eye T6: build every band up to the galactic rim, and unlock T6
+        // # zh_CN 目标星图需要和谐之眼 T6，请建齐银河边缘及以下各阶环带并解锁 T6。
         // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.tier7
         // # This target is Eye T7: build every band up to the stability rail
+        // # zh_CN 目标星图需要和谐之眼 T7，请建齐稳定轨及以下各阶环带。
         // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.tier8
         // # This target is Eye T8: build every band up to the shard halo
+        // # zh_CN 目标星图需要和谐之眼 T8，请建齐碎片光环及以下各阶环带。
         // #tr GT5U.gui.text.recipe_result.beyondthestars.eye.tier9
         // # This target is Eye T9: build every band up to the collimator stack
         // # zh_CN 此目标需要 T9 和谐之眼，请建成截至准直器阵列的全部环带
@@ -1522,18 +1529,25 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
             // @formatter:off
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.locked2
             // # This target is Eye T2: T2 is not unlocked yet (Sol's milestones, the Stellar Mass Core, the Mass Infusion)
+            // # zh_CN 目标星图需要和谐之眼 T2。请完成太阳的里程碑，托管恒星质量核心并完成质量注入。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.locked3
             // # This target is Eye T3: T3 is not unlocked yet (Sirius A's milestones, the Shell-Burning Core, the Shell Ignition)
+            // # zh_CN 目标星图需要和谐之眼 T3。请完成天狼星 A 的里程碑，托管壳层燃烧核心并完成壳层点火。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.locked4
             // # This target is Eye T4: T4 is not unlocked yet (Arcturus's milestones, the Galactic Upgrade Core, the Core Collapse)
+            // # zh_CN 目标星图需要和谐之眼 T4。请完成大角星的里程碑，托管银河升级核心并完成核心坍缩。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.locked5
             // # This target is Eye T5: T5 is not unlocked yet (the neutron star's milestones, the Subspace Cooling Core, the First Cooling)
+            // # zh_CN 目标星图需要和谐之眼 T5。请完成中子星的里程碑，托管亚空间冷却核心并完成首次冷却。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.locked6
             // # This target is Eye T6: T6 is not unlocked yet (Sirius B's milestones, the Magnetar Seed Core, the Magnetar Merger)
+            // # zh_CN 目标星图需要和谐之眼 T6。请完成天狼星 B 的里程碑，托管磁星种子核心并完成磁星合并。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.locked7
             // # This target is Eye T7: T7 is not unlocked yet (the magnetar's milestones and the Stability Link, the Intergalactic Upgrade Core, the Magnetar Collapse)
+            // # zh_CN 目标星图需要和谐之眼 T7。请完成磁星的里程碑与稳定链路，托管星系间升级核心并完成磁星坍缩。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.locked8
             // # This target is Eye T8: T8 is not unlocked yet (Triangulum's milestones and the Heavy Link, the Supermassive Seed Core, the Galactic Merger)
+            // # zh_CN 目标星图需要和谐之眼 T8。请完成三角座星系的里程碑与重型链路，托管超大质量种子核心并完成星系合并。
         // #tr GT5U.gui.text.recipe_result.beyondthestars.eye.locked9
         // # This target is Eye T9: complete the Milky Way's milestones and the Deep Link, escrow its Attractor Seed Core, and survive The Infall
         // # zh_CN 此目标需要 T9 和谐之眼，请完成银河系的里程碑与深度链接，存入巨引源种子核心，并完成坠入跃迁
@@ -1544,20 +1558,28 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
             // @formatter:off
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.compression1
             // # This target is Eye T1: every Spacetime Compression Field Generator must be tier 1 or higher
+            // # zh_CN 目标星图需要和谐之眼 T1，所有时空压缩场发生器都必须达到 1 阶或以上。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.compression2
             // # This target is Eye T2: every Spacetime Compression Field Generator must be tier 2 or higher
+            // # zh_CN 目标星图需要和谐之眼 T2，所有时空压缩场发生器都必须达到 2 阶或以上。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.compression3
             // # This target is Eye T3: every Spacetime Compression Field Generator must be tier 3 or higher
+            // # zh_CN 目标星图需要和谐之眼 T3，所有时空压缩场发生器都必须达到 3 阶或以上。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.compression4
             // # This target is Eye T4: every Spacetime Compression Field Generator must be tier 4 or higher
+            // # zh_CN 目标星图需要和谐之眼 T4，所有时空压缩场发生器都必须达到 4 阶或以上。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.compression5
             // # This target is Eye T5: every Spacetime Compression Field Generator must be tier 5 or higher
+            // # zh_CN 目标星图需要和谐之眼 T5，所有时空压缩场发生器都必须达到 5 阶或以上。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.compression6
             // # This target is Eye T6: every Spacetime Compression Field Generator must be tier 6 or higher
+            // # zh_CN 目标星图需要和谐之眼 T6，所有时空压缩场发生器都必须达到 6 阶或以上。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.compression7
             // # This target is Eye T7: every Spacetime Compression Field Generator must be tier 7 or higher
+            // # zh_CN 目标星图需要和谐之眼 T7，所有时空压缩场发生器都必须达到 7 阶或以上。
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.compression8
             // # This target is Eye T8: every Spacetime Compression Field Generator must be tier 8 or higher
+            // # zh_CN 目标星图需要和谐之眼 T8，所有时空压缩场发生器都必须达到 8 阶或以上。
         // #tr GT5U.gui.text.recipe_result.beyondthestars.eye.compression9
         // # This target is Eye T9: every Spacetime Compression Field Generator must be tier 9 or higher
         // # zh_CN 此目标需要 T9 和谐之眼，所有时空压缩场发生器的等级必须至少为 9
@@ -1576,6 +1598,7 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
             // @formatter:off
             // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_transition
             // # A transition is running: scan the controller for its phase (a wrench, soft mallet or another chart aborts it)
+            // # zh_CN 正在跃迁。扫描控制器可查看当前阶段。使用扳手、软锤或更换星图会中止跃迁。
             // @formatter:on
             return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_transition");
         }
@@ -1588,25 +1611,30 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
             case IGNITING:
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_igniting
                 // # The protostar is igniting (no output until it lights)
+                // # zh_CN 原恒星正在点火，成功点亮前没有产出。
                 return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_igniting");
             case PENDING:
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_pending
                 // # The next tier's chart is in: the star keeps burning while its transition waits
+                // # zh_CN 已插入下一阶星图。等待跃迁时，当前恒星仍保持燃烧。
                 return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_pending");
             case LIT:
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_lit
                 // # A live star is burning: scan the controller for its stability field
+                // # zh_CN 恒星正在燃烧。扫描控制器可查看稳定场。
                 return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_lit");
             case BATCH:
                 // @formatter:off
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_batch
                 // # Sirius B is cooling a white dwarf: scan the controller for the setpoint and the batch
+                // # zh_CN 天狼星 B 正在冷却白矮星。扫描控制器可查看设定值和批次进度。
                 // @formatter:on
                 return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_batch");
             case IDLE:
                 // @formatter:off
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_idle
                 // # Sirius B waits: it needs a White Dwarf Matter charge (or, before T5 is unlocked, everything the First Cooling needs); scan the controller
+                // # zh_CN 天狼星 B 正在等待白矮星物质供料。尚未解锁 T5 时，还需满足首次冷却条件。扫描控制器查看详情。
                 // @formatter:on
                 return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_idle");
             default:
@@ -1615,18 +1643,21 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
                     // @formatter:off
                     // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_relight
                     // # The star is dark: it relights at the base tier of its band (T4 or T7) from a new charge, with no chain below re-run: scan the controller for what it still needs
+                    // # zh_CN 恒星已熄灭。重新供料可从对应环带的基础阶（T4 或 T7）重新点亮，无需重走低阶跃迁。扫描控制器查看缺少的条件。
                     // @formatter:on
                     return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_relight");
                 }
                 // @formatter:off
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_galaxy
                 // # The galaxy is born from a lit magnetar by the Magnetar Collapse (planets mode lights at once; once T7 is unlocked Triangulum relights itself from a charge): scan the controller for what it still needs
+                // # zh_CN 星系由点亮的磁星坍缩生成。行星模式会立即点亮。解锁 T7 后，可重新供料点亮三角座星系。扫描控制器查看缺少的条件。
                 // @formatter:on
                 if (star.n() >= 7)
                     return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_galaxy");
                 // @formatter:off
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_merger
                 // # The magnetar is spawned by the Magnetar Merger: scan the controller for what it still needs
+                // # zh_CN 磁星由磁星合并生成。扫描控制器可查看缺少的条件。
                 // @formatter:on
                 if (star.n() == 6)
                     return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_merger");
@@ -1635,6 +1666,7 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
                 // @formatter:off
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_remnant
                 // # The neutron star is born from a burning Arcturus by the Core Collapse: light Arcturus, then put this chart in (once T4 is unlocked it relights itself from a charge)
+                // # zh_CN 中子星由燃烧的大角星核心坍缩形成。先点亮大角星，再插入此星图。解锁 T4 后，可重新供料点亮中子星。
                 // @formatter:on
                 if (!star.tier.ignite)
                     return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_remnant");
@@ -1643,6 +1675,7 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
                 // @formatter:off
                 // #tr GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.eye.star_dark
                 // # The star is dark: it lights with a Stellar Ignition Charge in a plinth input bus, 10 cycles of upkeep in the buffers and 10 cycles of EU
+                // # zh_CN 恒星已熄灭。请在基座输入总线放入恒星点火装料，并在缓冲区准备 10 个周期的维持物料和相应的 EU。
                 // @formatter:on
                 return SimpleCheckRecipeResult.ofFailure("gtneverreset.beyond_the_stars.eye.star_dark");
         }
@@ -2484,7 +2517,12 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
             if (live(hatch)) out.add("Burst Control: " + hatch.statusLine());
         }
         if (!runtime.lastFailure()
-            .isEmpty()) out.add("Last failure: " + runtime.lastFailure());
+            .isEmpty()) {
+            // #tr gtnr.bts.scanner.eye.last_failure
+            // # Last failure: %s
+            // # zh_CN 上次故障：%s
+            out.add(BTSText.translate("gtnr.bts.scanner.eye.last_failure", BTSText.resolve(runtime.lastFailure())));
+        }
         out.add(
             "Centre render: "
                 + (!BeyondTheStarsConfig.eyeRenderCentre ? "off (config eyeRenderCentre)"
@@ -2735,6 +2773,7 @@ public class EyeOfHarmonyController extends MTEExtendedPowerMultiBlockBase<EyeOf
                 BTSChecklist.frac(have, in.amount),
                 // #tr gtneverreset.beyond_the_stars.gui.eye.planet.input.tip
                 // # %s: %s / %s L for one run
+                // # zh_CN %s：单次运行 %s / %s L
                 BTSText
                     .lang("gtneverreset.beyond_the_stars.gui.eye.planet.input.tip", name, fmt(have), fmt(in.amount)));
         }

@@ -138,7 +138,11 @@ public final class BTSTip {
 
     /** GT's own "Hold [LSHIFT]" wording, for a hatch or item whose details sit behind Shift. */
     public static String holdShift() {
-        return GRAY + "Hold " + BOLD + "[LSHIFT]" + RESET + GRAY + " for details";
+        // #tr gtneverreset.beyond_the_stars.tooltip.hold_shift
+        // # Hold %s for details
+        // # zh_CN 按住 %s 查看详情
+        return GRAY
+            + BTSText.translate("gtneverreset.beyond_the_stars.tooltip.hold_shift", BOLD + "[LSHIFT]" + RESET + GRAY);
     }
 
     /** True while Shift is held (client), or when the dump bench forces it. Never throws on a server. */

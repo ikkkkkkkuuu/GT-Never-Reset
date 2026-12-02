@@ -6,22 +6,19 @@ import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofHint;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.onElementPass;
 import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.GRAY;
 import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.amps;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.danger;
 import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.euT;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.hint;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.num;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.parallel;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.speed;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.term;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.warn;
 import static com.xyp.gtneverreset.utils.structure.BTSStructures.noOverwrite;
 import static com.xyp.gtneverreset.utils.structure.BTSStructures.optionalHatch;
 import static com.xyp.gtneverreset.utils.structure.BTSStructures.tieredBlock;
 import static gregtech.api.enums.HatchElement.Energy;
 import static gregtech.api.enums.HatchElement.ExoticEnergy;
 import static gregtech.api.enums.HatchElement.Maintenance;
+import static gregtech.api.interfaces.tileentity.IGregTechDeviceInformation.encode;
+import static gregtech.api.interfaces.tileentity.IGregTechDeviceInformation.translatable;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
+import static net.minecraft.util.StatCollector.translateToLocal;
+import static net.minecraft.util.StatCollector.translateToLocalFormatted;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,6 +34,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
@@ -50,6 +48,8 @@ import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
+import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource;
 import com.xyp.gtneverreset.client.render.beyondthestars.KerrHoleRenderer;
 import com.xyp.gtneverreset.common.block.blocks.BlockKerrHole;
 import com.xyp.gtneverreset.common.block.blocks.beyondthestars.BlockSLCasing;
@@ -93,6 +93,7 @@ import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.api.util.tooltip.MarkdownTooltipLoader;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 import gregtech.common.tileentities.machines.multi.compressor.MTEBlackHoleUtility;
@@ -136,7 +137,7 @@ import gregtech.common.tileentities.machines.multi.compressor.MTEBlackHoleUtilit
  * </ol>
  */
 public class KerrErgosphereEngineController extends MTEExtendedPowerMultiBlockBase<KerrErgosphereEngineController>
-    implements ISurvivalConstructable, KerrHole, DirectiveHost {
+    implements ISurvivalConstructable, KerrHole, DirectiveHost, MultiblockTooltipSource {
 
     // ------------------------------------------------------------------------------- pieces
     public static final String PIECE_T1 = "kerr_t1";
@@ -1721,65 +1722,148 @@ public class KerrErgosphereEngineController extends MTEExtendedPowerMultiBlockBa
         return String.format(Locale.ROOT, "%.2f", v);
     }
 
-    /** The status lines the scanner and the creative build print. Server-side state. */
+    /** The status lines the scanner displays. Server-side state. */
     public List<String> statusLines() {
         if (getBaseMetaTileEntity() != null && getBaseMetaTileEntity().isServerSide()) refreshReadouts();
         final List<String> out = new ArrayList<>();
-        out.add(
-            "Kerr " + (densityInstalled ? "T2 (Density Upgrade installed)" : "T1") + (mMachine ? "" : ", NOT FORMED"));
+        // #tr gtnr.bts.scanner.kerr.upgraded
+        // # T2 (Density Upgrade installed)
+        // # zh_CN T2（已安装克尔密度升级）
+        String tier = densityInstalled ? translatable("gtnr.bts.scanner.kerr.upgraded") : "T1";
+        // #tr gtnr.bts.scanner.kerr.not_formed
+        // # , NOT FORMED
+        // # zh_CN ，未成型
+        String structure = mMachine ? "" : translatable("gtnr.bts.scanner.kerr.not_formed");
+        // #tr gtnr.bts.scanner.kerr.status
+        // # Kerr %s%s
+        // # zh_CN 克尔能层引擎 %s%s
+        out.add(encode("gtnr.bts.scanner.kerr.status", tier, structure));
         if (holeOpen) {
+            // #tr gtnr.bts.scanner.kerr.low_power
+            // # , CONTAINMENT POWER LOW
+            // # zh_CN ，约束供电不足
+            String power = powerOk ? "" : translatable("gtnr.bts.scanner.kerr.low_power");
+            // @formatter:off
+            // #tr gtnr.bts.scanner.kerr.open
+            // # Hole OPEN: %s SM (setpoint %s), bleed %s SM/t, bolts %s/%s a tick, stability %s%%%s
+            // # zh_CN 黑洞已开启：%s SM（目标 %s），质量损耗 %s SM/t，螺栓 %s/%s 枚每刻，稳定度 %s%%%s
+            // @formatter:on
             out.add(
-                "Hole OPEN: " + fmt(mass)
-                    + " SM (setpoint "
-                    + setpoint
-                    + "), bleed "
-                    + String.format(Locale.ROOT, "%.4f", lastBleed)
-                    + " SM/t, bolts "
-                    + lastBoltsFired
-                    + "/"
-                    + boltCap()
-                    + " a tick, stability "
-                    + Math.round(stability * 100)
-                    + "%"
-                    + (powerOk ? "" : ", CONTAINMENT POWER LOW"));
+                encode(
+                    "gtnr.bts.scanner.kerr.open",
+                    fmt(mass),
+                    setpoint,
+                    String.format(Locale.ROOT, "%.4f", lastBleed),
+                    lastBoltsFired,
+                    boltCap(),
+                    Math.round(stability * 100),
+                    power));
         } else {
-            out.add("Hole closed: a Black Hole Seed in a bolt bus, or Open in the GUI (setpoint " + setpoint + " SM)");
+            // @formatter:off
+            // #tr gtnr.bts.scanner.kerr.closed
+            // # Hole closed: a Black Hole Seed in a bolt bus, or Open in the GUI (setpoint %s SM)
+            // # zh_CN 黑洞已关闭。请把黑洞种子放入螺栓总线，或在界面中点击开启（目标 %s SM）
+            // @formatter:on
+            out.add(encode("gtnr.bts.scanner.kerr.closed", setpoint));
         }
         if (setpoint > maxSetpoint()) {
-            out.add(
-                "Setpoint " + setpoint + " SM is held at " + maxSetpoint() + " SM: it needs a quasar link at σ ≥ 1");
+            // #tr gtnr.bts.scanner.kerr.capped
+            // # Setpoint %s SM is held at %s SM: it needs a quasar link at σ ≥ 1
+            // # zh_CN 目标为 %s SM，目前限于 %s SM。需要 σ ≥ 1 的类星体链路
+            out.add(encode("gtnr.bts.scanner.kerr.capped", setpoint, maxSetpoint()));
         }
         final String burst = burstLine();
         if (!burst.isEmpty()) {
+            // #tr gtnr.bts.scanner.kerr.burst
+            // # %s; bleed x%s, cap %s SM (receptor ports %s, demand %s)
+            // # zh_CN %s。质量损耗倍率 ×%s，质量上限 %s SM（接收口 %s 个，需求 %s）
             out.add(
-                burst + String.format(
-                    Locale.ROOT,
-                    "; bleed x%.2f, cap %d SM (receptor ports %d, demand %s)",
-                    bleedFactor(),
+                encode(
+                    "gtnr.bts.scanner.kerr.burst",
+                    burst,
+                    String.format(Locale.ROOT, "%.2f", bleedFactor()),
                     maxSetpoint(),
                     receptorCount(),
                     com.xyp.gtneverreset.common.gui.modularui.BTSFormat.buEuShort(burstDemand())));
         }
+        // #tr gtnr.bts.scanner.kerr.on
+        // # on
+        // # zh_CN 开启
+        // #tr gtnr.bts.scanner.kerr.off
+        // # off
+        // # zh_CN 关闭
+        // #tr gtnr.bts.scanner.kerr.rails
+        // # Rails Mk %s (%s), bolt buses %s, bolt stock %s SM, auto seeds %s
+        // # zh_CN Mk %s 导轨 %s 条，螺栓总线 %s 个，螺栓储量 %s SM，自动放入种子 %s
         out.add(
-            "Rails Mk " + railTierMin
-                + " ("
-                + railCount
-                + "), bolt buses "
-                + boltBusCount()
-                + ", bolt stock "
-                + fmt(boltStockSm)
-                + " SM, auto seeds "
-                + (autoSeeds ? "on" : "off"));
+            encode(
+                "gtnr.bts.scanner.kerr.rails",
+                railTierMin,
+                railCount,
+                boltBusCount(),
+                fmt(boltStockSm),
+                translatable(autoSeeds ? "gtnr.bts.scanner.kerr.on" : "gtnr.bts.scanner.kerr.off")));
         for (KerrSlot slot : KerrSlot.VALUES) {
             final String[] f = slotStatus(slot).split("\\|", -1);
-            out.add(slot.label + " module: " + f[0] + (f.length > 3 && !f[3].isEmpty() ? " at (" + f[3] + ")" : ""));
+            final String module = translatable("gtnr.machine.bts_kerr_" + slot.key + ".name");
+            final String status = scannerSlotState(f[0]);
+            if (f.length > 3 && !f[3].isEmpty()) {
+                // #tr gtnr.bts.scanner.kerr.module_at
+                // # %s: %s at (%s)
+                // # zh_CN %s：%s，位于（%s）
+                out.add(encode("gtnr.bts.scanner.kerr.module_at", module, status, f[3]));
+            } else {
+                // #tr gtnr.bts.scanner.kerr.module
+                // # %s: %s
+                // # zh_CN %s：%s
+                out.add(encode("gtnr.bts.scanner.kerr.module", module, status));
+            }
         }
         for (BeyondDirectiveHatch hatch : publishedDirectives()) {
-            if (live(hatch)) out.add("Directive: " + hatch.statusLine());
+            if (live(hatch)) {
+                // #tr gtnr.bts.scanner.kerr.directive
+                // # Directive: %s
+                // # zh_CN 指令仓：%s
+                out.add(encode("gtnr.bts.scanner.kerr.directive", hatch.statusLine()));
+            }
         }
         if (!migrationNote.isEmpty()) out.add(migrationNote);
         if (!renderNote.isEmpty()) out.add(renderNote);
         return out;
+    }
+
+    private static String scannerSlotState(String raw) {
+        return switch (raw) {
+            // #tr gtnr.bts.scanner.kerr.slot_not_built
+            // # NOT BUILT
+            // # zh_CN 未建造
+            case "NOT BUILT" -> translatable("gtnr.bts.scanner.kerr.slot_not_built");
+            // #tr gtnr.bts.scanner.kerr.slot_not_loaded
+            // # NOT LOADED
+            // # zh_CN 区块未加载
+            case "NOT LOADED" -> translatable("gtnr.bts.scanner.kerr.slot_not_loaded");
+            // #tr gtnr.bts.scanner.kerr.slot_not_formed
+            // # NOT FORMED
+            // # zh_CN 未成型
+            case "NOT FORMED" -> translatable("gtnr.bts.scanner.kerr.slot_not_formed");
+            // #tr gtnr.bts.scanner.kerr.slot_paused_structure
+            // # PAUSED: KEE not formed
+            // # zh_CN 已暂停：克尔能层引擎未成型
+            case "PAUSED: KEE not formed" -> translatable("gtnr.bts.scanner.kerr.slot_paused_structure");
+            // #tr gtnr.bts.scanner.kerr.slot_paused_hole
+            // # PAUSED: hole closed
+            // # zh_CN 已暂停：黑洞关闭
+            case "PAUSED: hole closed" -> translatable("gtnr.bts.scanner.kerr.slot_paused_hole");
+            // #tr gtnr.bts.scanner.kerr.slot_running
+            // # RUNNING
+            // # zh_CN 运行中
+            case "RUNNING" -> translatable("gtnr.bts.scanner.kerr.slot_running");
+            // #tr gtnr.bts.scanner.kerr.slot_idle
+            // # IDLE
+            // # zh_CN 空闲
+            case "IDLE" -> translatable("gtnr.bts.scanner.kerr.slot_idle");
+            default -> raw;
+        };
     }
 
     @Override
@@ -1802,67 +1886,199 @@ public class KerrErgosphereEngineController extends MTEExtendedPowerMultiBlockBa
         final int[] t1 = BTSShapes.size(PIECE_T1);
         final int[] t2 = BTSShapes.size(PIECE_T2);
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
-        tt.addMachineType("Black Hole Containment, Kerr Ergosphere Engine")
-            .addInfo("Holds a black hole for the " + term("Kerr modules") + " built into its arcs.")
-            .addInfo("Runs no recipes itself. Everything else is in the GUI.")
-            .addSeparator()
-            .addInfo(
-                "Open: a " + term("Black Hole Seed")
-                    + " in a bolt bus; the hole starts at "
-                    + num(fmtSm(OPEN_MASS))
-                    + ".")
-            .addInfo(
-                "Close: a " + term("Black Hole Collapser") + "; below " + num(fmtSm(MASS_FLOOR)) + " it evaporates.")
-            .addInfo("Hawking radiation bleeds mass; the governor fires bolts")
-            .addInfo("from the bolt buses to hold your setpoint.")
-            .addInfo(
-                "Setpoint: " + num(SETPOINT_MIN + "-" + SETPOINT_MAX_T1 + " SM")
-                    + " at Kerr T1, up to "
-                    + num(SETPOINT_MAX_T2 + " SM")
-                    + " at Kerr T2.")
-            .addInfo("Containment: " + euT(CONTAINMENT_EUT) + " (" + amps(1, BTSTip.UEV) + GRAY + ") while open.")
-            .addInfo(warn("Without power the governor stops and the hole shrinks."))
-            .addSeparator()
-            .addInfo("Module bonus: " + parallel(PARALLEL_PER_TIER + " x tier x floor(sqrt(M))") + " parallels")
-            .addInfo("and " + speed("x1 to x" + (int) MAX_SPEED) + " speed; a smaller hole runs faster.")
-            .addInfo("Kerr T2: right-click with a " + term("Kerr Density Upgrade") + ". " + danger("Irreversible."))
-            .addSeparator()
-            .addInfo("Automation: bolts, Seeds and Collapsers go into the bolt buses.")
-            .addInfo(hint("Optional, later: Directive Hatches for redstone, a GRB Receptor"))
-            .addInfo(hint("Port for a quasar link. A Kerr needs neither to run."))
-            .addInfo(warn("Chunk-load the whole footprint."))
-            .beginVariableStructureBlock(t1[0], t2[0], t1[1], t2[1], t1[2], t2[2], false)
-            .addController("Governor arc, front centre")
-            .addCasingInfoExactly(
-                "Extreme Density Space-Bending Casing",
-                bom(PIECE_T1, 'A') + bom(PIECE_T1, 'L'),
-                false)
-            .addCasingInfoExactly("Naquadah Alloy Frame Box", bom(PIECE_T1, 'B'), false)
-            .addCasingInfoExactly("Superradiant Mirror Casing", bom(PIECE_T1, 'C'), false)
-            .addCasingInfoExactly("Mirror Backing Casing", bom(PIECE_T1, 'D'), false)
-            .addCasingInfoExactly("Bolt Injector Rail (any Mk, mixable)", bom(PIECE_T1, 'E'), true)
-            .addCasingInfoExactly("Ergosphere Field Coil", bom(PIECE_T1, 'H'), false)
-            .addCasingInfoExactly("Beam Focusing Quadrupole", bom(PIECE_T1, 'F'), false)
-            .addCasingInfoExactly("Beam Dump", bom(PIECE_T1, 'M'), false)
-            .addCasingInfoExactly("Harmonic Lining", bom(PIECE_T1, 'J'), false)
-            .addCasingInfoExactly("Hawking Radiation Realignment Focus", bom(PIECE_T1, 'K'), false)
-            .addCasingInfoExactly("Particle Beam Guidance Pipe Casing", bom(PIECE_T1, 'G'), false)
-            .addCasingInfoExactly("Quantum Glass (window band)", windowCount(PIECE_T1), false)
-            .addCasingInfoExactly("Bastion Plate (Kerr T2 only)", bom(PIECE_T2, 'O'), false)
-            .addCasingInfoExactly("Casimir Plate (Kerr T2 only)", bom(PIECE_T2, 'P'), false)
-            .addEnergyHatch("1-2", "Governor arc (1 laser or up to 2 energy hatches)", 1)
-            .addInputBus("1-" + bom(PIECE_T1, 'b'), "Bolt buses on the cage (plain input buses)", 3)
-            .addMiscHatch("0+", "Directive Hatch / GRB Receptor Port", "utility sockets", 6)
-            .addOtherStructurePart("Kerr Compressor Module", "its own machine in the south arc", 7)
-            .addOtherStructurePart("Kerr Extractor Module", "its own machine in the east arc", 8)
-            .addStructureInfo("Projector stack 1 builds Kerr T1, stack 2 or more Kerr T2.")
-            .addStructureInfo("The utility sockets also take a BHC Utility Hatch.")
-            .addStructureInfo("Utility sockets stay shell casing unless the projector")
-            .addStructureInfo("sets channel " + BTSStructures.OPTIONAL_HATCH_CHANNEL + ".")
-            .addStructureInfo("Hint dots 7 and 8 mark the module controllers.")
-            .addStructureInfo("No maintenance hatch.")
-            .toolTipFinisher("Beyond-the-Stars");
-        return tt;
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.type
+        // # Black Hole Containment, Kerr Ergosphere Engine
+        // # zh_CN 黑洞约束、克尔能层引擎
+        // @formatter:on
+        tt.addMachineType(translateToLocal("gtnr.bts.tooltip.kerr_engine.type"));
+        MarkdownTooltipLoader.STANDARD
+            .loadStandardPath(new ResourceLocation(GTNeverReset.MODID, getTooltipPath()), getTooltipVars())
+            .forEach(tt::addInfo);
+        tt.beginVariableStructureBlock(t1[0], t2[0], t1[1], t2[1], t1[2], t2[2], false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.controller
+        // # Governor arc, front centre
+        // # zh_CN 调速器弧段正前方中央
+        // @formatter:on
+        tt.addController(translateToLocal("gtnr.bts.tooltip.kerr_engine.controller"));
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.space_bending
+        // # Extreme Density Space-Bending Casing
+        // # zh_CN 极限密度空间弯曲机械方块
+        // @formatter:on
+        tt.addCasingInfoExactly(
+            translateToLocal("gtnr.bts.tooltip.kerr_engine.space_bending"),
+            bom(PIECE_T1, 'A') + bom(PIECE_T1, 'L'),
+            false);
+        // #tr gtnr.bts.tooltip.kerr_engine.frame
+        // # Naquadah Alloy Frame Box
+        // # zh_CN 硅岩合金框架
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.frame"), bom(PIECE_T1, 'B'), false);
+        // #tr gtnr.bts.tooltip.kerr_engine.mirror
+        // # Superradiant Mirror Casing
+        // # zh_CN 超辐射反射镜外壳
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.mirror"), bom(PIECE_T1, 'C'), false);
+        // #tr gtnr.bts.tooltip.kerr_engine.mirror_back
+        // # Mirror Backing Casing
+        // # zh_CN 反射镜背衬外壳
+        tt.addCasingInfoExactly(
+            translateToLocal("gtnr.bts.tooltip.kerr_engine.mirror_back"),
+            bom(PIECE_T1, 'D'),
+            false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.rail
+        // # Bolt Injector Rail (any Mk, mixable)
+        // # zh_CN 螺栓注入导轨（型号不限，可混搭）
+        // @formatter:on
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.rail"), bom(PIECE_T1, 'E'), true);
+        // #tr gtnr.bts.tooltip.kerr_engine.coil
+        // # Ergosphere Field Coil
+        // # zh_CN 能层力场线圈
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.coil"), bom(PIECE_T1, 'H'), false);
+        // #tr gtnr.bts.tooltip.kerr_engine.quadrupole
+        // # Beam Focusing Quadrupole
+        // # zh_CN 束流聚焦四极体
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.quadrupole"), bom(PIECE_T1, 'F'), false);
+        // #tr gtnr.bts.tooltip.kerr_engine.beam_dump
+        // # Beam Dump
+        // # zh_CN 束流吸收器
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.beam_dump"), bom(PIECE_T1, 'M'), false);
+        // #tr gtnr.bts.tooltip.kerr_engine.lining
+        // # Harmonic Lining
+        // # zh_CN 谐振衬板
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.lining"), bom(PIECE_T1, 'J'), false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.hawking_focus
+        // # Hawking Radiation Realignment Focus
+        // # zh_CN 霍金辐射重调焦点
+        // @formatter:on
+        tt.addCasingInfoExactly(
+            translateToLocal("gtnr.bts.tooltip.kerr_engine.hawking_focus"),
+            bom(PIECE_T1, 'K'),
+            false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.pipe
+        // # Particle Beam Guidance Pipe Casing
+        // # zh_CN 粒子束引导管道机械方块
+        // @formatter:on
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.pipe"), bom(PIECE_T1, 'G'), false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.glass
+        // # Quantum Glass (window band)
+        // # zh_CN 量子玻璃（观察窗环带）
+        // @formatter:on
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.glass"), windowCount(PIECE_T1), false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.bastion
+        // # Bastion Plate (Kerr T2 only)
+        // # zh_CN 堡垒板（仅克尔 T2）
+        // @formatter:on
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.bastion"), bom(PIECE_T2, 'O'), false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.casimir
+        // # Casimir Plate (Kerr T2 only)
+        // # zh_CN 卡西米尔板（仅克尔 T2）
+        // @formatter:on
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_engine.casimir"), bom(PIECE_T2, 'P'), false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.energy
+        // # Governor arc (1 laser or up to 2 energy hatches)
+        // # zh_CN 调速器弧段（1 个激光输入仓或最多 2 个能源仓）
+        // @formatter:on
+        tt.addEnergyHatch("1-2", translateToLocal("gtnr.bts.tooltip.kerr_engine.energy"), 1);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.bolt_bus
+        // # Bolt buses on the cage (plain input buses)
+        // # zh_CN 约束笼上的螺栓总线（普通输入总线）
+        // @formatter:on
+        tt.addInputBus("1-" + bom(PIECE_T1, 'b'), translateToLocal("gtnr.bts.tooltip.kerr_engine.bolt_bus"), 3);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.utility_hatches
+        // # Directive Hatch / GRB Receptor Port
+        // # zh_CN 指令仓 / 伽马暴接收口
+        // @formatter:on
+        String utilityHatches = translateToLocal("gtnr.bts.tooltip.kerr_engine.utility_hatches");
+        // #tr gtnr.bts.tooltip.kerr_engine.utility_sockets
+        // # utility sockets
+        // # zh_CN 功能仓位
+        tt.addMiscHatch("0+", utilityHatches, translateToLocal("gtnr.bts.tooltip.kerr_engine.utility_sockets"), 6);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.compressor_position
+        // # its own machine in the south arc
+        // # zh_CN 南侧弧段上的独立机器
+        // @formatter:on
+        tt.addOtherStructurePart(
+            translateToLocal("gtnr.machine.bts_kerr_compressor.name"),
+            translateToLocal("gtnr.bts.tooltip.kerr_engine.compressor_position"),
+            7);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.extractor_position
+        // # its own machine in the east arc
+        // # zh_CN 东侧弧段上的独立机器
+        // @formatter:on
+        tt.addOtherStructurePart(
+            translateToLocal("gtnr.machine.bts_kerr_extractor.name"),
+            translateToLocal("gtnr.bts.tooltip.kerr_engine.extractor_position"),
+            8);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.projector
+        // # Projector stack 1 builds Kerr T1, stack 2 or more Kerr T2.
+        // # zh_CN 投影材料堆叠数为 1 时建造克尔 T1，为 2 或更多时建造克尔 T2。
+        // @formatter:on
+        tt.addStructureInfo(translateToLocal("gtnr.bts.tooltip.kerr_engine.projector"));
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.bhc_hatch
+        // # The utility sockets also take a BHC Utility Hatch.
+        // # zh_CN 功能仓位也可安装黑洞压缩机功能仓。
+        // @formatter:on
+        tt.addStructureInfo(translateToLocal("gtnr.bts.tooltip.kerr_engine.bhc_hatch"));
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.optional_channel
+        // # Utility sockets stay shell casing unless the projector sets channel %s.
+        // # zh_CN 通过投影仪设置 %s 通道后，功能仓位才会装配。默认使用外壳方块。
+        // @formatter:on
+        tt.addStructureInfo(
+            translateToLocalFormatted(
+                "gtnr.bts.tooltip.kerr_engine.optional_channel",
+                BTSStructures.OPTIONAL_HATCH_CHANNEL));
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_engine.module_dots
+        // # Hint dots 7 and 8 mark the module controllers.
+        // # zh_CN 投影提示点 7 和 8 分别标记两个模块控制器。
+        // @formatter:on
+        tt.addStructureInfo(translateToLocal("gtnr.bts.tooltip.kerr_engine.module_dots"));
+        // #tr gtnr.bts.tooltip.kerr_engine.maintenance
+        // # No maintenance hatch.
+        // # zh_CN 无需维护仓。
+        tt.addStructureInfo(translateToLocal("gtnr.bts.tooltip.kerr_engine.maintenance"));
+        return tt.toolTipFinisher("Beyond-the-Stars");
+    }
+
+    @Override
+    public String getTooltipPath() {
+        return "kerr-ergosphere-engine";
+    }
+
+    @Override
+    public Map<String, Object> getTooltipVars() {
+        return Map.of(
+            "openMass",
+            fmtSm(OPEN_MASS),
+            "massFloor",
+            fmtSm(MASS_FLOOR),
+            "t1Range",
+            SETPOINT_MIN + "-" + SETPOINT_MAX_T1 + " SM",
+            "t2Max",
+            SETPOINT_MAX_T2 + " SM",
+            "containment",
+            euT(CONTAINMENT_EUT),
+            "amperage",
+            amps(1, BTSTip.UEV) + GRAY,
+            "parallelFactor",
+            PARALLEL_PER_TIER,
+            "maxSpeed",
+            (int) MAX_SPEED);
     }
 
     /** "8 SM" (whole masses without decimals). */

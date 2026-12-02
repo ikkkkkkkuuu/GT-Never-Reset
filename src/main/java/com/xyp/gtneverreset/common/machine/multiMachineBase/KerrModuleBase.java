@@ -1,5 +1,8 @@
 package com.xyp.gtneverreset.common.machine.multiMachineBase;
 
+import static gregtech.api.interfaces.tileentity.IGregTechDeviceInformation.encode;
+import static gregtech.api.interfaces.tileentity.IGregTechDeviceInformation.translatable;
+
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +27,8 @@ import com.gtnewhorizon.structurelib.alignment.IAlignmentLimits;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Flip;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
+import com.xyp.gtneverreset.common.gui.modularui.BTSTip;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.KerrModuleGui;
 import com.xyp.gtneverreset.common.machine.kerr.KerrSlot;
 import com.xyp.gtneverreset.common.machine.multiblock.KerrErgosphereEngineController;
@@ -519,24 +524,48 @@ public abstract class KerrModuleBase<T extends KerrModuleBase<T>> extends MTEExt
 
     /** "Kerr link: KEE at x, y, z, hole OPEN 16.0 SM" or the reason it is not running. */
     public static String linkLine(Link link, String keePos, double mass) {
-        final String where = keePos == null || keePos.isEmpty() ? "" : " (KEE cell " + keePos + ")";
         switch (link) {
             case LINKED:
-                return "§aKerr link: KEE at " + keePos
-                    + ", hole OPEN "
-                    + KerrErgosphereEngineController.fmt(mass)
-                    + " SM";
+                // #tr gtnr.bts.scanner.kerr_module.linked
+                // # §aKerr link: KEE at %s, hole OPEN %s SM
+                // # zh_CN §a克尔链路：引擎位于 %s，黑洞已开启，质量 %s SM
+                return encode("gtnr.bts.scanner.kerr_module.linked", keePos, KerrErgosphereEngineController.fmt(mass));
             case HOLE_CLOSED:
-                return "§eKerr link: KEE at " + keePos + ", hole CLOSED - paused until it opens";
+                // #tr gtnr.bts.scanner.kerr_module.hole_closed
+                // # §eKerr link: KEE at %s, hole CLOSED - paused until it opens
+                // # zh_CN §e克尔链路：引擎位于 %s，黑洞已关闭，重新开启后继续运行
+                return encode("gtnr.bts.scanner.kerr_module.hole_closed", keePos);
             default:
-                return "§cNot linked: " + link.text + where;
+                String reason = translatable(
+                    "GT5U.gui.text.recipe_result.gtneverreset.beyond_the_stars.kerr.module." + link.key);
+                if (keePos == null || keePos.isEmpty()) {
+                    // #tr gtnr.bts.scanner.kerr_module.unlinked
+                    // # §cNot linked: %s
+                    // # zh_CN §c未连接：%s
+                    return encode("gtnr.bts.scanner.kerr_module.unlinked", reason);
+                }
+                // #tr gtnr.bts.scanner.kerr_module.unlinked_at
+                // # §cNot linked: %s (KEE cell %s)
+                // # zh_CN §c未连接：%s（克尔引擎位置 %s）
+                return encode("gtnr.bts.scanner.kerr_module.unlinked_at", reason, keePos);
         }
     }
 
     /** "Hole bonus: parallel 384, speed x4.00". */
     public static String bonusLine(Link link, int parallel, double speed) {
-        if (link != Link.LINKED) return "§7Hole bonus: none while the hole is closed or unlinked";
-        return String.format(Locale.ROOT, "§bHole bonus: parallel %,d, speed x%.2f", parallel, speed);
+        if (link != Link.LINKED) {
+            // #tr gtnr.bts.scanner.kerr_module.no_bonus
+            // # §7Hole bonus: none while the hole is closed or unlinked
+            // # zh_CN §7黑洞加成：黑洞关闭或未建立链路时不提供加成
+            return encode("gtnr.bts.scanner.kerr_module.no_bonus");
+        }
+        // #tr gtnr.bts.scanner.kerr_module.bonus
+        // # §bHole bonus: parallel %s, speed x%s
+        // # zh_CN §b黑洞加成：并行 %s，速度 ×%s
+        return encode(
+            "gtnr.bts.scanner.kerr_module.bonus",
+            BTSTip.fmt(parallel),
+            String.format(Locale.ROOT, "%.2f", speed));
     }
 
     /**
@@ -553,7 +582,7 @@ public abstract class KerrModuleBase<T extends KerrModuleBase<T>> extends MTEExt
         info.add(linkLine(link, keePosText(), linkedMass()));
         info.add(bonusLine(link, bonusParallel(), bonusSpeed()));
         final String gate = gateLine();
-        if (!gate.isEmpty()) info.add(gate);
+        if (!gate.isEmpty()) info.add(BTSText.resolve(gate));
         return info.toArray(new String[0]);
     }
 

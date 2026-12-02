@@ -37,16 +37,34 @@ public final class SLCondensates {
     private SLCondensates() {}
 
     public static void register() {
+        // #tr fluid.btsentangledstarmatter
+        // # Entangled Raw Star Matter
+        // # zh_CN 纠缠原始恒星物质
         entangledStarMatter = condensate("btsentangledstarmatter", "Entangled Raw Star Matter", 186, 120, 255);
+        // #tr fluid.btsentangledexcitedplasma
+        // # Entangled Excited Stellar Plasma
+        // # zh_CN 纠缠激发恒星等离子体混合物
         entangledExcitedPlasma = condensate(
             "btsentangledexcitedplasma",
             "Entangled Excited Stellar Plasma",
             255,
             194,
             58);
+        // #tr fluid.btsentangledhyperdense
+        // # Entangled Hyperdense Stellar Mixture
+        // # zh_CN 纠缠超致密恒星混合物
         entangledHyperdense = condensate("btsentangledhyperdense", "Entangled Hyperdense Stellar Mixture", 154, 26, 58);
+        // #tr fluid.btsentangledwhitedwarf
+        // # Entangled White Dwarf Matter
+        // # zh_CN 纠缠白矮星物质
         entangledWhiteDwarf = condensate("btsentangledwhitedwarf", "Entangled White Dwarf Matter", 236, 240, 255);
+        // #tr fluid.btsentangledblackdwarf
+        // # Entangled Black Dwarf Matter
+        // # zh_CN 纠缠黑矮星物质
         entangledBlackDwarf = condensate("btsentangledblackdwarf", "Entangled Black Dwarf Matter", 44, 36, 64);
+        // #tr fluid.btsentangledantipolarization
+        // # Entangled Antipolarization Agent
+        // # zh_CN 纠缠反极化剂
         entangledAgent = condensate("btsentangledantipolarization", "Entangled Antipolarization Agent", 120, 230, 255);
     }
 

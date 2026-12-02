@@ -7,6 +7,7 @@ import java.util.Locale;
 
 import net.minecraft.nbt.NBTTagCompound;
 
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.eye.field.CollapseOverlay;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldState;
 import com.xyp.gtneverreset.common.machine.eye.field.StellarField;
@@ -73,25 +74,31 @@ public final class CoreCollapse extends EyeTransition {
     @Override
     public String phaseLine() {
         if (co.phase == 1) {
-            return String.format(
-                Locale.ROOT,
-                "Core Collapse, phase 1 (fast-forward): M_c %.3f / %.2f, Time %,.0f / %,.0f L (up to %.0f L/s from the"
-                    + " Field sockets)",
-                co.Mc,
-                CollapseOverlay.MC_BOUNCE,
-                co.tach,
-                CollapseOverlay.TACH_BOUNCE,
-                DOSE_CAP);
+            // @formatter:off
+            // #tr gtneverreset.beyond_the_stars.eye.phase.core.fast_forward
+            // # Core Collapse, phase 1 (fast-forward): M_c %s / %s, Time %s / %s L (up to %s L/s from the Field sockets)
+            // # zh_CN 核心坍缩，第 1 阶段（加速）：M_c %s / %s，时间 %s / %s L（力场接口每秒最多供给 %s L）
+            // @formatter:on
+            return BTSText.lang(
+                "gtneverreset.beyond_the_stars.eye.phase.core.fast_forward",
+                String.format(Locale.ROOT, "%.3f", co.Mc),
+                String.format(Locale.ROOT, "%.2f", CollapseOverlay.MC_BOUNCE),
+                String.format(Locale.ROOT, "%,.0f", co.tach),
+                String.format(Locale.ROOT, "%,.0f", CollapseOverlay.TACH_BOUNCE),
+                String.format(Locale.ROOT, "%.0f", DOSE_CAP));
         }
-        return String.format(
-            Locale.ROOT,
-            "Core Collapse, phase 3 (settle): Stable streak %d / %d s, %d / %d s used; the bounce absorbed %.0f points"
-                + " (P %s -> %s, Θ %s -> %s)",
+        // @formatter:off
+        // #tr gtneverreset.beyond_the_stars.eye.phase.core.settle
+        // # Core Collapse, phase 3 (settle): Stable streak %s / %s s, %s / %s s used; the bounce absorbed %s points (P %s -> %s, Θ %s -> %s)
+        // # zh_CN 核心坍缩，第 3 阶段（稳定）：连续稳定 %s / %s s，已用 %s / %s s；反弹冲击抵消了 %s 点（P %s → %s，Θ %s → %s）
+        // @formatter:on
+        return BTSText.lang(
+            "gtneverreset.beyond_the_stars.eye.phase.core.settle",
             co.streak,
             CollapseOverlay.SETTLE_STREAK,
             co.st,
             CollapseOverlay.SETTLE_LIMIT,
-            co.absorbed,
+            String.format(Locale.ROOT, "%.0f", co.absorbed),
             StellarField.fmtSigned(co.shockP0),
             StellarField.fmtSigned(co.shockP),
             StellarField.fmtSigned(co.shockTh0),

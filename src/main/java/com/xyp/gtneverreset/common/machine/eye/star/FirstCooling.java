@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.common.machine.eye.star;
 
 import java.util.Locale;
 
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldState;
 import com.xyp.gtneverreset.common.machine.eye.field.StepInputs;
 import com.xyp.gtneverreset.common.machine.eye.field.StepResult;
@@ -30,16 +31,23 @@ public final class FirstCooling extends EyeTransition {
     /** The phase line, with the batch's progress and its mean Y so far. */
     String line(FieldState s) {
         if (s == null || s.batch == null) return phaseLine();
-        return String.format(
-            Locale.ROOT,
-            "First Cooling: the first batch %.0f / 7,200 Eye-s, mean Y so far %.3f (needs %.1f and no fracture)",
-            s.batch.eyeT,
-            s.batch.n > 0 ? s.batch.ySum / s.batch.n : 0,
-            MEAN_Y);
+        // @formatter:off
+        // #tr gtneverreset.beyond_the_stars.eye.phase.first_cooling.batch
+        // # First Cooling: the first batch %s / 7,200 Eye-s, mean Y so far %s (needs %s and no fracture)
+        // # zh_CN 首次冷却：首批已进行 %s / 7,200 和谐之眼秒，当前平均产率 Y 为 %s（须达到 %s 且无破裂）
+        // @formatter:on
+        return BTSText.lang(
+            "gtneverreset.beyond_the_stars.eye.phase.first_cooling.batch",
+            String.format(Locale.ROOT, "%.0f", s.batch.eyeT),
+            String.format(Locale.ROOT, "%.3f", s.batch.n > 0 ? s.batch.ySum / s.batch.n : 0),
+            String.format(Locale.ROOT, "%.1f", MEAN_Y));
     }
 
     @Override
     public String phaseLine() {
-        return "First Cooling: the first batch (mean Y " + MEAN_Y + " and no fracture unlocks T5)";
+        // #tr gtneverreset.beyond_the_stars.eye.phase.first_cooling.start
+        // # First Cooling: the first batch (mean Y %s and no fracture unlocks T5)
+        // # zh_CN 首次冷却：首批平均产率 Y 达到 %s 且无破裂即可解锁 T5
+        return BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.first_cooling.start", MEAN_Y);
     }
 }

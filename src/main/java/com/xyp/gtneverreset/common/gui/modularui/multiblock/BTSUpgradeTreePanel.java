@@ -103,7 +103,23 @@ public final class BTSUpgradeTreePanel {
         GTGuiTextures.PICTURE_UPGRADE_CONNECTOR_RED, GTGuiTextures.PICTURE_UPGRADE_CONNECTOR_GREEN,
         GTGuiTextures.PICTURE_UPGRADE_CONNECTOR_ORANGE };
     /** Tidy B6: the branch captions, in the same colours as the branch's connector lines. */
-    private static final String[] BRANCH_CAPTION = { "UPTIME", "BURNUP", "ORE PROC.", "TURBINE" };
+    private static final String[] BRANCH_CAPTION_KEYS = {
+        // #tr beyondthestars.gui.tree.branch.uptime
+        // # UPTIME
+        // # zh_CN 运行时长
+        "beyondthestars.gui.tree.branch.uptime",
+        // #tr beyondthestars.gui.tree.branch.burnup
+        // # BURNUP
+        // # zh_CN 燃耗
+        "beyondthestars.gui.tree.branch.burnup",
+        // #tr beyondthestars.gui.tree.branch.ore_processing
+        // # ORE PROC.
+        // # zh_CN 矿石处理
+        "beyondthestars.gui.tree.branch.ore_processing",
+        // #tr beyondthestars.gui.tree.branch.turbine
+        // # TURBINE
+        // # zh_CN 汽轮机
+        "beyondthestars.gui.tree.branch.turbine" };
     private static final EnumChatFormatting[] BRANCH_COLOR = { EnumChatFormatting.BLUE, EnumChatFormatting.RED,
         EnumChatFormatting.GREEN, EnumChatFormatting.GOLD };
     private static final UITexture[] CONNECTOR_LIT = { GTGuiTextures.PICTURE_UPGRADE_CONNECTOR_BLUE_OPAQUE,
@@ -147,7 +163,10 @@ public final class BTSUpgradeTreePanel {
                 .pos(5, 5)
                 .size(PANEL_W - 26, 10));
         panel.child(
-            IKey.str(EnumChatFormatting.GRAY + "Left-click: buy · Right-click: refund · Hover: details")
+            // #tr beyondthestars.gui.tree.shortcuts
+            // # Left-click: buy · Right-click: refund · Hover: details
+            // # zh_CN 左键购买 · 右键退款 · 悬停查看详情
+            IKey.str(EnumChatFormatting.GRAY + translateToLocal("beyondthestars.gui.tree.shortcuts"))
                 .asWidget()
                 .pos(5, 17)
                 .size(PANEL_W - 10, 10));
@@ -156,7 +175,7 @@ public final class BTSUpgradeTreePanel {
         // from its column.
         for (int branch = 0; branch < BTSUpgrade.BRANCHES; branch++) {
             panel.child(
-                IKey.str(BRANCH_COLOR[branch] + BRANCH_CAPTION[branch])
+                IKey.str(BRANCH_COLOR[branch] + translateToLocal(BRANCH_CAPTION_KEYS[branch]))
                     .scale(0.8f)
                     .alignment(Alignment.CENTER)
                     .asWidget()
@@ -340,10 +359,11 @@ public final class BTSUpgradeTreePanel {
                     // # zh_CN 消耗里程碑点数。共 25 项升级、112 点，分四条支线，由对应里程碑等级解锁。
                     // @formatter:on
                     .addLine(EnumChatFormatting.GRAY + translateToLocal("beyondthestars.gui.tree.tooltip"))
+                    // @formatter:off
                     // #tr beyondthestars.gui.tree.refund
-                    // # Left-click: buy. Right-click: refund (free; refused only while another node you hold hangs off
-                    // it).
-                    // # zh_CN 左击购买，右击退款。如果已购升级依赖该项，则不能退款。
+                    // # Left-click: buy. Right-click: refund (free; refused only while another node you hold hangs off it).
+                    // # zh_CN 左击购买，右击免费退款。如果已购升级依赖该项，则不能退款。
+                    // @formatter:on
                     .addLine(EnumChatFormatting.GRAY + translateToLocal("beyondthestars.gui.tree.refund")))
             .tooltipShowUpTimer(TOOLTIP_DELAY);
     }

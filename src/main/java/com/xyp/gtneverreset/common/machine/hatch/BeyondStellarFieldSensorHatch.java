@@ -1,5 +1,8 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
+import static net.minecraft.util.StatCollector.translateToLocal;
+import static net.minecraft.util.StatCollector.translateToLocalFormatted;
+
 import java.util.Locale;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -117,27 +120,103 @@ public class BeyondStellarFieldSensorHatch extends MTEHatch {
 
     @Override
     public String[] getDescription() {
+        // #tr gtnr.bts.tooltip.field_sensor.threshold_name
+        // # Threshold
+        // # zh_CN 阈值
+        String threshold = translateToLocal("gtnr.bts.tooltip.field_sensor.threshold_name");
+        // #tr gtnr.bts.tooltip.field_sensor.analog_name
+        // # Analog
+        // # zh_CN 模拟
+        String analog = translateToLocal("gtnr.bts.tooltip.field_sensor.analog_name");
+
         return BTSTip.withDetails(
-            new String[] { "Puts one live reading of its machine on redstone.",
-                "Fits the " + BTSTip.term("Eye of Harmony") + " and the " + BTSTip.term("Quasar Engine") + ".",
-                "Optional. Emits on all sides; " + BTSTip.num("0") + " when the machine stops.",
-                BTSTip.hint("Right-click: the channel, mode, threshold and window.") },
-            BTSTip.heading("Channels"),
-            BTSTip.bullet(BTSTip.term("Eye") + ": the gauges (P, Θ, Ω, Π), shield, Integrity,"),
-            "Stability, zone, event warning, upkeep; from T7 the",
-            "galaxy readings, the link and the slot progress.",
-            BTSTip.bullet(BTSTip.term("Quasar") + ": E, flux, λ, spin, mass, Bu/t, zone,"),
-            "Integrity, eruption warning and timer, the lattice.",
-            BTSTip.heading("Modes"),
+            new String[] {
+                // #tr gtnr.bts.tooltip.field_sensor.signal
+                // # Puts one live reading of its machine on redstone.
+                // # zh_CN 把机器的一项实时读数转换为红石信号。
+                translateToLocal("gtnr.bts.tooltip.field_sensor.signal"),
+                // #tr gtnr.bts.tooltip.field_sensor.machines
+                // # Fits the %s and the %s.
+                // # zh_CN 适用于%s和%s。
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.field_sensor.machines",
+                    BTSTip.term(translateToLocal("gtnr.machine.bts_eye_of_harmony.name")),
+                    BTSTip.term(translateToLocal("gt.blockmachines.multimachine.gtneverreset.quasarengine.name"))),
+                // #tr gtnr.bts.tooltip.field_sensor.sides
+                // # Optional. Emits on all sides; %s when the machine stops.
+                // # zh_CN 可选仓室。向所有面输出，机器停止时信号为 %s。
+                translateToLocalFormatted("gtnr.bts.tooltip.field_sensor.sides", BTSTip.num("0")),
+                // #tr gtnr.bts.tooltip.field_sensor.controls
+                // # Right-click: the channel, mode, threshold and window.
+                // # zh_CN 右击设置通道、模式、阈值和窗口。
+                BTSTip.hint(translateToLocal("gtnr.bts.tooltip.field_sensor.controls")) },
+            // #tr gtnr.bts.tooltip.field_sensor.channels
+            // # Channels
+            // # zh_CN 通道
+            BTSTip.heading(translateToLocal("gtnr.bts.tooltip.field_sensor.channels")),
+            // #tr gtnr.bts.tooltip.field_sensor.eye_gauges
+            // # %s: the gauges (P, Θ, Ω, Π), shield, Integrity,
+            // # zh_CN %s：仪表（P、Θ、Ω、Π）、护盾、完整度、
             BTSTip.bullet(
-                BTSTip.term(
-                    "Threshold") + ": " + BTSTip.num("15") + " above (or below) it, else " + BTSTip.num("0") + "."),
-            BTSTip.bullet(BTSTip.term("Analog") + ": " + BTSTip.num("0-15") + " across the range."),
-            "Window (default " + BTSTip.num("120") + ") sets the analog range.",
-            "Invert gives " + BTSTip.num("15") + " minus the output.",
-            // QA-A28: a dark star is not inverted
-            "A dark star (or no hole) reads " + BTSTip.num("0") + " in every mode, Invert too;",
-            "a Directive Hatch's Status bits show a dark star.");
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.field_sensor.eye_gauges",
+                    BTSTip.term(translateToLocal("gtnr.machine.bts_eye_of_harmony.name")))),
+            // #tr gtnr.bts.tooltip.field_sensor.eye_stability
+            // # Stability, zone, event warning, upkeep; from T7 the
+            // # zh_CN 稳定度、稳定区、事件预警和维持消耗。T7 起还包括
+            translateToLocal("gtnr.bts.tooltip.field_sensor.eye_stability"),
+            // #tr gtnr.bts.tooltip.field_sensor.eye_galaxy
+            // # galaxy readings, the link and the slot progress.
+            // # zh_CN 星系读数、链路和槽位进度。
+            translateToLocal("gtnr.bts.tooltip.field_sensor.eye_galaxy"),
+            // #tr gtnr.bts.tooltip.field_sensor.quasar_disc
+            // # %s: E, flux, λ, spin, mass, Bu/t, zone,
+            // # zh_CN %s：E、通量、θ、自旋、质量、Bu/t、稳定区、
+            BTSTip.bullet(
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.field_sensor.quasar_disc",
+                    BTSTip.term(translateToLocal("gt.blockmachines.multimachine.gtneverreset.quasarengine.name")))),
+            // #tr gtnr.bts.tooltip.field_sensor.quasar_warning
+            // # Integrity, eruption warning and timer, the lattice.
+            // # zh_CN 完整度、喷发预警、计时及格架读数。
+            translateToLocal("gtnr.bts.tooltip.field_sensor.quasar_warning"),
+            // #tr gtnr.bts.tooltip.field_sensor.modes
+            // # Modes
+            // # zh_CN 模式
+            BTSTip.heading(translateToLocal("gtnr.bts.tooltip.field_sensor.modes")),
+            // #tr gtnr.bts.tooltip.field_sensor.threshold
+            // # %s: %s above (or below) it, else %s.
+            // # zh_CN %s：高于（或低于）指定阈值时输出 %s，否则输出 %s。
+            BTSTip.bullet(
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.field_sensor.threshold",
+                    BTSTip.term(threshold),
+                    BTSTip.num(15),
+                    BTSTip.num(0))),
+            // #tr gtnr.bts.tooltip.field_sensor.analog
+            // # %s: %s across the range.
+            // # zh_CN %s：在设定范围内输出 %s。
+            BTSTip.bullet(
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.field_sensor.analog",
+                    BTSTip.term(analog),
+                    BTSTip.num("0-15"))),
+            // #tr gtnr.bts.tooltip.field_sensor.window
+            // # Window (default %s) sets the analog range.
+            // # zh_CN 窗口（默认 %s）决定模拟输出的量程。
+            translateToLocalFormatted("gtnr.bts.tooltip.field_sensor.window", BTSTip.num(120)),
+            // #tr gtnr.bts.tooltip.field_sensor.invert
+            // # Invert gives %s minus the output.
+            // # zh_CN 反相后的信号等于 %s 减去原始输出。
+            translateToLocalFormatted("gtnr.bts.tooltip.field_sensor.invert", BTSTip.num(15)),
+            // #tr gtnr.bts.tooltip.field_sensor.dark
+            // # A dark star (or no hole) reads %s in every mode, Invert too;
+            // # zh_CN 恒星熄灭或黑洞不存在时，无论模式和反相设置如何，输出均为 %s。
+            translateToLocalFormatted("gtnr.bts.tooltip.field_sensor.dark", BTSTip.num(0)),
+            // #tr gtnr.bts.tooltip.field_sensor.directive_dark
+            // # a Directive Hatch's Status bits show a dark star.
+            // # zh_CN 指令仓的状态位会报告熄灭的恒星。
+            translateToLocal("gtnr.bts.tooltip.field_sensor.directive_dark"));
     }
 
     // ------------------------------------------------------------------ the Eye's side

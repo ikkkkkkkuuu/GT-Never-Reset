@@ -139,31 +139,71 @@ public final class BTSFormat {
             .replace("e0", "e");
     }
 
-    /** The short-scale names {@link #euWords} uses, every 10³ from a thousand. */
-    private static final String[] WORDS = { "thousand", "million", "billion", "trillion", "quadrillion", "quintillion",
-        "sextillion", "septillion", "octillion" };
+    /** The short-scale formats for rising powers of 10³. */
+    private static final String[] WORD_KEYS = {
+        // #tr gtneverreset.beyond_the_stars.format.eu.thousand
+        // # %s thousand
+        // # zh_CN %s 千
+        "gtneverreset.beyond_the_stars.format.eu.thousand",
+        // #tr gtneverreset.beyond_the_stars.format.eu.million
+        // # %s million
+        // # zh_CN %s 百万
+        "gtneverreset.beyond_the_stars.format.eu.million",
+        // #tr gtneverreset.beyond_the_stars.format.eu.billion
+        // # %s billion
+        // # zh_CN %s 十亿
+        "gtneverreset.beyond_the_stars.format.eu.billion",
+        // #tr gtneverreset.beyond_the_stars.format.eu.trillion
+        // # %s trillion
+        // # zh_CN %s 万亿
+        "gtneverreset.beyond_the_stars.format.eu.trillion",
+        // #tr gtneverreset.beyond_the_stars.format.eu.quadrillion
+        // # %s quadrillion
+        // # zh_CN %s 千万亿
+        "gtneverreset.beyond_the_stars.format.eu.quadrillion",
+        // #tr gtneverreset.beyond_the_stars.format.eu.quintillion
+        // # %s quintillion
+        // # zh_CN %s × 10¹⁸
+        "gtneverreset.beyond_the_stars.format.eu.quintillion",
+        // #tr gtneverreset.beyond_the_stars.format.eu.sextillion
+        // # %s sextillion
+        // # zh_CN %s × 10²¹
+        "gtneverreset.beyond_the_stars.format.eu.sextillion",
+        // #tr gtneverreset.beyond_the_stars.format.eu.septillion
+        // # %s septillion
+        // # zh_CN %s × 10²⁴
+        "gtneverreset.beyond_the_stars.format.eu.septillion",
+        // #tr gtneverreset.beyond_the_stars.format.eu.octillion
+        // # %s octillion
+        // # zh_CN %s × 10²⁷
+        "gtneverreset.beyond_the_stars.format.eu.octillion" };
 
     /**
      * EU/t in plain words, two or three significant figures: {@code 98 quadrillion}, {@code 5.2 quintillion},
      * {@code 240 trillion} (quadrillion = 10¹⁵, quintillion = 10¹⁸). Below a thousand the plain number.
      */
     public static String euWords(double eu) {
+        return BTSText.resolve(euWordsText(eu));
+    }
+
+    /** The same number format, encoded for a console to render in the receiving client's language. */
+    public static String euWordsText(double eu) {
         if (!Double.isFinite(eu)) return "-";
         final double a = Math.abs(eu);
         if (a < 999.5) return String.format(Locale.ROOT, "%,d", Math.round(eu));
         int k = (int) Math.floor(Math.log10(a) / 3);
         double v = eu / Math.pow(10, 3 * k);
         // 999.6 trillion rounds to "1,000 trillion": say "1.0 quadrillion"
-        if (Math.abs(v) >= 999.5 && k < WORDS.length) {
+        if (Math.abs(v) >= 999.5 && k < WORD_KEYS.length) {
             k++;
             v /= 1000;
         }
-        k = Math.max(1, Math.min(WORDS.length, k));
+        k = Math.max(1, Math.min(WORD_KEYS.length, k));
         v = eu / Math.pow(10, 3 * k);
         final double av = Math.abs(v);
         final String num = av >= 99.5 ? String.format(Locale.ROOT, "%,.0f", v)
             : av >= 9.95 ? String.format(Locale.ROOT, "%.0f", v) : String.format(Locale.ROOT, "%.1f", v);
-        return num + " " + WORDS[k - 1];
+        return BTSText.lang(WORD_KEYS[k - 1], num);
     }
 
     /** The EU/t of {@code bu} Bu/t, short: {@code 9.8e16 EU/t}. */

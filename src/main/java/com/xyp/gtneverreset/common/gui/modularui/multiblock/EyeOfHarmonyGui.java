@@ -222,27 +222,28 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             case RUNNING:
             case WAITING: {
                 final EyeRecipe planet = multiblock.planetTarget();
-                return planet == null ? "" : BTSText.lit(planet.name);
+                if (planet == null) return "";
+                String key = planet.trigger.getUnlocalizedName() + ".name";
+                return StatCollector.canTranslate(key) ? BTSText.lang(key) : BTSText.lit(planet.name);
             }
             case TRANSITION:
-                return BTSText.lit(rt.transition().type.title);
+                return BTSText.lang(rt.transition().type.localizationKey());
             case PENDING:
-                return BTSText.lit(shortName(star) + " > " + shortName(want));
+                return BTSText.cat(starTitle(star), BTSText.lit(" > "), starTitle(want));
             case DARK:
-                return want == null ? "" : BTSText.lit(shortName(want));
+                return want == null ? "" : starTitle(want);
             default:
-                return star != null ? BTSText.lit(shortName(star)) : want != null ? BTSText.lit(shortName(want)) : "";
+                return star != null ? starTitle(star) : want != null ? starTitle(want) : "";
         }
     }
 
-    /**
-     * A star's name for the header: without its parenthetical ("Neutron Star (Arcturus Remnant)" reads "Neutron
-     * Star"), so the subject never runs into the right chip (dev client round 1). The full name stays in the rows.
-     */
-    private static String shortName(StarDef star) {
-        if (star == null) return "?";
-        final int cut = star.name.indexOf(" (");
-        return cut > 0 ? star.name.substring(0, cut) : star.name;
+    private static String starTitle(StarDef star) {
+        return star == null ? "?" : BTSText.lang(star.localizationKey());
+    }
+
+    private static String transitionTitle(int from) {
+        EyeTransition.Type type = EyeTransition.Type.leaving(from);
+        return type == null ? BTSText.lit(EyeStarRuntime.eventFor(from)) : BTSText.lang(type.localizationKey());
     }
 
     @Override
@@ -408,7 +409,7 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             rows.note(
                 BTSRows.ICON_NONE,
                 BTSGuiKit.DIM,
-                BTSText.lang("gtneverreset.beyond_the_stars.gui.kit.last", last));
+                BTSText.cat(BTSText.lang("gtneverreset.beyond_the_stars.gui.kit.last", ""), last));
         }
     }
 
@@ -561,18 +562,36 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             rows.note(
                 BTSRows.ICON_NONE,
                 BTSGuiKit.DIM,
-                BTSText.lang("gtneverreset.beyond_the_stars.gui.kit.last", last));
+                BTSText.cat(BTSText.lang("gtneverreset.beyond_the_stars.gui.kit.last", ""), last));
         }
     }
 
-    /** The event name of a warning, as the scanner words it. */
-    private String warnName(FieldReadout r) {
+    private String warningText(FieldReadout r) {
         final TierParams t = TierParams.of(Math.max(1, Math.min(8, r.tier)), r.planets);
-        final EyeTransition tr = rt().transition();
-        final String name = t.batch ? "crystallisation plateau"
-            : tr instanceof ShellIgnition ? "forced helium flash" : t.event != null ? t.event.name : "event";
-        final boolean signed = t.event != null && t.event.signed && !t.batch;
-        return name + (signed ? " (" + (r.warn > 0 ? "+" : "-") + ")" : "");
+        final EyeTransition transition = rt().transition();
+        // #tr gtneverreset.beyond_the_stars.gui.eye.warn.plateau
+        // # crystallisation plateau
+        // # zh_CN 结晶平台
+        // #tr gtneverreset.beyond_the_stars.gui.eye.warn.forced_flash
+        // # forced helium flash
+        // # zh_CN 强制氦闪
+        // #tr gtneverreset.beyond_the_stars.gui.eye.warn.event
+        // # event
+        // # zh_CN 事件
+        final String name = t.batch ? "gtneverreset.beyond_the_stars.gui.eye.warn.plateau"
+            : transition instanceof ShellIgnition ? "gtneverreset.beyond_the_stars.gui.eye.warn.forced_flash"
+                : t.event != null ? t.event.localizationKey() : "gtneverreset.beyond_the_stars.gui.eye.warn.event";
+        if (t.event != null && t.event.signed && !t.batch) {
+            // #tr gtneverreset.beyond_the_stars.gui.eye.warn.signed
+            // # Event warning: %s (%s)
+            // # zh_CN 事件预警：%s（%s）
+            return BTSText
+                .lang("gtneverreset.beyond_the_stars.gui.eye.warn.signed", BTSText.key(name), r.warn > 0 ? "+" : "-");
+        }
+        // #tr gtneverreset.beyond_the_stars.gui.eye.warn
+        // # Event warning: %s
+        // # zh_CN 事件预警：%s
+        return BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.warn", BTSText.key(name));
     }
 
     private void warnRow(BTSRows.Builder rows, FieldReadout r) {
@@ -580,10 +599,7 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
         rows.note(
             BTSRows.ICON_WARN,
             BTSGuiKit.WARN,
-            // #tr gtneverreset.beyond_the_stars.gui.eye.warn
-            // # Event warning: %s
-            // # zh_CN 事件预警：%s
-            BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.warn", warnName(r)),
+            warningText(r),
             // #tr gtneverreset.beyond_the_stars.gui.eye.warn.tip
             // # Trim ahead of it: the event hits in a few seconds.
             // # zh_CN 事件将在数秒内发生，请提前调节。
@@ -1342,7 +1358,7 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             : rt.star()
                 .n();
         final BTSChecklist c = rt.transitionChecklist(from);
-        rows.section(BTSText.lit(EyeStarRuntime.eventFor(from)), c.countText());
+        rows.section(transitionTitle(from), c.countText());
         rows.checks(c);
         lastRow(rows);
     }
@@ -1376,7 +1392,9 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             // #tr gtneverreset.beyond_the_stars.gui.eye.begin
             // # Begin: %s
             // # zh_CN 启动：%s
-            BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.begin", type == null ? "?" : type.title),
+            BTSText.lang(
+                "gtneverreset.beyond_the_stars.gui.eye.begin",
+                type == null ? "?" : BTSText.key(type.localizationKey())),
             tip.toArray(new String[0]));
         lastRow(rows);
     }
@@ -1445,7 +1463,7 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             BTSText.lit(tr.phase() + "/" + tr.phases() + "  " + BTSFormat.pct(progress)),
             Grad.MAGENTA,
             null,
-            BTSText.lit(rt.transitionLine()),
+            rt.transitionLine(),
             // #tr gtneverreset.beyond_the_stars.gui.eye.phase.tip
             // # A wrench, soft mallet or another chart aborts it
             // # zh_CN 扳手、软锤或换入其他星图会中止当前阶段
@@ -1625,7 +1643,7 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             nextBatchRows(rows);
         } else {
             final BTSChecklist c = rt.transitionChecklist(4);
-            rows.section(BTSText.lit(EyeStarRuntime.eventFor(4)), c.countText());
+            rows.section(transitionTitle(4), c.countText());
             rows.checks(c);
         }
         lastRow(rows);
@@ -1652,7 +1670,7 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             rows.note(
                 BTSRows.ICON_BAD,
                 BTSGuiKit.BAD,
-                BTSText.lang("gtneverreset.beyond_the_stars.gui.kit.lost", lost));
+                BTSText.cat(BTSText.lang("gtneverreset.beyond_the_stars.gui.kit.lost", ""), lost));
         }
         final StarDef want = want();
         final int n = want == null ? 0 : want.n();
@@ -1675,7 +1693,7 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
                     // @formatter:on
                 base == want ? "gtneverreset.beyond_the_stars.gui.eye.base.same"
                     : "gtneverreset.beyond_the_stars.gui.eye.base.climb",
-                want.name), BTSGuiKit.DIM);
+                BTSText.key(want.localizationKey())), BTSGuiKit.DIM);
             lastRow(rows);
             return;
         }
@@ -1684,7 +1702,9 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
             // #tr gtneverreset.beyond_the_stars.gui.eye.sec.light
             // # %s lights when all are met
             // # zh_CN 满足以下条件即可点燃%s
-            rows.section(BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.sec.light", want.name), "");
+            rows.section(
+                BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.sec.light", BTSText.key(want.localizationKey())),
+                "");
             rows.checks(rt.ignitionChecklist(want));
         } else if (n >= 1 && n <= 4) {
             // QA-A02: the chart one tier above the unlocked one (and T4's Neutron Star chart) relights the star below
@@ -1693,7 +1713,11 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
                 // #tr gtneverreset.beyond_the_stars.gui.eye.sec.relight
                 // # %s relights to run the next transition
                 // # zh_CN 重新点燃%s后可启动下一次转变
-                rows.section(BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.sec.relight", progenitor.name), "");
+                rows.section(
+                    BTSText.lang(
+                        "gtneverreset.beyond_the_stars.gui.eye.sec.relight",
+                        BTSText.key(progenitor.localizationKey())),
+                    "");
                 rows.checks(rt.ignitionChecklist(progenitor));
             } else {
                 final StarDef arcturus = StarDef.ofTier(3);
@@ -1708,7 +1732,7 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
                     // # zh_CN %s已点燃（T3）
                     BTSText.lang(
                         "gtneverreset.beyond_the_stars.gui.eye.chk.progenitor",
-                        arcturus == null ? "T3" : arcturus.name),
+                        arcturus == null ? "T3" : BTSText.key(arcturus.localizationKey())),
                     BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.dark"),
                     -1);
                 rows.para(BTSText.lang(RESULT + "star_remnant"), BTSGuiKit.DIM);
@@ -1718,13 +1742,13 @@ public class EyeOfHarmonyGui extends BTSControllerGui<EyeOfHarmonyController> {
                 nextBatchRows(rows);
             } else {
                 final BTSChecklist c = rt.transitionChecklist(4);
-                rows.section(BTSText.lit(EyeStarRuntime.eventFor(4)), c.countText());
+                rows.section(transitionTitle(4), c.countText());
                 rows.checks(c);
             }
         } else if (n >= 6) {
             // T6: the Magnetar Merger from Sirius B; T7 / T8 (P4): the Magnetar Collapse / Galactic Merger
             final BTSChecklist c = rt.transitionChecklist(n - 1);
-            rows.section(BTSText.lit(EyeStarRuntime.eventFor(n - 1)), c.countText());
+            rows.section(transitionTitle(n - 1), c.countText());
             rows.checks(c);
         }
         lastRow(rows);

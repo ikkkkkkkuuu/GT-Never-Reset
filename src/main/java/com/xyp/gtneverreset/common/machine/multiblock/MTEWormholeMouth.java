@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.StatCollector;
@@ -204,7 +205,12 @@ public class MTEWormholeMouth extends MTEConduitElement<MTEWormholeMouth> implem
         final int[] mine = position();
         if (mine == null) return;
         // QA-B15: only the owner (or the owner's team) re-pairs a mouth: a pairing redirects the stream it carries
-        if (!OwnerGate.check(getBaseMetaTileEntity(), player, "pair this Wormhole Mouth")) return;
+        // #tr gtnr.bts.chat.wormhole.pair_local
+        // # pair this Wormhole Mouth
+        // # zh_CN 配对此虫洞口
+        if (!OwnerGate
+            .check(getBaseMetaTileEntity(), player, new ChatComponentTranslation("gtnr.bts.chat.wormhole.pair_local")))
+            return;
         final NBTTagCompound tag = stick.hasTagCompound() ? stick.getTagCompound() : new NBTTagCompound();
         final int[] other = tag.getIntArray(STICK_TAG);
         if (other.length == 4 && !java.util.Arrays.equals(other, mine)) {
@@ -225,8 +231,13 @@ public class MTEWormholeMouth extends MTEConduitElement<MTEWormholeMouth> implem
                         + " is not there (or not loaded).");
                 return;
             }
-            if (!OwnerGate.check(o.getBaseMetaTileEntity(), player, "pair the Wormhole Mouth at " + label(other)))
-                return;
+            // #tr gtnr.bts.chat.wormhole.pair_remote
+            // # pair the Wormhole Mouth at %s
+            // # zh_CN 配对位于 %s 的虫洞口
+            if (!OwnerGate.check(
+                o.getBaseMetaTileEntity(),
+                player,
+                new ChatComponentTranslation("gtnr.bts.chat.wormhole.pair_remote", label(other)))) return;
             pair(this, o);
             // QA-B45: a pairing is saved even while a mouth is unformed (formed elements mark the chunk each second)
             markDirtyBoth(this, o);

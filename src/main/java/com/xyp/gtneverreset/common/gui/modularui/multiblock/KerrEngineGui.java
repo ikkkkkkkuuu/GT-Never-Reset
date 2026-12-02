@@ -90,8 +90,10 @@ public class KerrEngineGui extends BTSControllerGui<KerrErgosphereEngineControll
     // # zh_CN 克尔 T%s
     // #tr gtneverreset.beyond_the_stars.gui.kerr.right.tip
     // # Kerr T%s: setpoints 2-%s SM, Mk %s rails (at most %s bolts a tick)
+    // # zh_CN 克尔 T%s：质量设定 2–%s SM，Mk %s 导轨（每刻最多发射 %s 枚螺栓）
     // #tr gtneverreset.beyond_the_stars.gui.kerr.right.tip2
     // # Right-click the controller with a Kerr Density Upgrade for Kerr T2 (2-512 SM).
+    // # zh_CN 手持克尔增密升级右击控制器，即可升为克尔 T2（2–512 SM）。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.hole
     // # Hole %s SM
     // # zh_CN 黑洞 %s SM
@@ -100,6 +102,7 @@ public class KerrEngineGui extends BTSControllerGui<KerrErgosphereEngineControll
     // # zh_CN 无黑洞
     // #tr gtneverreset.beyond_the_stars.gui.kerr.notformed
     // # Not formed: hologram stack %s shows the Kerr T%s cage
+    // # zh_CN 结构未成型。投影物品堆叠数为 %s 时显示克尔 T%s 约束笼。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.frozen
     // # Not formed: the hole is frozen
     // # zh_CN 结构未成型，黑洞冻结
@@ -108,194 +111,286 @@ public class KerrEngineGui extends BTSControllerGui<KerrErgosphereEngineControll
     // # zh_CN 质量
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mass.tip
     // # Mass %s / %s SM (tier ceiling), setpoint %s SM. Bleed 3.2 / M² SM a tick.
+    // # zh_CN 当前质量 %s / %s SM（当前等级上限），设定值 %s SM。每刻损失 3.2 / M² SM。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.stability.tip
     // # Mass the governor fed over mass bled, last second. 100%% holds the hole.
+    // # zh_CN 调节器在上一秒补充的质量与损失质量之比。达到 100%% 时黑洞质量稳定。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.evap
     // # Evaporates in %s without bolts
+    // # zh_CN 若停止供给螺栓，将在 %s 后蒸发
     // #tr gtneverreset.beyond_the_stars.gui.kerr.evap.tip
     // # Below 2 SM the hole evaporates. Stock the bolt buses, or raise the rails' Mk.
+    // # zh_CN 低于 2 SM 时黑洞蒸发。请补充螺栓总线库存，或提升导轨等级。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.governor
     // # Governor
     // # zh_CN 供料调节器
     // #tr gtneverreset.beyond_the_stars.gui.kerr.governor.tip
     // # Bolts fired per tick, Mk %s rails (cap %s)
+    // # zh_CN 每刻发射量，Mk %s 导轨（上限 %s 枚）
     // #tr gtneverreset.beyond_the_stars.gui.kerr.stock
     // # Bolt stock
+    // # zh_CN 螺栓库存
     // #tr gtneverreset.beyond_the_stars.gui.kerr.stock.tip
     // # Bolts in the bolt buses as hole mass, and how long they last at this bleed.
+    // # zh_CN 将总线库存换算为可补充的黑洞质量，并按当前损失速率估算可支撑时长。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.containment
     // # Containment
     // # zh_CN 约束供电
     // #tr gtneverreset.beyond_the_stars.gui.kerr.containment.low
     // # LOW: governor stopped
+    // # zh_CN 供电不足：调节器已停止
     // #tr gtneverreset.beyond_the_stars.gui.kerr.containment.tip
     // # 8,388,608 EU/t (1 A UEV) while the hole is open. Without it the governor stops and the hole bleeds.
+    // # zh_CN 黑洞开启期间消耗 8,388,608 EU/t（1 A UEV）。缺电时调节器停止，黑洞继续损失质量。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.containment.supply
     // # Energy hatches: %s EU/t
+    // # zh_CN 能源仓供电：%s EU/t
     // #tr gtneverreset.beyond_the_stars.gui.kerr.bleed
     // # Bleed
+    // # zh_CN 质量损失
     // #tr gtneverreset.beyond_the_stars.gui.kerr.bleed.tip
     // # Hawking bleed: 3.2 / M² SM a tick. Small holes die fast.
+    // # zh_CN 霍金辐射每刻带走 3.2 / M² SM。黑洞越小，蒸发越快。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.sec.open
     // # To open a hole (8 SM)
+    // # zh_CN 开启黑洞（初始 8 SM）
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.cage
     // # Cage formed
+    // # zh_CN 约束笼已成型
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.cage.tip
     // # The hologram projector builds the cage; the structure check shows what is missing.
+    // # zh_CN 可用全息投影仪建造约束笼，查看结构检查可定位缺失部件。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.seed
     // # Black Hole Seed
+    // # zh_CN 黑洞种子
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.seed.v
     // # %s in bolt buses
+    // # zh_CN 螺栓总线内有 %s 个
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.seed.tip
     // # A Black Hole Seed in a bolt bus, then Open in the Hole control panel (or Auto on).
+    // # zh_CN 将黑洞种子放入螺栓总线，再在黑洞控制面板点击开启，或启用自动模式。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.power
     // # Containment power
+    // # zh_CN 约束供电
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.nomodule
     // # Modules built
+    // # zh_CN 模块已建成
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.nomodule.tip
     // # No Compressor or Extractor Module stands at the KEE: an open hole only costs containment power and bolts.
+    // # zh_CN 缺少克尔压缩模块或克尔提取模块。开启黑洞仍会消耗约束电力和螺栓。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.bolts
     // # Bolts to grow it
+    // # zh_CN 用于增重的螺栓
     // #tr gtneverreset.beyond_the_stars.gui.kerr.chk.bolts.tip
     // # The hole opens at 8 SM and bleeds about 1 SM a second: Open and Auto wait for at least 1 SM of bolts (64 Neutronium bolts) in the bolt buses, and containment power.
+    // # zh_CN 黑洞初始为 8 SM，每秒损失约 1 SM。手动和自动开启均需约束供电，以及总线内至少可补充 1 SM 的螺栓（64 枚中子素螺栓）。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.auto
     // # Auto
+    // # zh_CN 自动
     // #tr gtneverreset.beyond_the_stars.gui.kerr.auto.on
     // # ON: a Seed opens it
+    // # zh_CN 开启：用种子开启黑洞
     // #tr gtneverreset.beyond_the_stars.gui.kerr.auto.off
     // # OFF: press Open
+    // # zh_CN 关闭：手动点击开启
     // #tr gtneverreset.beyond_the_stars.gui.kerr.auto.tip
     // # Set in the Hole control panel.
+    // # zh_CN 在黑洞控制面板设置。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.slot.compressor
     // # Compressor
+    // # zh_CN 压缩模块
     // #tr gtneverreset.beyond_the_stars.gui.kerr.slot.extractor
     // # Extractor
+    // # zh_CN 提取模块
     // #tr gtneverreset.beyond_the_stars.gui.kerr.state.notloaded
     // # NOT LOADED
+    // # zh_CN 未加载
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mod.bonus
     // # Parallel %s, speed x%s
+    // # zh_CN 并行 %s，速度 ×%s
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mod.paused.hole
     // # Paused: the hole is closed
+    // # zh_CN 已暂停：黑洞已关闭
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mod.paused.kee
     // # Paused: this KEE is not formed
+    // # zh_CN 已暂停：克尔能层引擎未成型
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mod.notbuilt
     // # Place its controller at hologram marker %s
+    // # zh_CN 在全息标记 %s 处放置模块控制器
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mod.notformed
     // # See its own controller's GUI
+    // # zh_CN 请查看模块控制器的界面
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mod.notloaded
     // # Its chunk is not loaded
+    // # zh_CN 模块所在区块未加载
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mod.notlinked
     // # Not linked: see its own GUI
+    // # zh_CN 未连接，请查看模块界面
     // #tr gtneverreset.beyond_the_stars.gui.kerr.mod.at
     // # at %s
+    // # zh_CN 位于 %s
     // #tr gtneverreset.beyond_the_stars.gui.kerr.switch
     // # The power switch does not stop the hole.
+    // # zh_CN 电源开关无法停止黑洞。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.render.tip1
     // # Black hole render on / off (this machine)
+    // # zh_CN 开启或关闭本机的黑洞渲染
     // #tr gtneverreset.beyond_the_stars.gui.kerr.render.tip2
     // # The config can turn it off everywhere.
+    // # zh_CN 可在配置中关闭所有机器的黑洞渲染。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.setpoint
     // # Setpoint
+    // # zh_CN 设定质量
     // #tr gtneverreset.beyond_the_stars.gui.kerr.setpoint.tip1
     // # Hole mass setpoint, SM (whole numbers)
+    // # zh_CN 黑洞质量设定值，以整数 SM 计
     // #tr gtneverreset.beyond_the_stars.gui.kerr.setpoint.tip2
     // # Kerr T1: 2-64 SM. Kerr T2: 2-512 SM.
+    // # zh_CN 克尔 T1：2–64 SM。克尔 T2：2–512 SM。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.setpoint.tip3
     // # Scroll: 1, shift: 8, alt: 64.
+    // # zh_CN 滚轮步长 1，按住 Shift 为 8，按住 Alt 为 64。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.setpoint.tip4
     // # Below what the rails hold the hole is held there; 2 asks for a collapse.
+    // # zh_CN 若设定值低于导轨能维持的质量，黑洞将在该设定值维持。设为 2 时请求坍缩。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.setpoint.minus
     // # Lower the setpoint by 1 SM (right-click: 8)
+    // # zh_CN 降低设定值 1 SM（右击降低 8 SM）
     // #tr gtneverreset.beyond_the_stars.gui.kerr.setpoint.plus
     // # Raise the setpoint by 1 SM (right-click: 8)
+    // # zh_CN 提高设定值 1 SM（右击提高 8 SM）
     // #tr gtneverreset.beyond_the_stars.gui.kerr.button.hole
     // # Hole control: setpoint slider, Open, Collapse, Auto
+    // # zh_CN 黑洞控制：设定值滑块、开启、坍缩、自动
     // #tr gtneverreset.beyond_the_stars.gui.kerr.button.modules
     // # Modules: each arc's machine, its state and bonus
+    // # zh_CN 模块：显示各弧段的机器、状态和加成
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.hole.title
     // # Hole control
+    // # zh_CN 黑洞控制
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.range
     // # %s - %s SM
+    // # zh_CN %s–%s SM
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.floor
     // # Rails hold
+    // # zh_CN 导轨可维持
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.floor.v
     // # %s SM and up
+    // # zh_CN 至少 %s SM
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.floor.any
     // # any setpoint
+    // # zh_CN 任意设定值
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.density.t1
     // # Density: 2-64
+    // # zh_CN 密度：2–64
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.density.t2
     // # Density: in
+    // # zh_CN 增密升级已安装
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.density.tip.t1
     // # Right-click the controller with a Kerr Density Upgrade for Kerr T2: setpoints 2-512 SM.
+    // # zh_CN 手持克尔增密升级右击控制器，升为克尔 T2 并解锁 2–512 SM 的设定范围。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.density.tip.t2
     // # Kerr T2: the Density Upgrade is installed, setpoints 2-512 SM (768 SM while a quasar link holds σ ≥ 1).
+    // # zh_CN 已安装增密升级。克尔 T2 可设为 2–512 SM；类星体链路达到 σ ≥ 1 时上限升为 768 SM。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.seeds
     // # Seeds in bolt buses
+    // # zh_CN 总线内的黑洞种子
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.collapsers
     // # Collapsers
+    // # zh_CN 黑洞坍缩器
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.open
     // # Open hole
+    // # zh_CN 开启黑洞
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.open.tip1
     // # Consumes one Black Hole Seed from a bolt bus
+    // # zh_CN 消耗螺栓总线内的一个黑洞种子
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.open.tip2
     // # The hole opens at 8 SM. Needs a formed cage.
+    // # zh_CN 黑洞以 8 SM 开启，需要约束笼成型。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.collapse
     // # Collapse
+    // # zh_CN 坍缩
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.confirm
     // # Confirm
+    // # zh_CN 确认
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.collapse.tip1
     // # Consumes one Black Hole Collapser from a bolt bus
+    // # zh_CN 消耗螺栓总线内的一个黑洞坍缩器
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.collapse.tip2
     // # Click twice. Linked modules pause and keep
+    // # zh_CN 点击两次确认。相连模块将暂停并保留
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.collapse.tip3
     // # their recipes until the hole reopens.
+    // # zh_CN 当前配方，直至黑洞重新开启。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.modules.one
     // # 1 linked module
+    // # zh_CN 1 个已连接模块
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.modules.many
     // # %s linked modules
+    // # zh_CN %s 个已连接模块
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.hint.armed
     // # Click Collapse again: %s will pause.
+    // # zh_CN 再次点击坍缩确认。%s 将暂停。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.hint.closed
     // # Open needs a Seed in a bolt bus.
+    // # zh_CN 开启需要螺栓总线内有黑洞种子。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.hint.frozen
     // # Collapse needs a formed cage.
+    // # zh_CN 坍缩需要约束笼成型。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.hint.auto
     // # Auto on: a Collapser in a bolt bus collapses only at setpoint 2.
+    // # zh_CN 自动开启：仅当设定值为 2 时，总线内的坍缩器才会使黑洞坍缩。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.hint.twice
     // # Collapse asks twice: %s will pause.
+    // # zh_CN 坍缩需要点击两次确认。%s 将暂停。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.auto
     // # Auto: act on Seeds (Collapsers at setpoint 2)
+    // # zh_CN 自动：使用种子，在设定值为 2 时允许坍缩
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.auto.tip1
     // # Auto ON: a Seed in a bolt bus opens a closed hole
+    // # zh_CN 开启自动：总线中的黑洞种子会开启黑洞，
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.auto.tip2
     // # once it can be held (bolts and power); a Collapser
+    // # zh_CN 前提是螺栓和约束供电充足。总线中的坍缩器
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.auto.tip3
     // # closes it only while the setpoint is 2 SM (asked for).
+    // # zh_CN 仅在设定值为 2 SM 时关闭黑洞。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.auto.tip4
     // # OFF: only these buttons open and close.
+    // # zh_CN 关闭自动后，仅可用此处的按钮开启或关闭黑洞。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.modules.title
     // # Modules
+    // # zh_CN 模块
     // #tr gtneverreset.beyond_the_stars.gui.kerr.panel.modules.footer
     // # Run each module from its own controller.
+    // # zh_CN 各模块通过自身的控制器操作。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.run
     // # §eRUN §7Everything is in the GUI.
+    // # zh_CN §e运行 §7所有操作都可在界面内完成。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.run1
     // # §71. Put a Black Hole Seed in a bolt bus and press Open: the hole opens at 8 SM (solar masses).
+    // # zh_CN §71. 将黑洞种子放入螺栓总线，点击开启。黑洞初始质量为 8 SM（太阳质量）。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.run2
     // # §72. It bleeds mass as Hawking radiation, 3.2 / M² SM a tick. Small holes die fast.
+    // # zh_CN §72. 霍金辐射每刻带走 3.2 / M² SM。黑洞越小，蒸发越快。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.run3
     // # §73. The governor fires bolts from the bolt buses to hold your setpoint (2-64 SM at T1).
+    // # zh_CN §73. 调节器从总线发射螺栓，维持设定质量（T1 可设 2–64 SM）。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.run4
     // # §74. While open, the hole draws 8,388,608 EU/t (1 A UEV) of containment. Without power the governor stops; below 2 SM the hole evaporates. The power switch does not stop the hole.
+    // # zh_CN §74. 开启时需要 8,388,608 EU/t（1 A UEV）维持约束。断电后调节器停止，低于 2 SM 时黑洞蒸发。电源开关无法停止黑洞。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.run5
     // # §75. A Black Hole Collapser in a bolt bus closes it safely: press Collapse twice.
+    // # zh_CN §75. 将黑洞坍缩器放入螺栓总线，点击坍缩两次即可安全关闭黑洞。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.bolts
     // # §eBOLTS §7Neutronium 1/64 SM, Cosmic Neutronium 1/32, Infinity 1/16, Transcendent Metal 1/8, SpaceTime 1/4 SM a bolt; at most 4 / 8 / 16 bolts a tick with Mk I / II / III rails. The lowest rail sets the rate.
+    // # zh_CN §e螺栓 §7每枚螺栓可补充的质量为：中子素 1/64 SM、宇宙中子素 1/32 SM、无尽 1/16 SM、超凡金属 1/8 SM、时空 1/4 SM。Mk I / II / III 每刻最多发射 4 / 8 / 16 枚，按最低等级的导轨计算。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.t2
     // # §eT2 §7Right-click the controller with the Kerr Density Upgrade (consumed, permanent, survives a wrench): setpoints up to 512 SM, and Kerr Densification on the Compressor Module with a hole of at least 128 SM. The cage then needs the T2 reinforcement (hologram stack 2).
+    // # zh_CN §eT2 §7手持克尔增密升级右击控制器。升级物品会消耗，效果永久，拆下后仍保留。设定上限升至 512 SM。黑洞达到 128 SM 时，压缩模块可执行克尔增密配方。约束笼需要 T2 加固结构（投影堆叠数为 2）。
     // #tr gtneverreset.beyond_the_stars.gui.kerr.info.auto
     // # §eAUTO §7Tick Auto in the Hole control panel: a Seed in a bolt bus then opens a closed hole once bolts and containment power are there, and a Collapser closes an open one only while the setpoint is at its minimum, 2 SM (redstone 1 on a setpoint Directive Hatch, or setSetpoint(2)). BHC Utility Hatches on the cage give redstone while the hole is open.
+    // # zh_CN §e自动 §7在黑洞控制面板启用自动。螺栓和约束供电充足时，总线内的种子会开启黑洞。仅当设定值为最低的 2 SM 时，总线内的坍缩器才会关闭黑洞。可向设定值模式的指令仓发送强度 1 的红石信号，或调用 setSetpoint(2)。黑洞开启时，笼上的黑洞压缩机通用仓输出红石信号。
     // @formatter:on
     private static final String K = "gtneverreset.beyond_the_stars.gui.kerr.";
 

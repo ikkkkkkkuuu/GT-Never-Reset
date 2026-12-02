@@ -1,9 +1,8 @@
 package com.xyp.gtneverreset.common.machine.eye.star;
 
-import java.util.Locale;
-
 import net.minecraft.nbt.NBTTagCompound;
 
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.eye.field.EventDef;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldState;
 import com.xyp.gtneverreset.common.machine.eye.field.GalacticMergerOverlay;
@@ -97,26 +96,55 @@ public final class GalacticMerger extends EyeTransition {
 
     @Override
     public String phaseLine() {
-        if (gm == null) return "Galactic Merger, starting";
+        // #tr gtneverreset.beyond_the_stars.eye.phase.galactic_merger.start
+        // # Galactic Merger, starting
+        // # zh_CN 星系并合，正在启动
+        if (gm == null) return BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.galactic_merger.start");
         if (gm.phase == 1) {
             final int next = secondsToNextPass();
             final int sign = nextPassSign();
-            return String.format(
-                Locale.ROOT,
-                "Galactic Merger, %d / %d s: demand %s (1.5 -> 6 Bu/t), held by bursts alone; %s",
+            // @formatter:off
+            // #tr gtneverreset.beyond_the_stars.eye.phase.galactic_merger.demand
+            // # Galactic Merger, %s / %s s: demand %s (1.5 -> 6 Bu/t), held by bursts alone;
+            // # zh_CN 星系并合，%s / %s s：需求 %s（1.5 → 6 Bu/t），仅靠伽马暴维持；
+            // @formatter:on
+            final String stage = BTSText.lang(
+                "gtneverreset.beyond_the_stars.eye.phase.galactic_merger.demand",
                 gm.st,
                 GalacticMergerOverlay.DURATION,
-                com.xyp.gtneverreset.common.gui.modularui.BTSFormat.buEuShort(gm.demand()),
-                next < 0 ? "the passes are done"
-                    : "pericentre pass in " + next
-                        + " s ("
-                        + (sign < 0 ? "-" : "+")
-                        + (gm.warnedPass() >= 0 ? ", WARNED" : "")
-                        + ")");
+                com.xyp.gtneverreset.common.gui.modularui.BTSFormat.buEuShort(gm.demand()));
+            if (next < 0) {
+                // #tr gtneverreset.beyond_the_stars.eye.phase.galactic_merger.passes_done
+                // # the passes are done
+                // # zh_CN 已完成所有掠过
+                return BTSText.cat(
+                    stage,
+                    " ",
+                    BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.galactic_merger.passes_done"));
+            }
+            // #tr gtneverreset.beyond_the_stars.eye.phase.galactic_merger.warned
+            // # , WARNED
+            // # zh_CN ，已预警
+            // #tr gtneverreset.beyond_the_stars.eye.phase.galactic_merger.next_pass
+            // # pericentre pass in %s s (%s%s)
+            // # zh_CN %s s 后掠过近心点（%s%s）
+            return BTSText.cat(
+                stage,
+                " ",
+                BTSText.lang(
+                    "gtneverreset.beyond_the_stars.eye.phase.galactic_merger.next_pass",
+                    next,
+                    sign < 0 ? "-" : "+",
+                    gm.warnedPass() >= 0 ? BTSText.key("gtneverreset.beyond_the_stars.eye.phase.galactic_merger.warned")
+                        : ""));
         }
-        return String.format(
-            Locale.ROOT,
-            "Galactic Merger, settle: Stable streak %d / %d s, %d / %d s used",
+        // @formatter:off
+        // #tr gtneverreset.beyond_the_stars.eye.phase.galactic_merger.settle
+        // # Galactic Merger, settle: Stable streak %s / %s s, %s / %s s used
+        // # zh_CN 星系并合，稳定阶段：连续稳定 %s / %s s，已用 %s / %s s
+        // @formatter:on
+        return BTSText.lang(
+            "gtneverreset.beyond_the_stars.eye.phase.galactic_merger.settle",
             gm.streak,
             GalacticMergerOverlay.SETTLE_STREAK,
             gm.st - GalacticMergerOverlay.DURATION,

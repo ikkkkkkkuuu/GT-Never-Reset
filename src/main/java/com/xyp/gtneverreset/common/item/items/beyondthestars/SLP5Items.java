@@ -45,8 +45,10 @@ public final class SLP5Items {
         // # zh_CN 门控弹丸（磁星）
         // #tr item.gtneverreset.beyond_the_stars.gatedPelletMagnetar.tooltip
         // # §b1.25 EeV§7 a pellet: a primer, too weak to hold a flow alone.\nThe core of the Ergomatter pellet.
+        // # zh_CN 每枚 §b1.25 EeV§7。用于起始注入，单独使用无法维持星系流。\n用于制造能层物质弹丸的弹芯。
         // #tr item.gtneverreset.beyond_the_stars.gatedPelletMagnetar.tooltip.shift
         // # Fired by the §fPellet Injector Hatch§7 into §fEye of Harmony§7 T9.\nHolds an Attractor only from a §fMk III§7 barrel, at hold rating §f0§7.\n§8Kerr Compressor Module (Kerr T2), §f16§8 a craft: 72 L Magnetar\n§8Matter, 1,000 L Degenerate Stellar Mixture, 2 Casimir Plates.
+        // # zh_CN 由§f弹丸注入仓§7向§f和谐之眼§7 T9 发射。\n只能用 §fMk III§7 炮管维持巨引源，束缚等级为 §f0§7。\n§8克尔压缩模块（克尔 T2）制作，一次产出 §f16§8 枚，\n§8消耗 72 L 磁星物质、1,000 L 简并恒星混合物和 2 块卡西米尔板。
         // @formatter:on
         gatedPelletMagnetar = SLItems.defineWithTooltip("gatedPelletMagnetar");
         // @formatter:off
@@ -55,8 +57,10 @@ public final class SLP5Items {
         // # zh_CN 门控弹丸（能层物质）
         // #tr item.gtneverreset.beyond_the_stars.gatedPelletErgomatter.tooltip
         // # §b5 EeV§7 a pellet. The core of the Superdense pellet.\nHolds a T9 from a §fMk II§7 or §fMk III§7 barrel.
+        // # zh_CN 每枚 §b5 EeV§7，用于制造超致密弹丸的弹芯。\n搭配 §fMk II§7 或 §fMk III§7 炮管可维持 T9。
         // #tr item.gtneverreset.beyond_the_stars.gatedPelletErgomatter.tooltip.shift
         // # Mk I: hold rating §f0§7 (every Galactic Flow is let pass).\nMk II: rating §f8§7. Mk III: rating §f12§7.\n§8Kerr Compressor Module, §f16§8 a craft: 4 Magnetar pellets\n§8and 1,000 L Ergomatter.
+        // # zh_CN Mk I：束缚等级 §f0§7（放行所有星系流）。\nMk II：等级 §f8§7。Mk III：等级 §f12§7。\n§8克尔压缩模块制作，一次产出 §f16§8 枚，消耗 4 枚磁星弹丸和 1,000 L 能层物质。
         // @formatter:on
         gatedPelletErgomatter = SLItems.defineWithTooltip("gatedPelletErgomatter");
         // @formatter:off
@@ -65,8 +69,10 @@ public final class SLP5Items {
         // # zh_CN 门控弹丸（超致密能层物质）
         // #tr item.gtneverreset.beyond_the_stars.gatedPelletSuperdense.tooltip
         // # §b20 EeV§7 a pellet, §f40 %%§7 of the GZK limit.\nT9's working fuel: a §fMk I§7 barrel holds every flow.
+        // # zh_CN 每枚 §b20 EeV§7，为 GZK 极限的 §f40 %%§7。\nT9 的运行燃料，仅用 §fMk I§7 炮管便可束缚所有星系流。
         // #tr item.gtneverreset.beyond_the_stars.gatedPelletSuperdense.tooltip.shift
         // # It carries T6, T7 and T8 matter: 9 L Superdense\nErgomatter, 15.6 L Ergomatter and 0.28 L Magnetar Matter.\nA standard T9 fires about §f2,000§7 an hour.\nThe GZK limit (§f50 EeV§7) is where real cosmic rays start\nlosing energy to the microwave background.\n§8Kerr Compressor Module, §f16§8 a craft: 4 Ergomatter pellets\n§8and 144 L Superdense Ergomatter.
+        // # zh_CN 每枚含有 T6、T7 和 T8 的产物：9 L 超致密能层物质、\n15.6 L 能层物质和 0.28 L 磁星物质。\n标准 T9 每小时约发射 §f2,000§7 枚。\n达到 GZK 极限（§f50 EeV§7）后，宇宙射线与微波背景相互作用并损失能量。\n§8克尔压缩模块制作，一次产出 §f16§8 枚，消耗 4 枚能层物质弹丸和 144 L 超致密能层物质。
         // @formatter:on
         gatedPelletSuperdense = SLItems.defineWithTooltip("gatedPelletSuperdense");
         // @formatter:off
@@ -75,8 +81,10 @@ public final class SLP5Items {
         // # zh_CN 注入器炮管 Mk I
         // #tr item.gtneverreset.beyond_the_stars.injectorBarrelMk1.tooltip
         // # Sits in the §fPellet Injector Hatch§7: fires up to\n§f4§7 pellets a second.
+        // # zh_CN 安装在§f弹丸注入仓§7中，每秒最多发射 §f4§7 枚弹丸。
         // #tr item.gtneverreset.beyond_the_stars.injectorBarrelMk1.tooltip.shift
         // # Hold rating = floor(4 x (rate x GeV / 1e10 - 2)), 0 to 12.\nSuperdense pellets on Mk I: rating §f12§7.\n§8Condensate Assembler (§4§l§nUXV§8).
+        // # zh_CN 束缚等级 = 向下取整（4 ×（射速 × GeV / 1e10 − 2）），范围为 0 至 12。\nMk I 发射超致密弹丸时，等级为 §f12§7。\n§8凝聚态组装机（§4§l§nUXV§8）制作。
         // @formatter:on
         injectorBarrelMk1 = SLItems.defineWithTooltip("injectorBarrelMk1")
             .setMaxStackSize(1);
@@ -86,8 +94,10 @@ public final class SLP5Items {
         // # zh_CN 注入器炮管 Mk II
         // #tr item.gtneverreset.beyond_the_stars.injectorBarrelMk2.tooltip
         // # Sits in the §fPellet Injector Hatch§7: fires up to\n§f8§7 pellets a second.
+        // # zh_CN 安装在§f弹丸注入仓§7中，每秒最多发射 §f8§7 枚弹丸。
         // #tr item.gtneverreset.beyond_the_stars.injectorBarrelMk2.tooltip.shift
         // # Ergomatter pellets on Mk II: hold rating §f8§7.\n§8Condensate Assembler (§4§l§nUXV§8), from 4 Mk I barrels and\n§8Entangled Antipolarization Agent.
+        // # zh_CN Mk II 发射能层物质弹丸时，束缚等级为 §f8§7。\n§8凝聚态组装机（§4§l§nUXV§8）制作，消耗 4 根 Mk I 炮管及纠缠反极化剂。
         // @formatter:on
         injectorBarrelMk2 = SLItems.defineWithTooltip("injectorBarrelMk2")
             .setMaxStackSize(1);
@@ -97,8 +107,10 @@ public final class SLP5Items {
         // # zh_CN 注入器炮管 Mk III
         // #tr item.gtneverreset.beyond_the_stars.injectorBarrelMk3.tooltip
         // # Sits in the §fPellet Injector Hatch§7: fires up to\n§f16§7 pellets a second.
+        // # zh_CN 安装在§f弹丸注入仓§7中，每秒最多发射 §f16§7 枚弹丸。
         // #tr item.gtneverreset.beyond_the_stars.injectorBarrelMk3.tooltip.shift
         // # The only barrel that lights a T9 on Magnetar pellets.\n§8Assembly Line (§4§l§nUXV§8), from 4 Mk II barrels and\n§8Superdense Ergomatter.
+        // # zh_CN 唯一可用磁星弹丸启动 T9 的炮管。\n§8装配线（§4§l§nUXV§8）制作，消耗 4 根 Mk II 炮管及超致密能层物质。
         // @formatter:on
         injectorBarrelMk3 = SLItems.defineWithTooltip("injectorBarrelMk3")
             .setMaxStackSize(1);
@@ -108,8 +120,10 @@ public final class SLP5Items {
         // # zh_CN 巨引源种子核心
         // #tr item.gtneverreset.beyond_the_stars.attractorSeedCore.tooltip
         // # §fEye of Harmony§7 T8 to T9 (The Infall).\nRight-click the controller to put it in escrow.\nConsumed only if The Infall succeeds.
+        // # zh_CN §f和谐之眼§7 T8 升 T9 用的核心（坠入跃迁）。\n右击控制器暂存核心。\n坠入跃迁成功后才会消耗。
         // #tr item.gtneverreset.beyond_the_stars.attractorSeedCore.tooltip.shift
         // # First the Deep Link: §e24 Bu/t§7 (§e2.4e14 EU/t§7) into the Eye\nfor §f30§7 minutes, the beam test-fired.\n§8Condensate Assembler (§4§l§nUXV§8): Entangled Superdense\n§8Ergomatter, Ergomatter and Magnetar Matter, 64 Superdense\n§8pellets, Bastion Plates, metamaterials.
+        // # zh_CN 先达成深空链路：向和谐之眼持续供给 §e24 Bu/t§7（§e2.4e14 EU/t§7）\n达 §f30§7 分钟，并完成束流试射。\n§8凝聚态组装机（§4§l§nUXV§8）制作，消耗纠缠超致密能层物质、\n§8能层物质与磁星物质、64 枚超致密弹丸、堡垒板及超材料。
         // @formatter:on
         attractorSeedCore = SLItems.defineWithTooltip("attractorSeedCore");
         // @formatter:off
@@ -118,8 +132,10 @@ public final class SLP5Items {
         // # zh_CN 星图：巨引源
         // #tr item.gtneverreset.beyond_the_stars.starChartGreatAttractor.tooltip
         // # §fEye of Harmony§7 T9 target (required): the hidden mass\nat the heart of Laniakea. Not consumed.\nAlso Raw Star Matter: §f450,000 L§7 an Eye-minute (x p x Y x r).
+        // # zh_CN §f和谐之眼§7 T9 必需目标：深藏于拉尼亚凯亚超星系团中心的质量汇聚区。\n此星图不会消耗。\n每和谐之眼分钟也产出 §f450,000 L§7 原始恒星物质（× p × Y × r）。
         // #tr item.gtneverreset.beyond_the_stars.starChartGreatAttractor.tooltip.shift
         // # Makes Attractor Dark Matter: §f144 L§7 a cycle, plus §f144 L§7\nfor every galaxy caught in a Galactic Flow.\n§8Condensate Assembler (§4§l§nUXV§8), gated on Superdense Ergomatter.
+        // # zh_CN 每周期产出 §f144 L§7 巨引源暗物质，每捕获一个星系流中的星系再产出 §f144 L§7。\n§8凝聚态组装机（§4§l§nUXV§8）制作，需要超致密能层物质。
         // @formatter:on
         starChartAttractor = SLItems.defineWithTooltip("starChartGreatAttractor")
             .setMaxStackSize(1);
@@ -129,6 +145,7 @@ public final class SLP5Items {
         // # zh_CN 巨引源暗物质板
         // #tr item.gtneverreset.beyond_the_stars.attractorDarkMatterPlate.tooltip
         // # §f144 L§7 of Attractor Dark Matter, solidified.\nStripped from the halos of galaxies the Great Attractor\ncaptures. Builds every MAX part.
+        // # zh_CN 由 §f144 L§7 巨引源暗物质凝固而成。\n暗物质取自巨引源捕获的星系晕。\n用于制造各类 MAX 级部件。
         // @formatter:on
         attractorDarkMatterPlate = SLItems.defineWithTooltip("attractorDarkMatterPlate");
         // @formatter:off
@@ -137,6 +154,7 @@ public final class SLP5Items {
         // # zh_CN 致密巨引源暗物质板
         // #tr item.gtneverreset.beyond_the_stars.attractorDarkMatterDensePlate.tooltip
         // # Nine Attractor Dark Matter Plates (§f1,296 L§7), pressed.
+        // # zh_CN 由 9 块巨引源暗物质板（§f1,296 L§7）压制而成。
         // @formatter:on
         attractorDarkMatterDensePlate = SLItems.defineWithTooltip("attractorDarkMatterDensePlate");
     }

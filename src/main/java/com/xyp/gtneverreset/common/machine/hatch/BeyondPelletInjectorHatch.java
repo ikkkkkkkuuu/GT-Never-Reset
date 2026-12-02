@@ -1,5 +1,8 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
+import static net.minecraft.util.StatCollector.translateToLocal;
+import static net.minecraft.util.StatCollector.translateToLocalFormatted;
+
 import java.util.Locale;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -54,26 +57,78 @@ public class BeyondPelletInjectorHatch extends MTEHatchInputBus {
 
     @Override
     public String[] getDescription() {
+        // #tr gtnr.bts.tooltip.pellet_injector.pellets_heading
+        // # Pellets
+        // # zh_CN 弹丸
+        String pelletsHeading = translateToLocal("gtnr.bts.tooltip.pellet_injector.pellets_heading");
+        // #tr gtnr.bts.tooltip.pellet_injector.rate_heading
+        // # Rate
+        // # zh_CN 射速
+        String rateHeading = translateToLocal("gtnr.bts.tooltip.pellet_injector.rate_heading");
+        // #tr gtnr.bts.tooltip.pellet_injector.hold_heading
+        // # Hold rating
+        // # zh_CN 约束等级
+        String holdHeading = translateToLocal("gtnr.bts.tooltip.pellet_injector.hold_heading");
+
         return BTSTip.withDetails(
-            new String[] { "Fires pellets into the Great Attractor. Higher-GeV pellets hold bigger flows.",
-                "Goes on the top collar of the Eye's T9 collimator stack.",
-                "Rate cap by barrel: Mk I " + BTSTip
-                    .num(4) + ", Mk II " + BTSTip.num(8) + ", Mk III " + BTSTip.num(16) + " pellets/s.",
-                "Ignored below Eye T9 except for the Deep Link test fire.",
-                BTSTip.hint("Screwdriver: lock the grade fired.") },
-            BTSTip.heading("Pellets") + ": Magnetar "
-                + BTSTip.num("1.25 EeV")
-                + ", Ergomatter "
-                + BTSTip.num("5 EeV")
-                + ", Superdense "
-                + BTSTip.num("20 EeV")
-                + ".",
-            BTSTip.heading("Rate") + ": pellets/s = cap x clamp(c + k (s/15 - 0.5)),",
-            "s from the Burst Control Hatch beside it (mode Pellet beam).",
-            "c auto fires rho 1 at V 0; k defaults to " + BTSTip.num(1) + ".",
-            BTSTip.heading("Hold rating") + ": clamp(floor(4 (rho_max - 2)), 0, 12),",
-            "rho_max = cap x GeV / 10^10. The largest Galactic Flow it holds.",
-            "Superdense on Mk I: rho_max " + BTSTip.num(8) + ", rating " + BTSTip.num(12) + ".");
+            new String[] {
+                // #tr gtnr.bts.tooltip.pellet_injector.purpose
+                // # Fires pellets into the Great Attractor. Higher-GeV pellets hold bigger flows.
+                // # zh_CN 向巨引源发射弹丸。弹丸能量越高，就越能约束较大的星系流。
+                translateToLocal("gtnr.bts.tooltip.pellet_injector.purpose"),
+                // #tr gtnr.bts.tooltip.pellet_injector.location
+                // # Goes on the top collar of the Eye's T9 collimator stack.
+                // # zh_CN 安装在和谐之眼 T9 准直塔的顶部环带。
+                translateToLocal("gtnr.bts.tooltip.pellet_injector.location"),
+                // #tr gtnr.bts.tooltip.pellet_injector.barrel_rate
+                // # Rate cap by barrel: Mk I %s, Mk II %s, Mk III %s pellets/s.
+                // # zh_CN 射速由炮管型号决定：Mk I 为 %s，Mk II 为 %s，Mk III 为 %s 发/秒。
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.pellet_injector.barrel_rate",
+                    BTSTip.num(4),
+                    BTSTip.num(8),
+                    BTSTip.num(16)),
+                // #tr gtnr.bts.tooltip.pellet_injector.tier_gate
+                // # Ignored below Eye T9 except for the Deep Link test fire.
+                // # zh_CN 和谐之眼低于 T9 时不发射弹丸，深空链路试射除外。
+                translateToLocal("gtnr.bts.tooltip.pellet_injector.tier_gate"),
+                // #tr gtnr.bts.tooltip.pellet_injector.screwdriver
+                // # Screwdriver: lock the grade fired.
+                // # zh_CN 用螺丝刀锁定发射的弹丸等级。
+                BTSTip.hint(translateToLocal("gtnr.bts.tooltip.pellet_injector.screwdriver")) },
+            // #tr gtnr.bts.tooltip.pellet_injector.pellets
+            // # %s: Magnetar %s, Ergomatter %s, Superdense %s.
+            // # zh_CN %s：磁星 %s，能层物质 %s，超致密能层物质 %s。
+            translateToLocalFormatted(
+                "gtnr.bts.tooltip.pellet_injector.pellets",
+                BTSTip.heading(pelletsHeading),
+                BTSTip.num("1.25 EeV"),
+                BTSTip.num("5 EeV"),
+                BTSTip.num("20 EeV")),
+            // #tr gtnr.bts.tooltip.pellet_injector.rate
+            // # %s: pellets/s = cap x clamp(c + k (s/15 - 0.5)),
+            // # zh_CN %s：每秒弹丸数 = 上限 × clamp(c + k × (s/15 − 0.5))。
+            translateToLocalFormatted("gtnr.bts.tooltip.pellet_injector.rate", BTSTip.heading(rateHeading)),
+            // #tr gtnr.bts.tooltip.pellet_injector.redstone
+            // # s from the Burst Control Hatch beside it (mode Pellet beam).
+            // # zh_CN s 是相邻伽马暴控制仓在弹丸束模式下的红石信号。
+            translateToLocal("gtnr.bts.tooltip.pellet_injector.redstone"),
+            // #tr gtnr.bts.tooltip.pellet_injector.regulation
+            // # c auto fires rho 1 at V 0; k defaults to %s.
+            // # zh_CN V 为 0 时，c 自动将发射强度维持在 ρ = 1，k 默认为 %s。
+            translateToLocalFormatted("gtnr.bts.tooltip.pellet_injector.regulation", BTSTip.num(1)),
+            // #tr gtnr.bts.tooltip.pellet_injector.hold_rating
+            // # %s: clamp(floor(4 (rho_max - 2)), 0, 12),
+            // # zh_CN %s：clamp(floor(4 × (ρ_max − 2)), 0, 12)。
+            translateToLocalFormatted("gtnr.bts.tooltip.pellet_injector.hold_rating", BTSTip.heading(holdHeading)),
+            // #tr gtnr.bts.tooltip.pellet_injector.max_flow
+            // # rho_max = cap x GeV / 10^10. The largest Galactic Flow it holds.
+            // # zh_CN ρ_max = 射速上限 × GeV / 10^10，决定所能约束的最大星系流。
+            translateToLocal("gtnr.bts.tooltip.pellet_injector.max_flow"),
+            // #tr gtnr.bts.tooltip.pellet_injector.example
+            // # Superdense on Mk I: rho_max %s, rating %s.
+            // # zh_CN Mk I 炮管使用超致密弹丸时，ρ_max 为 %s，约束等级为 %s。
+            translateToLocalFormatted("gtnr.bts.tooltip.pellet_injector.example", BTSTip.num(8), BTSTip.num(12)));
     }
 
     @Override

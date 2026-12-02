@@ -914,10 +914,11 @@ public class MTEReactorSiloGui extends BTSControllerGui<NuclearPlantController> 
                     // # Control Rods (1-36)
                     // # zh_CN 控制棒（1–36）
                     t.addLine(EnumChatFormatting.GOLD + translateToLocal("beyondthestars.gui.throttle.title"))
+                // @formatter:off
                         // #tr beyondthestars.gui.throttle.tooltip
-                        // # Rods N/24 set reactor power (24/24 = 100%). A Programmed Circuit in the controller
-                        // overrides this field.
+                        // # Rods N/24 set reactor power (24/24 = 100%). A Programmed Circuit in the controller overrides this field.
                         // # zh_CN 控制棒 N/24 决定反应堆功率（24/24 为满功率）。控制器中的编程电路可覆盖此设置。
+                        // @formatter:on
                         .addLine(EnumChatFormatting.GRAY + translateToLocal("beyondthestars.gui.throttle.tooltip"))
                         // @formatter:off
                         // #tr beyondthestars.gui.throttle.milestone

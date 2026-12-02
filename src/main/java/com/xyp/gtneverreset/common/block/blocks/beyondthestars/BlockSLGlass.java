@@ -21,8 +21,10 @@ public class BlockSLGlass extends BlockSLMeta {
         // @formatter:off
         // #tr tile.gtneverreset.beyond_the_stars.slGlass.0.name
         // # Magnetar-Reinforced Borosilicate Glass
+        // # zh_CN 磁星强化硼硅玻璃
         // #tr tile.gtneverreset.beyond_the_stars.slGlass.0.tooltip
         // # Glass tier §4§l§nUXV§7 for multiblocks that check their glass.\nMade with Magnetar Matter (§f36 L§7 a block).
+        // # zh_CN 用于要求玻璃等级的多方块结构，玻璃等级为 §4§l§nUXV§7。\n使用磁星物质制造（每块 §f36 L§7）。
         // @formatter:on
         super(Material.glass, "slGlass", TEXTURES);
         setStepSound(soundTypeGlass);

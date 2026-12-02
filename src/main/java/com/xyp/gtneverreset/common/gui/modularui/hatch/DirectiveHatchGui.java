@@ -119,34 +119,49 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
         return tr(
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_trims
             // # Eye: Trims
+            // # zh_CN 和谐之眼：调节
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_status
             // # Eye: Status
+            // # zh_CN 和谐之眼：状态
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_transition
             // # Eye: Transition
+            // # zh_CN 和谐之眼：跃迁
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_dial
             // # Eye: control the time dial
+            // # zh_CN 和谐之眼：控制时间刻度
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_feed
             // # Eye: control the HSM feed
+            // # zh_CN 和谐之眼：控制超致密恒星混合物供给
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.kerr_hole
             // # Kerr: Hole
+            // # zh_CN 克尔：黑洞
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.kerr_status
             // # Kerr: Status
+            // # zh_CN 克尔：状态
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.kerr_setpoint
             // # Kerr: control the mass setpoint
+            // # zh_CN 克尔：控制质量设定值
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.tip
             // # Click: next set for this machine; right-click: previous
+            // # zh_CN 左击切换到该机器的下一组，右击切换到上一组
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.quasar_disc
             // # Quasar: Disc
+            // # zh_CN 类星体：吸积盘
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.quasar_horizon
             // # Quasar: Horizon
+            // # zh_CN 类星体：事件视界
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_field
             // # Eye: Field (T7+)
+            // # zh_CN 和谐之眼：稳定场（T7+）
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_events
             // # Eye: Events (T7+)
+            // # zh_CN 和谐之眼：事件（T7+）
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_galaxy_transition
             // # Eye: Galaxy Transition
+            // # zh_CN 和谐之眼：星系跃迁
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_slots
             // # Eye: Slots
+            // # zh_CN 和谐之眼：槽位
             // #tr gtneverreset.beyond_the_stars.gui.directive.set.eye_flow
             // # Eye: Galactic Flow (T9)
             // # zh_CN 和谐之眼：星系流（T9）
@@ -159,16 +174,22 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
         return tr(
             // #tr gtneverreset.beyond_the_stars.gui.directive.mode.code
             // # Code (strength = code)
+            // # zh_CN 编码（信号强度等于编码）
             // #tr gtneverreset.beyond_the_stars.gui.directive.mode.bit1
             // # Bit 1 only (15 / 0)
+            // # zh_CN 仅第 1 位（15 / 0）
             // #tr gtneverreset.beyond_the_stars.gui.directive.mode.bit2
             // # Bit 2 only (15 / 0)
+            // # zh_CN 仅第 2 位（15 / 0）
             // #tr gtneverreset.beyond_the_stars.gui.directive.mode.bit3
             // # Bit 3 only (15 / 0)
+            // # zh_CN 仅第 3 位（15 / 0）
             // #tr gtneverreset.beyond_the_stars.gui.directive.mode.bit4
             // # Bit 4 only (15 / 0)
+            // # zh_CN 仅第 4 位（15 / 0）
             // #tr gtneverreset.beyond_the_stars.gui.directive.mode.any
             // # Any bit (15 / 0)
+            // # zh_CN 任意一位（15 / 0）
             K + "mode."
                 + o.name()
                     .toLowerCase(Locale.ROOT));
@@ -214,12 +235,14 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
     public static String codeRight(int redstone) {
         // #tr gtneverreset.beyond_the_stars.gui.directive.redstone
         // # redstone %s
+        // # zh_CN 红石信号 %s
         return (redstone > 0 ? "§a" : "§8") + tr(K + "redstone", redstone);
     }
 
     public static String inputLeft(int in) {
         // #tr gtneverreset.beyond_the_stars.gui.directive.input
         // # Input %s
+        // # zh_CN 输入 %s
         return tr(K + "input", in);
     }
 
@@ -233,12 +256,16 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
             // @formatter:off
                 // #tr gtneverreset.beyond_the_stars.gui.directive.window.kerr
                 // # bolt reserve, minutes
+                // # zh_CN 螺栓储备，可用分钟数
                 // #tr gtneverreset.beyond_the_stars.gui.directive.window.eye
                 // # gauge band, ±w
+                // # zh_CN 仪表范围 ±w
                 // #tr gtneverreset.beyond_the_stars.gui.directive.window.tip
                 // # 1-60, default 10: the Eye's gauge band ±w, the Kerr's bolt reserve in minutes, the quasar's E band ±w
+                // # zh_CN 范围 1–60，默认 10。对和谐之眼为仪表范围 ±w，对克尔为螺栓储备分钟数，对类星体为 E 值范围 ±w。
                 // #tr gtneverreset.beyond_the_stars.gui.directive.window.quasar
                 // # the disc's E band, ±w
+                // # zh_CN 吸积盘 E 值范围 ±w
                 // @formatter:on
                 K + (s.host == DirectiveSet.Host.KERR ? "window.kerr"
                     : s.host == DirectiveSet.Host.QUASAR ? "window.quasar" : "window.eye")));
@@ -247,6 +274,7 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
     public static String outputLabel(DirectiveSet s, DirectiveSet.Output o) {
         // #tr gtneverreset.beyond_the_stars.gui.directive.output.none
         // # Output: none (a control input reads redstone 1-15)
+        // # zh_CN 无输出（控制输入读取 1–15 强度的红石信号）
         // #tr gtneverreset.beyond_the_stars.gui.directive.output
         // # Output: %s
         // # zh_CN 输出：%s
@@ -256,8 +284,10 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
     public static String invertLabel(boolean inv) {
         // #tr gtneverreset.beyond_the_stars.gui.directive.inverted
         // # Inverted (15 - output)
+        // # zh_CN 反相（15 − 输出）
         // #tr gtneverreset.beyond_the_stars.gui.directive.notinverted
         // # Not inverted
+        // # zh_CN 正相
         return tr(K + (inv ? "inverted" : "notinverted"));
     }
 
@@ -271,9 +301,11 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
             out.add(inputLeft(h.getControlIn()) + "  |  " + h.getControlLine());
             // #tr gtneverreset.beyond_the_stars.gui.directive.control.hint1
             // # Redstone 1-15 sets it
+            // # zh_CN 信号强度 1–15 会更新设置
             out.add(tr(K + "control.hint1"));
             // #tr gtneverreset.beyond_the_stars.gui.directive.control.hint2
             // # 0 leaves the GUI's value
+            // # zh_CN 信号强度为 0 时沿用界面设置
             out.add(tr(K + "control.hint2"));
         } else {
             final int c = h.currentCode();
@@ -398,6 +430,7 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
         // @formatter:off
         // #tr gtneverreset.beyond_the_stars.gui.directive.nomachine.tip
         // # Place it in an Eye Sensor (n) or plinth (d) socket, a Kerr utility socket (u) or a Quasar control-box socket (d).
+        // # zh_CN 安装于和谐之眼的传感器位（n）或基座仓位（d）、克尔的通用仓位（u），或类星体的控制箱仓位（d）。
         // @formatter:on
         if (host() == DirectiveSet.Host.NONE) t.addLine("§7" + tr(K + "nomachine.tip"));
     }
@@ -420,10 +453,12 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
                 t -> {
                     // #tr gtneverreset.beyond_the_stars.gui.directive.output.tip
                     // # What the hatch puts out on every side:
+                    // # zh_CN 仓室各面输出的信号如下：
                     t.addLine(tr(K + "output.tip"));
                     for (DirectiveSet.Output o : DirectiveSet.Output.VALUES) t.addLine("§7" + outputName(o));
                     // #tr gtneverreset.beyond_the_stars.gui.directive.output.tip2
                     // # A comparator against the hatch always reads the code.
+                    // # zh_CN 对准此仓室的比较器始终读取编码值。
                     t.addLine("§7" + tr(K + "output.tip2"));
                 }));
         column.child(
@@ -434,6 +469,7 @@ public class DirectiveHatchGui extends BTSHatchGui<BeyondDirectiveHatch> {
                 () -> invertLabel(invert.getBoolValue()),
                 // #tr gtneverreset.beyond_the_stars.gui.directive.invert.tip
                 // # Inverted: the hatch puts out 15 - output
+                // # zh_CN 反相后，仓室输出 15 − 原信号强度
                 t -> t.addLine(tr(K + "invert.tip"))));
         column.child(
             fieldRow(

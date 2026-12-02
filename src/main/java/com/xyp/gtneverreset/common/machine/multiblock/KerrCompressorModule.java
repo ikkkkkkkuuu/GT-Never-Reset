@@ -1,11 +1,6 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.hint;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.num;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.parallel;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.speed;
-import static com.xyp.gtneverreset.common.gui.modularui.BTSTip.term;
 import static com.xyp.gtneverreset.utils.structure.BTSStructures.noOverwrite;
 import static gregtech.api.enums.HatchElement.Energy;
 import static gregtech.api.enums.HatchElement.ExoticEnergy;
@@ -14,19 +9,25 @@ import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.OutputBus;
 import static gregtech.api.enums.HatchElement.OutputHatch;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
+import static net.minecraft.util.StatCollector.translateToLocal;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Map;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
 
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
+import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource;
 import com.xyp.gtneverreset.common.block.blocks.beyondthestars.BlockSLCasing2;
 import com.xyp.gtneverreset.common.block.blocks.beyondthestars.SLBlocks;
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.kerr.KerrSlot;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.KerrModuleBase;
 import com.xyp.gtneverreset.common.recipe.KerrRecipeMaps;
@@ -45,6 +46,7 @@ import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.api.util.tooltip.MarkdownTooltipLoader;
 
 /**
  * KERR REDESIGN: the Kerr Compressor Module, MTE base+17 (28117). A separate machine standing in
@@ -57,7 +59,7 @@ import gregtech.api.util.MultiblockTooltipBuilder;
  * above it is an I/O socket now, see the exporter). Sockets ({@code c}) take GT's standard input /
  * output buses and hatches and its own energy; at least 1 in, 1 out and 1 energy.
  */
-public class KerrCompressorModule extends KerrModuleBase<KerrCompressorModule> {
+public class KerrCompressorModule extends KerrModuleBase<KerrCompressorModule> implements MultiblockTooltipSource {
 
     private static final IIconContainer[] OVERLAYS = {
         Textures.BlockIcons.custom("gtneverreset:beyond_the_stars/iconsets/OVERLAY_FRONT_KERR_COMPRESSOR"),
@@ -250,29 +252,61 @@ public class KerrCompressorModule extends KerrModuleBase<KerrCompressorModule> {
     /** The DENSITY gate, live: what is missing, or that it is open. */
     @Override
     public String gateLine() {
-        // QA-A12: only once Densification inputs are in, or while its gate is open
         if (!densityAsked && !recipeGateOpen()) return "";
         final KerrErgosphereEngineController kee = kee();
         if (kee == null || !kee.isHoleOpen()) {
-            return "§8Densification: needs a linked Kerr T2 hole of 128 SM";
+            // #tr gtnr.bts.gui.kerr_densification.needs_hole
+            // # §8Densification: needs a linked Kerr T2 hole of %s SM
+            // # zh_CN §8克尔增密需要连接克尔引擎 T2 和质量为 %s SM 的黑洞。
+            return BTSText.lang(
+                "gtnr.bts.gui.kerr_densification.needs_hole",
+                (int) KerrErgosphereEngineController.DENSIFY_MIN_MASS);
         }
         if (!kee.densityInstalled()) {
-            return "§7Densification: needs Kerr T2 (Density Upgrade in the KEE)";
+            // #tr gtnr.bts.gui.kerr_densification.needs_upgrade
+            // # §7Densification: needs Kerr T2 (Density Upgrade in the KEE)
+            // # zh_CN §7克尔增密需要克尔 T2。请在引擎上安装密度升级。
+            return BTSText.lang("gtnr.bts.gui.kerr_densification.needs_upgrade");
         }
         if (kee.mass() < KerrErgosphereEngineController.DENSIFY_MIN_MASS) {
-            return "§7Densification: needs 128 SM (hole " + KerrErgosphereEngineController.fmt(kee.mass()) + " SM)";
+            // #tr gtnr.bts.gui.kerr_densification.low_mass
+            // # §7Densification: needs %s SM (hole %s SM)
+            // # zh_CN §7克尔增密需要 %s SM，当前质量为 %s SM。
+            return BTSText.lang(
+                "gtnr.bts.gui.kerr_densification.low_mass",
+                (int) KerrErgosphereEngineController.DENSIFY_MIN_MASS,
+                KerrErgosphereEngineController.fmt(kee.mass()));
         }
-        final String p4;
+        final String refining;
         if (mMaxProgresstime > 0 && !runConditionHolds()) {
-            p4 = "§e; Superdense refining PAUSED: the KEE's quasar link is below σ 1";
+            // #tr gtnr.bts.gui.kerr_densification.paused
+            // # §e; Superdense refining PAUSED: the KEE's quasar link is below σ 1
+            // # zh_CN §e。超致密精炼已暂停，类星体链路 σ 低于 1。
+            refining = BTSText.lang("gtnr.bts.gui.kerr_densification.paused");
         } else if (kee.mass() < QuasarDensityRecipes.DENSITY_P4_MIN_MASS) {
-            p4 = "§7; Quasar Seed and Superdense need 256 SM";
+            // #tr gtnr.bts.gui.kerr_densification.seed_mass
+            // # §7; Quasar Seed and Superdense need %s SM
+            // # zh_CN §7。类星体种子和超致密精炼配方需要 %s SM。
+            refining = BTSText
+                .lang("gtnr.bts.gui.kerr_densification.seed_mass", (int) QuasarDensityRecipes.DENSITY_P4_MIN_MASS);
+        } else if (linkHolds(kee)) {
+            // #tr gtnr.bts.gui.kerr_densification.link
+            // # §b; Superdense: quasar link σ %s
+            // # zh_CN §b。超致密精炼的类星体链路 σ 为 %s。
+            refining = BTSText
+                .lang("gtnr.bts.gui.kerr_densification.link", KerrErgosphereEngineController.fmt(kee.burstSigma()));
         } else {
-            p4 = linkHolds(kee)
-                ? "§b; Superdense: quasar link σ " + KerrErgosphereEngineController.fmt(kee.burstSigma())
-                : "§7; Superdense needs a quasar link on the KEE at σ ≥ 1";
+            // #tr gtnr.bts.gui.kerr_densification.needs_link
+            // # §7; Superdense needs a quasar link on the KEE at σ ≥ 1
+            // # zh_CN §7。超致密精炼需要在克尔引擎建立 σ ≥ 1 的类星体链路。
+            refining = BTSText.lang("gtnr.bts.gui.kerr_densification.needs_link");
         }
-        return "§bDensification: available (Kerr T2, " + KerrErgosphereEngineController.fmt(kee.mass()) + " SM)" + p4;
+        // #tr gtnr.bts.gui.kerr_densification.available
+        // # §bDensification: available (Kerr T2, %s SM)
+        // # zh_CN §b可进行克尔增密（克尔 T2，%s SM）
+        return BTSText.cat(
+            BTSText.lang("gtnr.bts.gui.kerr_densification.available", KerrErgosphereEngineController.fmt(kee.mass())),
+            refining);
     }
 
     // ============================================================================ looks
@@ -289,46 +323,98 @@ public class KerrCompressorModule extends KerrModuleBase<KerrCompressorModule> {
 
     @Override
     protected MultiblockTooltipBuilder createTooltip() {
-        final String p = KerrErgosphereEngineController.PIECE_COMPRESSOR;
-        final int[] size = BTSShapes.size(p);
+        final String piece = KerrErgosphereEngineController.PIECE_COMPRESSOR;
+        final int[] size = BTSShapes.size(piece);
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
-        tt.addMachineType("Compressor, Neutronium Compressor, Kerr Densification")
-            .addInfo("Compresses with the black hole of a " + term("Kerr Ergosphere Engine") + ".")
-            .addInfo("Its own machine, built in the Kerr's south arc.")
-            .addInfo("Runs only while the Kerr's hole is open; pauses, never voids.")
-            .addSeparator()
-            .addInfo("Runs GT's Compressor and Neutronium Compressor recipes.")
-            .addInfo(
-                term("Kerr Densification") + ": Kerr T2 and a hole of "
-                    + num((int) KerrErgosphereEngineController.DENSIFY_MIN_MASS + " SM")
-                    + " or more.")
-            .addInfo(
-                "Quasar Seed, Superdense Ergomatter: " + num((int) QuasarDensityRecipes.DENSITY_P4_MIN_MASS + " SM")
-                    + " or more.")
-            .addSeparator()
-            .addInfo("The hole sets the bonus when a recipe starts:")
-            .addInfo(
-                parallel(KerrErgosphereEngineController.PARALLEL_PER_TIER + " x tier x floor(sqrt(M))") + " parallels,")
-            .addInfo(
-                "and " + speed("x1 to x" + (int) KerrErgosphereEngineController.MAX_SPEED)
-                    + " speed; a smaller hole runs faster.")
-            .addInfo("The tier is that of this module's total input (V x A).")
-            .addInfo("A module costs the hole nothing.")
-            .addInfo(hint("Place it on hint dot 7 of the Kerr's hologram, facing out."))
-            .beginStructureBlock(size[0], size[1], size[2], false)
-            .addController("South arc, outer face, below the Kerr T2 band")
-            .addCasingInfoExactly("Background Radiation Absorbent Casing", bom(p, 'I'), false)
-            .addCasingInfoExactly("Harmonic Lining", bom(p, 'J'), false)
-            .addCasingInfoExactly("Hawking Radiation Realignment Focus", bom(p, 'K'), false)
-            .addCasingInfoExactly("Particle Beam Guidance Pipe Casing", bom(p, 'G'), false)
-            .addInputBus("1+", "Any arc socket (bus or hatch, at least 1)", 1)
-            .addInputHatch("0+", "Any arc socket", 1)
-            .addOutputBus("1+", "Any arc socket (bus or hatch, at least 1)", 1)
-            .addOutputHatch("0+", "Any arc socket", 1)
-            .addEnergyHatch("1-2", "Any arc socket (1 laser or up to 2 energy hatches)", 1)
-            .addStructureInfo("No maintenance hatch.")
-            .toolTipFinisher("Beyond-the-Stars");
-        return tt;
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_compressor.type
+        // # Compressor, Neutronium Compressor, Kerr Densification
+        // # zh_CN 压缩机、中子锭压缩机、克尔增密
+        // @formatter:on
+        tt.addMachineType(translateToLocal("gtnr.bts.tooltip.kerr_compressor.type"));
+        MarkdownTooltipLoader.STANDARD
+            .loadStandardPath(new ResourceLocation(GTNeverReset.MODID, getTooltipPath()), getTooltipVars())
+            .forEach(tt::addInfo);
+        tt.beginStructureBlock(size[0], size[1], size[2], false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_compressor.controller
+        // # South arc, outer face, below the Kerr T2 band
+        // # zh_CN 南侧弧段的外侧，位于克尔 T2 环带下方
+        // @formatter:on
+        tt.addController(translateToLocal("gtnr.bts.tooltip.kerr_compressor.controller"));
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_compressor.radiation_casing
+        // # Background Radiation Absorbent Casing
+        // # zh_CN 本底辐射吸收机械方块
+        // @formatter:on
+        tt.addCasingInfoExactly(
+            translateToLocal("gtnr.bts.tooltip.kerr_compressor.radiation_casing"),
+            bom(piece, 'I'),
+            false);
+        // #tr gtnr.bts.tooltip.kerr_compressor.lining
+        // # Harmonic Lining
+        // # zh_CN 谐振衬板
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_compressor.lining"), bom(piece, 'J'), false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_compressor.hawking_focus
+        // # Hawking Radiation Realignment Focus
+        // # zh_CN 霍金辐射重调焦点
+        // @formatter:on
+        tt.addCasingInfoExactly(
+            translateToLocal("gtnr.bts.tooltip.kerr_compressor.hawking_focus"),
+            bom(piece, 'K'),
+            false);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_compressor.pipe
+        // # Particle Beam Guidance Pipe Casing
+        // # zh_CN 粒子束引导管道机械方块
+        // @formatter:on
+        tt.addCasingInfoExactly(translateToLocal("gtnr.bts.tooltip.kerr_compressor.pipe"), bom(piece, 'G'), false);
+        // #tr gtnr.bts.tooltip.kerr_compressor.any_socket
+        // # Any arc socket
+        // # zh_CN 任一弧段仓位
+        String socket = translateToLocal("gtnr.bts.tooltip.kerr_compressor.any_socket");
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_compressor.io_socket
+        // # Any arc socket (bus or hatch, at least 1)
+        // # zh_CN 任一弧段仓位（总线或流体仓，至少 1 个）
+        // @formatter:on
+        String inputOutput = translateToLocal("gtnr.bts.tooltip.kerr_compressor.io_socket");
+        tt.addInputBus("1+", inputOutput, 1);
+        tt.addInputHatch("0+", socket, 1);
+        tt.addOutputBus("1+", inputOutput, 1);
+        tt.addOutputHatch("0+", socket, 1);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_compressor.energy
+        // # Any arc socket (1 laser or up to 2 energy hatches)
+        // # zh_CN 任一弧段仓位（1 个激光输入仓或最多 2 个能源仓）
+        // @formatter:on
+        tt.addEnergyHatch("1-2", translateToLocal("gtnr.bts.tooltip.kerr_compressor.energy"), 1);
+        // @formatter:off
+        // #tr gtnr.bts.tooltip.kerr_compressor.maintenance
+        // # No maintenance hatch.
+        // # zh_CN 无需维护仓。
+        // @formatter:on
+        tt.addStructureInfo(translateToLocal("gtnr.bts.tooltip.kerr_compressor.maintenance"));
+        return tt.toolTipFinisher("Beyond-the-Stars");
+    }
+
+    @Override
+    public String getTooltipPath() {
+        return "kerr-compressor-module";
+    }
+
+    @Override
+    public Map<String, Object> getTooltipVars() {
+        return Map.of(
+            "parallelFactor",
+            KerrErgosphereEngineController.PARALLEL_PER_TIER,
+            "maxSpeed",
+            (int) KerrErgosphereEngineController.MAX_SPEED,
+            "minMass",
+            (int) KerrErgosphereEngineController.DENSIFY_MIN_MASS + " SM",
+            "seedMass",
+            (int) QuasarDensityRecipes.DENSITY_P4_MIN_MASS + " SM");
     }
 
     static int bom(String piece, char c) {

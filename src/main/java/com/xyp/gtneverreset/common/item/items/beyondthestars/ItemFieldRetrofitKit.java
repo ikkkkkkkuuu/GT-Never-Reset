@@ -82,32 +82,43 @@ public class ItemFieldRetrofitKit extends BTSTooltipItem {
         // # zh_CN 场发生器改装框架
         // #tr item.gtneverreset.beyond_the_stars.fieldRetrofitFrame.tooltip
         // # The blank a Retrofit Kit is built on.\n§8Assembler.
+        // # zh_CN 用于制作改装套件的空白框架。\n§8组装机制作。
         // #tr item.gtneverreset.beyond_the_stars.compressionRetrofitKit.name
         // # %s Spacetime Compression Retrofit Kit
         // # zh_CN %s 时空压缩改装套件
         // #tr item.gtneverreset.beyond_the_stars.compressionRetrofitKit.tooltip
         // # Everything a §fSpacetime Compression Field Generator§7\none tier below lacks for this tier.\nUpgrades a §fStabilisation Field Generator§7 in place\n(Condensate Assembler): the old generator, this kit, a\nTime Dilation kit of the new tier and the new parts.\nThe parts inside, Kerr controller included, carry over.
+        // # zh_CN 用于补齐下一阶§f时空压缩场发生器§7所需部件。\n可在凝聚态组装机中原位升级§f稳定场发生器§7。\n投入原发生器、此套件、新一阶时间膨胀改装套件及新部件。\n内部原有部件会保留，包括克尔控制器。
         // #tr item.gtneverreset.beyond_the_stars.timeRetrofitKit.name
         // # %s Time Dilation Retrofit Kit
         // # zh_CN %s 时间膨胀改装套件
         // #tr item.gtneverreset.beyond_the_stars.timeRetrofitKit.tooltip
         // # Everything a §fTime Dilation Field Generator§7 one tier\nbelow lacks for this tier.\nWith the Compression kit of the same tier it upgrades a\n§fStabilisation Field Generator§7 in place (Condensate Assembler).
+        // # zh_CN 用于补齐下一阶§f时间膨胀场发生器§7所需部件。\n搭配同阶压缩改装套件，可在凝聚态组装机中原位升级§f稳定场发生器§7。
         // #tr gtneverreset.beyond_the_stars.eohTier.1
         // # Primitive
+        // # zh_CN 原始
         // #tr gtneverreset.beyond_the_stars.eohTier.2
         // # Stable
+        // # zh_CN 稳定
         // #tr gtneverreset.beyond_the_stars.eohTier.3
         // # Advanced
+        // # zh_CN 进阶
         // #tr gtneverreset.beyond_the_stars.eohTier.4
         // # Superb
+        // # zh_CN 超凡
         // #tr gtneverreset.beyond_the_stars.eohTier.5
         // # Exotic
+        // # zh_CN 奇异
         // #tr gtneverreset.beyond_the_stars.eohTier.6
         // # Perfect
+        // # zh_CN 完美
         // #tr gtneverreset.beyond_the_stars.eohTier.7
         // # Tipler
+        // # zh_CN 蒂普勒
         // #tr gtneverreset.beyond_the_stars.eohTier.8
         // # Gallifreyan
+        // # zh_CN 加里弗雷
         // @formatter:on
         final int kind = kind(stack.getItemDamage());
         return "item.gtneverreset.beyond_the_stars." + KINDS[Math.max(0, kind)];

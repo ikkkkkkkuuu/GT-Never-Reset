@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 
 import net.minecraft.nbt.NBTTagCompound;
 
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.eye.field.EventDef;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldRig;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldState;
@@ -134,23 +135,29 @@ public final class MagnetarMerger extends EyeTransition {
     @Override
     public String phaseLine() {
         if (phase == 1) {
-            return "Magnetar Merger, imprint: hold Π inside +60..+70 (above +70 is Critical) for " + HOLD
-                + " s: "
-                + hold
-                + " / "
-                + HOLD
-                + " s held, "
-                + t
-                + " / "
-                + IMPRINT_TIMEOUT
-                + " s used (Π drifts +0.5/s; no flares)";
+            // @formatter:off
+            // #tr gtneverreset.beyond_the_stars.eye.phase.magnetar_merger.imprint
+            // # Magnetar Merger, imprint: hold Π inside +60..+70 (above +70 is Critical) for %s s: %s / %s s held, %s / %s s used (Π drifts +0.5/s; no flares)
+            // # zh_CN 磁星并合，刻印：将 Π 维持在 +60 到 +70 达 %s s（高于 +70 即为临界）。已维持 %s / %s s，已用 %s / %s s（Π 每秒漂移 +0.5，无耀斑）
+            // @formatter:on
+            return BTSText.lang(
+                "gtneverreset.beyond_the_stars.eye.phase.magnetar_merger.imprint",
+                HOLD,
+                hold,
+                HOLD,
+                t,
+                IMPRINT_TIMEOUT);
         }
-        return "Magnetar Merger, release: bring Π back inside ±40 within " + RELEASE_TIMEOUT
-            + " s: "
-            + t2
-            + " / "
-            + RELEASE_TIMEOUT
-            + " s used";
+        // @formatter:off
+        // #tr gtneverreset.beyond_the_stars.eye.phase.magnetar_merger.release
+        // # Magnetar Merger, release: bring Π back inside ±40 within %s s: %s / %s s used
+        // # zh_CN 磁星并合，释放：在 %s s 内将 Π 调回 ±40 内。已用 %s / %s s
+        // @formatter:on
+        return BTSText.lang(
+            "gtneverreset.beyond_the_stars.eye.phase.magnetar_merger.release",
+            RELEASE_TIMEOUT,
+            t2,
+            RELEASE_TIMEOUT);
     }
 
     @Override

@@ -967,7 +967,11 @@ public final class EyeStarRuntime {
     private void igniteSecond() {
         if (StellarField.stepIgniting(fs, dialSet, host.timeTier())) {
             state = StarState.LIT;
-            lastEvent = star.name + " lit";
+            // #tr gtneverreset.beyond_the_stars.eye.event.lit
+            // # %s lit
+            // # zh_CN %s 已点亮
+            lastEvent = BTSText
+                .lang("gtneverreset.beyond_the_stars.eye.event.lit", BTSText.key(star.localizationKey()));
             chargeCycle();
         }
         if (ledger != null) ledger.record(this, -1);
@@ -1358,7 +1362,10 @@ public final class EyeStarRuntime {
     private void merged() {
         final StarDef mw = StarDef.byKey("star:milkyway");
         if (mw != null) star = mw;
-        lastEvent = "the first pericentre pass bound the second nucleus: the Milky Way's tidal shear Λ appears";
+        // #tr gtneverreset.beyond_the_stars.eye.event.second_nucleus
+        // # the first pericentre pass bound the second nucleus: the Milky Way's tidal shear Λ appears
+        // # zh_CN 第一次近心点掠过束缚了第二个核心，银河系的潮汐剪切 Λ 开始生效
+        lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.eye.event.second_nucleus");
         logEvent(lastEvent);
     }
 
@@ -1367,20 +1374,38 @@ public final class EyeStarRuntime {
      * countdowns, planets mode's runs, the companions' set, and the two link milestones.
      */
     private void galaxyAfterStep(TierParams T, StepResult out, double m, int p) {
-        if (out.crossingWarned) lastEvent = "satellite crossing in 120 s: a dwarf galaxy plunges through the disc (P is"
-            + " pushed for 300 s; stay Stable to catch it)";
-        if (out.crossingHit) lastEvent = "satellite crossing: the dwarf galaxy is in the disc (300 s)";
+        if (out.crossingWarned) {
+            // @formatter:off
+            // #tr gtneverreset.beyond_the_stars.eye.event.satellite_warning
+            // # satellite crossing in 120 s: a dwarf galaxy plunges through the disc (P is pushed for 300 s; stay Stable to catch it)
+            // # zh_CN 120 秒后发生卫星穿越。矮星系将穿过星系盘，使压力 P 上升 300 秒。保持稳定可捕获它。
+            // @formatter:on
+            lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.eye.event.satellite_warning");
+        }
+        if (out.crossingHit) {
+            // #tr gtneverreset.beyond_the_stars.eye.event.satellite_hit
+            // # satellite crossing: the dwarf galaxy is in the disc (300 s)
+            // # zh_CN 卫星穿越：矮星系正在穿过星系盘（300 秒）
+            lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.eye.event.satellite_hit");
+        }
         if (out.crossingCaught) {
             if (T.n == 8 && unlockedTier >= 8) milestones.crossings++;
             emit(out.crossingBonus);
             if (ledger != null) ledger.product += out.crossingBonus;
-            lastEvent = String.format(
-                Locale.ROOT,
-                "satellite crossing CAUGHT: +%,.0f L Superdense Ergomatter (a bonus cycle)",
-                out.crossingBonus);
+            // #tr gtneverreset.beyond_the_stars.eye.event.satellite_caught
+            // # satellite crossing CAUGHT: +%s L Superdense Ergomatter (a bonus cycle)
+            // # zh_CN 已捕获穿越中的矮星系：额外获得 %s L 超致密能质（额外周期）
+            lastEvent = BTSText.lang(
+                "gtneverreset.beyond_the_stars.eye.event.satellite_caught",
+                String.format(Locale.ROOT, "%,.0f", out.crossingBonus));
             logEvent(lastEvent);
         }
-        if (out.crossingMissed) lastEvent = "satellite crossing missed (the field left Stable): no bonus";
+        if (out.crossingMissed) {
+            // #tr gtneverreset.beyond_the_stars.eye.event.satellite_missed
+            // # satellite crossing missed (the field left Stable): no bonus
+            // # zh_CN 场脱离稳定状态，错过卫星穿越，未获得额外产物
+            lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.eye.event.satellite_missed");
+        }
         if (out.countdown) {
             lastEvent = trans instanceof MagnetarCollapse
                 ? "COUNTDOWN: the magnetar collapses in 30 s (Galaxy Transition [4] cues a purge 2 s ahead"
@@ -1645,10 +1670,17 @@ public final class EyeStarRuntime {
                     : "declined (larger than the accept limit " + a.acceptLimit() + "): it streams past");
             logEvent(lastEvent);
         }
-        if (out.flowArrived) lastEvent = "Galactic Flow: " + fs.flow.size
-            + " galaxies stream into the core (240 s; hold Stable to capture them)";
+        if (out.flowArrived) {
+            // #tr gtneverreset.beyond_the_stars.eye.event.flow_arrived
+            // # Galactic Flow: %s galaxies stream into the core (240 s; hold Stable to capture them)
+            // # zh_CN 星系流：%s 个星系涌入核心（240 秒）。保持稳定以捕获它们。
+            lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.eye.event.flow_arrived", fs.flow.size);
+        }
         if (out.flowPassed) {
-            lastEvent = "the declined group streams past along the filament: nothing captured, nothing lost";
+            // #tr gtneverreset.beyond_the_stars.eye.event.flow_declined
+            // # the declined group streams past along the filament: nothing captured, nothing lost
+            // # zh_CN 已拒绝的星系群沿纤维掠过，未捕获星系，也没有损失
+            lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.eye.event.flow_declined");
             a.passT = fs.t;
             a.passSize = fs.flow.size;
             a.passSign = fs.flow.sign;
@@ -2083,7 +2115,11 @@ public final class EyeStarRuntime {
             fs.setX(0, 0, 0, 0);
             galaxy.starOut();
             light();
-            lastEvent = want.name + " lit (planets mode: put planet items in the slot bus, one per slot)";
+            // #tr gtneverreset.beyond_the_stars.eye.event.planets_lit
+            // # %s lit (planets mode: put planet items in the slot bus, one per slot)
+            // # zh_CN %s 已点亮（行星模式：将行星物品放入插槽总线，每槽 1 个）
+            lastEvent = BTSText
+                .lang("gtneverreset.beyond_the_stars.eye.event.planets_lit", BTSText.key(want.localizationKey()));
             return;
         }
         // D-54 (B-217): with T7 unlocked a dark Eye relights Triangulum at T7, the base of the intergalactic band, from
@@ -2187,7 +2223,10 @@ public final class EyeStarRuntime {
         }
         if (done.length() > 0) {
             galaxy.lastRuns = done.toString();
-            lastEvent = "planet runs finished: " + galaxy.lastRuns;
+            // #tr gtneverreset.beyond_the_stars.eye.event.planet_runs
+            // # planet runs finished: %s
+            // # zh_CN 行星加工完成：%s
+            lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.eye.event.planet_runs", galaxy.lastRuns);
         }
     }
 
@@ -2393,9 +2432,13 @@ public final class EyeStarRuntime {
         euShort = false;
         cycR = takeUpkeep(p);
         if (fs != null && fs.cyc != null) fs.cyc.rMin = cycR;
-        lastEvent = "the cycle's EU was paid " + Math.round(fs == null || fs.cyc == null ? 0 : fs.cyc.eyeT)
-            + " s late: upkeep taken, r "
-            + f2(cycR);
+        // #tr gtneverreset.beyond_the_stars.eye.event.power_recovered
+        // # the cycle's EU was paid %s s late: upkeep taken, r %s
+        // # zh_CN 本周期在延迟 %s 秒后补足供电，维持物料已扣除，供应比例 r 为 %s
+        lastEvent = BTSText.lang(
+            "gtneverreset.beyond_the_stars.eye.event.power_recovered",
+            Math.round(fs == null || fs.cyc == null ? 0 : fs.cyc.eyeT),
+            f2(cycR));
         host.markDirty();
     }
 
@@ -3092,7 +3135,7 @@ public final class EyeStarRuntime {
     }
 
     private void logEvent(String line) {
-        com.xyp.gtneverreset.GTNeverReset.LOG.info("[BTS] Eye {}", line);
+        com.xyp.gtneverreset.GTNeverReset.LOG.info("[BTS] Eye {}", BTSText.resolve(line));
     }
 
     private void goDark() {
@@ -3365,9 +3408,7 @@ public final class EyeStarRuntime {
             final EyeTransition tr = beginTransition(type);
             tr.onBegin(fs);
             state = StarState.LIT;
-            lastEvent = type.title + " begun"
-                + (tr.coreUsed ? " (the " + escrow.getDisplayName() + " is consumed only if it succeeds)"
-                    : " (re-run, no core)");
+            lastEvent = transitionStarted(tr);
             logEvent(lastEvent);
             return;
         }
@@ -3378,9 +3419,7 @@ public final class EyeStarRuntime {
         }
         tr.onBegin(fs);
         state = StarState.LIT;
-        lastEvent = type.title + " begun"
-            + (tr.coreUsed ? " (the " + escrow.getDisplayName() + " is consumed only if it succeeds)"
-                : " (re-run, no core)");
+        lastEvent = transitionStarted(tr);
     }
 
     /**
@@ -3401,6 +3440,22 @@ public final class EyeStarRuntime {
         return trans;
     }
 
+    private String transitionStarted(EyeTransition transition) {
+        String name = BTSText.key(transition.type.localizationKey());
+        if (transition.coreUsed) {
+            String coreName = escrow.hasDisplayName() ? escrow.getDisplayName()
+                : BTSText.key(escrow.getUnlocalizedName() + ".name");
+            // #tr gtneverreset.beyond_the_stars.eye.event.transition_escrow
+            // # %s begun (the %s is consumed only if it succeeds)
+            // # zh_CN %s 已开始（成功后才会消耗 %s）
+            return BTSText.lang("gtneverreset.beyond_the_stars.eye.event.transition_escrow", name, coreName);
+        }
+        // #tr gtneverreset.beyond_the_stars.eye.event.transition_rerun
+        // # %s begun (re-run, no core)
+        // # zh_CN %s 已开始（重新进行，无需核心）
+        return BTSText.lang("gtneverreset.beyond_the_stars.eye.event.transition_rerun", name);
+    }
+
     /** Success (plan §7.1): N+1 unlocked for good, the core consumed if one was used. */
     private void completeTransition() {
         final EyeTransition tr = trans;
@@ -3410,15 +3465,29 @@ public final class EyeStarRuntime {
         unlockedTier = Math.max(unlockedTier, to);
         String coreNote = "";
         if (tr.coreUsed && escrow != null) {
-            coreNote = "; the " + escrow.getDisplayName() + " was consumed";
+            final String coreName = escrow.hasDisplayName() ? escrow.getDisplayName()
+                : BTSText.key(escrow.getUnlocalizedName() + ".name");
+            // #tr gtneverreset.beyond_the_stars.eye.event.core_consumed
+            // # ; the %s was consumed
+            // # zh_CN ，已消耗 %s
+            coreNote = BTSText.lang("gtneverreset.beyond_the_stars.eye.event.core_consumed", coreName);
             escrow = null;
         }
-        lastEvent = tr.type.title + " COMPLETE in "
-            + tr.t
-            + " s: "
-            + (newly ? "T" + to + " unlocked" : "re-run (T" + to + " was unlocked)")
-            + coreNote;
-        com.xyp.gtneverreset.GTNeverReset.LOG.info("[BTS] Eye {}", lastEvent);
+        // #tr gtneverreset.beyond_the_stars.eye.event.transition_complete
+        // # %s COMPLETE in %s s: T%s unlocked
+        // # zh_CN %s 在 %s 秒内完成，已解锁 T%s
+        // #tr gtneverreset.beyond_the_stars.eye.event.transition_repeat_complete
+        // # %s COMPLETE in %s s: re-run (T%s was unlocked)
+        // # zh_CN %s 在 %s 秒内完成（T%s 先前已解锁）
+        lastEvent = BTSText.cat(
+            BTSText.lang(
+                newly ? "gtneverreset.beyond_the_stars.eye.event.transition_complete"
+                    : "gtneverreset.beyond_the_stars.eye.event.transition_repeat_complete",
+                BTSText.key(tr.type.localizationKey()),
+                tr.t,
+                to),
+            coreNote);
+        logEvent(lastEvent);
         trans = null;
         host.markDirty();
     }
@@ -3530,7 +3599,7 @@ public final class EyeStarRuntime {
         if (trans instanceof FirstCooling) {
             if (good) {
                 completeTransition();
-                note += "; " + lastEvent;
+                note = BTSText.cat(note, "; ", lastEvent);
             } else {
                 note += "; the First Cooling FAILED (mean Y below " + FirstCooling.MEAN_Y
                     + ")"
@@ -4477,6 +4546,7 @@ public final class EyeStarRuntime {
             inst >= n,
             // #tr gtneverreset.beyond_the_stars.gui.eye.chk.reach
             // # Eye reaches T%s
+            // # zh_CN 和谐之眼达到 T%s
             BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.reach", n),
             BTSText.lit("T" + inst + " / T" + n),
             -1,
@@ -4486,13 +4556,16 @@ public final class EyeStarRuntime {
             charges >= 1,
             // #tr gtneverreset.beyond_the_stars.gui.eye.chk.charge
             // # Ignition Charge
+            // # zh_CN 恒星点火剂
             BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.charge"),
             // #tr gtneverreset.beyond_the_stars.gui.eye.chk.inbus
             // # %s in bus
+            // # zh_CN 总线中有 %s
             BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.inbus", charges),
             -1,
             // #tr gtneverreset.beyond_the_stars.gui.eye.chk.charge.tip
             // # A Stellar Ignition Charge in a plinth input bus (one is used per ignition)
+            // # zh_CN 在底座输入总线中放入恒星点火剂（每次点火消耗 1 个）
             BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.charge.tip"));
         final int p = Math.max(1, parallel(n));
         for (Map.Entry<Fluid, Long> need : ignitionNeeds(want, p).entrySet()) {
@@ -4507,6 +4580,7 @@ public final class EyeStarRuntime {
                 BTSText.lang(
                     // #tr gtneverreset.beyond_the_stars.gui.eye.fluid.tip
                     // # %s: %s / %s L: 10 cycles of upkeep (kept) plus the seed cloud (burned)
+                    // # zh_CN %s：%s / %s L，包含 10 个周期的维持用量（留存）和种子云（点火消耗）
                     "gtneverreset.beyond_the_stars.gui.eye.fluid.tip",
                     name,
                     BTSFormat.exact(have),
@@ -4519,9 +4593,11 @@ public final class EyeStarRuntime {
                 false,
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.eu
                 // # Wireless EU
+                // # zh_CN 无线 EU
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.eu"),
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.noowner
                 // # no owner
+                // # zh_CN 无所有者
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.noowner"),
                 -1,
                 BTSText.lang(RESULT_KEY + "noowner"));
@@ -4535,6 +4611,7 @@ public final class EyeStarRuntime {
                 ok ? -1 : (float) Math.max(0, Math.min(1, have.doubleValue() / eu10.doubleValue())),
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.eu.tip
                 // # 10 cycles of EU in the owner's wireless network: %s EU
+                // # zh_CN 所有者的无线电网需提供 10 个维持周期的电量：%s EU
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.eu.tip", BTSFormat.eu(eu10)));
         }
         return c;
@@ -4565,12 +4642,14 @@ public final class EyeStarRuntime {
                 b != null && b.linkedAll && !b.paused,
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.bursts
                 // # Quasar bursts on the receptor ports
+                // # zh_CN 伽马暴接收端口的类星体喷流
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.bursts"),
                 BTSText.lit(b == null ? "-" : BTSFormat.buEuShort(b.total())),
                 -1,
                 // @formatter:off
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.bursts.tip
                 // # A linked quasar's stream (any Bu/t) on the GRB Receptor Ports. A galaxy or a universe lit without bursts would breach within a minute, so the Eye waits for them before it takes the charge.
+                // # zh_CN 伽马暴接收端口须有已连接类星体的喷流输入（任意正值 Bu/t）。星系或宇宙在缺少喷流时点亮，将在一分钟内失稳，因此须等待链路。
                 // @formatter:on
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.bursts.tip"));
         }
@@ -4616,6 +4695,7 @@ public final class EyeStarRuntime {
                 ok ? -1 : (float) Math.max(0, Math.min(1, have.doubleValue() / eu.doubleValue())),
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.eu1.tip
                 // # One cycle of EU in the owner's wireless network: %s EU
+                // # zh_CN 所有者的无线电网需提供 1 个维持周期的电量：%s EU
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.eu1.tip", BTSFormat.eu(eu)));
         }
         return c;
@@ -4644,6 +4724,7 @@ public final class EyeStarRuntime {
         if (wdm == null) {
             // #tr gtneverreset.beyond_the_stars.gui.eye.chk.nofluid
             // # A fluid this pack does not have
+            // # zh_CN 当前整合包缺少这种流体
             c.add(false, BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.nofluid"), "", -1);
             return c;
         }
@@ -4656,6 +4737,7 @@ public final class EyeStarRuntime {
             BTSChecklist.frac(have, need),
             // #tr gtneverreset.beyond_the_stars.gui.eye.batch.charge.tip
             // # %s / %s L: one White Dwarf Matter charge (18,432 L x p) starts the next batch
+            // # zh_CN %s / %s L，需要一份白矮星物质（18,432 L × p）来启动下一批
             BTSText.lang(
                 "gtneverreset.beyond_the_stars.gui.eye.batch.charge.tip",
                 BTSFormat.exact(have),
@@ -4677,6 +4759,7 @@ public final class EyeStarRuntime {
                 false,
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.unlocked
                 // # T%s unlocked
+                // # zh_CN T%s 已解锁
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.unlocked", from),
                 BTSText.lit("T" + unlockedTier),
                 -1);
@@ -4689,9 +4772,11 @@ public final class EyeStarRuntime {
                 met,
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.milestones
                 // # %s's milestones
+                // # zh_CN %s 的里程碑
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.milestones", starName),
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.met
                 // # met
+                // # zh_CN 已达成
                 met ? BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.met")
                     : BTSText.lang(
                         "gtneverreset.beyond_the_stars.gui.kit.of",
@@ -4708,14 +4793,17 @@ public final class EyeStarRuntime {
                     BTSText
                         // #tr gtneverreset.beyond_the_stars.gui.eye.chk.escrow.in
                         // # in escrow
+                        // # zh_CN 已托管
                         // #tr gtneverreset.beyond_the_stars.gui.eye.chk.escrow.out
                         // # not in escrow
+                        // # zh_CN 尚未托管
                         .lang(
                             held ? "gtneverreset.beyond_the_stars.gui.eye.chk.escrow.in"
                                 : "gtneverreset.beyond_the_stars.gui.eye.chk.escrow.out"),
                     -1,
                     // #tr gtneverreset.beyond_the_stars.gui.eye.chk.escrow.tip
                     // # Right-click the controller with it
+                    // # zh_CN 手持该物品右键点击控制器
                     BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.escrow.tip"));
             }
         }
@@ -4724,6 +4812,7 @@ public final class EyeStarRuntime {
             host.structureTier() >= from + 1,
             // #tr gtneverreset.beyond_the_stars.gui.eye.chk.band
             // # %s built
+            // # zh_CN %s 已建成
             BTSText.lang(
                 "gtneverreset.beyond_the_stars.gui.eye.chk.band",
                 Character.toUpperCase(band.charAt(0)) + band.substring(1)),
@@ -4731,11 +4820,13 @@ public final class EyeStarRuntime {
             -1,
             // #tr gtneverreset.beyond_the_stars.gui.eye.chk.band.tip
             // # Bands are cumulative (built now: %s)
+            // # zh_CN 各层环带逐级累加（当前已建：%s）
             BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.band.tip", "T" + host.structureTier()));
         c.add(
             host.compressionTier() >= from + 1,
             // #tr gtneverreset.beyond_the_stars.gui.eye.chk.compression
             // # Compression
+            // # zh_CN 时空压缩
             BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.compression"),
             BTSText.lit("T" + host.compressionTier() + " / T" + (from + 1)),
             -1,
@@ -4747,13 +4838,16 @@ public final class EyeStarRuntime {
                 lit && zone >= 0 && zone <= 1,
                 // #tr gtneverreset.beyond_the_stars.gui.eye.chk.litstable
                 // # %s lit and Stable
+                // # zh_CN %s 已点亮且处于稳定状态
                 BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.litstable", starName),
                 // #tr gtneverreset.beyond_the_stars.gui.eye.dark
                 // # dark
+                // # zh_CN 未点亮
                 !lit ? BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.dark")
                     : zone >= 0 ? BTSText.lang("gtneverreset.beyond_the_stars.gui.zone." + Math.min(4, zone))
                         // #tr gtneverreset.beyond_the_stars.gui.eye.lit
                         // # lit
+                        // # zh_CN 已点亮
                         : BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.lit"),
                 -1);
         }
@@ -4767,9 +4861,11 @@ public final class EyeStarRuntime {
                 BTSText.lang(
                     // #tr gtneverreset.beyond_the_stars.gui.eye.chk.magnetarstable
                     // # The magnetar lit and Stable
+                    // # zh_CN 磁星已点亮且处于稳定状态
                     from == 6 ? "gtneverreset.beyond_the_stars.gui.eye.chk.magnetarstable"
                         // #tr gtneverreset.beyond_the_stars.gui.eye.chk.galaxystable
                         // # Triangulum lit (galaxy mode) and Stable
+                        // # zh_CN 三角座星系已在星系模式下点亮且处于稳定状态
                         : "gtneverreset.beyond_the_stars.gui.eye.chk.galaxystable"),
                 !lit ? BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.dark")
                     : zone >= 0 ? BTSText.lang("gtneverreset.beyond_the_stars.gui.zone." + Math.min(4, zone))
@@ -4781,12 +4877,14 @@ public final class EyeStarRuntime {
                     hi >= 1 && lo >= 1,
                     // #tr gtneverreset.beyond_the_stars.gui.eye.chk.railports
                     // # Rail ports (high / low)
+                    // # zh_CN 稳定轨端口（高侧 / 低侧）
                     BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.railports"),
                     BTSText.lit(hi + " / " + lo),
                     -1,
                     // @formatter:off
                     // #tr gtneverreset.beyond_the_stars.gui.eye.chk.railports.tip
                     // # A GRB Receptor Port on each bank of the stability rail (rail-high and rail-low)
+                    // # zh_CN 稳定轨高侧和低侧各需一个伽马暴接收端口
                     // @formatter:on
                     BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.railports.tip"));
             } else {
@@ -4795,21 +4893,25 @@ public final class EyeStarRuntime {
                     halo >= HALO_PORTS,
                     // #tr gtneverreset.beyond_the_stars.gui.eye.chk.haloports
                     // # Halo ports
+                    // # zh_CN 晕环端口
                     BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.haloports"),
                     BTSText.lit(halo + " / " + HALO_PORTS),
                     BTSChecklist.frac(halo, HALO_PORTS),
                     // #tr gtneverreset.beyond_the_stars.gui.eye.chk.haloports.tip
                     // # Every GRB Receptor Port on the shard halo
+                    // # zh_CN 碎片晕环上的所有伽马暴接收端口
                     BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.haloports.tip"));
                 c.add(
                     galaxy.companions.length == 0,
                     // #tr gtneverreset.beyond_the_stars.gui.eye.chk.nocompanions
                     // # No companions
+                    // # zh_CN 无伴星
                     BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.nocompanions"),
                     BTSText.lit(String.valueOf(galaxy.companions.length)),
                     -1,
                     // #tr gtneverreset.beyond_the_stars.gui.eye.chk.nocompanions.tip
                     // # Take the star charts out of the slot bus before the Galactic Merger
+                    // # zh_CN 星系合并前，从插槽总线取出伴星星图
                     BTSText.lang("gtneverreset.beyond_the_stars.gui.eye.chk.nocompanions.tip"));
             }
         }
@@ -4829,6 +4931,7 @@ public final class EyeStarRuntime {
                 BTSText.lang(
                     // #tr gtneverreset.beyond_the_stars.gui.eye.fluid.tip2
                     // # %s: %s / %s L: the event's fluid plus the new star's first cycle
+                    // # zh_CN %s：%s / %s L，包含事件消耗和新恒星首个维持周期的用量
                     "gtneverreset.beyond_the_stars.gui.eye.fluid.tip2",
                     name,
                     BTSFormat.exact(have),
@@ -4881,7 +4984,12 @@ public final class EyeStarRuntime {
         } else {
             litLines(out);
         }
-        if (!lastEvent.isEmpty()) out.add("Last event: " + lastEvent);
+        if (!lastEvent.isEmpty()) {
+            // #tr gtneverreset.beyond_the_stars.eye.event.scan_last
+            // # Last event: %s
+            // # zh_CN 最近事件：%s
+            out.add(BTSText.translate("gtneverreset.beyond_the_stars.eye.event.scan_last", BTSText.resolve(lastEvent)));
+        }
         if (!legacyPay.isEmpty()) out.add("Owed output (paid once the Eye is formed): " + owedLine());
         return out;
     }
@@ -5081,7 +5189,7 @@ public final class EyeStarRuntime {
     }
 
     private void transitionLines(List<String> out) {
-        out.add(trans instanceof FirstCooling ? ((FirstCooling) trans).line(fs) : trans.phaseLine());
+        out.add(BTSText.resolve(transitionLine()));
         if (trans instanceof CoreCollapse) {
             final CoreCollapse cc = (CoreCollapse) trans;
             if (cc.co.phase == 1) {

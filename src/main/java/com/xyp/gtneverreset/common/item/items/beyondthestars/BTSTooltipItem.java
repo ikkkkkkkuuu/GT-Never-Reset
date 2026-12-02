@@ -42,13 +42,18 @@ public class BTSTooltipItem extends Item {
             || org.lwjgl.input.Keyboard.isKeyDown(org.lwjgl.input.Keyboard.KEY_RSHIFT)) {
             addLines(StatCollector.translateToLocal(shift), lines);
         } else {
-            lines.add(EnumChatFormatting.DARK_GRAY + "Hold [LSHIFT] for details");
+            // #tr gtneverreset.beyond_the_stars.tooltip.shift_details
+            // # Hold [LSHIFT] for details
+            // # zh_CN 按住 [左 Shift] 查看详情
+            lines.add(
+                EnumChatFormatting.DARK_GRAY
+                    + StatCollector.translateToLocal("gtneverreset.beyond_the_stars.tooltip.shift_details"));
         }
     }
 
     private static void addLines(String text, List<String> lines) {
         for (String line : text.split("\\\\n")) {
-            lines.add(EnumChatFormatting.GRAY + line);
+            lines.add(EnumChatFormatting.GRAY + line.replace("%%", "%"));
         }
     }
 }

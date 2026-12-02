@@ -16,8 +16,17 @@ public final class SLRealityFluids {
     private SLRealityFluids() {}
 
     public static void register() {
+        // #tr fluid.btsentangledmagnetar
+        // # Entangled Magnetar Matter
+        // # zh_CN 纠缠磁星物质
         entangledMagnetar = condensate("btsentangledmagnetar", "Entangled Magnetar Matter", 214, 40, 140);
+        // #tr fluid.btsentangledergomatter
+        // # Entangled Ergomatter
+        // # zh_CN 纠缠能层物质
         entangledErgomatter = condensate("btsentangledergomatter", "Entangled Ergomatter", 63, 210, 180);
+        // #tr fluid.btsentangledsuperdense
+        // # Entangled Superdense Ergomatter
+        // # zh_CN 纠缠超致密能层物质
         entangledSuperdense = condensate("btsentangledsuperdense", "Entangled Superdense Ergomatter", 31, 143, 128);
         // #tr fluid.btsdarkmatter
         // # Attractor Dark Matter

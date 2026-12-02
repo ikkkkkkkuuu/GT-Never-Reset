@@ -3,6 +3,8 @@ package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.StringJoiner;
 
 import com.xyp.gtneverreset.common.gui.modularui.BTSChecklist;
 import com.xyp.gtneverreset.common.gui.modularui.BTSFormat;
@@ -13,6 +15,8 @@ import com.xyp.gtneverreset.common.gui.modularui.BTSRows;
 import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.multiblock.MTEBurstThermaliserCrown;
 import com.xyp.gtneverreset.common.machine.multiblock.MTEQuasarEngine;
+import com.xyp.gtneverreset.common.quasar.burst.BurstReading;
+import com.xyp.gtneverreset.common.quasar.burst.BurstSource;
 import com.xyp.gtneverreset.common.quasar.engine.BurstRouting;
 
 /**
@@ -122,11 +126,10 @@ public class CrownGui extends BTSControllerGui<MTEBurstThermaliserCrown> {
             // # Power
             // # zh_CN 产能
             BTSText.lang(K + "power"),
-            BTSText.lit(
-                (c.getEUt() > 0 ? "§a" : "") + BTSFormat.euSci(c.getEUt())
-                    + " EU/t §7("
-                    + BTSFormat.euWords(c.getEUt())
-                    + ")"),
+            BTSText.cat(
+                BTSText.lit((c.getEUt() > 0 ? "§a" : "") + BTSFormat.euSci(c.getEUt()) + " EU/t §7("),
+                BTSFormat.euWordsText(c.getEUt()),
+                ")"),
             // #tr gtneverreset.beyond_the_stars.gui.crown.power.tip
             // # 1 Bu/t = 10^13 EU/t, sent to the owner's wireless network (no dynamo)
             // # zh_CN 1 Bu/t = 10^13 EU/t，直接送入所有者的无线电网，无需动力仓
@@ -184,11 +187,11 @@ public class CrownGui extends BTSControllerGui<MTEBurstThermaliserCrown> {
                 // # zh_CN 可在上方叠放另一座热化冠接收溢出暴流，或扩大结构提升等级
                 BTSText.lang(K + "clipped.tip"));
         }
-        if (!c.getStackLine()
-            // #tr gtneverreset.beyond_the_stars.gui.crown.stack
-            // # Stack
-            // # zh_CN 叠放
-            .isEmpty()) rows.stat(BTSText.lang(K + "stack"), BTSText.lit(c.getStackLine()));
+        final String stack = c.getStackLine();
+        // #tr gtneverreset.beyond_the_stars.gui.crown.stack
+        // # Stack
+        // # zh_CN 叠放
+        if (!stack.isEmpty()) rows.stat(BTSText.lang(K + "stack"), stack);
         final String dock = c.getDockNote();
         rows.stat(
             // #tr gtneverreset.beyond_the_stars.gui.crown.port
@@ -198,22 +201,21 @@ public class CrownGui extends BTSControllerGui<MTEBurstThermaliserCrown> {
             // #tr gtneverreset.beyond_the_stars.gui.crown.port.none
             // # none docked
             // # zh_CN 未对接
-            dock.isEmpty() ? BTSText.cat(BTSText.lit("§8"), BTSText.lang(K + "port.none"))
-                : BTSText.lit(portText(dock)),
+            dock.isEmpty() ? BTSText.cat(BTSText.lit("§8"), BTSText.lang(K + "port.none")) : c.getDockCaption(),
             // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.crown.port.none.tip
             // # The base centre must sit on a quasar's port cell: the cell just past the jet's cap, on the jet axis
             // # zh_CN 热化冠底座中心必须对准类星体的喷口格，即沿喷流轴线越过端盖后的第一格
             // @formatter:on
-            dock.isEmpty() ? BTSText.lang(K + "port.none.tip") : BTSText.lit(dock));
+            dock.isEmpty() ? BTSText.lang(K + "port.none.tip") : dock);
         if (c.receptorCount() > 0) {
-            final String line = c.remoteHost()
-                .last()
-                .line();
+            final String line = receptorLine(
+                c.remoteHost()
+                    .last());
             // #tr gtneverreset.beyond_the_stars.gui.crown.receptor
             // # Receptor
             // # zh_CN 接收端口
-            rows.stat(BTSText.lang(K + "receptor"), BTSText.lit(line), BTSText.lit(line));
+            rows.stat(BTSText.lang(K + "receptor"), line, line);
         }
         rows.stat(
             BTSText.lang(K + "lifetime"),
@@ -221,25 +223,32 @@ public class CrownGui extends BTSControllerGui<MTEBurstThermaliserCrown> {
             BTSText.lit(String.format(Locale.ROOT, "%,d EU", c.getLifetimeEU())));
     }
 
-    /** The dock note in a few words: "§btop port" / "§bbottom port", "§6misaligned" (the full note in the tooltip). */
-    static String portText(String dock) {
-        // #tr gtneverreset.beyond_the_stars.gui.crown.port.misaligned
-        // # misaligned
-        // # zh_CN 未对准
-        if (dock.startsWith("misaligned")) return "§6" + tr(K + "port.misaligned");
-        // #tr gtneverreset.beyond_the_stars.gui.crown.port.top
-        // # top port
-        // # zh_CN 上喷口
-        if (dock.contains(" top ")) return "§b" + tr(K + "port.top");
-        // #tr gtneverreset.beyond_the_stars.gui.crown.port.bottom
-        // # bottom port
-        // # zh_CN 下喷口
-        if (dock.contains(" bottom ")) return "§b" + tr(K + "port.bottom");
-        return "§b" + dock;
-    }
-
-    private static String tr(String key) {
-        return net.minecraft.util.StatCollector.translateToLocal(key);
+    private static String receptorLine(BurstReading reading) {
+        // #tr gtneverreset.beyond_the_stars.gui.crown.receptor.paused
+        // # PAUSED: its quasar at %s is not running
+        // # zh_CN 已暂停：位于 %s 的类星体未运行
+        if (reading.paused)
+            return BTSText.lang(K + "receptor.paused", reading.pausedBy == null ? "?" : reading.pausedBy.label());
+        // #tr gtneverreset.beyond_the_stars.gui.crown.receptor.idle
+        // # nothing received
+        // # zh_CN 未收到暴流
+        if (reading.bySource.isEmpty()) return BTSText.lang(K + "receptor.idle");
+        final StringJoiner sources = new StringJoiner(BTSText.SEG + "; " + BTSText.SEG);
+        for (Map.Entry<BurstSource, Double> entry : reading.bySource.entrySet()) {
+            final BurstSource source = entry.getKey();
+            // #tr gtneverreset.beyond_the_stars.gui.crown.receptor.linked
+            // # %s from %s (linked)
+            // # zh_CN 来自 %2$s 的 %1$s（已连接）
+            // #tr gtneverreset.beyond_the_stars.gui.crown.receptor.from
+            // # %s from %s
+            // # zh_CN 来自 %2$s 的 %1$s
+            sources.add(
+                BTSText.lang(
+                    K + (reading.linkedSources.contains(source) ? "receptor.linked" : "receptor.from"),
+                    BTSFormat.buEuShort(entry.getValue()),
+                    source.label()));
+        }
+        return sources.toString();
     }
 
     @Override

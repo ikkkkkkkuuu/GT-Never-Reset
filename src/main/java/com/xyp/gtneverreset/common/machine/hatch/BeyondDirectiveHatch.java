@@ -1,5 +1,8 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
+import static net.minecraft.util.StatCollector.translateToLocal;
+import static net.minecraft.util.StatCollector.translateToLocalFormatted;
+
 import java.util.Locale;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -92,37 +95,137 @@ public class BeyondDirectiveHatch extends MTEHatch {
      */
     @Override
     public String[] getDescription() {
+        // #tr gtnr.bts.tooltip.directive.set_heading
+        // # Sets
+        // # zh_CN 信号组
+        String setHeading = translateToLocal("gtnr.bts.tooltip.directive.set_heading");
+        // #tr gtnr.bts.tooltip.directive.control_heading
+        // # Control sets
+        // # zh_CN 控制组
+        String controlHeading = translateToLocal("gtnr.bts.tooltip.directive.control_heading");
+        // #tr gtnr.bts.tooltip.directive.output_heading
+        // # Outputs
+        // # zh_CN 输出
+        String outputHeading = translateToLocal("gtnr.bts.tooltip.directive.output_heading");
+        // #tr gtnr.bts.tooltip.directive.wiring_heading
+        // # Wiring a bit
+        // # zh_CN 单比特接线
+        String wiringHeading = translateToLocal("gtnr.bts.tooltip.directive.wiring_heading");
+
         return BTSTip.withDetails(
-            new String[] { "Tells automation what its machine needs, as redstone.",
-                "A 4-bit code: bits " + BTSTip.num("[1] [2] [4] [8]") + " add up; " + BTSTip.num("0") + " when quiet.",
-                "Fits the " + BTSTip.term("Eye of Harmony") + ", the " + BTSTip.term("Quasar Engine"),
-                "and the " + BTSTip.term("Kerr Ergosphere Engine") + ".",
-                "Optional on every machine. Updates once a second.",
-                BTSTip.hint("Right-click: pick the set, the output and the window.") },
-            BTSTip.heading("Sets") + " (the GUI names every bit live):",
-            BTSTip.bullet(BTSTip.term("Eye") + ": Trims, Status, Transition, Slots;"),
-            BTSTip.bullet("from T7: Field, Events, Galaxy Transition."),
-            BTSTip.bullet(BTSTip.term("Kerr") + ": Hole, Status."),
-            BTSTip.bullet(BTSTip.term("Quasar") + ": Disc, Horizon (with a Supermassive Lattice)."),
-            BTSTip.heading("Control sets") + ": redstone " + BTSTip.num("1-15") + " sets a value instead:",
-            BTSTip.bullet("the Kerr setpoint, the Eye time dial or its HSM feed;"),
+            new String[] {
+                // #tr gtnr.bts.tooltip.directive.signal
+                // # Tells automation what its machine needs, as redstone.
+                // # zh_CN 通过红石信号告知自动化系统机器当前需要什么。
+                translateToLocal("gtnr.bts.tooltip.directive.signal"),
+                // #tr gtnr.bts.tooltip.directive.code
+                // # A 4-bit code: bits %s add up; %s when quiet.
+                // # zh_CN 信号为 4 位代码，%s 可叠加，空闲时为 %s。
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.directive.code",
+                    BTSTip.num("[1] [2] [4] [8]"),
+                    BTSTip.num("0")),
+                // #tr gtnr.bts.tooltip.directive.machines
+                // # Fits the %s, the %s
+                // # zh_CN 适用于%s、%s
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.directive.machines",
+                    BTSTip.term(translateToLocal("gtnr.machine.bts_eye_of_harmony.name")),
+                    BTSTip.term(translateToLocal("gt.blockmachines.multimachine.gtneverreset.quasarengine.name"))),
+                // #tr gtnr.bts.tooltip.directive.kerr
+                // # and the %s.
+                // # zh_CN 以及%s。
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.directive.kerr",
+                    BTSTip.term(translateToLocal("gtnr.machine.bts_kerr_engine.name"))),
+                // #tr gtnr.bts.tooltip.directive.optional
+                // # Optional on every machine. Updates once a second.
+                // # zh_CN 均为可选仓室。每秒更新一次。
+                translateToLocal("gtnr.bts.tooltip.directive.optional"),
+                // #tr gtnr.bts.tooltip.directive.controls
+                // # Right-click: pick the set, the output and the window.
+                // # zh_CN 右击选择信号组、输出和窗口。
+                BTSTip.hint(translateToLocal("gtnr.bts.tooltip.directive.controls")) },
+            // #tr gtnr.bts.tooltip.directive.sets
+            // # %s (the GUI names every bit live):
+            // # zh_CN %s（界面会实时标注每一位）：
+            translateToLocalFormatted("gtnr.bts.tooltip.directive.sets", BTSTip.heading(setHeading)),
+            // #tr gtnr.bts.tooltip.directive.eye_sets
+            // # %s: Trims, Status, Transition, Slots;
+            // # zh_CN %s：微调、状态、跃迁和槽位。
             BTSTip.bullet(
-                "the universe's yield (T10): bit " + BTSTip.num("1")
-                    + " star matter, bit "
-                    + BTSTip.num("2")
-                    + " planets on; "
-                    + BTSTip.num("4")
-                    + " holds both off."),
-            "One control hatch per set: with two, the last one wins.",
-            BTSTip.heading("Outputs") + ": the whole code, one bit, or any bit; invertible.",
-            "Window " + BTSTip.num(WINDOW_MIN + "-" + WINDOW_MAX)
-                + " (default "
-                + BTSTip.num(WINDOW_DEFAULT)
-                + "): the Eye gauge band,",
-            "the Kerr bolt reserve in minutes, or the quasar E band.",
-            BTSTip.heading("Wiring a bit") + ": a Machine Controller cover plus a",
-            "Fluid Regulator cover on the feed tank, or an AE2 export",
-            "bus with a redstone card. Comparators read the code.");
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.directive.eye_sets",
+                    BTSTip.term(translateToLocal("gtnr.machine.bts_eye_of_harmony.name")))),
+            // #tr gtnr.bts.tooltip.directive.eye_galaxy_sets
+            // # from T7: Field, Events, Galaxy Transition.
+            // # zh_CN T7 起还支持稳定场、事件和星系跃迁。
+            BTSTip.bullet(translateToLocal("gtnr.bts.tooltip.directive.eye_galaxy_sets")),
+            // #tr gtnr.bts.tooltip.directive.kerr_sets
+            // # %s: Hole, Status.
+            // # zh_CN %s：黑洞和状态。
+            BTSTip.bullet(
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.directive.kerr_sets",
+                    BTSTip.term(translateToLocal("gtnr.machine.bts_kerr_engine.name")))),
+            // #tr gtnr.bts.tooltip.directive.quasar_sets
+            // # %s: Disc, Horizon (with a Supermassive Lattice).
+            // # zh_CN %s：吸积盘和视界（后者需要超大质量格架）。
+            BTSTip.bullet(
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.directive.quasar_sets",
+                    BTSTip.term(translateToLocal("gt.blockmachines.multimachine.gtneverreset.quasarengine.name")))),
+            // #tr gtnr.bts.tooltip.directive.control_sets
+            // # %s: redstone %s sets a value instead:
+            // # zh_CN %s：通过红石强度 %s 设置数值。
+            translateToLocalFormatted(
+                "gtnr.bts.tooltip.directive.control_sets",
+                BTSTip.heading(controlHeading),
+                BTSTip.num("1-15")),
+            // #tr gtnr.bts.tooltip.directive.control_values
+            // # the Kerr setpoint, the Eye time dial or its HSM feed;
+            // # zh_CN 例如克尔黑洞的目标质量、和谐之眼的时间倍率或超致密恒星混合物进料速率。
+            BTSTip.bullet(translateToLocal("gtnr.bts.tooltip.directive.control_values")),
+            // #tr gtnr.bts.tooltip.directive.control_universe
+            // # the universe's yield (T10): bit %s star matter, bit %s planets on; %s holds both off.
+            // # zh_CN 宇宙产量（T10）：%s 开启恒星物质产出，%s 开启行星产出，%s 同时关闭两项。
+            BTSTip.bullet(
+                translateToLocalFormatted(
+                    "gtnr.bts.tooltip.directive.control_universe",
+                    BTSTip.num(1),
+                    BTSTip.num(2),
+                    BTSTip.num(4))),
+            // #tr gtnr.bts.tooltip.directive.one_per_set
+            // # One control hatch per set: with two, the last one wins.
+            // # zh_CN 每组仅需一个控制仓。如果装了两个，以最后生效的为准。
+            translateToLocal("gtnr.bts.tooltip.directive.one_per_set"),
+            // #tr gtnr.bts.tooltip.directive.outputs
+            // # %s: the whole code, one bit, or any bit; invertible.
+            // # zh_CN %s：可输出完整代码、指定一位或任一位，支持反相。
+            translateToLocalFormatted("gtnr.bts.tooltip.directive.outputs", BTSTip.heading(outputHeading)),
+            // #tr gtnr.bts.tooltip.directive.window
+            // # Window %s (default %s): the Eye gauge band,
+            // # zh_CN 窗口范围为 %s（默认 %s），决定和谐之眼仪表的变动区间、
+            translateToLocalFormatted(
+                "gtnr.bts.tooltip.directive.window",
+                BTSTip.num(WINDOW_MIN + "-" + WINDOW_MAX),
+                BTSTip.num(WINDOW_DEFAULT)),
+            // #tr gtnr.bts.tooltip.directive.window_other
+            // # the Kerr bolt reserve in minutes, or the quasar E band.
+            // # zh_CN 克尔螺栓的储备分钟数，或类星体 E 值的区间。
+            translateToLocal("gtnr.bts.tooltip.directive.window_other"),
+            // #tr gtnr.bts.tooltip.directive.wiring
+            // # %s: a Machine Controller cover plus a
+            // # zh_CN %s：可使用机器控制覆盖板搭配
+            translateToLocalFormatted("gtnr.bts.tooltip.directive.wiring", BTSTip.heading(wiringHeading)),
+            // #tr gtnr.bts.tooltip.directive.wiring_fluid
+            // # Fluid Regulator cover on the feed tank, or an AE2 export
+            // # zh_CN 供料储罐上的流体调节覆盖板，或使用带红石卡的
+            translateToLocal("gtnr.bts.tooltip.directive.wiring_fluid"),
+            // #tr gtnr.bts.tooltip.directive.wiring_ae
+            // # bus with a redstone card. Comparators read the code.
+            // # zh_CN AE2 输出总线。红石比较器可读取代码。
+            translateToLocal("gtnr.bts.tooltip.directive.wiring_ae"));
     }
 
     // ------------------------------------------------------------------ the host's side

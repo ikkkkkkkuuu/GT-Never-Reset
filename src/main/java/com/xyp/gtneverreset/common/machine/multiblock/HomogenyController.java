@@ -25,6 +25,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -809,7 +810,12 @@ public final class HomogenyController extends MTEExtendedPowerMultiBlockBase<Hom
             || aPlayer.getHeldItem() != null
             || escrow == null) return;
         // QA-B15: only the owner (or the owner's team) takes the escrowed core and cancels an install
-        if (!OwnerGate.check(aBaseMetaTileEntity, aPlayer, "take the escrowed core")) return;
+        // #tr gtnr.bts.chat.homogeny.take_core
+        // # take the escrowed core
+        // # zh_CN 取回托管中的升级核心
+        if (!OwnerGate
+            .check(aBaseMetaTileEntity, aPlayer, new ChatComponentTranslation("gtnr.bts.chat.homogeny.take_core")))
+            return;
         final ItemStack core = escrow;
         final boolean cancelled = installing;
         escrow = null;

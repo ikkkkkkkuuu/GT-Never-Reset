@@ -53,4 +53,26 @@ public final class EventDef {
     public double fx(int k) {
         return fx[k];
     }
+
+    public String localizationKey() {
+        return switch (name) {
+            // #tr gtneverreset.beyond_the_stars.event.helium_flash
+            // # Helium flash
+            // # zh_CN 氦闪
+            case "Helium flash" -> "gtneverreset.beyond_the_stars.event.helium_flash";
+            // #tr gtneverreset.beyond_the_stars.event.spin_glitch
+            // # Glitch
+            // # zh_CN 自转突变
+            case "Glitch" -> "gtneverreset.beyond_the_stars.event.spin_glitch";
+            // #tr gtneverreset.beyond_the_stars.event.giant_flare
+            // # Giant flare
+            // # zh_CN 巨型耀斑
+            case "Giant flare" -> "gtneverreset.beyond_the_stars.event.giant_flare";
+            // #tr gtneverreset.beyond_the_stars.event.minor_merger
+            // # Minor merger
+            // # zh_CN 小型星系合并
+            case "Minor merger" -> "gtneverreset.beyond_the_stars.event.minor_merger";
+            default -> name;
+        };
+    }
 }

@@ -54,6 +54,47 @@ public abstract class EyeTransition implements Overlay {
             this.dest = dest;
         }
 
+        public String localizationKey() {
+            return switch (this) {
+                // #tr gtneverreset.beyond_the_stars.transition.mass_infusion
+                // # Mass Infusion
+                // # zh_CN 质量注入
+                case MASS_INFUSION -> "gtneverreset.beyond_the_stars.transition.mass_infusion";
+                // #tr gtneverreset.beyond_the_stars.transition.shell_ignition
+                // # Shell Ignition
+                // # zh_CN 壳层点火
+                case SHELL_IGNITION -> "gtneverreset.beyond_the_stars.transition.shell_ignition";
+                // #tr gtneverreset.beyond_the_stars.transition.core_collapse
+                // # Core Collapse
+                // # zh_CN 核心坍缩
+                case CORE_COLLAPSE -> "gtneverreset.beyond_the_stars.transition.core_collapse";
+                // #tr gtneverreset.beyond_the_stars.transition.first_cooling
+                // # First Cooling
+                // # zh_CN 初次冷却
+                case FIRST_COOLING -> "gtneverreset.beyond_the_stars.transition.first_cooling";
+                // #tr gtneverreset.beyond_the_stars.transition.magnetar_merger
+                // # Magnetar Merger
+                // # zh_CN 磁星合并
+                case MAGNETAR_MERGER -> "gtneverreset.beyond_the_stars.transition.magnetar_merger";
+                // #tr gtneverreset.beyond_the_stars.transition.magnetar_collapse
+                // # Magnetar Collapse
+                // # zh_CN 磁星坍缩
+                case MAGNETAR_COLLAPSE -> "gtneverreset.beyond_the_stars.transition.magnetar_collapse";
+                // #tr gtneverreset.beyond_the_stars.transition.galactic_merger
+                // # Galactic Merger
+                // # zh_CN 星系合并
+                case GALACTIC_MERGER -> "gtneverreset.beyond_the_stars.transition.galactic_merger";
+                // #tr gtneverreset.beyond_the_stars.transition.infall
+                // # The Infall
+                // # zh_CN 星系内落
+                case INFALL -> "gtneverreset.beyond_the_stars.transition.infall";
+                // #tr gtneverreset.beyond_the_stars.transition.inflation
+                // # Inflation
+                // # zh_CN 暴胀
+                case INFLATION -> "gtneverreset.beyond_the_stars.transition.inflation";
+            };
+        }
+
         /** The transition that leaves tier {@code n}, or null. */
         public static Type leaving(int n) {
             if (n >= EyeStarRuntime.MAX_UNLOCK) return null;

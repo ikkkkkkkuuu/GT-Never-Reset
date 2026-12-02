@@ -338,7 +338,7 @@ public class ConduitElementGui<T extends MTEConduitElement<?>> extends BTSContro
                 // #tr gtneverreset.beyond_the_stars.gui.conduit.partner.bad
                 // # not ready
                 // # zh_CN 尚未就绪
-                : BTSText.lit("§c" + (p == null ? tr(K + "partner.none") : tr(K + "partner.bad"))),
+                : BTSText.cat("§c", BTSText.lang(p == null ? K + "partner.none" : K + "partner.bad")),
             // #tr gtneverreset.beyond_the_stars.gui.conduit.partner.tip
             // # Paired with the mouth at %s
             // # zh_CN 已与位于 %s 的虫洞口配对
@@ -495,7 +495,7 @@ public class ConduitElementGui<T extends MTEConduitElement<?>> extends BTSContro
             // #tr gtneverreset.beyond_the_stars.gui.conduit.upkeep.short
             // # SHORT
             // # zh_CN 供给不足
-            BTSText.lit(shortFuel ? "§c" + tr(K + "upkeep.short") : "§a" + v),
+            shortFuel ? BTSText.cat("§c", BTSText.lang(K + "upkeep.short")) : BTSText.lit("§a" + v),
             // #tr gtneverreset.beyond_the_stars.gui.conduit.upkeep.tip
             // # Fuel %s: %s
             // # zh_CN 燃料 %s：%s
@@ -591,9 +591,8 @@ public class ConduitElementGui<T extends MTEConduitElement<?>> extends BTSContro
         // @formatter:off
         // #tr gtneverreset.beyond_the_stars.gui.conduit.info.junction
         // # §eJUNCTION §7Split: the big throat in; out 3 takes its fixed share first, out 1 and out 2 share the rest by c + k x (s/15 - 0.5), s from its Burst Control Hatch. Combine: three in, the sum out of the big throat.
-        // # zh_CN §e交汇器 §7分流时从大喉管进入，输出 3 优先取固定份额，输出 1 与输出 2 按 c + k × (s/15 − 0.5) 分享剩余暴流，s
+        // # zh_CN §e交汇器 §7分流时从大喉管进入，输出 3 优先取固定份额，输出 1 与输出 2 按 c + k × (s/15 − 0.5) 分享剩余暴流，s 来自射线暴控制仓。合流时三个入口的暴流汇总后从大喉管流出。
         // @formatter:on
-        // 来自射线暴控制仓。合流时三个入口的暴流汇总后从大喉管流出。
         else if (m instanceof MTEConduitJunction) rows.para(BTSText.lang(K + "info.junction"), BTSGuiKit.VALUE);
         for (String k : new String[] { "throats", "upkeep", "rays", "auto" }) {
             // @formatter:off
@@ -602,9 +601,8 @@ public class ConduitElementGui<T extends MTEConduitElement<?>> extends BTSContro
             // # zh_CN §e喉管 §7控制器槽中的 Mk I / II / III / IV 导管喉管决定整个组件可通过 24 / 384 / 6,144 / 524,288 Bu/t（2.4e14 / 3.8e15 / 6.1e16 / 5.2e18 EU/t）。超出上限的暴流被截去，不会造成损坏。
             // #tr gtneverreset.beyond_the_stars.gui.conduit.info.upkeep
             // # §eUPKEEP §7One unit an element: Molten SpaceTime 4 / 16 / 64 L/s, or Ergomatter 0.25 / 1 / 4 L/s after Eye T7 (the fuel button: Auto / SpaceTime / Ergomatter). Short upkeep closes it; it reopens after 10 s of full upkeep.
-            // # zh_CN §e维持燃料 §7每个组件消耗一份燃料：熔融时空 4 / 16 / 64 L/s，或从 T7 和谐之眼开始使用能质 0.25 / 1 / 4
+            // # zh_CN §e维持燃料 §7每个组件消耗一份燃料：熔融时空 4 / 16 / 64 L/s，或从 T7 和谐之眼开始使用能质 0.25 / 1 / 4 L/s。燃料按钮可选择自动、时空或能质。供给不足会使其关闭，连续足量供给 10 秒后重新开启。
             // @formatter:on
-            // L/s。燃料按钮可选择自动、时空或能质。供给不足会使其关闭，连续足量供给 10 秒后重新开启。
             // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.conduit.info.rays
             // # §eRAYS §7A stream leaves a throat in a straight line and must reach the next throat or a GRB Receptor Port through up to 64 blocks of air. The Out rows name the target, or where it is blocked.

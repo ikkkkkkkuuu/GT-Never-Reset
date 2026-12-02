@@ -60,6 +60,7 @@ import com.xyp.gtneverreset.common.block.blocks.beyondthestars.SLBlocks;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityQuasarHole;
 import com.xyp.gtneverreset.common.fluid.beyondthestars.SLFluids;
 import com.xyp.gtneverreset.common.gui.modularui.BTSFormat;
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.gui.modularui.BTSTip;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.MTEQuasarEngineGui;
 import com.xyp.gtneverreset.common.item.items.beyondthestars.SLQuasarItems;
@@ -1336,7 +1337,10 @@ public class MTEQuasarEngine extends MTEExtendedPowerMultiBlockBase<MTEQuasarEng
             consumeControllerSlot();
             reseedNoise();
             q.seed(QuasarParams.SEED_MASS, QuasarParams.SEED_SPIN);
-            lastEvent = "Seeded: a 64 SM hole";
+            // #tr gtneverreset.beyond_the_stars.gui.quasar.event.seeded
+            // # Seeded: a 64 SM hole
+            // # zh_CN 已播种：形成了 64 SM 的黑洞
+            lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.gui.quasar.event.seeded");
             return "";
         }
         final ItemStack opener = ItemList.Black_Hole_Opener.get(1L);
@@ -1345,7 +1349,10 @@ public class MTEQuasarEngine extends MTEExtendedPowerMultiBlockBase<MTEQuasarEng
         }
         consumeControllerSlot();
         q.reopen();
-        lastEvent = "Re-opened";
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.event.reopened
+        // # Re-opened
+        // # zh_CN 黑洞已重新开启
+        lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.gui.quasar.event.reopened");
         return "";
     }
 
@@ -1372,7 +1379,10 @@ public class MTEQuasarEngine extends MTEExtendedPowerMultiBlockBase<MTEQuasarEng
     public boolean collapseHole() {
         if (!running()) return false;
         q.collapse();
-        lastEvent = "Collapsed: the hole is dormant (mass kept)";
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.event.collapsed
+        // # Collapsed: the hole is dormant (mass kept)
+        // # zh_CN 已坍缩：黑洞已休眠（保留质量）
+        lastEvent = BTSText.lang("gtneverreset.beyond_the_stars.gui.quasar.event.collapsed");
         return true;
     }
 
@@ -1499,10 +1509,21 @@ public class MTEQuasarEngine extends MTEExtendedPowerMultiBlockBase<MTEQuasarEng
         return conduitOpen() ? "" : conduitClosedAt;
     }
 
-    /** The coil power sockets the walk found, as the GUI's checklist names them: "Energy", "Laser", both, or "". */
+    /** Encoded checklist label for the installed coil power hatches. */
     public String coilPowerKinds() {
         final boolean energy = liveCount(mEnergyHatches) > 0, laser = liveCount(mExoticEnergyHatches) > 0;
-        return energy && laser ? "Energy + Laser" : energy ? "Energy" : laser ? "Laser" : "";
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.chk.power.both
+        // # Energy + Laser
+        // # zh_CN 能源仓 + 激光仓
+        if (energy && laser) return BTSText.lang("gtneverreset.beyond_the_stars.gui.quasar.chk.power.both");
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.chk.power.energy
+        // # Energy
+        // # zh_CN 能源仓
+        if (energy) return BTSText.lang("gtneverreset.beyond_the_stars.gui.quasar.chk.power.energy");
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.chk.power.laser
+        // # Laser
+        // # zh_CN 激光仓
+        return laser ? BTSText.lang("gtneverreset.beyond_the_stars.gui.quasar.chk.power.laser") : "";
     }
 
     private void pruneHosts(long now) {
@@ -2005,14 +2026,17 @@ public class MTEQuasarEngine extends MTEExtendedPowerMultiBlockBase<MTEQuasarEng
     /** The scanner and the console bench. Server state. */
     public List<String> statusLines() {
         final List<String> out = new ArrayList<>();
-        out.add(
-            "Quasar Engine" + (mMachine ? "" : ", NOT FORMED")
-                + (chunksLoaded || !mMachine ? "" : ", FROZEN (a structure chunk is unloaded)")
-                + ", coils T"
-                + Math.max(0, coilTier)
-                + " (cap "
-                + fmt(getMassCap())
-                + " SM)");
+        out.add("Quasar Engine" + (mMachine ? "" : ", NOT FORMED")
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.frozen.scanner
+        // # FROZEN (a structure chunk is unloaded)
+        // # zh_CN 已冻结（有结构区块未加载）
+            + (chunksLoaded || !mMachine ? ""
+                : ", " + BTSText.translate("gtneverreset.beyond_the_stars.gui.quasar.frozen.scanner"))
+            + ", coils T"
+            + Math.max(0, coilTier)
+            + " (cap "
+            + fmt(getMassCap())
+            + " SM)");
         if (q.hole == QuasarState.Hole.NONE) {
             out.add("No hole: put a Quasar Seed in the controller slot and press Open.");
         } else {
@@ -2151,7 +2175,7 @@ public class MTEQuasarEngine extends MTEExtendedPowerMultiBlockBase<MTEQuasarEng
                 + purges
                 + ", blow-outs "
                 + blowOuts
-                + (lastEvent.isEmpty() ? "" : "; last: " + lastEvent));
+                + (lastEvent.isEmpty() ? "" : "; last: " + BTSText.resolve(lastEvent)));
         for (HostReport h : hosts.values()) {
             out.add(String.format(Locale.ROOT, "Link: %s, %s, sigma %.2f", h.label, buEu(h.bu), h.sigma));
         }
@@ -2171,7 +2195,7 @@ public class MTEQuasarEngine extends MTEExtendedPowerMultiBlockBase<MTEQuasarEng
         for (BeyondDirectiveHatch h : directiveHatches) if (live(h)) out.add("Directive: " + h.statusLine());
         for (MTEHatchBurstControl h : burstHatches) if (live(h)) out.add("Burst Control: " + h.statusLine());
         for (BeyondStellarFieldSensorHatch h : sensorHatches) if (live(h)) out.add("Sensor: " + h.statusLine());
-        if (!renderNote.isEmpty()) out.add(renderNote);
+        if (!renderNote.isEmpty()) out.add(BTSText.resolve(renderNote));
         return out;
     }
 
@@ -2291,7 +2315,11 @@ public class MTEQuasarEngine extends MTEExtendedPowerMultiBlockBase<MTEQuasarEng
         final boolean fresh = block != BlockQuasarHole.INSTANCE;
         if (fresh) {
             if (!block.isAir(world, at[0], at[1], at[2])) {
-                renderNote = "Render blocked at " + at[0] + ", " + at[1] + ", " + at[2] + ": clear that block";
+                // #tr gtneverreset.beyond_the_stars.gui.quasar.render.blocked
+                // # Render blocked at %s, %s, %s: clear that block
+                // # zh_CN %s, %s, %s 处有方块阻碍渲染，请移除该方块
+                renderNote = BTSText
+                    .lang("gtneverreset.beyond_the_stars.gui.quasar.render.blocked", at[0], at[1], at[2]);
                 return null;
             }
             world.setBlock(at[0], at[1], at[2], BlockQuasarHole.INSTANCE, 0, 3);

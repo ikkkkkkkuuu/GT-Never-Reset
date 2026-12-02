@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.common.machine.eye.star;
 import static com.xyp.gtneverreset.common.machine.eye.field.StellarField.P;
 import static com.xyp.gtneverreset.common.machine.eye.field.StellarField.TH;
 
+import com.xyp.gtneverreset.common.gui.modularui.BTSText;
 import com.xyp.gtneverreset.common.machine.eye.field.EventDef;
 import com.xyp.gtneverreset.common.machine.eye.field.FieldState;
 import com.xyp.gtneverreset.common.machine.eye.field.StepInputs;
@@ -89,14 +90,27 @@ public final class ShellIgnition extends EyeTransition {
 
     @Override
     public String phaseLine() {
-        return "Shell Ignition: " + t
-            + " / "
-            + (END - 1)
-            + " s, Θ ramp "
-            + Math.round(ramp() * 100)
-            + " %"
-            + (t < FLASH_AT - 15 ? " (forced helium flash warned at 585 s, hits at 600-602 s)"
-                : t < FLASH_AT ? " (FORCED HELIUM FLASH in " + (FLASH_AT - t) + " s: pre-cool Θ)"
-                    : " (forced helium flash)");
+        // #tr gtneverreset.beyond_the_stars.eye.phase.shell_ignition
+        // # Shell Ignition: %s / %s s, Θ ramp %s %%
+        // # zh_CN 壳层点火：%s / %s s，Θ 升高进度 %s%%
+        final String stage = BTSText
+            .lang("gtneverreset.beyond_the_stars.eye.phase.shell_ignition", t, END - 1, Math.round(ramp() * 100));
+        if (t < FLASH_AT - 15) {
+            // #tr gtneverreset.beyond_the_stars.eye.phase.shell.warning
+            // # (forced helium flash warned at 585 s, hits at 600-602 s)
+            // # zh_CN （585 s 预警强制氦闪，600–602 s 发生）
+            return BTSText.cat(stage, " ", BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.shell.warning"));
+        }
+        if (t < FLASH_AT) {
+            // #tr gtneverreset.beyond_the_stars.eye.phase.shell.countdown
+            // # (FORCED HELIUM FLASH in %s s: pre-cool Θ)
+            // # zh_CN （%s s 后发生强制氦闪，请提前降低 Θ）
+            return BTSText
+                .cat(stage, " ", BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.shell.countdown", FLASH_AT - t));
+        }
+        // #tr gtneverreset.beyond_the_stars.eye.phase.shell.flash
+        // # (forced helium flash)
+        // # zh_CN （强制氦闪）
+        return BTSText.cat(stage, " ", BTSText.lang("gtneverreset.beyond_the_stars.eye.phase.shell.flash"));
     }
 }

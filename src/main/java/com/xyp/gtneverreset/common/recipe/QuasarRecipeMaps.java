@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.recipe;
 
+import static com.xyp.gtneverreset.common.gui.modularui.BTSText.translate;
 import static net.minecraft.util.StatCollector.translateToLocal;
 import static net.minecraft.util.StatCollector.translateToLocalFormatted;
 
@@ -140,7 +141,7 @@ public final class QuasarRecipeMaps {
             case HE -> translateToLocal("gtneverreset.recipe.quasar.gas.helium");
             // #tr gtneverreset.recipe.quasar.gas.raw_star_matter
             // # Raw Star Matter
-            // # zh_CN 原始星物质
+            // # zh_CN 原始恒星物质
             case RSM -> translateToLocal("gtneverreset.recipe.quasar.gas.raw_star_matter");
         };
     }
@@ -156,7 +157,10 @@ public final class QuasarRecipeMaps {
                 "gtneverreset.recipe.thermaliser.capacity",
                 MARKS[mk],
                 fmt(BurstRouting.crownCap(mk))),
-            "1 Bu/t = 10^13 EU/t (1 %)",
+            // #tr gtneverreset.recipe.thermaliser.conversion
+            // # 1 Bu/t = 10^13 EU/t (1 %%)
+            // # zh_CN 1 Bu/t = 10^13 EU/t（效率 1%%）
+            translate("gtneverreset.recipe.thermaliser.conversion"),
             // #tr gtneverreset.recipe.thermaliser.power
             // # At cap: %s EU/t
             // # zh_CN 满载功率：%s EU/t

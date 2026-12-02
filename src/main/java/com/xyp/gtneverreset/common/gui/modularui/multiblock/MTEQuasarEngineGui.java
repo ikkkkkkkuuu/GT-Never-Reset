@@ -3,12 +3,15 @@ package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 import static gregtech.api.metatileentity.BaseTileEntity.TOOLTIP_DELAY;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
@@ -149,15 +152,30 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         syncManager.syncValue("qRender", new BooleanSyncValue(m::isRenderEnabled, m::setRenderEnabled).allowC2S());
         // server-only actions: the server re-checks everything
         final IGregTechTileEntity base = m.getBaseMetaTileEntity();
-        syncManager.registerServerSyncedAction(
-            "qOpen",
-            packet -> { if (OwnerGate.check(base, syncManager.getPlayer(), "open the hole")) m.openHole(); });
-        syncManager.registerServerSyncedAction(
-            "qCollapse",
-            packet -> { if (OwnerGate.check(base, syncManager.getPlayer(), "collapse the hole")) m.collapseHole(); });
-        syncManager.registerServerSyncedAction(
-            "qPurge",
-            packet -> { if (OwnerGate.check(base, syncManager.getPlayer(), "purge the disc")) m.requestPurge(); });
+        syncManager.registerServerSyncedAction("qOpen", packet -> {
+            // #tr gtneverreset.beyond_the_stars.gui.quasar.action.open
+            // # open the hole
+            // # zh_CN 开启黑洞
+            if (OwnerGate.check(base, syncManager.getPlayer(), new ChatComponentTranslation(K + "action.open"))) {
+                m.openHole();
+            }
+        });
+        syncManager.registerServerSyncedAction("qCollapse", packet -> {
+            // #tr gtneverreset.beyond_the_stars.gui.quasar.action.collapse
+            // # collapse the hole
+            // # zh_CN 坍缩黑洞
+            if (OwnerGate.check(base, syncManager.getPlayer(), new ChatComponentTranslation(K + "action.collapse"))) {
+                m.collapseHole();
+            }
+        });
+        syncManager.registerServerSyncedAction("qPurge", packet -> {
+            // #tr gtneverreset.beyond_the_stars.gui.quasar.action.purge
+            // # purge the disc
+            // # zh_CN 泄放吸积盘
+            if (OwnerGate.check(base, syncManager.getPlayer(), new ChatComponentTranslation(K + "action.purge"))) {
+                m.requestPurge();
+            }
+        });
         // SMBH (smbh-v1.md §2.2, §3.2, §5.1): the Supermassive Lattice panel
         syncManager.syncValue("qLattice", new IntSyncValue(m::getLatticeInForce));
         syncManager.syncValue(
@@ -178,15 +196,30 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         syncManager.syncValue("qLatticeLine", new StringSyncValue(() -> latticeLine(m)));
         syncManager.syncValue("qOdLine", new StringSyncValue(() -> overdriveLine(m)));
         syncManager.syncValue("qPanelNote", new StringSyncValue(() -> panelNote(m)));
-        syncManager.registerServerSyncedAction(
-            "qShed",
-            packet -> { if (OwnerGate.check(base, syncManager.getPlayer(), "shed the hole")) m.shedToSafe(); });
-        syncManager.registerServerSyncedAction(
-            "qUnbind",
-            packet -> { if (OwnerGate.check(base, syncManager.getPlayer(), "unbind the hole")) m.unbind(true); });
-        syncManager.registerServerSyncedAction(
-            "qBind",
-            packet -> { if (OwnerGate.check(base, syncManager.getPlayer(), "bind the hole")) m.unbind(false); });
+        syncManager.registerServerSyncedAction("qShed", packet -> {
+            // #tr gtneverreset.beyond_the_stars.gui.quasar.action.shed
+            // # shed the hole
+            // # zh_CN 给黑洞减质
+            if (OwnerGate.check(base, syncManager.getPlayer(), new ChatComponentTranslation(K + "action.shed"))) {
+                m.shedToSafe();
+            }
+        });
+        syncManager.registerServerSyncedAction("qUnbind", packet -> {
+            // #tr gtneverreset.beyond_the_stars.gui.quasar.action.unbind
+            // # unbind the hole
+            // # zh_CN 解限黑洞
+            if (OwnerGate.check(base, syncManager.getPlayer(), new ChatComponentTranslation(K + "action.unbind"))) {
+                m.unbind(true);
+            }
+        });
+        syncManager.registerServerSyncedAction("qBind", packet -> {
+            // #tr gtneverreset.beyond_the_stars.gui.quasar.action.bind
+            // # bind the hole
+            // # zh_CN 重新约束黑洞
+            if (OwnerGate.check(base, syncManager.getPlayer(), new ChatComponentTranslation(K + "action.bind"))) {
+                m.unbind(false);
+            }
+        });
     }
 
     /** The setpoint slider's top, SM: the band top; on an Unbound L4, four doublings past the L4 top. */
@@ -197,6 +230,13 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         return QuasarParams.LATTICE_TOP[L];
     }
 
+    private static String latticeLabelArgument(int level) {
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.lat.level4
+        // # L4 Constrained Eternity
+        // # zh_CN L4 约束永恒
+        return level == QuasarParams.LATTICE_MAX ? BTSText.key(K + "lat.level4") : QuasarParams.latticeLabel(level);
+    }
+
     /** The panel's lattice line: "L3: safe 262,144, top 4,194,304 SM" (or what is missing). */
     static String latticeLine(MTEQuasarEngine m) {
         final int L = m.getLatticeInForce();
@@ -204,18 +244,18 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             // #tr gtneverreset.beyond_the_stars.gui.quasar.lat.notyet
             // # An L%s lattice stands: reach Saturation first (4,096 SM Stable for 1 hour)
             // # zh_CN 已搭建 L%s 晶格。请先达到饱和（4,096 SM 连续稳定 1 小时）
-            if (m.getLatticeBuilt() > 0 && !m.isSaturated()) return tr(K + "lat.notyet", m.getLatticeBuilt());
+            if (m.getLatticeBuilt() > 0 && !m.isSaturated()) return BTSText.lang(K + "lat.notyet", m.getLatticeBuilt());
             // #tr gtneverreset.beyond_the_stars.gui.quasar.lat.none
             // # No Supermassive Lattice in force
             // # zh_CN 超大质量晶格未生效
-            return tr(K + "lat.none");
+            return BTSText.lang(K + "lat.none");
         }
-        return tr(
+        return BTSText.lang(
             // #tr gtneverreset.beyond_the_stars.gui.quasar.lat.line
             // # %s: safe limit %s, top %s SM
             // # zh_CN %s：安全上限 %s，区间上限 %s SM
             K + "lat.line",
-            QuasarParams.latticeLabel(L),
+            latticeLabelArgument(L),
             MTEQuasarEngine.fmt(QuasarParams.LATTICE_SAFE[L]),
             MTEQuasarEngine.fmt(QuasarParams.LATTICE_TOP[L]));
     }
@@ -225,15 +265,15 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         // #tr gtneverreset.beyond_the_stars.gui.quasar.od.needs
         // # Overdrive needs an L3 or L4 lattice
         // # zh_CN 超驱需要 L3 或 L4 晶格
-        if (m.getLatticeInForce() < QuasarParams.LATTICE_OVERDRIVE) return tr(K + "od.needs");
+        if (m.getLatticeInForce() < QuasarParams.LATTICE_OVERDRIVE) return BTSText.lang(K + "od.needs");
         final QuasarResult r = m.lastResult();
         final double o = m.getOverdriveInUse();
         // #tr gtneverreset.beyond_the_stars.gui.quasar.od.off
         // # Overdrive off: the hole runs on gas alone
         // # zh_CN 超驱已关闭。黑洞只消耗进料气体
-        if (o <= 0) return tr(K + "od.off");
+        if (o <= 0) return BTSText.lang(K + "od.off");
         final double need = QuasarParams.overdriveUpkeep(o, r.n);
-        return tr(
+        return BTSText.lang(
         // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.quasar.od.line
             // # %s L/s each of Excited Stellar Plasma Mixture and Hyperdense Stellar Mixture; output x%s; %s paid
@@ -250,29 +290,39 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         // #tr gtneverreset.beyond_the_stars.gui.quasar.lat.holdhatch
         // # The mass setpoint is set by a Burst Control Hatch (Hold mode)
         // # zh_CN 质量设定值由射线暴控制仓设置（维持模式）
-        if (m.holdFromHatch()) return tr(K + "lat.holdhatch");
+        if (m.holdFromHatch()) return BTSText.lang(K + "lat.holdhatch");
         // #tr gtneverreset.beyond_the_stars.gui.quasar.od.hatch
         // # Overdrive set by a Burst Control Hatch (Overdrive mode)
         // # zh_CN 超驱由射线暴控制仓设置（超驱模式）
-        if (m.overdriveFromHatch()) return tr(K + "od.hatch");
+        if (m.overdriveFromHatch()) return BTSText.lang(K + "od.hatch");
         final QuasarResult r = m.lastResult();
         // #tr gtneverreset.beyond_the_stars.gui.quasar.anchor.short
         // # Anchor short: shedding to n %s
         // # zh_CN 锚定供给不足，正在减质至 n %s
-        if (r.anchorShort) return tr(K + "anchor.short", String.format(Locale.ROOT, "%.2f", r.anchorPaysN));
+        if (r.anchorShort) return BTSText.lang(K + "anchor.short", String.format(Locale.ROOT, "%.2f", r.anchorPaysN));
         // #tr gtneverreset.beyond_the_stars.gui.quasar.shed.v
         // # Shedding to %s SM
         // # zh_CN 正在减质至 %s SM
-        if (m.state().shed && r.shedding) return tr(K + "shed.v", MTEQuasarEngine.fmt(r.shedTarget));
+        if (m.state().shed && r.shedding) return BTSText.lang(K + "shed.v", MTEQuasarEngine.fmt(r.shedTarget));
         return "";
     }
 
-    /** "+2.2 % per hour", or "-2.00 % a second" past 100 % an hour ({@link MTEQuasarEngine#rateText}). */
-    static String perHour(double frac) {
-        return MTEQuasarEngine.rateText(frac);
+    private static String rateText(double frac) {
+        final double pct = 100 * frac;
+        if (!Double.isFinite(pct) || Math.abs(pct) < 1e-4) return BTSText.lit("0 %");
+        if (Math.abs(pct) >= 100) {
+            // #tr gtneverreset.beyond_the_stars.gui.quasar.rate.second
+            // # %s %% a second
+            // # zh_CN 每秒 %s %%
+            return BTSText.lang(K + "rate.second", String.format(Locale.ROOT, "%+.2f", pct / 3600));
+        }
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.rate.hour
+        // # %s %% per hour
+        // # zh_CN 每小时 %s %%
+        return BTSText.lang(K + "rate.hour", String.format(Locale.ROOT, Math.abs(pct) >= 0.1 ? "%+.1f" : "%+.2g", pct));
     }
 
-    /** One port's line for the Jets &amp; links panel and the jet rows' tooltip (plain text). */
+    /** One port's line for the Jets &amp; links panel and the jet rows' tooltip (encoded text). */
     static String jetLine(MTEQuasarEngine m, JetPort port) {
         final String dock = m.jetDock(port);
         final double bu = m.jetBu(port);
@@ -282,23 +332,29 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         // #tr gtneverreset.beyond_the_stars.gui.quasar.jet.bottom
         // # Bottom jet
         // # zh_CN 下喷流
-        final String head = tr(K + "jet." + port.key) + " " + BTSFormat.buEuShort(bu) + " -> ";
+        final String head = BTSText
+            .cat(BTSText.lang(K + "jet." + port.key), BTSText.lit(" " + BTSFormat.buEuShort(bu) + " -> "));
         // #tr gtneverreset.beyond_the_stars.gui.quasar.jet.venting
         // # venting (nothing docked)
         // # zh_CN 正在逸散（未对接）
         // #tr gtneverreset.beyond_the_stars.gui.quasar.jet.nothing
         // # nothing docked
         // # zh_CN 未对接
-        if (dock == null) return head + tr(bu > 0 ? K + "jet.venting" : K + "jet.nothing");
+        if (dock == null) return BTSText.cat(head, BTSText.lang(bu > 0 ? K + "jet.venting" : K + "jet.nothing"));
         // #tr gtneverreset.beyond_the_stars.gui.quasar.jet.misaligned
         // # venting: %s misaligned
         // # zh_CN 正在逸散：%s 未对准
-        if (m.jetRefused(port)) return head + tr(K + "jet.misaligned", dock);
+        if (m.jetRefused(port)) return BTSText.cat(head, BTSText.lang(K + "jet.misaligned", dock));
         final double clipped = bu - m.jetTaken(port);
         // #tr gtneverreset.beyond_the_stars.gui.quasar.jet.clipped
         // # (clipped %s)
         // # zh_CN （截去 %s）
-        return head + dock + (clipped > 0.005 ? " " + tr(K + "jet.clipped", MTEQuasarEngine.buEu(clipped)) : "");
+        return BTSText.cat(
+            head,
+            BTSText.lit(dock),
+            clipped > 0.005
+                ? BTSText.cat(BTSText.lit(" "), BTSText.lang(K + "jet.clipped", MTEQuasarEngine.buEu(clipped)))
+                : "");
     }
 
     static String linksText(MTEQuasarEngine m) {
@@ -313,34 +369,44 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
     }
 
     static String hostLine(MTEQuasarEngine.HostReport h) {
-        return h.label + ": "
-            + BTSFormat.buEuShort(h.bu)
-            + ", σ "
-            + String.format(Locale.ROOT, "%.2f", h.sigma)
-            + (h.streak > 0 ? String.format(Locale.ROOT, ", streak %.0f%%", 100 * h.streak) : "");
+        final String stats = BTSText
+            .lit(h.label + ": " + BTSFormat.buEuShort(h.bu) + ", σ " + String.format(Locale.ROOT, "%.2f", h.sigma));
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.links.streak
+        // # , streak %s%%
+        // # zh_CN ，连续稳定 %s%%
+        return h.streak > 0
+            ? BTSText.cat(stats, BTSText.lang(K + "links.streak", String.format(Locale.ROOT, "%.0f", 100 * h.streak)))
+            : stats;
     }
 
     static String countersLine(MTEQuasarEngine m) {
         // #tr gtneverreset.beyond_the_stars.gui.quasar.counters
         // # Eruptions %s, purges %s, blow-outs %s
         // # zh_CN 喷发 %s 次，泄放 %s 次，吸积盘吹散 %s 次
-        return tr(K + "counters", m.getEruptions(), m.getPurges(), m.getBlowOuts());
+        return BTSText.lang(K + "counters", m.getEruptions(), m.getPurges(), m.getBlowOuts());
     }
 
     static String milestonesLine(MTEQuasarEngine m) {
         final QuasarState q = m.state();
-        final StringBuilder sb = new StringBuilder();
-        sb.append(q.firstLight ? "First Light" : "-");
-        if (q.firstErupt) sb.append(", First Eruption");
-        if (q.eddDone) sb.append(", Eddington hour");
+        final List<String> parts = new ArrayList<>();
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.milestone.first_light
+        // # First Light
+        // # zh_CN 初次点亮
+        parts.add(q.firstLight ? BTSText.lang(K + "milestone.first_light") : "-");
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.milestone.first_eruption
+        // # First Eruption
+        // # zh_CN 首次喷发
+        if (q.firstErupt) parts.add(BTSText.lang(K + "milestone.first_eruption"));
+        // #tr gtneverreset.beyond_the_stars.gui.quasar.milestone.eddington_hour
+        // # Eddington hour
+        // # zh_CN 爱丁顿一小时
+        if (q.eddDone) parts.add(BTSText.lang(K + "milestone.eddington_hour"));
         for (int i = 0; i < QuasarParams.MASS_MILESTONES.length; i++) {
             if ((q.massMilestones & (1 << i)) != 0) {
-                sb.append(", ")
-                    .append(MTEQuasarEngine.fmt(QuasarParams.MASS_MILESTONES[i]))
-                    .append(" SM");
+                parts.add(BTSText.lit(MTEQuasarEngine.fmt(QuasarParams.MASS_MILESTONES[i]) + " SM"));
             }
         }
-        return sb.toString();
+        return String.join(String.valueOf(BTSText.SEG) + ", " + BTSText.SEG, parts);
     }
 
     /** What the controller slot needs now (the Open button's hint), "" when the hole runs. */
@@ -350,12 +416,12 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.slot.seed
                 // # Open: a Quasar Seed in the controller slot
                 // # zh_CN 开启需要在控制器槽中放入类星体种子
-                return tr(K + "slot.seed");
+                return BTSText.lang(K + "slot.seed");
             case DORMANT:
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.slot.bhseed
                 // # Open: a Black Hole Seed in the controller slot
                 // # zh_CN 开启需要在控制器槽中放入黑洞种子
-                return tr(K + "slot.bhseed");
+                return BTSText.lang(K + "slot.bhseed");
             default:
                 return "";
         }
@@ -367,19 +433,23 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
     }
 
     private static String gasName(QuasarGas gas) {
+        return tr(gasNameKey(gas));
+    }
+
+    private static String gasNameKey(QuasarGas gas) {
         return switch (gas) {
             // #tr gtneverreset.beyond_the_stars.gui.quasar.gas.hydrogen
             // # Hydrogen
             // # zh_CN 氢
-            case H -> tr(K + "gas.hydrogen");
+            case H -> K + "gas.hydrogen";
             // #tr gtneverreset.beyond_the_stars.gui.quasar.gas.helium
             // # Helium
             // # zh_CN 氦
-            case HE -> tr(K + "gas.helium");
+            case HE -> K + "gas.helium";
             // #tr gtneverreset.beyond_the_stars.gui.quasar.gas.raw_star_matter
             // # Raw Star Matter
             // # zh_CN 原始恒星物质
-            case RSM -> tr(K + "gas.raw_star_matter");
+            case RSM -> K + "gas.raw_star_matter";
         };
     }
 
@@ -449,7 +519,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                     // # Supermassive Lattice %s: safe limit %s, band top %s SM
                     // # zh_CN 超大质量晶格 %s：安全上限 %s，区间上限 %s SM
                     K + "right.tip3",
-                    QuasarParams.latticeLabel(L),
+                    latticeLabelArgument(L),
                     MTEQuasarEngine.fmt(QuasarParams.LATTICE_SAFE[L]),
                     MTEQuasarEngine.fmt(QuasarParams.LATTICE_TOP[L])));
         }
@@ -654,7 +724,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             // #tr gtneverreset.beyond_the_stars.gui.quasar.sec.lattice.v
             // # %s
             // # zh_CN %s
-            L > 0 ? BTSText.lang(K + "sec.lattice.v", QuasarParams.latticeLabel(L)) : "");
+            L > 0 ? BTSText.lang(K + "sec.lattice.v", latticeLabelArgument(L)) : "");
         if (!m.isSaturated()) {
             final int sec = m.getSaturationSeconds();
             final boolean built = m.getLatticeBuilt() > 0;
@@ -797,7 +867,9 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.intake.line2
                 // # Growth %s → %s
                 // # zh_CN 增长 %s → %s
-                : BTSText.lang(K + "intake.line2", BTSFormat.litres(grow), perHour(m.getMassRatePerHour()));
+                : BTSText.cat(
+                    BTSText.lang(K + "intake.line2", BTSFormat.litres(grow), ""),
+                    rateText(m.getMassRatePerHour()));
         rows.note(BTSRows.ICON_NONE, BTSGuiKit.VALUE, growth, BTSText.lang(K + "intake.line.tip"));
         if (r.leaking) {
             rows.note(
@@ -806,7 +878,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.leaking
                 // # Leaking: %s
                 // # zh_CN 正在泄漏：%s
-                BTSText.lang(K + "leaking", perHour(m.getLeakRatePerHour())),
+                BTSText.cat(BTSText.lang(K + "leaking", ""), rateText(m.getLeakRatePerHour())),
                 // @formatter:off
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.leaking.tip
                 // # The hold-up is short: the mass over the safe limit halves (on a log scale) every hour, never below the safe limit. Nothing is damaged.
@@ -881,9 +953,8 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                 // # zh_CN 黑洞减质期间不消耗
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.upkeep.tip
                 // # Excited Stellar Plasma Mixture and Hyperdense Stellar Mixture from the trim sockets, then the rim gas hatches (ME stocking hatches work there): 100,000 x o² x 2^-n L/s each. In brackets: how much of it was paid last second.
-                // # zh_CN 激发态恒星等离子体混合物和超致密恒星混合物各需 100,000 × o² × 2^-n L/s。优先从调节接口抽取，再从环缘输入仓抽取，环缘可用 ME
+                // # zh_CN 激发态恒星等离子体混合物和超致密恒星混合物各需 100,000 × o² × 2^-n L/s。优先从调节接口抽取，再从环缘输入仓抽取，环缘可用 ME 存量输入仓。括号内为上一秒的供应比例。
                 // @formatter:on
-                // 存量输入仓。括号内为上一秒的供应比例。
                 rows.stat(BTSText.lang(K + "upkeep"), BTSText.lang(K + "upkeep.shed"), BTSText.lang(K + "upkeep.tip"));
             } else if (o > 0 && m.state().hole != QuasarState.Hole.OPEN) {
                 // a dark disc burns nothing and makes nothing (§3.2): idle, not "0 % paid"
@@ -1044,7 +1115,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                 // exact Bu/t are in the tooltip and the Jets & links panel
                 value = (clipped ? "§6" : "§b") + BTSFormat.buCompact(bu) + " Bu/t §7= §f" + BTSFormat.euOfBu(bu);
             }
-            rows.stat(BTSText.lang(K + "jet." + port.key), BTSText.lit(value), BTSText.lit(jetLine(multiblock, port)),
+            rows.stat(BTSText.lang(K + "jet." + port.key), BTSText.lit(value), jetLine(multiblock, port),
             // @formatter:off
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.jet.tip
                 // # Dock a Burst Thermaliser Crown or a Wormhole Mouth on the cap's port cell; an empty port vents
@@ -1072,7 +1143,9 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         final double medd = QuasarParams.eddingtonFeed(m.state().M, gas);
         final long buffer = m.buffer(MTEQuasarEngine.gasFluid(gas));
         rows.stat(
-            BTSText.lit(gas.displayName + " f " + String.format(Locale.ROOT, "%.2f", m.getFeed())),
+            BTSText.cat(
+                BTSText.lang(gasNameKey(gas)),
+                BTSText.lit(" f " + String.format(Locale.ROOT, "%.2f", m.getFeed()))),
             BTSText.lit(BTSFormat.litres(m.getGasDrawn()) + " / " + BTSFormat.litres(medd) + " L/s"),
             // #tr gtneverreset.beyond_the_stars.gui.quasar.feed.tip
             // # Drawn %s of the Eddington feed %s L/s (f x Medd)
@@ -1137,7 +1210,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         final List<MTEQuasarEngine.HostReport> hosts = multiblock.hostReports();
         if (hosts.isEmpty()) return;
         final List<String> tip = new ArrayList<>();
-        for (MTEQuasarEngine.HostReport h : hosts) tip.add(BTSText.lit(hostLine(h)));
+        for (MTEQuasarEngine.HostReport h : hosts) tip.add(hostLine(h));
         // #tr gtneverreset.beyond_the_stars.gui.quasar.links.tip
         // # As the conduit reports them: σ = bursts received / the host's demand
         // # zh_CN 由导管汇报。σ = 实收暴流 / 主机需求
@@ -1225,7 +1298,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             // #tr gtneverreset.beyond_the_stars.gui.quasar.chk.none
             // # none
             // # zh_CN 无
-            power.isEmpty() ? BTSText.lang(K + "chk.none") : BTSText.lit(power),
+            power.isEmpty() ? BTSText.lang(K + "chk.none") : power,
             -1,
             // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.quasar.chk.power.tip
@@ -1322,7 +1395,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
         latticeRows(rows);
         final String ev = m.getLastEvent();
         // the whole event in the tooltip: the row is cut to the panel's width
-        if (ev != null && !ev.isEmpty()) rows.note(BTSRows.ICON_BAD, BTSGuiKit.BAD, BTSText.lit(ev), BTSText.lit(ev));
+        if (ev != null && !ev.isEmpty()) rows.note(BTSRows.ICON_BAD, BTSGuiKit.BAD, ev, ev);
     }
 
     private void notesRows(BTSRows.Builder rows) {
@@ -1348,11 +1421,11 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             rows.note(
                 BTSRows.ICON_NONE,
                 BTSGuiKit.DIM,
-                BTSText.lang("gtneverreset.beyond_the_stars.gui.kit.last", ev),
-                BTSText.lit(ev));
+                BTSText.cat(BTSText.lang("gtneverreset.beyond_the_stars.gui.kit.last", ""), ev),
+                ev);
         }
         final String render = m.getRenderNote();
-        if (render != null && !render.isEmpty()) rows.note(BTSRows.ICON_WARN, BTSGuiKit.WARN, BTSText.lit(render));
+        if (render != null && !render.isEmpty()) rows.note(BTSRows.ICON_WARN, BTSGuiKit.WARN, render);
     }
 
     /** §5.4 Info: the questbook's "Opening the quasar", "Reading the disc" and "Burst Control". */
@@ -1363,9 +1436,8 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.quasar.info.open
             // # §eOPEN §7A Quasar Seed in the controller slot, then Open in Disc control: the hole starts at 64 SM with no spin, and the jets are faint for the first hour while it spins up. Collapse makes it dormant (mass kept); a Black Hole Seed re-opens it. Nothing ever destroys the hole or a block.
-            // # zh_CN §e开启 §7将类星体种子放入控制器槽，再在吸积盘控制中点击开启。黑洞初始质量为 64 SM，自旋为
+            // # zh_CN §e开启 §7将类星体种子放入控制器槽，再在吸积盘控制中点击开启。黑洞初始质量为 64 SM，自旋为 0。自旋在第一小时逐渐提高，喷流较弱。坍缩会使其休眠，质量保留，黑洞种子可重新开启。黑洞和结构方块均不会被摧毁。
             // @formatter:on
-            // 0。自旋在第一小时逐渐提高，喷流较弱。坍缩会使其休眠，质量保留，黑洞种子可重新开启。黑洞和结构方块均不会被摧毁。
             // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.quasar.info.feed
             // # §eFEED §7Helium (or Hydrogen, Raw Star Matter) into the 24 rim Input Hatches; the quasar keeps 60 s of Disc (+ Hold-up with a lattice) in its own Accretion Buffer, refilled every tick. f is the share of the Eddington feed drawn: 0.85 sits Stable unattended, 1.0 rides the limit with trims for about 1.5x the output.
@@ -1390,9 +1462,8 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             // # zh_CN §e射线暴控制 §7端盖边缘的射线暴控制仓读取红石信号。泄放模式由上升沿触发，场强 b 模式设定 b = 0.5 + (等级 − 0.5) × s/15。标准接法为指令仓吸积盘组第 3 位，与和谐之眼跃迁组第 4 位的反相信号做与运算，再接入控制仓。
             // #tr gtneverreset.beyond_the_stars.gui.quasar.info.auto
             // # §eAUTOMATE §7A Stellar Field Sensor Hatch reads E, flux, λ, a, M, Bu/t and more; a Directive Hatch's Disc set gives the trims and the purge as bits. OpenComputers: bts_quasar. Keep the quasar chunk-loaded: an unloaded chunk freezes it and pauses every machine it feeds.
-            // # zh_CN §e自动化 §7恒星场传感仓读取 E、磁通、λ、a、M 和 Bu/t 等数据。指令仓吸积盘组以各信号位输出调节和泄放指令。OpenComputers 组件为
+            // # zh_CN §e自动化 §7恒星场传感仓读取 E、磁通、λ、a、M 和 Bu/t 等数据。指令仓吸积盘组以各信号位输出调节和泄放指令。OpenComputers 组件为 bts_quasar。请保持整个结构的区块加载，否则类星体会冻结，下游机器也会暂停。
             // @formatter:on
-            // bts_quasar。请保持整个结构的区块加载，否则类星体会冻结，下游机器也会暂停。
             // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.quasar.info.eu
             // # §eEU/t §71 Bu/t = 10^13 EU/t once a crown turns it into power. A well-run 4,096 SM quasar's 9,796 Bu/t is 9.8e16 EU/t, 98 quadrillion (quadrillion = 10^15, quintillion = 10^18). Every Bu/t in this GUI shows its EU/t beside it.
@@ -1402,10 +1473,8 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             // # zh_CN §e超大质量晶格 §7建在类星体外围的环架，是保留原黑洞的最终升级。使用磁物质线圈并维持 4,096 SM 稳定运行 1 小时达到饱和后生效。安全上限 / 区间上限：L1 超致密能质 16,384 / 65,536 SM，L2 为 65,536 / 262,144，L3 为 262,144 / 4,194,304，L4 约束永恒为 4,194,304 / 67,108,864。
             // #tr gtneverreset.beyond_the_stars.gui.quasar.info.intake
             // # §eINTAKE §7All the gas drawn in a second, up to 5x the Eddington feed: Disc (f, the only part that moves E), then Hold-up (3x x Eddington; holds the mass over the safe limit; short, the extra leaks back, halving each hour), then Growth (the rest). Power past 4,096 SM grows as the square root of mass: x2 (2.0e17 EU/t) at 16,384 SM, up to x31 (3.0e18 EU/t) at the L4 top.
-            // # zh_CN §e进气 §7每秒总进气最高为爱丁顿进料基准的 5 倍。气体依次用于吸积盘（f，只有这部分影响 E）、质量维持（3x
+            // # zh_CN §e进气 §7每秒总进气最高为爱丁顿进料基准的 5 倍。气体依次用于吸积盘（f，只有这部分影响 E）、质量维持（3x 倍爱丁顿基准）、增长（剩余）。质量维持供给不足时，超过安全上限的部分会逐渐回落，每小时减半。超过 4,096 SM 后，功率随质量平方根增长，16,384 SM 时 ×2（2.0e17 EU/t），L4 区间上限时可达 ×31（3.0e18 EU/t）。
             // @formatter:on
-            // 倍爱丁顿基准）、增长（剩余）。质量维持供给不足时，超过安全上限的部分会逐渐回落，每小时减半。超过 4,096 SM 后，功率随质量平方根增长，16,384 SM 时 ×2（2.0e17 EU/t），L4
-            // 区间上限时可达 ×31（3.0e18 EU/t）。
             // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.quasar.info.overdrive
             // # §eOVERDRIVE §7L3 or better: output toward x100 (9.8e18 EU/t, about 10 quintillion) for 100,000 x o² L/s each of Excited Stellar Plasma Mixture and Hyperdense Stellar Mixture. Half Overdrive gives about 55% of the full gain at 262,144 SM and about 86% at the L4 top. Running dry fades it over 1 s; nothing breaks.
@@ -1891,7 +1960,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                 // # zh_CN 再次点击坍缩将停止喷流。
                 if (armed.getAsBoolean()) return EnumChatFormatting.DARK_RED + tr(K + "panel.hint.armed");
                 final String s = slot.getStringValue();
-                if (!s.isEmpty()) return s;
+                if (!s.isEmpty()) return BTSText.resolve(s);
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.panel.hint.purge
                 // # Purge needs flux 20 or more.
                 // # zh_CN 磁通至少为 20 时才能泄放。
@@ -1966,7 +2035,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             // # Supermassive Lattice
             // # zh_CN 超大质量晶格
             .child(title(K + "panel.horizon.title", w))
-            .child(panelPara(latLine::getStringValue, w, 2))
+            .child(panelPara(() -> BTSText.resolve(latLine.getStringValue()), w, 2))
             // the mass setpoint: a log slider (4,096 SM .. the top) and a number field
             .child(
                 keyValue(
@@ -2089,7 +2158,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                             // @formatter:on
                             .addLine(EnumChatFormatting.GRAY + tr(K + "panel.od.tip3")))
                     .tooltipShowUpTimer(TOOLTIP_DELAY))
-            .child(panelPara(odLine::getStringValue, w, 3))
+            .child(panelPara(() -> BTSText.resolve(odLine.getStringValue()), w, 3))
             // Shed to the safe limit; Unbind / Bind (two clicks to Unbind)
             .child(
                 Flow.row()
@@ -2208,7 +2277,7 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                         + tr(unboundV.getBoolValue() ? K + "panel.hint.bind" : K + "panel.hint.unbind");
                 }
                 final String n = note.getStringValue();
-                if (!n.isEmpty()) return n;
+                if (!n.isEmpty()) return BTSText.resolve(n);
                 return EnumChatFormatting.DARK_GRAY
             // @formatter:off
                     // #tr gtneverreset.beyond_the_stars.gui.quasar.panel.hint.lattice
@@ -2248,8 +2317,8 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
             // # Jets & links
             // # zh_CN 喷流与链接
             .child(title(K + "panel.jets.title", w))
-            .child(panelLine(() -> strip(top.getStringValue()), w))
-            .child(panelLine(() -> strip(bottom.getStringValue()), w))
+            .child(panelLine(() -> strip(BTSText.resolve(top.getStringValue())), w))
+            .child(panelLine(() -> strip(BTSText.resolve(bottom.getStringValue())), w))
             // @formatter:off
             // #tr gtneverreset.beyond_the_stars.gui.quasar.panel.jets.hint
             // # Dock a Burst Thermaliser Crown or a Wormhole Mouth on each cap's port cell. An empty port vents.
@@ -2265,17 +2334,20 @@ public class MTEQuasarEngineGui extends BTSControllerGui<MTEQuasarEngine> {
                 // #tr gtneverreset.beyond_the_stars.gui.quasar.panel.hosts.none
                 // # none reported (the conduit reports hosts)
                 // # zh_CN 无汇报，由导管汇报下游机器
-                return l.isEmpty() ? EnumChatFormatting.DARK_GRAY + tr(K + "panel.hosts.none") : l;
+                return l.isEmpty() ? EnumChatFormatting.DARK_GRAY + tr(K + "panel.hosts.none")
+                    : Arrays.stream(l.split("\n", -1))
+                        .map(BTSText::resolve)
+                        .collect(Collectors.joining("\n"));
             }, w, 4))
             // #tr gtneverreset.beyond_the_stars.gui.quasar.panel.record
             // # Record
             // # zh_CN 记录
             .child(heading(K + "panel.record"))
-            .child(panelLine(counters::getStringValue, w))
+            .child(panelLine(() -> BTSText.resolve(counters.getStringValue()), w))
             // #tr gtneverreset.beyond_the_stars.gui.quasar.panel.milestones
             // # Milestones: %s
             // # zh_CN 里程碑：%s
-            .child(panelPara(() -> tr(K + "panel.milestones", milestones.getStringValue()), w, 2));
+            .child(panelPara(() -> tr(K + "panel.milestones", BTSText.resolve(milestones.getStringValue())), w, 2));
         return new ModularPanel("qJetsPanel").relative(parent)
             .leftRel(1)
             .topRel(0)

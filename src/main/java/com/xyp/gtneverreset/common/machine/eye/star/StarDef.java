@@ -94,6 +94,60 @@ public final class StarDef {
         return tier.n;
     }
 
+    public String localizationKey() {
+        return switch (key) {
+            // #tr gtneverreset.beyond_the_stars.star.sol
+            // # Sol
+            // # zh_CN 太阳
+            case "star:sol" -> "gtneverreset.beyond_the_stars.star.sol";
+            // #tr gtneverreset.beyond_the_stars.star.siriusa
+            // # Sirius A
+            // # zh_CN 天狼星 A
+            case "star:siriusa" -> "gtneverreset.beyond_the_stars.star.siriusa";
+            // #tr gtneverreset.beyond_the_stars.star.arcturus
+            // # Arcturus
+            // # zh_CN 大角星
+            case "star:arcturus" -> "gtneverreset.beyond_the_stars.star.arcturus";
+            // #tr gtneverreset.beyond_the_stars.star.neutronstar
+            // # Neutron Star (Arcturus Remnant)
+            // # zh_CN 中子星（大角星遗迹）
+            case "star:neutronstar" -> "gtneverreset.beyond_the_stars.star.neutronstar";
+            // #tr gtneverreset.beyond_the_stars.star.siriusb
+            // # Sirius B
+            // # zh_CN 天狼星 B
+            case "star:siriusb" -> "gtneverreset.beyond_the_stars.star.siriusb";
+            // #tr gtneverreset.beyond_the_stars.star.magnetar
+            // # SGR 1806-20 (Magnetar)
+            // # zh_CN SGR 1806-20（磁星）
+            case "star:magnetar" -> "gtneverreset.beyond_the_stars.star.magnetar";
+            // #tr gtneverreset.beyond_the_stars.star.triangulum
+            // # Triangulum (M33)
+            // # zh_CN 三角座星系（M33）
+            case "star:triangulum" -> "gtneverreset.beyond_the_stars.star.triangulum";
+            // #tr gtneverreset.beyond_the_stars.star.milkyway
+            // # Milky Way
+            // # zh_CN 银河系
+            case "star:milkyway" -> "gtneverreset.beyond_the_stars.star.milkyway";
+            // #tr gtneverreset.beyond_the_stars.star.attractor
+            // # The Great Attractor
+            // # zh_CN 巨引源
+            case "star:attractor" -> "gtneverreset.beyond_the_stars.star.attractor";
+            // #tr gtneverreset.beyond_the_stars.star.planets7
+            // # Triangulum: 3 planets
+            // # zh_CN 三角座星系：3 颗行星
+            case "star:planets7" -> "gtneverreset.beyond_the_stars.star.planets7";
+            // #tr gtneverreset.beyond_the_stars.star.planets8
+            // # Milky Way: 6 planets
+            // # zh_CN 银河系：6 颗行星
+            case "star:planets8" -> "gtneverreset.beyond_the_stars.star.planets8";
+            // #tr gtneverreset.beyond_the_stars.star.planets9
+            // # Great Attractor: 9 planets
+            // # zh_CN 巨引源：9 颗行星
+            case "star:planets9" -> "gtneverreset.beyond_the_stars.star.planets9";
+            default -> name;
+        };
+    }
+
     /** Product per cycle at p = 1 and Y = r = 1 (T4: 0, it is 3.6864 × HSM fed; T5: per batch). */
     public double productBase() {
         return tier.productBase;

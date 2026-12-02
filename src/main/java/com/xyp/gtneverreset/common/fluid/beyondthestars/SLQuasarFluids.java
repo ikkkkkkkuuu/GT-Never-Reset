@@ -30,7 +30,13 @@ public final class SLQuasarFluids {
     private SLQuasarFluids() {}
 
     public static void register() {
+        // #tr fluid.btsergomatter
+        // # Ergomatter
+        // # zh_CN 能层物质
         ergomatter = liquid("btsergomatter", "Ergomatter", 63, 210, 180, 0);
+        // #tr fluid.btssuperdenseergomatter
+        // # Superdense Ergomatter
+        // # zh_CN 超致密能层物质
         superdenseErgomatter = liquid("btssuperdenseergomatter", "Superdense Ergomatter", 31, 143, 128, 0);
     }
 

@@ -11,8 +11,8 @@ import net.minecraftforge.fluids.FluidStack;
  * whose arguments are literals or, with a {@link #KEY} prefix, lang keys translated too. So every new player-facing
  * word goes through {@code en_US.lang} although the row is decided on the server, and a translated client shows its
  * own language. A fluid goes as its registry name ({@link #fluid}, QA-A27) and the client names it; item names are
- * sent already localised (the server's {@code getLocalizedName}), and the runtime sentences the scanner shares stay
- * English (spec Q6).
+ * sent as display text. GUI consumers resolve encoded runtime messages using the client language. Scanner and log
+ * consumers resolve them before emitting plain text.
  */
 public final class BTSText {
 

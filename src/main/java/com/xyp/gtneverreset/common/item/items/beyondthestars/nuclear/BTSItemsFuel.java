@@ -152,6 +152,7 @@ public final class BTSItemsFuel {
         // #tr item.gtneverreset.beyond_the_stars.plutoniumDioxide.tooltip
         // # PuO₂
         // # zh_CN PuO₂
+        // # zh_CN PuO₂
         plutoniumDioxide = BTSItems.define("plutoniumDioxide");
 
         // #tr item.gtneverreset.beyond_the_stars.moxPowder.name
@@ -164,6 +165,7 @@ public final class BTSItemsFuel {
         // # zh_CN 二氧化钍粉
         // #tr item.gtneverreset.beyond_the_stars.thoriumDioxidePowder.tooltip
         // # ThO₂
+        // # zh_CN ThO₂
         // # zh_CN ThO₂
         thoriumDioxidePowder = BTSItems.define("thoriumDioxidePowder");
 

@@ -313,7 +313,10 @@ public abstract class BTSControllerGui<T extends MTEMultiBlockBase> extends MTEM
             syncManager.syncValue("startupCheck", startup);
             list = new ListWidget<>().crossAxisAlignment(Alignment.CrossAxis.START)
                 .child(
-                    IKey.lang("GT5U.multiblock.startup")
+                    // #tr gtneverreset.beyond_the_stars.gui.kit.startup
+                    // # Starting up...
+                    // # zh_CN 正在启动……
+                    IKey.lang("gtneverreset.beyond_the_stars.gui.kit.startup")
                         .color(Color.WHITE.main)
                         .asWidget()
                         .textAlign(Alignment.CenterLeft)
