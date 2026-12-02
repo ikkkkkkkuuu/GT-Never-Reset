@@ -8,6 +8,7 @@ import net.minecraft.util.StatCollector;
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
+import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicatorController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
@@ -212,6 +213,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.MegaElectricBlastFurnace.id,
                 "gtneverreset.mega_electric_blast_furnace",
                 StatCollector.translateToLocal("gtnr.machine.mega_electric_blast_furnace.name")));
+        // #tr gtnr.machine.cross_recipe_element_replicator.name
+        // # Cross-Recipe Element Replicator
+        // # zh_CN 跨配方元素复制机
+        register(
+            GTNRItemList.CrossRecipeElementReplicator,
+            new CrossRecipeElementReplicatorController(
+                GTNRMachineID.CrossRecipeElementReplicator.id,
+                "gtneverreset.cross_recipe_element_replicator",
+                StatCollector.translateToLocal("gtnr.machine.cross_recipe_element_replicator.name")));
     }
 
     private static void registerSatellites() {

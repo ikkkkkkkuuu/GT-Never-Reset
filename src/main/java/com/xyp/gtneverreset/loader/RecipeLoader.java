@@ -9,6 +9,7 @@ import com.xyp.gtneverreset.common.recipe.gregtech.BenderRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.BlastFurnaceRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.ExtruderRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.LargeChemicalReactorRecipes;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.DisassemblerRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.LightningProcessorRecipes;
@@ -71,6 +72,7 @@ public final class RecipeLoader implements IContentLoader {
     }
 
     public static void registerLateRecipes() {
+        if (GTNRItemList.CrossRecipeElementReplicator.hasBeenSet()) CrossRecipeElementReplicatorRecipes.register();
         BenderRecipes.registerImplosionRecipes();
         ExtruderRecipes.register();
         OreProcessingRecipes.registerExternalRecipes();
