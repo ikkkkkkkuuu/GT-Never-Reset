@@ -30,6 +30,7 @@ import com.xyp.gtneverreset.common.me.routing.recipe.RecipeFit;
 import com.xyp.gtneverreset.common.me.routing.recipe.RecipeMaps;
 
 import appeng.api.util.IInterfaceViewable;
+import appeng.parts.p2p.PartP2PInterface;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.interfaces.tileentity.RecipeMapWorkable;
@@ -57,6 +58,60 @@ public final class ProviderScorer {
         ProviderScore s = new ProviderScore(view);
         readIdentity(s, view);
         countSlots(s, view, patterns, pattern, output);
+        if (view instanceof PartP2PInterface && !contents.isCraftingPattern()) {
+            scoreTunnel(s, wanted, nonConsumables, pattern, contents);
+        } else {
+            scoreMachine(s, wanted, nonConsumables, pattern, contents);
+        }
+        return s;
+    }
+
+    private static void scoreTunnel(ProviderScore score, RecipeMap<?> wanted, List<ItemStack> nonConsumables,
+        ItemStack pattern, PatternContents contents) {
+        List<IInterfaceViewable> endpoints = new ArrayList<>();
+        endpoints.add(score.view);
+        for (IInterfaceViewable output : ProviderCompat.p2pOutputsOf(score.view)) {
+            var node = ProviderCompat.node(output);
+            if (node != null && node.isActive()) endpoints.add(output);
+        }
+        boolean allFit = true;
+        for (IInterfaceViewable endpoint : endpoints) {
+            if (MachineLocator.deliveryTargets(endpoint)
+                .isEmpty()) continue;
+            ProviderScore member = new ProviderScore(endpoint);
+            member.name = score.name;
+            member.suffix = score.suffix;
+            scoreMachine(member, wanted, nonConsumables, pattern, contents);
+            allFit &= member.has(ProviderScore.SETUP_FITS);
+            score.machineSeen |= member.machineSeen;
+            score.feedsUnformedMultiblock |= member.feedsUnformedMultiblock;
+            score.hasSpareSetup |= member.hasSpareSetup;
+            if (member.has(ProviderScore.RECIPE_MATCH) && !score.has(ProviderScore.RECIPE_MATCH)) {
+                score.primaryMachine = member.primaryMachine;
+                score.matchedMap = member.matchedMap;
+                score.setupItems.addAll(member.setupItems);
+            }
+            score.flags |= member.flags & (ProviderScore.RECIPE_MATCH | ProviderScore.OTHER_MODE);
+            if (member.has(ProviderScore.SETUP_CONFLICTS)
+                || !member.has(ProviderScore.RECIPE_MATCH) && (member.machineSeen || member.feedsUnformedMultiblock)) {
+                score.flags |= ProviderScore.SETUP_CONFLICTS;
+                if (score.reason.isEmpty())
+                    score.reason = member.reason.isEmpty() ? incompatibleTunnel() : member.reason;
+            }
+        }
+        if (allFit && score.has(ProviderScore.RECIPE_MATCH)) score.flags |= ProviderScore.SETUP_FITS;
+    }
+
+    private static String incompatibleTunnel() {
+        // #tr gtnr.terminal.routing.p2p.incompatible
+        // # A connected interface P2P endpoint cannot run this pattern.
+        // # zh_CN 接口 P2P 隧道中有端点无法运行此样板。
+        return MachineLimits.Reason.ours(new ChatComponentTranslation("gtnr.terminal.routing.p2p.incompatible")).wire;
+    }
+
+    private static void scoreMachine(ProviderScore s, RecipeMap<?> wanted, List<ItemStack> nonConsumables,
+        ItemStack pattern, PatternContents contents) {
+        IInterfaceViewable view = s.view;
         if (contents.isCraftingPattern()) {
             // Crafting pattern: AE2 itself knows which providers craft (interface next to a molecular assembler,
             // GT Large Molecular Assembler).
@@ -70,7 +125,7 @@ public final class ProviderScorer {
                     }
                 }
             }
-            return s;
+            return;
         }
         MachineModes modes = MachineLocator.recipeMapsFed(view);
         RecipeMap<?> chamberMap = assignedChamberPool(view, modes);
@@ -78,14 +133,14 @@ public final class ProviderScorer {
         if (modes.isEmpty()) {
             s.feedsUnformedMultiblock = MachineLocator.feedsUnformedMultiblock(view);
             s.machineSeen = s.chamberPoolRestricted;
-            return s;
+            return;
         }
         s.machineSeen = true;
         if (chamberMap != null) {
             // The cooling shortcut looks up a different output but still routes the original pattern.
             RecipeMap<?> patternMap = wanted != null ? wanted
                 : PatternRecipeMap.resolve(PatternRecipeMap.name(pattern));
-            if (patternMap != null && patternMap != chamberMap) return s;
+            if (patternMap != null && patternMap != chamberMap) return;
             Set<RecipeMap<?>> selected = Set.of(chamberMap);
             modes.current.retainAll(selected);
             modes.otherModes.retainAll(selected);
@@ -124,7 +179,6 @@ public final class ProviderScorer {
         scoreAssemblyLineResearch(s, modes, wanted, contents);
         scoreLimits(s, modes, contents, machine);
         s.primaryMachine = primaryMachine(modes.machines, s.matchedMap);
-        return s;
     }
 
     private static RecipeMap<?> assignedChamberPool(IInterfaceViewable view, MachineModes modes) {

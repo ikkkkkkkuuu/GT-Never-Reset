@@ -23,6 +23,7 @@ import com.xyp.gtneverreset.common.me.routing.recipe.SkippedCooling;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.util.IInterfaceViewable;
+import appeng.parts.p2p.PartP2PInterface;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
@@ -69,6 +70,7 @@ public final class RecipeRoutingSearch {
                 var cooled = ProviderScorer.score(provider, inventory, null, setup, pattern, output, shortcut);
                 if (cooled.has(ProviderScore.SETUP_FITS)) return true;
             }
+            if (provider instanceof PartP2PInterface && (row.flags() & ProviderScore.SETUP_FITS) != 0) return false;
             return !checked.has(ProviderScore.SETUP_CONFLICTS) && (checked.has(ProviderScore.RECIPE_MATCH)
                 || !checked.machineSeen && (row.flags() & (ProviderScore.REMEMBERED | ProviderScore.BY_NAME)) != 0);
         } catch (RuntimeException | LinkageError failure) {
@@ -131,10 +133,19 @@ public final class RecipeRoutingSearch {
                 for (int slot : score.sameOutputSlots) {
                     if (conflicts.size() >= MAX_ROWS) break;
                     ItemStack existing = patterns.getStackInSlot(slot);
-                    if (existing != null)
-                        conflicts.add(new Conflict(score.view, slot, existing.copy(), score.name, score.icon));
+                    if (existing != null) conflicts.add(
+                        new Conflict(
+                            score.view,
+                            slot,
+                            existing.copy(),
+                            score.name,
+                            score.icon,
+                            Patterns.sameEncodedPattern(pattern, existing)));
                 }
             }
+            conflicts.sort(
+                Comparator.comparing(Conflict::samePattern)
+                    .reversed());
             int checked = scored.size();
             boolean unformed = scored.stream()
                 .anyMatch(score -> score.feedsUnformedMultiblock);
@@ -250,7 +261,8 @@ public final class RecipeRoutingSearch {
         int freeSlots, boolean takesCard, boolean available, boolean full, int flags, String reason,
         List<ItemStack> setup, int dimension, int x, int y, int z) {}
 
-    public record Conflict(IInterfaceViewable provider, int slot, ItemStack pattern, String name, ItemStack icon) {}
+    public record Conflict(IInterfaceViewable provider, int slot, ItemStack pattern, String name, ItemStack icon,
+        boolean samePattern) {}
 
     public record Result(String pool, String preferenceKey, List<Row> rows, List<Conflict> conflicts, boolean truncated,
         boolean unformed, int providers) {}

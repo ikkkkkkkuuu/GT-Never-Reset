@@ -25,13 +25,23 @@ final class PatternRoutingText {
             // # zh_CN ⚠ 已存在：%s
             case "patternrouter.conflict.title.short" -> I18n
                 .format("gtnr.terminal.routing.panel.conflict.title.short", args);
+            // #tr gtnr.terminal.routing.panel.conflict.duplicate
+            // # Duplicate pattern
+            // # zh_CN 重复样板
+            case "patternrouter.conflict.duplicate" -> I18n
+                .format("gtnr.terminal.routing.panel.conflict.duplicate", args);
+            // #tr gtnr.terminal.routing.panel.conflict.alternative
+            // # Different recipe, same output
+            // # zh_CN 同产物的其他配方
+            case "patternrouter.conflict.alternative" -> I18n
+                .format("gtnr.terminal.routing.panel.conflict.alternative", args);
             // #tr gtnr.terminal.routing.panel.dupes.ask
-            // # This pattern is already in %s place(s). Move the duplicates into your inventory?
-            // # zh_CN 此样板已存在 %s 处。将重复的样板移到背包？
+            // # Move the %s listed duplicate patterns to your inventory after uploading?
+            // # zh_CN 上传后取回列表中的%s个重复样板？
             case "patternrouter.dupes.ask" -> I18n.format("gtnr.terminal.routing.panel.dupes.ask", args);
             // #tr gtnr.terminal.routing.panel.dupes.hint
-            // # No: keep them (to run the recipe in parallel). Esc: cancel.
-            // # zh_CN 否：保留（并行运行配方）。Esc：取消。
+            // # No: keep the patterns. Esc: cancel.
+            // # zh_CN 否：保留样板。Esc：取消。
             case "patternrouter.dupes.hint" -> I18n.format("gtnr.terminal.routing.panel.dupes.hint", args);
             // #tr gtnr.terminal.routing.panel.dupes.no
             // # No
@@ -80,20 +90,24 @@ final class PatternRoutingText {
             // # zh_CN 列表已过期，正在刷新
             case "patternrouter.result.gone" -> I18n.format("gtnr.terminal.routing.panel.result.gone", args);
             // #tr gtnr.terminal.routing.panel.result.invfull
-            // # Inventory full — pattern not extracted
-            // # zh_CN 背包已满，样板未取出
+            // # Could not fully retrieve the pattern. Check the slot and your inventory space.
+            // # zh_CN 未能完整取回样板，请检查接口槽位和背包空间。
             case "patternrouter.result.invfull" -> I18n.format("gtnr.terminal.routing.panel.result.invfull", args);
             // #tr gtnr.terminal.routing.panel.result.ok
             // # Uploaded: %s
             // # zh_CN 已上传：%s
             case "patternrouter.result.ok" -> I18n.format("gtnr.terminal.routing.panel.result.ok", args);
+            // #tr gtnr.terminal.routing.panel.result.partial
+            // # Uploaded to %s. Some duplicates could not be extracted.
+            // # zh_CN 已上传到 %s，部分重复样板未能取回。
+            case "patternrouter.result.partial" -> I18n.format("gtnr.terminal.routing.panel.result.partial", args);
             // #tr gtnr.terminal.routing.panel.search.hint
             // # Search…
             // # zh_CN 搜索…
             case "patternrouter.search.hint" -> I18n.format("gtnr.terminal.routing.panel.search.hint", args);
             // #tr gtnr.terminal.routing.panel.status.busy
-            // # Removing duplicates, wait a moment…
-            // # zh_CN 正在移除重复样板，请稍候…
+            // # Waiting for the last action to finish…
+            // # zh_CN 正在等待上一次操作完成…
             case "patternrouter.status.busy" -> I18n.format("gtnr.terminal.routing.panel.status.busy", args);
             // #tr gtnr.terminal.routing.panel.status.extracting
             // # Extracting…
