@@ -119,9 +119,7 @@ public final class PlayerHeadCache {
 
     private void release(Head head) {
         if (head.location != null) {
-            Minecraft.getMinecraft()
-                .getTextureManager()
-                .deleteTexture(head.location);
+            DynamicIconTextures.release(head.location);
         }
         head.location = null;
         head.texture = null;

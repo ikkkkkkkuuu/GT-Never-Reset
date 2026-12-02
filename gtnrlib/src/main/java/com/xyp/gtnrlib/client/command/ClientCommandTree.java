@@ -50,11 +50,24 @@ public final class ClientCommandTree {
         }
     }
 
-    /** Supplements the login tree after permissions change, preserving detailed command definitions. */
+    /** Builds the server view from the latest permitted names and any available detailed definitions. */
+    public static CommandDispatcher<ISuggestionProvider> refreshServer(CommandDispatcher<ISuggestionProvider> login,
+        Suggestions commands) {
+        var active = new CommandDispatcher<ISuggestionProvider>();
+        for (Suggestion suggestion : commands.getList()) {
+            var definition = login.getRoot()
+                .getChild(serverName(suggestion));
+            if (definition != null) active.getRoot()
+                .addChild(definition);
+        }
+        mergeServer(active, commands);
+        return active;
+    }
+
+    /** Adds fallback definitions for server names without detailed syntax. */
     public static void mergeServer(CommandDispatcher<ISuggestionProvider> dispatcher, Suggestions commands) {
         for (Suggestion suggestion : commands.getList()) {
-            String name = suggestion.getText();
-            if (name.startsWith("/")) name = name.substring(1);
+            String name = serverName(suggestion);
             if (name.isEmpty() || dispatcher.getRoot()
                 .getChild(name) != null) continue;
             dispatcher.register(
@@ -64,5 +77,10 @@ public final class ClientCommandTree {
                             .<ISuggestionProvider, String>argument("params", StringArgumentType.greedyString())
                             .suggests(SuggestionProviders.ASK_SERVER)));
         }
+    }
+
+    private static String serverName(Suggestion suggestion) {
+        String name = suggestion.getText();
+        return name.startsWith("/") ? name.substring(1) : name;
     }
 }

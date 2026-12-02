@@ -175,8 +175,7 @@ public final class MachineLimits {
         static Reason power(long need, long voltage, long amps) {
             IChatComponent c = new ChatComponentTranslation(
                 // #tr gtnr.terminal.routing.power
-                // # Insufficient power. The recipe needs %s EU/t (%s), and the machine supplies %s EU/packet (%s) × %s
-                // A.
+                // # Insufficient power. Recipe needs %s EU/t (%s). Machine supplies %s EU/packet (%s) × %s A.
                 // # zh_CN 功率不足。配方需要 %s EU/t（%s），机器提供 %s EU/包（%s）× %s A。
                 "gtnr.terminal.routing.power",
                 num(need),

@@ -1,7 +1,7 @@
 package com.xyp.gtnrlib.command.tree;
 
-import java.util.HashSet;
-import java.util.List;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -57,11 +57,25 @@ public final class CommandTreeService {
     static RootCommandNode<ISuggestionProvider> createTree(Map<String, ICommand> commandMap, ICommandSender sender) {
         CommandDispatcher<CommandSource> dispatcher = new CommandDispatcher<>();
 
-        // Deduplicate: commandMap contains both primary names and aliases pointing to the same ICommand
-        Set<ICommand> seen = new HashSet<ICommand>();
-        for (ICommand command : commandMap.values()) {
-            if (seen.add(command) && command.canCommandSenderUseCommand(sender)) {
-                registerCommand(dispatcher, command);
+        Map<ICommand, LiteralCommandNode<CommandSource>> nodes = new IdentityHashMap<>();
+        Set<ICommand> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (var entry : commandMap.entrySet()) {
+            ICommand command = entry.getValue();
+            if (!seen.add(command) || !command.canCommandSenderUseCommand(sender)) continue;
+            String primary = command.getCommandName();
+            String name = commandMap.get(primary) == command ? primary : entry.getKey();
+            var node = commandNode(command, name);
+            dispatcher.getRoot()
+                .addChild(node);
+            nodes.put(command, node);
+        }
+        for (var entry : commandMap.entrySet()) {
+            var target = nodes.get(entry.getValue());
+            if (target != null && !entry.getKey()
+                .equals(target.getName())) {
+                dispatcher.register(
+                    LiteralArgumentBuilder.<CommandSource>literal(entry.getKey())
+                        .redirect(target));
             }
         }
 
@@ -75,31 +89,21 @@ public final class CommandTreeService {
         return clientRoot;
     }
 
-    @SuppressWarnings("unchecked")
-    private static void registerCommand(CommandDispatcher<CommandSource> dispatcher, ICommand command) {
-        LiteralCommandNode<CommandSource> node;
-        if (CommandTreeDefinitions.hasCompatFor(command.getClass())) {
-            node = CommandTreeDefinitions.getCompatCommand(command.getClass());
-        } else {
-            node = LiteralArgumentBuilder.<CommandSource>literal(command.getCommandName())
+    private static LiteralCommandNode<CommandSource> commandNode(ICommand command, String name) {
+        var definition = CommandTreeDefinitions.getCompatCommand(command.getClass());
+        if (definition == null) {
+            return LiteralArgumentBuilder.<CommandSource>literal(name)
                 .then(
                     RequiredArgumentBuilder.<CommandSource, String>argument("params", StringArgumentType.greedyString())
                         .suggests((context, suggestions) -> suggestions.buildFuture()))
                 .build();
         }
-
-        dispatcher.getRoot()
-            .addChild(node);
-        List<?> aliases = command.getCommandAliases();
-        if (aliases != null) {
-            for (Object aliasObj : aliases) {
-                String alias = (String) aliasObj;
-                if (!alias.equals(command.getCommandName())) {
-                    dispatcher.register(
-                        LiteralArgumentBuilder.<CommandSource>literal(alias)
-                            .redirect(node));
-                }
-            }
-        }
+        if (definition.getName()
+            .equals(name)) return definition;
+        var renamed = LiteralArgumentBuilder.<CommandSource>literal(name)
+            .requires(definition.getRequirement())
+            .executes(definition.getCommand());
+        for (var child : definition.getChildren()) renamed.then(child);
+        return renamed.build();
     }
 }

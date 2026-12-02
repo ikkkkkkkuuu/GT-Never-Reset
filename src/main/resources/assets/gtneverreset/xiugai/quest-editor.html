@@ -4012,6 +4012,15 @@ function applyRawJSON() {
 // ===========================================================
 // NBT JSON Key Stripping
 // ===========================================================
+// BQ saves UUID halves as signed NBT longs, which lose precision when parsed as JS numbers.
+function parseQuestJSON(text) {
+  const stringsOrIntegerFields = /("(?:[^"\\]|\\.)*")([ \t\r\n]*:[ \t\r\n]*)(-?(?:0|[1-9][0-9]*))(?=[ \t\r\n]*[,}])|"(?:[^"\\]|\\.)*"/g;
+  const uuidHalf = /^(?:quest|questLine)ID(?:High|Low)(?::4)?$/;
+  return JSON.parse(text.replace(stringsOrIntegerFields, (match, key, separator, integer) =>
+    key && uuidHalf.test(JSON.parse(key)) ? key + separator + JSON.stringify(integer) : match
+  ));
+}
+
 // BQ uses NBT-typed keys like "name:8", "tasks:9", "properties:10"
 // This strips the type suffixes recursively so we can use normal key access
 function stripNbtKeys(obj) {
@@ -4112,7 +4121,7 @@ async function processFiles(fileList) {
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
-          const data = JSON.parse(e.target.result);
+          const data = parseQuestJSON(e.target.result);
           jsonFiles.push({ name: file.name, path: filePath, data });
         } catch (err) {
           appendImportLog(logf('import.log.skippedFile', file.name + ' (parse error)'), 'warn');
@@ -4259,8 +4268,7 @@ function doImport() {
   if (!text) return;
   clearImportLog();
   try {
-    const raw = JSON.parse(text);
-    const data = stripNbtKeys(raw);
+    const data = stripNbtKeys(parseQuestJSON(text));
 
     if (data.questDatabase) {
       importFromParsedData(data);

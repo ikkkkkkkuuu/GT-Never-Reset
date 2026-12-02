@@ -20,6 +20,7 @@ import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.ForgeEventFactory;
 
+import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.gtnewhorizon.structurelib.alignment.IAlignment;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.packet.NetWorkHandler;
@@ -40,6 +41,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.threads.RunnableMachineUpdate;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 public final class ProjectorBuilder {
 
@@ -379,44 +381,49 @@ public final class ProjectorBuilder {
             if (updates != null) updates.hold(deployment.bandAt(cell.x, cell.z, bands), cell.x, cell.y, cell.z);
             if (ProjectorBlockRemoval.protectedTile(world.getTileEntity(cell.x, cell.y, cell.z)))
                 return Outcome.OCCUPIED;
-            if (state == State.OBSTACLE) {
-                var removal = removeObstacle();
-                if (removal != ProjectorBlockRemoval.Result.REMOVED) return switch (removal) {
-                    case OCCUPIED -> Outcome.OCCUPIED;
-                    case DENIED -> Outcome.DENIED;
-                    default -> Outcome.FAILED;
-                };
-            }
-            if (!world.canPlaceEntityOnSide(
-                cell.block,
-                cell.x,
-                cell.y,
-                cell.z,
-                false,
-                ForgeDirection.UP.ordinal(),
-                null,
-                cell.item)) return Outcome.OBSTRUCTED;
-            return placeWithSnapshot();
+            return placeWithSnapshot(state == State.OBSTACLE);
         }
 
-        private Outcome placeWithSnapshot() {
+        private Outcome placeWithSnapshot(boolean clearObstacle) {
             if (world.captureBlockSnapshots || world.restoringBlockSnapshots) return Outcome.FAILED;
             int start = world.capturedBlockSnapshots.size();
             List<BlockSnapshot> changes = new ArrayList<>();
+            List<ItemStack> drops = new ArrayList<>();
             boolean accepted = false;
             try {
-                boolean success;
                 world.captureBlockSnapshots = true;
                 try {
-                    success = putBlock();
+                    if (clearObstacle) {
+                        var result = ProjectorBlockRemoval
+                            .remove(player, cell.x, cell.y, cell.z, true, null, drops::add);
+                        if (result != ProjectorBlockRemoval.Result.REMOVED) return switch (result) {
+                            case OCCUPIED -> Outcome.OCCUPIED;
+                            case DENIED -> Outcome.DENIED;
+                            default -> Outcome.FAILED;
+                        };
+                    }
+                    if (!world.canPlaceEntityOnSide(
+                        cell.block,
+                        cell.x,
+                        cell.y,
+                        cell.z,
+                        false,
+                        ForgeDirection.UP.ordinal(),
+                        null,
+                        cell.item) || !putBlock()) return Outcome.OBSTRUCTED;
                 } finally {
                     world.captureBlockSnapshots = false;
                     List<BlockSnapshot> captured = world.capturedBlockSnapshots
                         .subList(start, world.capturedBlockSnapshots.size());
                     changes.addAll(captured);
                     captured.clear();
+                    if (changes.size() > 1) {
+                        var positions = new LongOpenHashSet();
+                        // The first snapshot at each position is its state before any removal or placement.
+                        changes.removeIf(change -> !positions.add(CoordinatePacker.pack(change.x, change.y, change.z)));
+                    }
                 }
-                if (!success || changes.isEmpty()) return Outcome.OBSTRUCTED;
+                if (changes.isEmpty()) return Outcome.OBSTRUCTED;
                 boolean cancelled = changes.size()
                     == 1 ? ForgeEventFactory.onPlayerBlockPlace(player, changes.get(0), ForgeDirection.UP)
                         .isCanceled()
@@ -428,6 +435,8 @@ public final class ProjectorBuilder {
                     materials.placed(cell.x, cell.y, cell.z, cell.item);
                 record.recordPlaced(world, cell.x, cell.y, cell.z, cell.item);
                 placed++;
+                if (clearObstacle) cleared++;
+                drops.forEach(this::give);
                 for (BlockSnapshot change : changes) {
                     Block current = world.getBlock(change.x, change.y, change.z);
                     int meta = world.getBlockMetadata(change.x, change.y, change.z);
@@ -450,7 +459,7 @@ public final class ProjectorBuilder {
                             .restore(true, false);
                     } finally {
                         world.restoringBlockSnapshots = false;
-                        world.markBlockForUpdate(cell.x, cell.y, cell.z);
+                        for (BlockSnapshot change : changes) world.markBlockForUpdate(change.x, change.y, change.z);
                     }
                 }
             }

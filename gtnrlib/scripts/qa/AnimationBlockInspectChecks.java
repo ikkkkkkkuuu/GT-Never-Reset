@@ -25,6 +25,7 @@ import org.lwjgl.opengl.GL11;
 import com.xyp.gtnrlib.client.animation.FirstPersonItemActions;
 import com.xyp.gtnrlib.client.animation.HmiFirstPerson;
 import com.xyp.gtnrlib.client.input.KeyBindingLookup;
+import com.xyp.gtnrlib.client.input.KeyBuffer;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.gameevent.InputEvent;
@@ -132,6 +133,7 @@ final class AnimationBlockInspectChecks {
             qa.require(!actions.playing(INSPECT), "the default key no longer starts inspection after rebinding");
             press(key);
             qa.require(actions.playing(INSPECT), "the rebound key uses the generic inspection on a second block item");
+            verifyFallbackHold(qa, mc, key);
         } finally {
             key.setKeyCode(Keyboard.KEY_I);
             KeyBinding.resetKeyBindingArrayAndHash();
@@ -144,6 +146,57 @@ final class AnimationBlockInspectChecks {
             player.ticksExisted = tick;
             hmi.detach();
         }
+    }
+
+    private static void verifyFallbackHold(AnimationClientChecks qa, Minecraft mc, KeyBinding key) throws Exception {
+        var stick = new ItemStack(Items.stick);
+        qa.equip(mc, stick);
+        qa.tickPlayer();
+        int rebound = key.getKeyCode();
+        boolean oldI = Keyboard.isKeyDown(Keyboard.KEY_I), oldJ = Keyboard.isKeyDown(Keyboard.KEY_J);
+        try {
+            KeyBinding.setKeyBindState(Keyboard.KEY_I, true);
+            KeyBuffer.set(Keyboard.KEY_I, true);
+            qa.require(Keyboard.isKeyDown(Keyboard.KEY_I), "the fixture supplies raw I input");
+            checkFallbackHold(qa, mc, stick, false, "raw I cannot hold the HMI inspection after rebinding");
+
+            KeyBinding.setKeyBindState(Keyboard.KEY_J, true);
+            KeyBuffer.set(Keyboard.KEY_J, true);
+            qa.require(Keyboard.isKeyDown(Keyboard.KEY_J), "the fixture supplies raw J input");
+            checkFallbackHold(qa, mc, stick, false, "raw J cannot bypass the rebound HMI inspection key");
+
+            KeyBinding.setKeyBindState(rebound, true);
+            checkFallbackHold(qa, mc, stick, true, "holding the registered F14 binding sets the HMI inspect input");
+            qa.draw(mc, "ordinary-item-rebound-hold");
+            KeyBinding.setKeyBindState(rebound, false);
+            checkFallbackHold(qa, mc, stick, false, "releasing the F14 binding clears the HMI inspect input");
+        } finally {
+            KeyBinding.setKeyBindState(rebound, false);
+            KeyBinding.setKeyBindState(Keyboard.KEY_I, false);
+            KeyBinding.setKeyBindState(Keyboard.KEY_J, false);
+            KeyBuffer.set(Keyboard.KEY_I, oldI);
+            KeyBuffer.set(Keyboard.KEY_J, oldJ);
+        }
+    }
+
+    private static void checkFallbackHold(AnimationClientChecks qa, Minecraft mc, ItemStack stack, boolean expected,
+        String message) throws Exception {
+        mc.thePlayer.ticksExisted++;
+        var hmi = HmiFirstPerson.INSTANCE;
+        qa.require(hmi.sample(stack, 0, 0), "the HMI pose samples the ordinary item");
+        // The fixture also runs against the development JAR with relocated LuaJ descriptors.
+        var program = hmi.program();
+        Object frame = program.getClass()
+            .getField("frame")
+            .get(program);
+        Object value = frame.getClass()
+            .getMethod("get", String.class)
+            .invoke(frame, "inspect");
+        qa.require(
+            (boolean) value.getClass()
+                .getMethod("toboolean")
+                .invoke(value) == expected,
+            message);
     }
 
     private static void checkToss(AnimationClientChecks qa, Minecraft mc, int start, ArmProbe leftArm,

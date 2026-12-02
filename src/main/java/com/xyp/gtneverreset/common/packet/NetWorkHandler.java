@@ -1,9 +1,11 @@
 package com.xyp.gtneverreset.common.packet;
 
 import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ArrayBlockingQueue;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.WorldServer;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.config.ToolsConfig;
@@ -23,8 +25,11 @@ import cpw.mods.fml.relauncher.Side;
 public final class NetWorkHandler {
 
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(GTNeverReset.MODID);
-    private static final Queue<Runnable> SERVER_ACTIONS = new ConcurrentLinkedQueue<>();
+    private static final int MAX_QUEUED_ACTIONS = 1024;
+    private static final int MAX_ACTIONS_PER_TICK = 64;
+    private static final long ACTION_BUDGET_NANOS = 4_000_000L;
     private static final NetWorkHandler INSTANCE = new NetWorkHandler();
+    private static volatile ServerActions serverActions;
     private static int nextPacketId;
     private static boolean initialized;
 
@@ -196,26 +201,56 @@ public final class NetWorkHandler {
         CHANNEL.sendTo(packet, player);
     }
 
+    public static synchronized void startServer(MinecraftServer server) {
+        serverActions = new ServerActions(server, Thread.currentThread(), new ArrayBlockingQueue<>(MAX_QUEUED_ACTIONS));
+    }
+
+    public static synchronized void stopServer() {
+        ServerActions session = serverActions;
+        if (session != null && session.thread() == Thread.currentThread()) {
+            serverActions = null;
+            session.queue()
+                .clear();
+        }
+    }
+
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.START) return;
-        Runnable action;
-        while ((action = SERVER_ACTIONS.poll()) != null) action.run();
+        ServerActions session = serverActions;
+        if (session == null || session.thread() != Thread.currentThread()) return;
+        long start = System.nanoTime();
+        for (int processed = 0; processed < MAX_ACTIONS_PER_TICK && serverActions == session
+            && System.nanoTime() - start < ACTION_BUDGET_NANOS; processed++) {
+            Runnable action = session.queue()
+                .poll();
+            if (action == null) break;
+            action.run();
+        }
     }
 
     private static <T extends ServerboundPacket> void registerServerbound(Class<T> type) {
-        var payloadHandler = new PayloadHandler.Server<T>();
         IMessageHandler<T, IMessage> handler = (message, context) -> {
             if (message.isInvalid()) return null;
+            ServerActions session = serverActions;
             EntityPlayerMP player = context.getServerHandler().playerEntity;
-            var requestWorld = player.worldObj;
-            SERVER_ACTIONS.add(() -> {
-                if (!player.isDead && player.worldObj == requestWorld
-                    && player.playerNetServerHandler.netManager.isChannelOpen())
-                    payloadHandler.onMessage(message, context);
-            });
+            if (session == null || !(player.worldObj instanceof WorldServer requestWorld)
+                || requestWorld.func_73046_m() != session.server()) return null;
+            session.queue()
+                .offer(() -> {
+                    if (player.isDead || player.worldObj != requestWorld
+                        || player.playerNetServerHandler == null
+                        || !player.playerNetServerHandler.netManager.isChannelOpen()) return;
+                    try {
+                        message.handleServer(player);
+                    } catch (RuntimeException | LinkageError failure) {
+                        GTNeverReset.LOG.warn("could not handle serverbound packet {}", type.getSimpleName(), failure);
+                    }
+                });
             return null;
         };
         CHANNEL.registerMessage(handler, type, nextPacketId++, Side.SERVER);
     }
+
+    private record ServerActions(MinecraftServer server, Thread thread, Queue<Runnable> queue) {}
 }

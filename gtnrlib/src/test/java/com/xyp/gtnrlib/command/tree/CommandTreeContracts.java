@@ -15,6 +15,9 @@ import com.xyp.gtnrlib.command.brigadier.CommandDispatcher;
 import com.xyp.gtnrlib.command.brigadier.arguments.IntegerArgumentType;
 import com.xyp.gtnrlib.command.brigadier.builder.LiteralArgumentBuilder;
 import com.xyp.gtnrlib.command.brigadier.builder.RequiredArgumentBuilder;
+import com.xyp.gtnrlib.command.brigadier.context.StringRange;
+import com.xyp.gtnrlib.command.brigadier.suggestion.Suggestion;
+import com.xyp.gtnrlib.command.brigadier.suggestion.Suggestions;
 import com.xyp.gtnrlib.command.brigadier.tree.ArgumentCommandNode;
 import com.xyp.gtnrlib.command.brigadier.tree.RootCommandNode;
 import com.xyp.gtnrlib.command.commodore.CommodoreFileReader;
@@ -68,6 +71,47 @@ public final class CommandTreeContracts {
             visibleCopy.getChild("alias")
                 .getRedirect() == visibleCopy.getChild("visible"),
             "server alias round trip");
+        var login = new CommandDispatcher<ISuggestionProvider>(visibleCopy);
+        var refreshed = ClientCommandTree.refreshServer(login, names("/visible", "/alias", "/new"));
+        check(
+            refreshed.getRoot()
+                .getChild("visible") == visibleCopy.getChild("visible")
+                && refreshed.getRoot()
+                    .getChild("new") != null,
+            "server refresh retains detailed syntax and adds newly available names");
+        var revoked = ClientCommandTree.refreshServer(login, names("/new"));
+        check(
+            revoked.getRoot()
+                .getChild("visible") == null
+                && revoked.getRoot()
+                    .getChild("alias") == null,
+            "server refresh drops commands and aliases after permission is revoked");
+        check(
+            ClientCommandTree.refreshServer(login, names("/visible"))
+                .getRoot()
+                .getChild("visible") == visibleCopy.getChild("visible"),
+            "regranted commands recover their login definitions");
+
+        var conflicting = new TestCommand("other", true);
+        commands.put("alias", conflicting);
+        commands.put("other", conflicting);
+        commands.put("old-name", new TestCommand("other", true));
+        var registered = CommandTreeService.createTree(commands, null);
+        check(
+            registered.getChild("alias")
+                .getRedirect() == registered.getChild("other"),
+            "alias ownership follows the actual registration map");
+        check(
+            registered.getChild("old-name")
+                .getChild("params") != null,
+            "an old command still reachable by an alias keeps its syntax under that name");
+        commands.put("alias", new TestCommand("alias", true));
+        check(
+            CommandTreeService.createTree(commands, null)
+                .getChild("alias")
+                .getRedirect() == null,
+            "primary names cannot retain another command's stale redirect");
+
         var client = new CommandDispatcher<ISuggestionProvider>(visibleCopy);
         commands.put("local", new TestCommand("local", true));
         ClientCommandTree.merge(client, commands, null);
@@ -106,6 +150,15 @@ public final class CommandTreeContracts {
             }
         }
         System.out.println("Command tree parser, permissions, aliases and packet contracts passed");
+    }
+
+    private static Suggestions names(String... names) {
+        var range = StringRange.at(0);
+        return new Suggestions(
+            range,
+            java.util.Arrays.stream(names)
+                .map(name -> new Suggestion(range, name))
+                .toList());
     }
 
     private static void check(boolean condition, String message) {
