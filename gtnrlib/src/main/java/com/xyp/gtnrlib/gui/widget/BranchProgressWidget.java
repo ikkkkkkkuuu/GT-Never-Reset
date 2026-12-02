@@ -39,11 +39,13 @@ public final class BranchProgressWidget extends Widget<BranchProgressWidget> {
         for (int i = 1; i < sorted.length; i++) {
             if (sorted[i] == sorted[i - 1]) throw new IllegalArgumentException("Duplicate branch endpoint");
         }
-        if (targetX < sorted[0] || targetX > sorted[sorted.length - 1]
-            || sorted.length > 1 && (junctionY <= targetY || junctionY >= sourceY))
-            throw new IllegalArgumentException("Junction must lie between sources and target");
-        int originX = sorted[0] - TEXTURE_HEIGHT / 2;
-        int width = sorted[sorted.length - 1] - sorted[0] + TEXTURE_HEIGHT;
+        boolean straight = sorted.length == 1 && targetX == sorted[0];
+        if (!straight && (junctionY <= targetY || junctionY >= sourceY))
+            throw new IllegalArgumentException("Junction must lie between source and target rows");
+        int left = Math.min(targetX, sorted[0]);
+        int right = Math.max(targetX, sorted[sorted.length - 1]);
+        int originX = left - TEXTURE_HEIGHT / 2;
+        int width = right - left + TEXTURE_HEIGHT;
         this.targetX = targetX - originX;
         this.junctionY = junctionY - targetY;
         for (int i = 0; i < sorted.length; i++) sorted[i] -= originX;
@@ -113,12 +115,13 @@ public final class BranchProgressWidget extends Widget<BranchProgressWidget> {
         UITexture line = !filled ? emptyLine : complete && completedLine != null ? completedLine : fullLine;
         UITexture arrow = !filled ? emptyArrow : complete && completedArrow != null ? completedArrow : fullArrow;
         int bottom = getArea().height;
-        if (sourceXs.length == 1) {
+        if (sourceXs.length == 1 && sourceXs[0] == targetX) {
             drawTexture(context, theme, arrow, targetX, bottom, bottom, -90);
             return;
         }
-        int left = sourceXs[0] - LINE_LEADING_EXTENT;
-        int right = sourceXs[sourceXs.length - 1] + (filled ? FILLED_LINE_TRAILING_EXTENT : EMPTY_LINE_TRAILING_EXTENT);
+        int left = Math.min(targetX, sourceXs[0]) - LINE_LEADING_EXTENT;
+        int right = Math.max(targetX, sourceXs[sourceXs.length - 1])
+            + (filled ? FILLED_LINE_TRAILING_EXTENT : EMPTY_LINE_TRAILING_EXTENT);
         // Match the rotated shaft's visible bounds: three pixels empty, four pixels filled.
         drawTexture(context, theme, line, left, junctionY, right - left, 0);
         // Draw both incoming and outgoing strokes over the bar, opening its border at every junction.

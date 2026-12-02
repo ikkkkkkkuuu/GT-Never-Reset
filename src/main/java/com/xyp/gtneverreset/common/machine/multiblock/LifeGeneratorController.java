@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofChain;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static gregtech.api.enums.HatchElement.InputBus;
 import static gregtech.api.enums.HatchElement.Maintenance;
@@ -14,16 +16,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import net.minecraft.block.Block;
+import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.Item;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.IIcon;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
+import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnewhorizon.structurelib.alignment.IAlignmentLimits;
@@ -36,14 +41,17 @@ import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityLifeGeneratorCell
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.LifeGeneratorGui;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
+import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
-import gregtech.api.casing.Casings;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.HatchElement;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Textures;
+import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -53,8 +61,8 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.ErrorType;
 import gregtech.api.structure.error.StructureError;
+import gregtech.api.structure.error.StructureErrorRegistry;
 import gregtech.api.structure.error.StructureErrors;
-import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.common.blocks.ItemMachines;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
@@ -68,13 +76,17 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
 
     private static final String PIECE = "main";
     private static final String NBT_STATE = "lifeGenerator";
+    private static final int MODE_INPUT = 0;
+    private static final int MODE_RUN = 1;
+    private static final int MODE_OUTPUT = 2;
     private static final int HORIZONTAL_OFFSET = 13, VERTICAL_OFFSET = 1, DEPTH_OFFSET = 13;
     private static final int STEP_TICKS = 10;
-    private static final Casings CASING = Casings.SolidSteelMachineCasing;
+    private static final IIconContainer FLOWER_FRONT = new FlowerFront();
 
     private final BitSet seedPattern = new BitSet(LifeGeneratorBoard.AREA);
     private int[] ages = new int[LifeGeneratorBoard.AREA];
-    private int seedTier = -1;
+    private int roundTier = -1;
+    private int legacyReturnTier = -1;
     private int generation;
     private int stepTicks;
     private int invested;
@@ -82,12 +94,18 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
     private long round;
     private long pendingEnergy;
     private long lastRatedPower;
+    private long lastSettledEnergy;
+    private int lastSettledGeneration;
     private UUID pendingOwner;
     private boolean runningEnabled;
     private boolean cancelRequested;
+    private LifeGeneratorLineage lineage = LifeGeneratorLineage.EMPTY;
 
     private final boolean[] blocked = new boolean[LifeGeneratorBoard.AREA];
+    private int perimeterTier = -1;
     private int[] next = new int[LifeGeneratorBoard.AREA];
+    private LifeGeneratorFrame seedFrame = LifeGeneratorFrame.EMPTY;
+    private LifeGeneratorFrame liveFrame = LifeGeneratorFrame.EMPTY;
     private IStructureDefinition<LifeGeneratorController> structureDefinition;
     private Status status = Status.READY;
 
@@ -134,7 +152,8 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         if (structureDefinition == null) {
             structureDefinition = StructureDefinition.<LifeGeneratorController>builder()
                 .addShape(PIECE, transpose(MultiblockStructureLoader.load("life_generator")))
-                .addElement('A', CASING.asElement())
+                .addElement('A', LifeGeneratorCasing.element())
+                .addElement('S', ofChain(ofBlock(Blocks.dirt, 0), ofBlock(Blocks.grass, 0)))
                 .addElement(
                     'B',
                     buildHatchAdder(LifeGeneratorController.class).atLeast(InputBus, OutputBus, Maintenance)
@@ -149,9 +168,9 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
                                     && machine.addInputBusToMachineList(tile, texture))
                                     || machine.addOutputBusToMachineList(tile, texture)
                                     || machine.addMaintenanceToMachineList(tile, texture))
-                        .casingIndex(CASING.getTextureId())
+                        .casingIndex(LifeGeneratorCasing.textureId(-1))
                         .hint(1)
-                        .buildAndChain(CASING.asElement()))
+                        .buildAndChain(LifeGeneratorCasing.element()))
                 .build();
         }
         return structureDefinition;
@@ -179,8 +198,21 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
 
     @Override
     public void checkMachine(IGregTechTileEntity tile, ItemStack stack, List<StructureError> errors) {
-        if (checkPiece(PIECE, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET, errors))
-            collectTooltipStructureRequirements(errors);
+        perimeterTier = -1;
+        if (!checkPiece(PIECE, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET, errors)) {
+            perimeterTier = -1;
+            return;
+        }
+        collectTooltipStructureRequirements(errors);
+        if (perimeterTier < 0) errors.add(StructureErrorRegistry.UNKNOWN_STRUCTURE_ERROR);
+        if (!errors.isEmpty()) {
+            perimeterTier = -1;
+            return;
+        }
+        int texture = getPerimeterTextureId();
+        for (var hatch : mInputBusses) hatch.updateTexture(texture);
+        for (var hatch : mOutputBusses) hatch.updateTexture(texture);
+        for (var hatch : mMaintenanceHatches) hatch.updateTexture(texture);
     }
 
     @Override
@@ -195,6 +227,10 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
             errors.add(StructureErrors.hatchCount(ErrorType.TOO_FEW, hatch, 0, 1));
     }
 
+    void setPerimeterTier(int tier) {
+        perimeterTier = tier;
+    }
+
     @Override
     public RecipeMap<?> getRecipeMap() {
         return null;
@@ -202,30 +238,52 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
 
     @Override
     protected void runMachine(IGregTechTileEntity tile, long tick) {
+        mProgresstime = 0;
         mMaxProgresstime = 0;
         flushEnergy(tile);
         if (pendingReturn > 0 && tick % STEP_TICKS == 0) flushReturns(tile);
-        if (cancelRequested || pendingEnergy > 0 || pendingReturn > 0 || !runningEnabled || !tile.isAllowedToWork())
-            return;
+        if (machineMode != MODE_RUN || cancelRequested
+            || pendingEnergy > 0
+            || pendingReturn > 0
+            || !runningEnabled
+            || !tile.isAllowedToWork()
+            || !LifeGeneratorFlowers.isAvailable()) return;
         if (seedPattern.isEmpty() || !arenaLoaded(tile)) return;
 
         if (round == 0) {
             if (tick % STEP_TICKS == 0 || status == Status.SETTLED) beginRound(tile);
         } else {
+            if (roundTier != perimeterTier) return;
             if (++stepTicks == STEP_TICKS) {
                 stepTicks = 0;
                 advanceRound(tile);
             }
             tile.markDirty();
         }
-        if (round != 0) mMaxProgresstime = 1;
+        if (round != 0) {
+            mProgresstime = stepTicks;
+            mMaxProgresstime = STEP_TICKS;
+        }
     }
 
-    public void capturePattern(EntityPlayer player) {
+    public void activateMode(EntityPlayer player, boolean enabled) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile == null || !tile.isServerSide()) return;
+        if (machineMode == MODE_RUN) {
+            setRunningEnabled(enabled);
+        } else if (enabled && machineMode == MODE_INPUT) {
+            capturePattern(player);
+        } else if (enabled && machineMode == MODE_OUTPUT) {
+            abortRound();
+        }
+    }
+
+    private void capturePattern(EntityPlayer player) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (tile == null || !tile.isServerSide()
             || !mMachine
             || !arenaLoaded(tile)
+            || !LifeGeneratorFlowers.isAvailable()
             || !(player instanceof EntityPlayerMP serverPlayer)
             || player.worldObj != tile.getWorld()) return;
         if (runningEnabled || round != 0 || pendingReturn > 0 || pendingEnergy > 0) {
@@ -236,17 +294,9 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         World world = tile.getWorld();
         int y = tile.getYCoord();
         BitSet capture = new BitSet(LifeGeneratorBoard.AREA);
-        int tier = -1;
         for (int cell = 0; cell < LifeGeneratorBoard.AREA; cell++) {
             if (cell == LifeGeneratorBoard.CENTER) continue;
-            int foundTier = casingTier(world, worldX(tile, cell), y, worldZ(tile, cell));
-            if (foundTier < 0) continue;
-            if (tier >= 0 && foundTier != tier) {
-                status = Status.MIXED;
-                return;
-            }
-            tier = foundTier;
-            capture.set(cell);
+            if (LifeGeneratorFlowers.isPlanted(world, worldX(tile, cell), y, worldZ(tile, cell))) capture.set(cell);
         }
         if (capture.isEmpty()) {
             status = Status.EMPTY;
@@ -265,27 +315,26 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
             }
         }
 
-        seedTier = tier;
         seedPattern.clear();
         for (int cell = capture.nextSetBit(0); cell >= 0; cell = capture.nextSetBit(cell + 1)) {
             int x = worldX(tile, cell);
             int z = worldZ(tile, cell);
-            if (casingTier(world, x, y, z) == tier && world.setBlockToAir(x, y, z)) {
+            if (LifeGeneratorFlowers.isPlanted(world, x, y, z) && world.setBlockToAir(x, y, z)) {
                 seedPattern.set(cell);
                 pendingReturn++;
             }
         }
-        if (seedPattern.isEmpty()) seedTier = -1;
+        seedFrame = LifeGeneratorFrame.seed(seedPattern);
         status = seedPattern.isEmpty() ? Status.EMPTY : Status.CAPTURED;
         generation = 0;
         flushReturns(tile);
         tile.markDirty();
     }
 
-    public void setRunningEnabled(boolean enabled) {
+    private void setRunningEnabled(boolean enabled) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (tile == null || !tile.isServerSide() || cancelRequested) return;
-        if (enabled && seedPattern.isEmpty()) {
+        if (enabled && (seedPattern.isEmpty() || !LifeGeneratorFlowers.isAvailable())) {
             status = Status.EMPTY;
             return;
         }
@@ -296,7 +345,7 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         tile.markDirty();
     }
 
-    public void abortRound() {
+    private void abortRound() {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (tile == null || !tile.isServerSide()) return;
         runningEnabled = false;
@@ -310,6 +359,7 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
     }
 
     private void beginRound(IGregTechTileEntity tile) {
+        if (perimeterTier < 0) return;
         World world = tile.getWorld();
         int y = tile.getYCoord();
         for (int cell = seedPattern.nextSetBit(0); cell >= 0; cell = seedPattern.nextSetBit(cell + 1)) {
@@ -334,6 +384,7 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         }
         round = world.rand.nextLong();
         if (round == 0) round = 1;
+        roundTier = perimeterTier;
         pendingOwner = owner;
         generation = 0;
         stepTicks = 0;
@@ -346,6 +397,8 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
             }
             ages[cell] = 0;
         }
+        liveFrame = seedFrame;
+        lineage = LifeGeneratorLineage.EMPTY.append(liveFrame);
         status = Status.ACTIVE;
         tile.markDirty();
     }
@@ -365,25 +418,35 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
             if (!owned) ages[cell] = LifeGeneratorBoard.DEAD;
             blocked[cell] = culledSeed || cell == LifeGeneratorBoard.CENTER || !owned && !world.isAirBlock(x, y, z);
         }
-        LifeGeneratorBoard.evolve(ages, blocked, next);
+        byte[] parents = new byte[LifeGeneratorBoard.AREA];
+        byte[] oldest = new byte[LifeGeneratorBoard.AREA];
+        LifeGeneratorBoard.evolve(ages, blocked, next, parents, oldest);
         for (int cell = 0; cell < LifeGeneratorBoard.AREA; cell++) {
             if (ages[cell] != LifeGeneratorBoard.DEAD && next[cell] == LifeGeneratorBoard.DEAD) removeCell(tile, cell);
         }
         boolean living = false;
         for (int cell = 0; cell < LifeGeneratorBoard.AREA; cell++) {
             if (next[cell] == LifeGeneratorBoard.DEAD) continue;
-            if (ages[cell] == LifeGeneratorBoard.DEAD && !placeCell(tile, cell)) next[cell] = LifeGeneratorBoard.DEAD;
+            if (ages[cell] == LifeGeneratorBoard.DEAD && !placeCell(tile, cell)) {
+                next[cell] = LifeGeneratorBoard.DEAD;
+                parents[cell] = 0;
+                oldest[cell] = 0;
+            }
             living |= next[cell] != LifeGeneratorBoard.DEAD;
         }
         int[] previous = ages;
         ages = next;
         next = previous;
         if (generation < Integer.MAX_VALUE) generation++;
+        liveFrame = LifeGeneratorFrame.live(generation, ages, blocked, parents, oldest);
+        lineage = lineage.append(liveFrame);
 
         if (LifeGeneratorBoard.reachesCenter(ages)) {
             int age = LifeGeneratorBoard.settlementAge(ages);
-            pendingEnergy = LifeGeneratorBoard.energy(age, GTValues.V[seedTier]);
+            pendingEnergy = LifeGeneratorBoard.energy(age, GTValues.V[roundTier]);
             lastRatedPower = pendingEnergy / (generation * (long) STEP_TICKS);
+            lastSettledEnergy = pendingEnergy;
+            lastSettledGeneration = generation;
             finishRound(tile);
             status = Status.SETTLED;
             flushEnergy(tile);
@@ -405,6 +468,7 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         clearCells(tile);
         Arrays.fill(ages, LifeGeneratorBoard.DEAD);
         round = 0;
+        roundTier = -1;
         invested = 0;
         stepTicks = 0;
         cancelRequested = false;
@@ -417,7 +481,6 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
             worldX(tile, cell),
             tile.getYCoord(),
             worldZ(tile, cell),
-            seedTier,
             tile.getXCoord(),
             tile.getYCoord(),
             tile.getZCoord(),
@@ -457,14 +520,13 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
     }
 
     private int consumeSeeds(int count) {
-        ItemStack seed = ItemList.MACHINE_CASINGS[seedTier].get(1);
         List<SeedSlot> slots = new ArrayList<>();
         int remaining = count;
         for (MTEHatchInputBus bus : validMTEList(mInputBusses)) {
             IGregTechTileEntity input = bus.getBaseMetaTileEntity();
             for (int slot = 0; slot < input.getSizeInventory() && remaining > 0; slot++) {
                 ItemStack stack = input.getStackInSlot(slot);
-                if (!bus.isValidSlot(slot) || !GTUtility.areStacksEqual(seed, stack)) continue;
+                if (!bus.isValidSlot(slot) || !LifeGeneratorFlowers.matches(stack)) continue;
                 int amount = Math.min(remaining, stack.stackSize);
                 if (amount <= 0) continue;
                 slots.add(new SeedSlot(input, slot, amount));
@@ -484,8 +546,9 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
     }
 
     private void flushReturns(IGregTechTileEntity tile) {
-        if (pendingReturn == 0 || seedTier < 0) return;
-        ItemStack stack = ItemList.MACHINE_CASINGS[seedTier].get(1);
+        if (pendingReturn == 0) return;
+        ItemStack stack = returnStack();
+        if (stack == null) return;
         stack.stackSize = pendingReturn;
         for (var bus : validMTEList(mOutputBusses)) {
             if (stack.stackSize <= 0) break;
@@ -493,13 +556,15 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         }
         if (pendingReturn != stack.stackSize) {
             pendingReturn = stack.stackSize;
+            if (pendingReturn == 0) legacyReturnTier = -1;
             tile.markDirty();
         }
     }
 
     private void returnAtController(IGregTechTileEntity tile) {
-        while (pendingReturn > 0 && seedTier >= 0) {
-            ItemStack stack = ItemList.MACHINE_CASINGS[seedTier].get(1);
+        while (pendingReturn > 0) {
+            ItemStack stack = returnStack();
+            if (stack == null) break;
             stack.stackSize = Math.min(stack.getMaxStackSize(), pendingReturn);
             boolean dropped = tile.getWorld()
                 .spawnEntityInWorld(
@@ -514,6 +579,10 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         }
     }
 
+    private ItemStack returnStack() {
+        return legacyReturnTier < 0 ? LifeGeneratorFlowers.seed() : ItemList.MACHINE_CASINGS[legacyReturnTier].get(1);
+    }
+
     private void flushEnergy(IGregTechTileEntity tile) {
         if (pendingEnergy > 0 && pendingOwner != null
             && WirelessNetworkManager.addEUToGlobalEnergyMap(pendingOwner, pendingEnergy)) {
@@ -526,14 +595,13 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
     @Override
     public ITexture[] getTexture(IGregTechTileEntity tile, ForgeDirection side, ForgeDirection facing, int colorIndex,
         boolean active, boolean redstone) {
-        ITexture casing = Textures.BlockIcons.getCasingTextureForId(CASING.getTextureId());
-        if (side != facing) return new ITexture[] { casing };
-        return new ITexture[] { casing, TextureFactory.builder()
-            .addIcon(
-                active ? Textures.BlockIcons.OVERLAY_FRONT_ORE_FACTORY_ACTIVE
-                    : Textures.BlockIcons.OVERLAY_FRONT_ORE_FACTORY)
-            .extFacing()
-            .build() };
+        ITexture casing = Textures.BlockIcons.getCasingTextureForId(getPerimeterTextureId());
+        if (side != facing || !LifeGeneratorFlowers.isAvailable()) return new ITexture[] { casing };
+        var front = TextureFactory.builder()
+            .addIcon(FLOWER_FRONT)
+            .extFacing();
+        if (active) front.glow();
+        return new ITexture[] { casing, front.build() };
     }
 
     @Override
@@ -575,8 +643,12 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         return seedPattern.cardinality();
     }
 
-    public int getSeedTier() {
-        return seedTier;
+    public int getPerimeterTier() {
+        return perimeterTier;
+    }
+
+    public int getPerimeterTextureId() {
+        return LifeGeneratorCasing.textureId(perimeterTier);
     }
 
     public int getGeneration() {
@@ -591,6 +663,22 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         return lastRatedPower;
     }
 
+    public long getLastSettledEnergy() {
+        return lastSettledEnergy;
+    }
+
+    public int getLastSettledGeneration() {
+        return lastSettledGeneration;
+    }
+
+    public LifeGeneratorFrame getBoardFrame() {
+        return round == 0 ? seedFrame : liveFrame;
+    }
+
+    public LifeGeneratorLineage getLineageHistory() {
+        return lineage;
+    }
+
     public int getPendingReturn() {
         return pendingReturn;
     }
@@ -602,12 +690,14 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
     public String getStatusKey() {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (cancelRequested) return Status.CANCELLING.key;
+        if (!LifeGeneratorFlowers.isAvailable()) return Status.BOTANIA.key;
         if (!mMachine) return Status.UNFORMED.key;
         if (pendingReturn > 0) return Status.RETURNING.key;
         if (pendingEnergy > 0) return Status.WIRELESS.key;
         if (tile != null && tile.isServerSide() && (runningEnabled || round != 0) && !arenaLoaded(tile))
             return Status.UNLOADED.key;
-        if (round != 0)
+        if (round != 0 && perimeterTier != roundTier && machineMode == MODE_RUN) return Status.CASING_CHANGED.key;
+        if (round != 0 && !(machineMode == MODE_INPUT && status == Status.BUSY))
             return runningEnabled && tile != null && tile.isAllowedToWork() ? Status.ACTIVE.key : Status.PAUSED.key;
         return status.key;
     }
@@ -622,7 +712,8 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         super.saveNBTData(tag);
         NBTTagCompound state = new NBTTagCompound();
         state.setByteArray("seed", seedPattern.toByteArray());
-        state.setInteger("tier", seedTier);
+        state.setInteger("roundTier", roundTier);
+        if (legacyReturnTier >= 0) state.setInteger("legacyReturnTier", legacyReturnTier);
         state.setInteger("generation", generation);
         state.setInteger("steps", stepTicks);
         state.setInteger("invested", invested);
@@ -631,9 +722,13 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         if (round != 0) state.setIntArray("ages", ages);
         state.setLong("energy", pendingEnergy);
         state.setLong("rated", lastRatedPower);
+        state.setLong("settledEnergy", lastSettledEnergy);
+        state.setInteger("settledGeneration", lastSettledGeneration);
         if (pendingOwner != null) state.setString("owner", pendingOwner.toString());
         state.setBoolean("running", runningEnabled);
         state.setBoolean("cancel", cancelRequested);
+        if (!lineage.frames()
+            .isEmpty()) state.setTag("lineage", lineage.write());
         tag.setTag(NBT_STATE, state);
     }
 
@@ -646,28 +741,60 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         seedPattern.clear(LifeGeneratorBoard.CENTER);
         if (seedPattern.length() > LifeGeneratorBoard.AREA)
             seedPattern.clear(LifeGeneratorBoard.AREA, seedPattern.length());
-        int tier = state.getInteger("tier");
-        seedTier = state.hasKey("tier") && validTier(tier) ? tier : -1;
-        if (seedTier < 0) seedPattern.clear();
+        boolean legacyFuel = !state.hasKey("roundTier") && state.hasKey("tier");
+        roundTier = state.hasKey("roundTier") ? state.getInteger("roundTier") : -1;
+        String casingTag = legacyFuel ? "tier" : "legacyReturnTier";
+        int casingTier = state.getInteger(casingTag);
+        legacyReturnTier = state.hasKey(casingTag) && validLegacyTier(casingTier) ? casingTier : -1;
         generation = Math.max(0, state.getInteger("generation"));
         stepTicks = Math.max(0, Math.min(STEP_TICKS - 1, state.getInteger("steps")));
         invested = Math.max(0, Math.min(getSeedCount(), state.getInteger("invested")));
-        pendingReturn = seedTier < 0 ? 0
+        pendingReturn = legacyFuel && legacyReturnTier < 0 ? 0
             : Math.max(0, Math.min(LifeGeneratorBoard.AREA - 1, state.getInteger("returns")));
         int[] storedAges = state.getIntArray("ages");
         round = invested > 0 && storedAges.length == LifeGeneratorBoard.AREA ? state.getLong("round") : 0;
         if (round == 0) {
             invested = 0;
+            roundTier = -1;
+            if (pendingReturn == 0) legacyReturnTier = -1;
             stepTicks = 0;
             Arrays.fill(ages, LifeGeneratorBoard.DEAD);
         } else {
             ages = storedAges;
         }
+        seedFrame = LifeGeneratorFrame.seed(seedPattern);
+        lineage = LifeGeneratorLineage.read(state.getTagList("lineage", Constants.NBT.TAG_COMPOUND));
+        liveFrame = LifeGeneratorFrame.EMPTY;
+        if (round != 0) {
+            liveFrame = lineage.lastFrame();
+            if (liveFrame.generation() != generation) {
+                liveFrame = LifeGeneratorFrame.live(generation, ages);
+                lineage = LifeGeneratorLineage.EMPTY.append(liveFrame);
+            }
+        }
         lastRatedPower = Math.max(0, state.getLong("rated"));
+        lastSettledEnergy = Math.max(0, state.getLong("settledEnergy"));
+        lastSettledGeneration = Math.max(0, state.getInteger("settledGeneration"));
         pendingEnergy = Math.max(0, state.getLong("energy"));
         pendingOwner = state.hasKey("owner") ? UUID.fromString(state.getString("owner")) : null;
-        runningEnabled = !seedPattern.isEmpty() && state.getBoolean("running");
-        cancelRequested = round != 0 && state.getBoolean("cancel");
+        if (!tag.hasKey("machineMode") && (round != 0 || state.getBoolean("running"))) machineMode = MODE_RUN;
+        if (machineMode < MODE_INPUT || machineMode > MODE_OUTPUT) machineMode = MODE_INPUT;
+        cancelRequested = round != 0
+            && (legacyFuel || roundTier < 0 || roundTier >= GTValues.V.length || state.getBoolean("cancel"));
+        runningEnabled = !legacyFuel && !cancelRequested
+            && machineMode == MODE_RUN
+            && !seedPattern.isEmpty()
+            && state.getBoolean("running");
+    }
+
+    @Override
+    public byte getUpdateData() {
+        return (byte) (perimeterTier + 1);
+    }
+
+    @Override
+    public void onValueUpdate(byte value) {
+        perimeterTier = Byte.toUnsignedInt(value) - 1;
     }
 
     @Override
@@ -675,19 +802,56 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         return false;
     }
 
-    private static boolean validTier(int tier) {
-        return tier >= 0 && tier < ItemList.MACHINE_CASINGS.length
-            && tier < GTValues.V.length
-            && ItemList.MACHINE_CASINGS[tier].hasBeenSet();
+    @Override
+    public boolean canBeMuffled() {
+        return false;
     }
 
-    private static int casingTier(World world, int x, int y, int z) {
-        Block block = world.getBlock(x, y, z);
-        Item item = Item.getItemFromBlock(block);
-        int meta = world.getBlockMetadata(x, y, z);
-        if (item == null || !validTier(meta)) return -1;
-        ItemStack casing = ItemList.MACHINE_CASINGS[meta].get(1);
-        return casing.getItem() == item && casing.getItemDamage() == meta ? meta : -1;
+    @Override
+    public boolean supportsMachineModeSwitch() {
+        return true;
+    }
+
+    @Override
+    public int nextMachineMode() {
+        return switch (machineMode) {
+            case MODE_INPUT -> MODE_RUN;
+            case MODE_RUN -> MODE_OUTPUT;
+            default -> MODE_INPUT;
+        };
+    }
+
+    @Override
+    public void setMachineMode(int mode) {
+        if (mode < MODE_INPUT || mode > MODE_OUTPUT || mode == machineMode) return;
+        super.setMachineMode(mode);
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile == null || !tile.isServerSide()) return;
+        if (mode != MODE_RUN && runningEnabled) setRunningEnabled(false);
+        status = Status.READY;
+        tile.markDirty();
+    }
+
+    @Override
+    public String getMachineModeName() {
+        return StatCollector.translateToLocal(switch (machineMode) {
+            // #tr gtnr.gui.life_generator.mode.run
+            // # Run
+            // # zh_CN 运行
+            case MODE_RUN -> "gtnr.gui.life_generator.mode.run";
+            // #tr gtnr.gui.life_generator.mode.output
+            // # Output
+            // # zh_CN 输出
+            case MODE_OUTPUT -> "gtnr.gui.life_generator.mode.output";
+            // #tr gtnr.gui.life_generator.mode.input
+            // # Input
+            // # zh_CN 输入
+            default -> "gtnr.gui.life_generator.mode.input";
+        });
+    }
+
+    private static boolean validLegacyTier(int tier) {
+        return tier >= 0 && tier < ItemList.MACHINE_CASINGS.length && ItemList.MACHINE_CASINGS[tier].hasBeenSet();
     }
 
     private static boolean isPhysicalBus(MTEHatchInputBus bus) {
@@ -716,6 +880,27 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
 
     private record SeedSlot(IGregTechTileEntity input, int index, int amount) {}
 
+    private static final class FlowerFront implements IIconContainer {
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        public IIcon getIcon() {
+            return LifeGeneratorFlowers.icon();
+        }
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        public IIcon getOverlayIcon() {
+            return null;
+        }
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        public ResourceLocation getTextureFile() {
+            return TextureMap.locationBlocksTexture;
+        }
+    }
+
     private enum Status {
 
         // #tr gtnr.machine.life_generator.state.ready
@@ -726,21 +911,25 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         // # Structure incomplete
         // # zh_CN 结构未成型
         UNFORMED("gtnr.machine.life_generator.state.unformed"),
+        // #tr gtnr.machine.life_generator.state.botania
+        // # Botania is required
+        // # zh_CN 需要安装植物魔法
+        BOTANIA("gtnr.machine.life_generator.state.botania"),
         // #tr gtnr.machine.life_generator.state.unloaded
         // # Waiting for arena chunks
         // # zh_CN 等待场地区块加载
         UNLOADED("gtnr.machine.life_generator.state.unloaded"),
         // #tr gtnr.machine.life_generator.state.empty
-        // # No machine casings found
-        // # zh_CN 未找到机器外壳
+        // # No Dandelifeon flowers found
+        // # zh_CN 未找到启命英
         EMPTY("gtnr.machine.life_generator.state.empty"),
-        // #tr gtnr.machine.life_generator.state.mixed
-        // # Casings must all be the same tier
-        // # zh_CN 机器外壳等级必须一致
-        MIXED("gtnr.machine.life_generator.state.mixed"),
+        // #tr gtnr.machine.life_generator.state.casing_changed
+        // # Restore the round's casing tier or cancel it
+        // # zh_CN 请恢复本轮外壳等级或中止本轮
+        CASING_CHANGED("gtnr.machine.life_generator.state.casing_changed"),
         // #tr gtnr.machine.life_generator.state.denied
-        // # No permission to collect casings
-        // # zh_CN 无权收取外壳
+        // # No permission to collect flowers
+        // # zh_CN 无权收取启命英
         DENIED("gtnr.machine.life_generator.state.denied"),
         // #tr gtnr.machine.life_generator.state.busy
         // # Stop rounds before capturing
@@ -751,8 +940,8 @@ public class LifeGeneratorController extends MTEExtendedPowerMultiBlockBase<Life
         // # zh_CN 种子位置被占用
         BLOCKED("gtnr.machine.life_generator.state.blocked"),
         // #tr gtnr.machine.life_generator.state.input
-        // # Waiting for matching casings
-        // # zh_CN 等待同级外壳输入
+        // # Waiting for Dandelifeon
+        // # zh_CN 等待启命英输入
         INPUT("gtnr.machine.life_generator.state.input"),
         // #tr gtnr.machine.life_generator.state.captured
         // # Seed pattern recorded

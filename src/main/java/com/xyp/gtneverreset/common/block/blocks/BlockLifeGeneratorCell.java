@@ -2,7 +2,6 @@ package com.xyp.gtneverreset.common.block.blocks;
 
 import java.util.Random;
 
-import net.minecraft.block.Block;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
 import net.minecraft.tileentity.TileEntity;
@@ -10,25 +9,25 @@ import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
 
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityLifeGeneratorCell;
+import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
 import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import gregtech.api.enums.ItemList;
 
 public final class BlockLifeGeneratorCell extends BlockContainer {
 
     public static final String REGISTRY_NAME = "life_generator_cell";
 
     public BlockLifeGeneratorCell() {
-        super(Material.iron);
+        super(Material.gourd);
         // #tr tile.gtneverreset.life_generator_cell.name
         // # Life Generator Cell
         // # zh_CN 启命英发电机细胞
         setBlockName(ModList.GTNeverReset.getResourceLocation() + "." + REGISTRY_NAME);
-        setBlockTextureName("iron_block");
-        setHardness(2.0f);
-        setStepSound(soundTypeMetal);
+        setBlockTextureName("wool_colored_lime");
+        setHardness(0);
+        setStepSound(soundTypeCloth);
     }
 
     @Override
@@ -36,13 +35,11 @@ public final class BlockLifeGeneratorCell extends BlockContainer {
         return new TileEntityLifeGeneratorCell();
     }
 
-    public boolean placeCell(World world, int x, int y, int z, int tier, int controllerX, int controllerY,
-        int controllerZ, long round) {
-        if (world.isRemote || tier < 0
-            || tier >= ItemList.MACHINE_CASINGS.length
-            || !world.blockExists(x, y, z)
+    public boolean placeCell(World world, int x, int y, int z, int controllerX, int controllerY, int controllerZ,
+        long round) {
+        if (world.isRemote || !world.blockExists(x, y, z)
             || !world.isAirBlock(x, y, z)
-            || !world.setBlock(x, y, z, this, tier, 2)) return false;
+            || !world.setBlock(x, y, z, this, 0, 2)) return false;
 
         if (world.getTileEntity(x, y, z) instanceof TileEntityLifeGeneratorCell cell) {
             cell.bind(controllerX, controllerY, controllerZ, round);
@@ -75,11 +72,8 @@ public final class BlockLifeGeneratorCell extends BlockContainer {
 
     @Override
     @SideOnly(Side.CLIENT)
-    public IIcon getIcon(int side, int tier) {
-        if (tier < 0 || tier >= ItemList.MACHINE_CASINGS.length || !ItemList.MACHINE_CASINGS[tier].hasBeenSet())
-            return super.getIcon(side, 0);
-
-        Block casing = ItemList.MACHINE_CASINGS[tier].getBlock();
-        return casing.getIcon(side, tier);
+    public IIcon getIcon(int side, int metadata) {
+        IIcon cell = LifeGeneratorFlowers.cellIcon();
+        return cell == null ? super.getIcon(side, metadata) : cell;
     }
 }
