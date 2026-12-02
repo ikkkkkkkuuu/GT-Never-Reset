@@ -39,8 +39,9 @@ public enum GTNRMachineID {
     PlatinumProcessingPlant(29433),
     GtlQuantumComputer(29434),
     WoodChemicalPlant(29435),
-    LifeGenerator(29436),
-    // 预留：29437–29499（63 个）。
+    CrossRecipeElementReplicator(29436),
+    LifeGenerator(29437),
+    // 预留：29438–29499（62 个）。
     // endregion
 
     // region 舱室
