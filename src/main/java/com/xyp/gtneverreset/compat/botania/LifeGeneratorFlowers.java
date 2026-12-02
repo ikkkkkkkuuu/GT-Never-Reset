@@ -28,8 +28,18 @@ public final class LifeGeneratorFlowers {
         return isAvailable() ? BotaniaContent.seed() : null;
     }
 
+    public static ItemStack cell() {
+        return isAvailable() ? new ItemStack(BotaniaContent.cellItem()) : null;
+    }
+
     public static boolean matches(ItemStack stack) {
         return stack != null && isAvailable() && BotaniaContent.matches(stack);
+    }
+
+    public static boolean matchesCell(ItemStack stack) {
+        return stack != null && isAvailable()
+            && stack.getItem() == BotaniaContent.cellItem()
+            && stack.getItemDamage() == 0;
     }
 
     public static boolean isPlanted(World world, int x, int y, int z) {
@@ -52,7 +62,12 @@ public final class LifeGeneratorFlowers {
         private static ItemStack iconStack;
 
         private static boolean isAvailable() {
-            return ModBlocks.specialFlower != null && Item.getItemFromBlock(ModBlocks.specialFlower) != null;
+            return ModBlocks.specialFlower != null && Item.getItemFromBlock(ModBlocks.specialFlower) != null
+                && cellItem() != null;
+        }
+
+        private static Item cellItem() {
+            return ModBlocks.cellBlock == null ? null : Item.getItemFromBlock(ModBlocks.cellBlock);
         }
 
         private static ItemStack seed() {

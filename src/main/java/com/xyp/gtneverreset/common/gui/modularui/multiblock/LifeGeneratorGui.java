@@ -517,19 +517,19 @@ public final class LifeGeneratorGui extends GTNRMultiBlockBaseGui<LifeGeneratorC
     }
 
     private static Flow patternRow(IntSyncValue count, IntSyncValue tier) {
-        var seed = LifeGeneratorFlowers.seed();
+        var cell = LifeGeneratorFlowers.cell();
         return Flow.row()
             .fullWidth()
             .height(13)
             .crossAxisAlignment(Alignment.CrossAxis.CENTER)
             .childIf(
-                seed != null,
-                () -> new ItemDisplayWidget().item(seed)
+                cell != null,
+                () -> new ItemDisplayWidget().item(cell)
                     .name("lifeSeedIcon")
                     .size(12)
                     .disableThemeBackground(true)
                     .marginRight(4)
-                    .tooltipBuilder(tooltip -> tooltip.addLine(IKey.dynamic(seed::getDisplayName))))
+                    .tooltipBuilder(tooltip -> tooltip.addLine(IKey.dynamic(cell::getDisplayName))))
             .child(
                 IKey.dynamic(() -> patternLabel(count.getIntValue(), tier.getIntValue()))
                     .asWidget()
@@ -541,7 +541,7 @@ public final class LifeGeneratorGui extends GTNRMultiBlockBaseGui<LifeGeneratorC
     private static String patternLabel(int count, int tier) {
         // #tr gtnr.gui.life_generator.pattern
         // # Pattern %s
-        // # zh_CN 图案 %s 株
+        // # zh_CN 图案 %s 格
         String pattern = StatCollector
             .translateToLocalFormatted("gtnr.gui.life_generator.pattern", formatNumber(count));
         if (tier < 0 || tier >= GTValues.VN.length) return pattern;

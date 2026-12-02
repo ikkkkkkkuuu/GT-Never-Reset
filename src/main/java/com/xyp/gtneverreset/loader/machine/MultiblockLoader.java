@@ -130,7 +130,7 @@ public final class MultiblockLoader {
                 StatCollector.translateToLocal("gtnr.machine.wood_chemical_plant.name")));
         // #tr gtnr.machine.life_generator.name
         // # Dandelifeon Generator
-        // # zh_CN 启命英牌发电机
+        // # zh_CN 启命英花发电机
         register(
             GTNRItemList.LifeGenerator,
             new LifeGeneratorController(

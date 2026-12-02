@@ -7,6 +7,7 @@ import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.function.Predicate;
 
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
@@ -196,14 +197,15 @@ public final class LifeGeneratorChecks {
                     require(
                         generator.getSeedCount() == GLIDER.length && generator.getPerimeterTier() == 1,
                         "Input recorded only the five planted Dandelifeons under an LV shell");
-                    require(outputFlowers() == GLIDER.length, "Capture returned each planted Dandelifeon once");
+                    require(
+                        outputFlowers() == GLIDER.length && outputCellBlocks() == 0,
+                        "Capture returned each original Dandelifeon, without issuing Cellular Blocks");
                     for (int[] pos : GLIDER) {
                         if (LifeGeneratorFlowers.isPlanted(player.worldObj, pos[0], Y, pos[1]))
                             throw new AssertionError("A captured flower was left in the world");
                     }
                     require(otherFlowerPresent(player.worldObj), "Input left the other Botania flower in the arena");
-                    moveFlowersToInput();
-                    input.setInventorySlotContents(0, otherFlower(GLIDER.length));
+                    moveReturnsToInput(LifeGeneratorFlowers::matches);
                     click(MODE_BUTTON, Stage.SELECT_RUN);
                 }
                 case SELECT_RUN -> {
@@ -212,18 +214,22 @@ public final class LifeGeneratorChecks {
                     require(
                         !generator.isRunningEnabled() && stack != null && stack.stackSize == GLIDER.length,
                         "Selecting Run by itself leaves the input items untouched");
-                    click(POWER_BUTTON, Stage.REJECT_WRONG_FLOWER);
+                    click(POWER_BUTTON, Stage.REJECT_CAPTURED_FLOWER);
+                }
+                case REJECT_CAPTURED_FLOWER -> {
+                    if (!clicked() || !generator.getStatusKey()
+                        .endsWith(".input")) return;
+                    checkRejectedInput(
+                        LifeGeneratorFlowers::matches,
+                        "Running leaves the captured Dandelifeons untouched");
+                    input.setInventorySlotContents(0, otherFlower(GLIDER.length));
+                    advance(Stage.REJECT_WRONG_FLOWER);
                 }
                 case REJECT_WRONG_FLOWER -> {
                     if (!clicked() || !generator.getStatusKey()
                         .endsWith(".input")) return;
-                    var supplied = input.getStackInSlot(0);
-                    require(
-                        supplied != null && supplied.stackSize == GLIDER.length
-                            && !LifeGeneratorFlowers.matches(supplied)
-                            && generator.getGeneration() == 0
-                            && generator.getPendingReturn() == 0
-                            && outputFlowers() == 0,
+                    checkRejectedInput(
+                        stack -> LibBlockNames.SUBTILE_ENDOFLAME.equals(ItemBlockSpecialFlower.getType(stack)),
                         "Running rejects another Botania species without consuming it");
                     screenshot = OPERATION_SCREENSHOT;
                     advance(Stage.OPERATION_SCREENSHOT);
@@ -233,9 +239,7 @@ public final class LifeGeneratorChecks {
                     report.append(
                         "The enlarged native window moved by its title and zoomed while preserving visible controls\n");
                     captured = false;
-                    var seeds = LifeGeneratorFlowers.seed();
-                    seeds.stackSize = GLIDER.length;
-                    input.setInventorySlotContents(0, seeds);
+                    fillCellInput();
                     advance(Stage.START);
                 }
                 case START -> {
@@ -259,7 +263,7 @@ public final class LifeGeneratorChecks {
                         "The first generation advances after exactly ten ticks");
                     require(
                         generator.isRunningEnabled() && input.getStackInSlot(0) == null,
-                        "Power in Run mode started a round and consumed five Dandelifeons");
+                        "Power in Run mode started a round and consumed one Cellular Block per recorded position");
                     int size = LifeGeneratorFrame.SIZE;
                     int otherFlowerIndex = (OTHER_FLOWER_Z + size / 2) * size + OTHER_FLOWER_X + size / 2;
                     require(
@@ -319,7 +323,7 @@ public final class LifeGeneratorChecks {
                 case RESUME -> {
                     if (!generator.isRunningEnabled() || generator.getGeneration() <= pausedGeneration) return;
                     require(
-                        input.getStackInSlot(0) == null && outputFlowers() == 0,
+                        input.getStackInSlot(0) == null && outputReturnsEmpty(),
                         "Power in Run mode resumed the original round without an additional seed charge");
                     click(MODE_BUTTON, Stage.SELECT_OUTPUT);
                 }
@@ -346,19 +350,20 @@ public final class LifeGeneratorChecks {
                     click(POWER_BUTTON, Stage.REFUND);
                 }
                 case REFUND -> {
-                    if (!clicked() || outputFlowers() == 0) return;
+                    if (!clicked() || outputCellBlocks() == 0) return;
                     require(
-                        !generator.isRunningEnabled() && outputFlowers() == GLIDER.length
+                        !generator.isRunningEnabled() && outputCellBlocks() == GLIDER.length
+                            && outputFlowers() == 0
                             && generator.getPendingEnergy() == 0,
-                        "Power in Output mode refunded the unfinished round once");
+                        "Power in Output mode refunded exactly the current round's five Cellular Blocks");
                     click(POWER_BUTTON, Stage.REPEAT_REFUND);
                 }
                 case REPEAT_REFUND -> {
                     if (!clicked()) return;
                     require(
-                        outputFlowers() == GLIDER.length,
-                        "A repeated Output action issued no additional Dandelifeons");
-                    moveFlowersToInput();
+                        outputCellBlocks() == GLIDER.length && outputFlowers() == 0,
+                        "A repeated Output action issued no additional Cellular Blocks");
+                    moveReturnsToInput(LifeGeneratorFlowers::matchesCell);
                     click(MODE_BUTTON, Stage.NEXT_INPUT);
                 }
                 case NEXT_INPUT -> {
@@ -384,8 +389,8 @@ public final class LifeGeneratorChecks {
                             && generator.getLastRatedPower() == TOTAL_EU / (GENERATIONS * 10L),
                         "The glider credited the owner's wireless network and rated throughput exactly");
                     require(
-                        outputFlowers() == 0 && input.getStackInSlot(0) == null,
-                        "Successful settlement consumed the seed without an item return");
+                        outputReturnsEmpty() && input.getStackInSlot(0) == null,
+                        "Successful settlement consumed the five Cellular Blocks without an item return");
                     captured = false;
                     screenshot = SETTLED_SCREENSHOT;
                     click(SETTLEMENT_TAB, Stage.SETTLED_SCREENSHOT);
@@ -433,15 +438,15 @@ public final class LifeGeneratorChecks {
                             .subtract(initialBalance)
                             .equals(BigInteger.valueOf(TOTAL_EU)),
                         "Settled wireless energy was credited exactly once");
-                    require(outputFlowers() == 0, "Power in Output mode after settlement cannot refund committed seed");
+                    require(
+                        outputReturnsEmpty(),
+                        "Power in Output mode after settlement cannot refund committed cells");
                     require(
                         player.worldObj.getBlock(7, Y, -7) == Blocks.obsidian && otherFlowerPresent(player.worldObj),
                         "Capture, runtime updates and cleanup preserve unrelated blocks and Botania flowers");
                     replacePerimeter(player.worldObj, ItemList.Casing_MV.get(1));
                     generator.setStructureUpdateTime(1);
-                    ItemStack flowers = LifeGeneratorFlowers.seed();
-                    flowers.stackSize = GLIDER.length;
-                    input.setInventorySlotContents(0, flowers);
+                    fillCellInput();
                     click(MODE_BUTTON, Stage.MV_SELECT_INPUT);
                 }
                 case MV_SELECT_INPUT -> {
@@ -466,10 +471,10 @@ public final class LifeGeneratorChecks {
                             && generator.getLastSettledEnergy() == TOTAL_EU * 4
                             && generator.getLastRatedPower() == TOTAL_EU * 4 / (GENERATIONS * 10L)
                             && generator.getLastSettledGeneration() == GENERATIONS,
-                        "The same five flowers under MV settled on the same generation for exactly four times LV energy");
+                        "The same five Cellular Blocks under MV settled on the same generation for exactly four times LV energy");
                     require(
-                        outputFlowers() == 0 && input.getStackInSlot(0) == null && otherFlowerPresent(player.worldObj),
-                        "The MV round committed the same five seeds and preserved the foreign flower");
+                        outputReturnsEmpty() && input.getStackInSlot(0) == null && otherFlowerPresent(player.worldObj),
+                        "The MV round consumed the same five Cellular Blocks and preserved the foreign flower");
                     require(
                         generator.getPerimeterTextureId() == Casings.MVMachineCasing.getTextureId(),
                         "The re-formed MV perimeter selects the actual MV appearance");
@@ -480,6 +485,12 @@ public final class LifeGeneratorChecks {
                 case MV_TEXTURE_SCREENSHOT -> {
                     if (!captured) return;
                     report.append("The same client controller and input bus switch to the native MV border texture\n");
+                    generator.setMachineMode(INPUT);
+                    placeFlower(player, GLIDER[0][0], GLIDER[0][1], LifeGeneratorFlowers.seed());
+                    generator.activateMode(player, true);
+                    require(
+                        generator.getSeedCount() == 1 && outputFlowers() == 1 && outputCellBlocks() == 0,
+                        "Capturing again after a Cellular Block round returns the newly planted Dandelifeon");
                     finish(null);
                 }
             }
@@ -654,6 +665,20 @@ public final class LifeGeneratorChecks {
     private void verifyLegacyFuelMigration(LifeGeneratorController detached, NBTTagCompound current) {
         var legacy = (NBTTagCompound) current.copy();
         var oldState = legacy.getCompoundTag("lifeGenerator");
+        require(
+            oldState.hasKey("returnsFlowers") && !oldState.getBoolean("returnsFlowers"),
+            "Native Cellular Block stakes save an explicit non-flower refund type");
+        oldState.removeTag("returnsFlowers");
+        detached.loadNBTData(legacy);
+        var migratedFlowers = new NBTTagCompound();
+        detached.saveNBTData(migratedFlowers);
+        var flowerState = migratedFlowers.getCompoundTag("lifeGenerator");
+        require(
+            flowerState.getBoolean("returnsFlowers") && flowerState.getInteger("invested") == GLIDER.length
+                && flowerState.getLong("round") == oldState.getLong("round")
+                && !flowerState.getBoolean("cancel"),
+            "A pre-Cellular-Block round retains its original Dandelifeon stake on load");
+
         oldState.removeTag("roundTier");
         oldState.setInteger("tier", 1);
         detached.loadNBTData(legacy);
@@ -708,23 +733,55 @@ public final class LifeGeneratorChecks {
     }
 
     private int outputFlowers() {
+        return countOutput(LifeGeneratorFlowers::matches);
+    }
+
+    private int outputCellBlocks() {
+        return countOutput(LifeGeneratorFlowers::matchesCell);
+    }
+
+    private boolean outputReturnsEmpty() {
+        return outputFlowers() == 0 && outputCellBlocks() == 0;
+    }
+
+    private int countOutput(Predicate<ItemStack> matches) {
         int count = 0;
         for (int slot = 0; slot < output.getSizeInventory(); slot++) {
             ItemStack stack = output.getStackInSlot(slot);
-            if (LifeGeneratorFlowers.matches(stack)) count += stack.stackSize;
+            if (stack != null && matches.test(stack)) count += stack.stackSize;
         }
         return count;
     }
 
-    private void moveFlowersToInput() {
-        ItemStack flowers = LifeGeneratorFlowers.seed();
-        flowers.stackSize = outputFlowers();
-        input.setInventorySlotContents(0, flowers);
+    private void moveReturnsToInput(Predicate<ItemStack> matches) {
+        ItemStack transferred = null;
         for (int slot = 0; slot < output.getSizeInventory(); slot++) {
-            if (LifeGeneratorFlowers.matches(output.getStackInSlot(slot))) {
-                output.setInventorySlotContents(slot, null);
-            }
+            ItemStack stack = output.getStackInSlot(slot);
+            if (stack == null || !matches.test(stack)) continue;
+            if (transferred == null) transferred = stack.copy();
+            else transferred.stackSize += stack.stackSize;
+            output.setInventorySlotContents(slot, null);
         }
+        if (transferred == null) throw new AssertionError("No returned items to move into the test input slot");
+        input.setInventorySlotContents(0, transferred);
+    }
+
+    private void checkRejectedInput(Predicate<ItemStack> matches, String message) {
+        ItemStack supplied = input.getStackInSlot(0);
+        require(
+            supplied != null && supplied.stackSize == GLIDER.length
+                && matches.test(supplied)
+                && generator.getGeneration() == 0
+                && generator.getPendingReturn() == 0
+                && outputReturnsEmpty(),
+            message);
+    }
+
+    private void fillCellInput() {
+        ItemStack cells = LifeGeneratorFlowers.cell();
+        if (!LifeGeneratorFlowers.matchesCell(cells)) throw new AssertionError("Missing Botania Cellular Block");
+        cells.stackSize = GLIDER.length;
+        input.setInventorySlotContents(0, cells);
     }
 
     private boolean clicked() {
@@ -735,7 +792,7 @@ public final class LifeGeneratorChecks {
         require(
             !generator.isRunningEnabled() && generator.getGeneration() == pausedGeneration
                 && input.getStackInSlot(0) == null
-                && outputFlowers() == 0
+                && outputReturnsEmpty()
                 && generator.getPendingReturn() == 0,
             message);
     }
@@ -874,8 +931,8 @@ public final class LifeGeneratorChecks {
                 throw new AssertionError("Operation must show the native inventory");
             if (!(findWidget(activePage, "lifeSeedIcon") instanceof ItemDisplayWidget icon)
                 || !icon.areAncestorsEnabled()
-                || !LifeGeneratorFlowers.matches(icon.getStackForRecipeViewer()))
-                throw new AssertionError("Operation must show a read-only Dandelifeon item display");
+                || !LifeGeneratorFlowers.matchesCell(icon.getStackForRecipeViewer()))
+                throw new AssertionError("Operation must show a read-only Botania Cellular Block item display");
             checkControl(panel, POWER_BUTTON, ToggleButton.class, expectedScale);
             checkControl(panel, STRUCTURE_BUTTON, ToggleButton.class, expectedScale);
             var selector = checkControl(panel, MODE_BUTTON, CycleButtonWidget.class, expectedScale);
@@ -1264,6 +1321,7 @@ public final class LifeGeneratorChecks {
         RECHECK_STRUCTURE,
         CAPTURE,
         SELECT_RUN,
+        REJECT_CAPTURED_FLOWER,
         REJECT_WRONG_FLOWER,
         OPERATION_SCREENSHOT,
         START,
