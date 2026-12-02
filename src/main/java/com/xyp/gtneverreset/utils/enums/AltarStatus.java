@@ -102,7 +102,27 @@ public enum AltarStatus {
     // #tr gtnr.gui.packaged.crucible_ready
     // # Crucible: alchemy complete; results are waiting to enter ME.
     // # zh_CN 坩埚：炼金术已完成，产物等待送入 ME。
-    CrucibleReady("gtnr.gui.packaged.crucible_ready");
+    CrucibleReady("gtnr.gui.packaged.crucible_ready"),
+    // #tr gtnr.gui.packaged.petal_apothecary_occupied
+    // # Petal Apothecary: remove any items or lava.
+    // # zh_CN 花药台：请取出已有材料并清除岩浆。
+    PetalApothecaryOccupied("gtnr.gui.packaged.petal_apothecary_occupied"),
+    // #tr gtnr.gui.packaged.petal_apothecary_water
+    // # Petal Apothecary: fill it with water or encode 1,000 mB of water in the pattern.
+    // # zh_CN 花药台：请加水，或在样板中填写 1000 mB 水。
+    PetalApothecaryWater("gtnr.gui.packaged.petal_apothecary_water"),
+    // #tr gtnr.gui.packaged.petal_apothecary_recipe
+    // # Petal Apothecary: check the ingredients, one seed, the output and any encoded water.
+    // # zh_CN 花药台：请检查配方材料、一粒种子、产物及样板中的水。
+    PetalApothecaryRecipe("gtnr.gui.packaged.petal_apothecary_recipe"),
+    // #tr gtnr.gui.packaged.petal_apothecary_returns_full
+    // # Petal Apothecary: make room in the provider's return inventory.
+    // # zh_CN 花药台：请腾出供应器回收栏空间。
+    PetalApothecaryReturnsFull("gtnr.gui.packaged.petal_apothecary_returns_full"),
+    // #tr gtnr.gui.packaged.petal_apothecary_ready
+    // # Petal Apothecary: crafting complete. Results are ready to enter ME.
+    // # zh_CN 花药台：合成已完成，产物等待送入 ME。
+    PetalApothecaryReady("gtnr.gui.packaged.petal_apothecary_ready");
 
     public final String key;
 

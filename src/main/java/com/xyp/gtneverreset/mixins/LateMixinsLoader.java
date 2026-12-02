@@ -23,7 +23,10 @@ public final class LateMixinsLoader implements ILateMixinLoader {
     @Override
     public List<String> getMixins(Set<String> loadedMods) {
         List<String> mixins = new ArrayList<>();
-        if (loadedMods.contains("Botania")) mixins.add("botania.UniversalWandGaiaAccess");
+        if (loadedMods.contains(ModList.Botania.ID)) {
+            mixins.add("botania.UniversalWandGaiaAccess");
+            mixins.add("botania.PetalApothecaryAccessor");
+        }
         if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
             .isClient() && loadedMods.contains("duradisplay")) mixins.add("client.UniversalWandChargeOverlayMixin");
         if (loadedMods.contains(ModList.ModIds.ENDER_IO)) {

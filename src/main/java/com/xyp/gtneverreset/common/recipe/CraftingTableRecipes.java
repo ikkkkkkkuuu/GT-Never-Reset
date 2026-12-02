@@ -175,6 +175,12 @@ public final class CraftingTableRecipes {
                 .get());
         if (ModList.Thaumcraft.isModLoaded()) registerInfusion();
         if (ModList.BloodMagic.isModLoaded()) registerBloodAltar();
+        if (ModList.Botania.isModLoaded()) {
+            GameRegistry.addShapelessRecipe(
+                GTNRItemList.PetalApothecaryCore.get(1),
+                GTNRItemList.BasicPackagedCore.get(1),
+                new ItemStack(vazkii.botania.common.block.ModBlocks.altar));
+        }
         GameRegistry.addShapelessRecipe(
             GTNRItemList.AssemblyLineCore.get(1),
             GTNRItemList.BasicPackagedCore.get(1),

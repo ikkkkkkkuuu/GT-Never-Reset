@@ -5,9 +5,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 
@@ -22,6 +24,8 @@ import gregtech.api.util.GTRecipe;
 import gregtech.nei.GTNEIDefaultHandler;
 
 final class TerminalRecipeIngredients {
+
+    static final String PETAL_APOTHECARY = "botania.petalApothecary";
 
     static List<Ingredient<?>> inputs(IRecipeHandler recipe, List<PositionedStack> recipeInputs, boolean fluidsFirst) {
         List<PositionedStack> stacks = new ArrayList<>(recipeInputs);
@@ -39,7 +43,7 @@ final class TerminalRecipeIngredients {
         List<Ingredient<?>> ingredients = collect(
             stacks,
             isThaumcraft(identifier),
-            TerminalRecipeIngredients::selectedInput);
+            positioned -> selectedInput(positioned, identifier));
         if (fluidsFirst) ingredients.sort(
             (first, second) -> Boolean
                 .compare(!(first.getStack() instanceof FluidStack), !(second.getStack() instanceof FluidStack)));
@@ -76,6 +80,21 @@ final class TerminalRecipeIngredients {
 
     static ItemStack selectedInput(PositionedStack positioned) {
         return resolveEnergyCrystalInput(positioned, displayedInput(positioned));
+    }
+
+    private static ItemStack selectedInput(PositionedStack positioned, String identifier) {
+        ItemStack selected = selectedInput(positioned);
+        if (!PETAL_APOTHECARY.equals(identifier) || selected == null
+            || selected.getItem() != Items.wheat_seeds
+            || selected.getItemDamage() != 0
+            || positioned.relx != 73
+            || positioned.rely != 39) return selected;
+
+        // Botania places a synthetic "any seed" display stack in this slot.
+        ItemStack seed = new ItemStack(Items.wheat_seeds, selected.stackSize);
+        ItemStack display = seed.copy()
+            .setStackDisplayName(StatCollector.translateToLocal("botania.nei.anySeed"));
+        return ItemStack.areItemStackTagsEqual(selected, display) ? seed : selected;
     }
 
     private static ItemStack displayedInput(PositionedStack positioned) {
