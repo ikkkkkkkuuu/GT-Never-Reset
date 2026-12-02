@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.common.recipe.gregtech;
 import static gregtech.api.util.GTRecipeConstants.RESEARCH_ITEM;
 import static gregtech.api.util.GTRecipeConstants.SCANNING;
 
+import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
@@ -15,7 +16,10 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.TierEU;
+import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTOreDictUnificator;
+import gregtech.api.util.GTRecipe.GTRecipe_WithAlt;
+import gregtech.api.util.GTRecipe.RecipeAssemblyLine;
 import gregtech.api.util.GTRecipeConstants;
 import gregtech.api.util.recipe.Scanning;
 import gtPlusPlus.core.fluids.GTPPFluids;
@@ -38,6 +42,7 @@ public final class AssemblyLineRecipes {
         registerArcaneStarChart();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
+        registerCrossRecipeElementReplicator();
     }
 
     private static void registerArcaneStarChart() {
@@ -107,6 +112,66 @@ public final class AssemblyLineRecipes {
             GTNRItemList.GtlQuantumComputer.get(1),
             20 * 60 * 2,
             (int) TierEU.RECIPE_UHV);
+    }
+
+    private static void registerCrossRecipeElementReplicator() {
+        ItemStack researchItem = ItemList.ReplicatorZPM.get(1);
+        ItemStack output = GTNRItemList.CrossRecipeElementReplicator.get(1);
+        int scanDuration = 20 * 60 * 2;
+        int voltage = (int) TierEU.RECIPE_ZPM;
+        // The standard Assembly Line adder requires a fluid input.
+        GTRecipe_WithAlt ingredients = GTValues.RA.stdBuilder()
+            .itemInputs(
+                ItemList.ReplicatorZPM.get(16),
+                ItemList.Hull_ZPM.get(8),
+                ItemList.ScannerZPM.get(1),
+                ItemList.Field_Generator_ZPM.get(16),
+                ItemList.Electric_Pump_ZPM.get(24),
+                new Object[] { OrePrefixes.circuit.get(Materials.ZPM), 32 },
+                GTOreDictUnificator.get(OrePrefixes.pipeMedium, Materials.Naquadah, 16),
+                GTOreDictUnificator.get(OrePrefixes.plate, Materials.NaquadahAlloy, 32),
+                GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.NaquadahAlloy, 16),
+                GTOreDictUnificator.get(OrePrefixes.wireGt04, Materials.SuperconductorZPM, 16))
+            .itemOutputs(output)
+            .duration(20 * 60)
+            .eut(voltage)
+            .buildWithAlt()
+            .orElseThrow(() -> new IllegalStateException("invalid cross-recipe element replicator ingredients"));
+        RecipeAssemblyLine recipe = new RecipeAssemblyLine(
+            researchItem,
+            scanDuration,
+            voltage,
+            ingredients.mInputs,
+            GTValues.emptyFluidStackArray,
+            output,
+            ingredients.mDuration,
+            ingredients.mEUt);
+        recipe.mOreDictAlt = ingredients.mOreDictAlt;
+        RecipeAssemblyLine.sAssemblylineRecipes.add(recipe);
+
+        GTValues.RA.stdBuilder()
+            .itemInputs(researchItem)
+            .itemOutputs(output)
+            .special(recipe.newDataStickForNEI("Writes Research result", 1))
+            .duration(scanDuration)
+            .eut(voltage)
+            .specialValue(-201)
+            .ignoreCollision()
+            .fake()
+            .addTo(RecipeMaps.scannerFakeRecipes);
+        RecipeMaps.assemblylineVisualRecipes.addFakeRecipe(
+            false,
+            recipe.mInputs,
+            new ItemStack[] { output },
+            new ItemStack[] { recipe.newDataStickForNEI("Reads Research result", 0) },
+            recipe.mFluidInputs,
+            null,
+            recipe.mDuration,
+            recipe.mEUt,
+            0,
+            recipe.mOreDictAlt,
+            null,
+            false);
     }
 
     private static void registerLightHunterStation() {

@@ -8,6 +8,7 @@ import com.cleanroommc.modularui.widgets.ProgressWidget;
 import com.gtnewhorizons.modularui.common.widget.ProgressBar;
 import com.xyp.gtneverreset.common.gui.recipe.FragmentWorldCollectionFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.PlatinumGateRecipeFrontend;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.WoodChemicalPlantBackend;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -164,6 +165,24 @@ public final class GTNRRecipeMaps {
             builder -> builder.setDisplayStack(GTNRItemList.FragmentWorldCollector.get(1))
                 .setHeight(160)
                 .setMaxRecipesPerPage(1))
+        .build();
+
+    public static final RecipeMap<CrossRecipeElementReplicatorRecipes.Backend> CROSS_RECIPE_ELEMENT_REPLICATOR_RECIPES = RecipeMapBuilder
+        // #tr gtnr.recipe.cross_recipe_element_replicator
+        // # Element Replication
+        // # zh_CN 元素复制
+        .of("gtnr.recipe.cross_recipe_element_replicator", CrossRecipeElementReplicatorRecipes.Backend::new)
+        .maxIO(1, 1, 2, 1)
+        .minInputs(0, 1)
+        .neiHandlerInfo(builder -> builder.setDisplayStack(GTNRItemList.CrossRecipeElementReplicator.get(1)))
+        .neiSpecialInfoFormatter(
+            info -> info.recipe.mFluidInputs.length < 2 ? Collections.emptyList()
+                : Collections.singletonList(
+                    StatCollector.translateToLocal(
+                        // #tr gtnr.recipe.cross_recipe_element_replicator.fluid_sample
+                        // # Requires 1 mB of the element as a reusable sample.
+                        // # zh_CN 需要 1 mB 元素作为可重复使用的样本。
+                        "gtnr.recipe.cross_recipe_element_replicator.fluid_sample")))
         .build();
 
     public static final RecipeMap<RecipeMapBackend> ORE_PROCESSING_RECIPES = RecipeMapBuilder
