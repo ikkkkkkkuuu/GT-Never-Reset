@@ -36,7 +36,6 @@ import com.xyp.gtneverreset.common.machine.tooltip.StructureSummary.Size;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureSummary.TierDetails;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks.HatchRule;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks.PieceCall;
-import com.xyp.gtneverreset.utils.structure.BTSStructures;
 
 import gregtech.api.enums.HatchElement;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -314,14 +313,10 @@ public final class StructureTooltipReader {
         return cells;
     }
 
-    private static boolean isAir(IStructureElement<?> element) {
-        return element == StructureUtility.isAir() || BTSStructures.isProtectedAir(element);
-    }
-
     private static <T> Map<IStructureElement<T>, Integer> elementCounts(Map<Position, IStructureElement<T>> cells) {
         Map<IStructureElement<T>, Integer> counts = new LinkedHashMap<>();
         for (IStructureElement<T> element : cells.values()) {
-            if (!isAir(element) && element != StructureUtility.<T>notAir()) {
+            if (element != StructureUtility.<T>isAir() && element != StructureUtility.<T>notAir()) {
                 counts.merge(element, 1, Integer::sum);
             }
         }
@@ -457,7 +452,8 @@ public final class StructureTooltipReader {
         if (materialTiers > 0 && materialChannel != null) channels.add(materialChannel.get());
         Map<IStructureElement<T>, List<Position>> elements = new LinkedHashMap<>();
         for (var cell : cells.entrySet()) {
-            if (isAir(cell.getValue()) || cell.getValue() == StructureUtility.<T>notAir()) continue;
+            if (cell.getValue() == StructureUtility.<T>isAir() || cell.getValue() == StructureUtility.<T>notAir())
+                continue;
             elements.computeIfAbsent(cell.getValue(), key -> new ArrayList<>())
                 .add(cell.getKey());
         }
@@ -763,13 +759,13 @@ public final class StructureTooltipReader {
     private static <T> boolean hollow(Map<Position, IStructureElement<T>> cells) {
         Map<Line, int[]> alongA = new HashMap<>(), alongC = new HashMap<>();
         for (var cell : cells.entrySet()) {
-            if (isAir(cell.getValue())) continue;
+            if (cell.getValue() == StructureUtility.<T>isAir()) continue;
             Position position = cell.getKey();
             widen(alongA, new Line(position.b(), position.c()), position.a());
             widen(alongC, new Line(position.a(), position.b()), position.c());
         }
         for (var cell : cells.entrySet()) {
-            if (!isAir(cell.getValue())) continue;
+            if (cell.getValue() != StructureUtility.<T>isAir()) continue;
             Position position = cell.getKey();
             if (inside(alongA.get(new Line(position.b(), position.c())), position.a())
                 && inside(alongC.get(new Line(position.a(), position.b())), position.c())) return true;

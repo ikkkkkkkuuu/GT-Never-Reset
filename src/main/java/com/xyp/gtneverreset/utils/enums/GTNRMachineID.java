@@ -41,24 +41,7 @@ public enum GTNRMachineID {
     WoodChemicalPlant(29435),
     CrossRecipeElementReplicator(29436),
     LifeGenerator(29437),
-    BeyondEyeOfHarmony(29438),
-    BeyondKerrEngine(29439),
-    BeyondKerrCompressor(29440),
-    BeyondKerrExtractor(29441),
-    QuasarEngine(29444),
-    WormholeMouth(29445),
-    ConduitMirror(29446),
-    ConduitJunction(29447),
-    BurstThermaliserCrown(29448),
-    BeyondHomogeny(29449),
-    BeyondNuclearPlant(29450),
-    BeyondExtractionPlatform(29453),
-    BeyondYellowcakeMill(29454),
-    BeyondCascadeHall(29455),
-    BeyondFuelFabricationHall(29456),
-    BeyondPurexCanyon(29457),
-    BeyondSiteBatchingPlant(29458),
-    // 预留：29442–29443、29451–29452、29459–29499。
+    // 预留：29438–29499（62 个）。
     // endregion
 
     // region 舱室
@@ -134,16 +117,7 @@ public enum GTNRMachineID {
     ThreadControllerT7(29562),
     ThreadControllerT8(29563),
     FragmentDimensionHatch(29565),
-    BeyondStellarFieldSensor(29566),
-    BeyondDirective(29567),
-    GRBReceptorPort(29572),
-    BurstControlHatch(29573),
-    BeyondPrecisionInjector(29574),
-    BeyondSpineSensor(29575),
-    BeyondSiloControl(29576),
-    BeyondTurbineControl(29577),
-    BeyondPelletInjector(29578),
-    // 预留：29568–29571、29579–29599。
+    // 预留：29566–29599（34 个）。
     // endregion
 
     // region 单方块机器

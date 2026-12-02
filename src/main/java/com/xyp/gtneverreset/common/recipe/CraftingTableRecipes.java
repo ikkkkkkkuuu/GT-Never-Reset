@@ -17,12 +17,9 @@ import net.minecraft.item.crafting.ShapelessRecipes;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
 
-import com.xyp.gtneverreset.common.block.blocks.beyondthestars.BlockSLCasing2;
-import com.xyp.gtneverreset.common.block.blocks.beyondthestars.SLBlocks;
 import com.xyp.gtneverreset.loader.ItemLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
-import com.xyp.gtneverreset.utils.recipes.BTSRecipeGuard;
 import com.xyp.gtnrlib.mod.ModList;
 
 import WayofTime.alchemicalWizardry.ModBlocks;
@@ -468,20 +465,5 @@ public final class CraftingTableRecipes {
                 .setBoolean(upgradeKey, true);
             return installed;
         }
-    }
-
-    public static void registerLegacyKerrControllers() {
-        BTSRecipeGuard.recipe(
-            "SL-K07",
-            () -> GameRegistry.addShapelessRecipe(
-                BTSRecipeGuard.nn(GTNRItemList.BeyondKerrCompressor.get(1), "GTNRItemList.BeyondKerrCompressor.get(1)")
-                    .copy(),
-                SLBlocks.casing2(BlockSLCasing2.COMPRESSOR_MODULE, 1)));
-        BTSRecipeGuard.recipe(
-            "SL-K08",
-            () -> GameRegistry.addShapelessRecipe(
-                BTSRecipeGuard.nn(GTNRItemList.BeyondKerrExtractor.get(1), "GTNRItemList.BeyondKerrExtractor.get(1)")
-                    .copy(),
-                SLBlocks.casing2(BlockSLCasing2.EXTRACTOR_MODULE, 1)));
     }
 }

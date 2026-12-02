@@ -30,7 +30,6 @@ public final class ContentLoaders {
         new CropLoader(),
         new GuiLoader(),
         new ProjectorLoader(),
-        new BeyondTheStarsContentLoader(),
         new MachineLoader(),
         new CommandLoader(),
         new WirelessLoader(),
