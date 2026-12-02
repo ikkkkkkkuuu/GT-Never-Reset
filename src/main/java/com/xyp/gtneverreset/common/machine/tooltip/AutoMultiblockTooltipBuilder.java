@@ -45,17 +45,27 @@ public final class AutoMultiblockTooltipBuilder extends MultiblockTooltipBuilder
     }
 
     public AutoMultiblockTooltipBuilder addAutoTooltip(MTEEnhancedMultiBlockBase<?> machine, String keyPrefix) {
-        return addAutoTooltip(machine, keyPrefix, false);
+        return addAutoTooltip(machine, keyPrefix, false, false);
+    }
+
+    public AutoMultiblockTooltipBuilder addAutoTooltipWithIntro(MTEEnhancedMultiBlockBase<?> machine) {
+        return addAutoTooltip(machine, MultiblockTooltipReader.keyPrefixOf(machine), false, true);
     }
 
     public AutoMultiblockTooltipBuilder addAutoTooltipWithRecipeMapFooter(MTEEnhancedMultiBlockBase<?> machine) {
-        return addAutoTooltip(machine, MultiblockTooltipReader.keyPrefixOf(machine), true);
+        return addAutoTooltip(machine, MultiblockTooltipReader.keyPrefixOf(machine), true, false);
     }
 
     private AutoMultiblockTooltipBuilder addAutoTooltip(MTEEnhancedMultiBlockBase<?> machine, String keyPrefix,
-        boolean recipeMapFooter) {
+        boolean recipeMapFooter, boolean intro) {
         MultiblockTooltipReader.InfoSummary info = MultiblockTooltipReader.readInfo(machine, keyPrefix);
         if (info == null) return this;
+        List<String> description = info.lines();
+        int descriptionStart = 0;
+        if (intro && !description.isEmpty()) {
+            addInfo(description.get(0));
+            descriptionStart = 1;
+        }
         StructureSummary structure = info.structure();
         PerformanceSummary performance = info.performance();
         TooltipStats stats = performance == null ? null : performance.stats();
@@ -102,7 +112,7 @@ public final class AutoMultiblockTooltipBuilder extends MultiblockTooltipBuilder
                 performance == null ? line
                     : MultiblockPerformanceFormatter.statLine(line, performance, BonusStat.THREADS));
         }
-        for (String line : info.lines()) addInfo(line);
+        for (int i = descriptionStart; i < description.size(); i++) addInfo(description.get(i));
         for (String line : info.features()) addInfo(line);
         if (performance != null) {
             for (String line : MultiblockPerformanceFormatter.rules(performance)) addInfo(line);

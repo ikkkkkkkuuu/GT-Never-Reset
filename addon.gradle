@@ -504,6 +504,12 @@ localContract('checkRecipeThreadInputPreflightContracts',
     description = 'Checks ME energy rounding and real shortfalls for recipe input preflight.'
 }
 
+localContract('checkLifeGeneratorBoardContracts',
+    'com.xyp.gtneverreset.common.machine.multiblock.LifeGeneratorBoardContracts') {
+    description = 'Checks Dandelifeon Generator evolution, obstacles and settlement.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
 localContract('checkOverloadedProviderContracts',
     'com.xyp.gtneverreset.common.block.blocks.tile.OverloadedProviderContracts') {
     description = 'Checks overloaded provider cache invalidation, batch accounting and overflow persistence.'

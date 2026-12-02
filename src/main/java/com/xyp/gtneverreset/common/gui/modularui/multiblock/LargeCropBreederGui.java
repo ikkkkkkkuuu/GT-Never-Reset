@@ -35,7 +35,6 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.layout.IViewport;
 import com.cleanroommc.modularui.api.layout.IViewportStack;
 import com.cleanroommc.modularui.api.widget.Interactable;
-import com.cleanroommc.modularui.drawable.ColorType;
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.drawable.ItemDrawable;
 import com.cleanroommc.modularui.drawable.Stencil;
@@ -43,7 +42,6 @@ import com.cleanroommc.modularui.drawable.UITexture;
 import com.cleanroommc.modularui.integration.recipeviewer.RecipeViewerGhostIngredientSlot;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
-import com.cleanroommc.modularui.theme.WidgetTheme;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Interpolation;
 import com.cleanroommc.modularui.value.DoubleValue;
@@ -97,12 +95,12 @@ public final class LargeCropBreederGui extends BreederGui<LargeCropBreeder> {
     private static final int ROUTE_WIDTH = ROUTE_VIEWPORT_WIDTH - 4, ROUTE_HEIGHT = BODY_HEIGHT - 18;
     private static final float MIN_ROUTE_ZOOM = 0.25F, MAX_ROUTE_ZOOM = 2F;
     private static final int JUNCTION_RISE = 24;
-    private static final UITexture ROUTE_ARROW_EMPTY = new RouteArrowTexture(false, 0);
-    private static final UITexture ROUTE_ARROW_FULL = new RouteArrowTexture(true, 0);
-    private static final UITexture ROUTE_ARROW_COMPLETE = new RouteArrowTexture(true, 0xFF55DD55);
-    private static final UITexture ROUTE_LINE_EMPTY = new RouteArrowTexture(false, 0, false);
-    private static final UITexture ROUTE_LINE_FULL = new RouteArrowTexture(true, 0, false);
-    private static final UITexture ROUTE_LINE_COMPLETE = new RouteArrowTexture(true, 0xFF55DD55, false);
+    private static final UITexture ROUTE_ARROW_EMPTY = new BreedingRouteArrowTexture(false, 0);
+    private static final UITexture ROUTE_ARROW_FULL = new BreedingRouteArrowTexture(true, 0);
+    private static final UITexture ROUTE_ARROW_COMPLETE = new BreedingRouteArrowTexture(true, 0xFF55DD55);
+    private static final UITexture ROUTE_LINE_EMPTY = new BreedingRouteArrowTexture(false, 0, false);
+    private static final UITexture ROUTE_LINE_FULL = new BreedingRouteArrowTexture(true, 0, false);
+    private static final UITexture ROUTE_LINE_COMPLETE = new BreedingRouteArrowTexture(true, 0xFF55DD55, false);
     private final Map<String, ItemStack> icons = new HashMap<>();
     private final Map<String, Integer> cropChances = new HashMap<>();
     private final Map<String, Integer> cropVoltageTiers = new HashMap<>();
@@ -1262,77 +1260,6 @@ public final class LargeCropBreederGui extends BreederGui<LargeCropBreeder> {
             return y + rowContentHeight + 2 + JUNCTION_RISE;
         }
 
-    }
-
-    private static final class RouteArrowTexture extends UITexture {
-
-        private final boolean arrowHead;
-
-        private RouteArrowTexture(boolean full, int color) {
-            this(full, color, true);
-        }
-
-        private RouteArrowTexture(boolean full, int color, boolean arrowHead) {
-            super(
-                GTGuiTextures.PROGRESSBAR_ARROW_STANDARD.getLocation(),
-                0,
-                full ? 0.5F : 0,
-                1,
-                full ? 1 : 0.5F,
-                ColorType.DEFAULT,
-                false,
-                color);
-            this.arrowHead = arrowHead;
-        }
-
-        @Override
-        @SideOnly(Side.CLIENT)
-        public void draw(float x, float y, float width, float height) {
-            drawArrow(x, y, width, height, 0, width, 0, 1);
-        }
-
-        @Override
-        @SideOnly(Side.CLIENT)
-        public void drawSubArea(float x, float y, float width, float height, float uStart, float vStart, float uEnd,
-            float vEnd, WidgetTheme theme) {
-            if (uEnd <= uStart) return;
-            applyColor(ColorType.DEFAULT.getColor(theme));
-            float fullWidth = width / (uEnd - uStart);
-            drawArrow(x, y, fullWidth, height, uStart * fullWidth, uEnd * fullWidth, vStart, vEnd);
-        }
-
-        @SideOnly(Side.CLIENT)
-        private void drawArrow(float x, float y, float width, float height, float from, float to, float vStart,
-            float vEnd) {
-            if (!arrowHead) {
-                drawSlice(x, y, height, from, to, 0, width, 0.05F, 0.5F, vStart, vEnd);
-                return;
-            }
-            // Preserve the cap and arrowhead; only the straight shaft grows with the connection.
-            drawSlice(x, y, height, from, to, 0, 1, 0, 0.05F, vStart, vEnd);
-            drawSlice(x, y, height, from, to, 1, width - 10, 0.05F, 0.5F, vStart, vEnd);
-            drawSlice(x, y, height, from, to, width - 10, width, 0.5F, 1, vStart, vEnd);
-        }
-
-        @SideOnly(Side.CLIENT)
-        private void drawSlice(float x, float y, float height, float from, float to, float start, float end,
-            float sourceStart, float sourceEnd, float vStart, float vEnd) {
-            float left = Math.max(from, start), right = Math.min(to, end);
-            if (right <= left || end <= start) return;
-            float first = sourceStart + (sourceEnd - sourceStart) * (left - start) / (end - start);
-            float last = sourceStart + (sourceEnd - sourceStart) * (right - start) / (end - start);
-            GuiDraw.drawTexture(
-                location,
-                x + left - from,
-                y,
-                x + right - from,
-                y + height,
-                lerpU(first),
-                lerpV(vStart),
-                lerpU(last),
-                lerpV(vEnd),
-                nonOpaque);
-        }
     }
 
     private static final class SpeciesView {

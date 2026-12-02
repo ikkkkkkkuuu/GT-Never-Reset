@@ -8,6 +8,7 @@ import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 import com.xyp.gtneverreset.common.block.blocks.BlockEddingtonCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockFluxConnector;
+import com.xyp.gtneverreset.common.block.blocks.BlockLifeGeneratorCell;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockPackagedProvider;
@@ -16,6 +17,7 @@ import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockFluxConnector;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockStockIOInterface;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityFluxPlug;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityFluxPoint;
+import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityLifeGeneratorCell;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityStockIOInterface;
@@ -31,6 +33,7 @@ import cpw.mods.fml.common.registry.GameRegistry;
 public final class BlockLoader {
 
     public static BlockEddingtonCasing eddingtonWallCasing;
+    public static BlockLifeGeneratorCell lifeGeneratorCell;
 
     public static void registerBlocks() {
         BlockIcons.registerIcons();
@@ -59,6 +62,11 @@ public final class BlockLoader {
             ModList.GTNeverReset.getResourcePath("overloaded_wireless_pattern_provider"));
         GTNRItemList.OverloadedWirelessPatternProvider.set(new ItemStack(overloadedProvider));
         registerFluxBlocks();
+        lifeGeneratorCell = new BlockLifeGeneratorCell();
+        GameRegistry.registerBlock(lifeGeneratorCell, null, BlockLifeGeneratorCell.REGISTRY_NAME);
+        GameRegistry.registerTileEntity(
+            TileEntityLifeGeneratorCell.class,
+            ModList.GTNeverReset.getResourcePath(BlockLifeGeneratorCell.REGISTRY_NAME));
     }
 
     private static void registerFluxBlocks() {

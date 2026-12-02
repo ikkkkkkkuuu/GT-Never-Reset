@@ -80,6 +80,7 @@ public enum GTNRItemList implements IItemContainer {
     GtlQuantumComputer,
     WoodChemicalPlant,
     CrossRecipeElementReplicator,
+    LifeGenerator,
 
     SuperMTEHatchCraftingInputME,
     CircuitMEPatternBuffer,

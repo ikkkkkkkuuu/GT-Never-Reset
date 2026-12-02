@@ -85,6 +85,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 mixins.add("matterManipulator.MixinPendingBlockWirelessPower");
                 mixins.add("matterManipulator.MixinPendingBuildWirelessPower");
                 mixins.add("matterManipulator.MixinPendingMoveWirelessPower");
+                mixins.add("matterManipulator.MixinPendingMoveLifeGeneratorCell");
             }
             mixins.add("gregtech.AssemblyLineDataAccessMixin");
             mixins.addAll(
