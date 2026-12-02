@@ -85,7 +85,15 @@ dependencies {
     runtimeOnlyNonPublishable(elytraModpackVersion.gtnhdev("Galaxy-Space-GTNH") as String)
     runtimeOnlyNonPublishable(elytraModpackVersion.gtnhdev("Draconic-Evolution") as String)
     // Structure materials used by the bee breeder in development clients and servers.
-    runtimeOnlyNonPublishable(elytraModpackVersion.gtnhdev("Chisel") as String) { transitive = false }
+    // Use the pack's Chisel release asset so it accepts the ForgeMultipart version in the manifest.
+    runtimeOnlyNonPublishable("GTNewHorizons:Chisel:${elytraModpackVersion.getModVersions()['Chisel']}") {
+        transitive = false
+        artifact {
+            name = "chisel"
+            classifier = "dev"
+        }
+    }
+    runtimeOnlyNonPublishable(elytraModpackVersion.gtnhdev("ForgeMultipart") as String) { transitive = false }
     runtimeOnlyNonPublishable("ganymedes01.etfuturum:Et-Futurum-Requiem:${elytraModpackVersion.getModVersions()['Et-Futurum-Requiem']}") { transitive = false }
     runtimeOnlyNonPublishable(rfg.deobf("curse.maven:extra-utilities-225561:2264383")) { transitive = false }
     devOnlyNonPublishable(elytraModpackVersion.gtnhdev("BetterQuesting") as String) { transitive = false }

@@ -267,6 +267,10 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         interfaceDelegate = new ContainerInterfaceTerminal(inventoryPlayer, (IInterfaceTerminal) host);
     }
 
+    public ContainerInterfaceTerminal getInterfaceDelegate() {
+        return interfaceDelegate;
+    }
+
     @Override
     public void detectAndSendChanges() {
         // ContainerPatternTerm.encode() synchronizes while encodeWithInventorySizes

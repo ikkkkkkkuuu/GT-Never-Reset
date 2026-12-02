@@ -4,7 +4,7 @@ repositories {
     exclusiveContent {
         forRepository {
             ivy {
-                name = "terminalModReleases"
+                name = "githubModReleases"
                 url = uri("https://github.com")
                 patternLayout {
                     artifact("[organisation]/[module]/releases/download/[revision]/[artifact]-[revision](-[classifier]).[ext]")
@@ -13,6 +13,7 @@ repositories {
             }
         }
         filter {
+            includeModule("GTNewHorizons", "Chisel")
             includeModule("GTNotLeisure", "AE2Things")
             includeModule("233max258", "Wtcts-1.7.10")
         }

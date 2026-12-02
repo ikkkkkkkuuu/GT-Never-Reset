@@ -16,6 +16,7 @@ import appeng.container.implementations.ContainerMEMonitorable;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.PacketInventoryAction;
 import appeng.helpers.InventoryAction;
+import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import codechicken.nei.recipe.StackInfo;
 import cpw.mods.fml.relauncher.Side;
@@ -39,6 +40,17 @@ public final class TerminalNeiCrafting {
         NetworkHandler.instance.sendToServer(
             new PacketInventoryAction(InventoryAction.AUTO_CRAFT, -1, Math.max(1, StackInfo.getAmount(stack))));
         return true;
+    }
+
+    public static IAEStack<?> createPatternBadgeStack(ItemStack item) {
+        if (item == null) return null;
+        var fluid = NeiCraftingFluid.getFluid(item);
+        IAEStack<?> badge = fluid == null ? AEItemStack.create(item) : AEFluidStack.create(fluid);
+        if (badge == null) return null;
+        // The badge still renders when the real network stack has no stock.
+        badge.setStackSize(1);
+        badge.setCraftable(true);
+        return badge;
     }
 
     public static boolean isCraftable(GuiMEMonitorable gui, IAEStack<?> stack) {

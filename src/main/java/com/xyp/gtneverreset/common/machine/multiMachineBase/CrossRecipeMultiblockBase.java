@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.common.machine.multiMachineBase;
 
 import java.util.List;
 
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
 
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.CrossRecipeMultiblockGui;
@@ -12,6 +13,8 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.MultiblockTooltipBuilder;
 
 public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockBase<T>> extends GTNRMultiBlockBase<T> {
+
+    private static final String BATCH_MODE_CONFIGURED_NBT = "gtnrCrossRecipeBatchModeConfigured";
 
     private RecipeMap<?> processingRecipeMap;
 
@@ -75,6 +78,25 @@ public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockB
     @Override
     protected CrossRecipeMultiblockGui<?> getGui() {
         return new CrossRecipeMultiblockGui<>(this);
+    }
+
+    @Override
+    public void saveNBTData(NBTTagCompound tag) {
+        super.saveNBTData(tag);
+        if (needsLegacyBatchModeMigration()) tag.setBoolean(BATCH_MODE_CONFIGURED_NBT, true);
+    }
+
+    @Override
+    public void loadNBTData(NBTTagCompound tag) {
+        super.loadNBTData(tag);
+        // GT saved batch=false even when the switch was unavailable.
+        if (needsLegacyBatchModeMigration() && !tag.hasKey(BATCH_MODE_CONFIGURED_NBT)) {
+            batchMode = getDefaultBatchMode();
+        }
+    }
+
+    protected boolean needsLegacyBatchModeMigration() {
+        return false;
     }
 
     @Override

@@ -25,6 +25,7 @@ import net.minecraftforge.oredict.OreDictionary;
 import com.google.gson.Gson;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
+import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtnrlib.mod.ModList;
 
@@ -45,6 +46,7 @@ import gregtech.api.util.GTUtility;
 import gregtech.common.WorldgenGTOreLayer;
 import gregtech.common.ores.OreInfo;
 import gregtech.common.ores.OreManager;
+import gtPlusPlus.core.fluids.GTPPFluids;
 import gtneioreplugin.plugin.block.ModBlocks;
 import gtneioreplugin.util.DimensionHelper;
 
@@ -71,6 +73,8 @@ public final class FragmentWorldCollectorRecipes {
     private static final int[] FLUID_MULTIPLIERS = { 1, 16, 128, 1024 };
     private static final int CIRCUITS_PER_PAGE = 24;
     private static final int DEEP_DARK_GROUP_SIZE = 8;
+    private static final int MARKER_OUTPUT_CHANCE = 10;
+    private static final String DIMENSION_TIER_KEY_PREFIX = "gtnop.tier.";
     private static final Set<String> unavailable = new LinkedHashSet<>();
     private static boolean loaded;
 
@@ -98,6 +102,7 @@ public final class FragmentWorldCollectorRecipes {
         }
         addRegisteredVeins(reservedCircuits);
         addSpecialRecipes();
+        addMarkerRecipes();
         GTNeverReset.LOG.info(
             "registered {} fragment world collection recipes; unavailable source outputs: {}",
             GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getAllRecipes()
@@ -188,16 +193,8 @@ public final class FragmentWorldCollectorRecipes {
             int index = reservedCircuits.getOrDefault(display, 0);
             List<ItemStack> markers = new ArrayList<>();
             markers.add(new ItemStack(display, 0));
-            ModsItemlist alternate = switch (dimension.internalName()) {
-                case DimNames.DEEPDARK -> ModsItemlist.DarkPortal;
-                case DimNames.EVERGLADES -> ModsItemlist.ContainmentFrame;
-                case DimNames.ROSS128B -> ModsItemlist.HeavyDutyPlateTier3;
-                case DimNames.ROSS128BA -> ModsItemlist.HeavyDutyPlateTier5;
-                case DimNames.BARNARDC -> ModsItemlist.BarnardaCDirt;
-                default -> null;
-            };
-            if (alternate != null) {
-                ItemStack marker = alternate.get(0);
+            if (DimNames.BARNARDC.equals(dimension.internalName())) {
+                ItemStack marker = ModsItemlist.BarnardaCDirt.get(0);
                 if (marker != null) markers.add(marker);
             }
             for (WorldgenGTOreLayer vein : veins) {
@@ -432,6 +429,54 @@ public final class FragmentWorldCollectorRecipes {
         if (air != null) plants.fluidOutputs(air)
             .fluidOutputChances(2000);
         plants.addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
+    }
+
+    private static void addMarkerRecipes() {
+        Map<String, Outputs> markerGroups = new HashMap<>();
+        for (DimensionHelper.Dimension dimension : DimensionHelper.getAllDim()) {
+            Block display = ModBlocks.getBlock(dimension.abbr());
+            if (display == null) continue;
+            String group = switch (dimension.internalName()) {
+                case DimNames.EVERGLADES, DimNames.DEEPDARK -> dimension.internalName();
+                default -> dimension.tierKey();
+            };
+            markerGroups.computeIfAbsent(group, ignored -> new Outputs())
+                .add(new ItemStack(display), MARKER_OUTPUT_CHANCE);
+        }
+
+        addMarkerRecipe(GTNRItemList.FragmentWorldCollector.get(0), markerGroups.get(DIMENSION_TIER_KEY_PREFIX + 0));
+        addMarkerRecipe(ModsItemlist.ContainmentFrame.get(0), markerGroups.get(DimNames.EVERGLADES));
+        addMarkerRecipe(ModsItemlist.DarkPortal.get(0), markerGroups.get(DimNames.DEEPDARK));
+
+        ItemStack[] catalysts = { ModsItemlist.HeavyDutyPlateTier1.get(0), ModsItemlist.HeavyDutyPlateTier2.get(0),
+            ModsItemlist.HeavyDutyPlateTier3.get(0), ModsItemlist.HeavyDutyPlateTier4.get(0),
+            ModsItemlist.HeavyDutyPlateTier5.get(0), ModsItemlist.HeavyDutyPlateTier6.get(0),
+            ModsItemlist.HeavyDutyPlateTier7.get(0), ModsItemlist.HeavyDutyPlateTier8.get(0),
+            ModsItemlist.LightweightAlloyPlate.get(0) };
+        addFueledMarkerRecipes(markerGroups, catalysts, Materials.NitroFuel.getFluid(1000), 2);
+        addFueledMarkerRecipes(markerGroups, catalysts, new FluidStack(GTPPFluids.RP1RocketFuel, 1000), 2);
+        addFueledMarkerRecipes(markerGroups, catalysts, new FluidStack(GTPPFluids.DenseHydrazineFuelMixture, 700), 4);
+        addFueledMarkerRecipes(markerGroups, catalysts, new FluidStack(GTPPFluids.CN3H7O3RocketFuel, 400), 6);
+        addFueledMarkerRecipes(markerGroups, catalysts, new FluidStack(GTPPFluids.H8N4C2O4RocketFuel, 100), 9);
+    }
+
+    private static void addFueledMarkerRecipes(Map<String, Outputs> markerGroups, ItemStack[] catalysts,
+        FluidStack fuel, int maxTier) {
+        if (fuel == null) return;
+        for (int tier = 1; tier <= maxTier; tier++) {
+            addMarkerRecipe(catalysts[tier - 1], markerGroups.get(DIMENSION_TIER_KEY_PREFIX + tier), fuel.copy());
+        }
+    }
+
+    private static void addMarkerRecipe(ItemStack catalyst, Outputs outputs, FluidStack... fuel) {
+        if (catalyst == null || outputs == null || outputs.items.isEmpty()) return;
+        outputs.apply(
+            GTRecipeBuilder.builder()
+                .itemInputs(catalyst.copy())
+                .fluidInputs(fuel)
+                .duration(200)
+                .eut(8))
+            .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
     }
 
     private static Data readData() {

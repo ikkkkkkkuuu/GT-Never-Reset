@@ -9,13 +9,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import com.xyp.gtneverreset.compat.nei.NeiCraftingFluid;
 import com.xyp.gtneverreset.compat.nei.TerminalNeiCrafting;
 
 import appeng.api.storage.data.IAEStack;
 import appeng.client.gui.implementations.GuiMEMonitorable;
-import appeng.util.item.AEFluidStack;
-import appeng.util.item.AEItemStack;
 import codechicken.lib.vec.Rectangle4i;
 import codechicken.nei.ItemsGrid.MouseContext;
 import codechicken.nei.bookmark.BookmarksGridSlot;
@@ -48,13 +45,8 @@ public abstract class TerminalBookmarkSlotMixin {
         Minecraft mc = Minecraft.getMinecraft();
         if (!(mc.currentScreen instanceof GuiMEMonitorable terminal)) return;
         if (gtneverreset$patternKey == null) {
-            var stack = ((BookmarksGridSlot) (Object) this).getItemStack();
-            var fluid = NeiCraftingFluid.getFluid(stack);
-            gtneverreset$patternKey = fluid == null ? AEItemStack.create(stack) : AEFluidStack.create(fluid);
-            if (gtneverreset$patternKey == null) return;
-            // Draw just the native pattern icon, including for outputs with no stock.
-            gtneverreset$patternKey.setStackSize(1);
-            gtneverreset$patternKey.setCraftable(true);
+            gtneverreset$patternKey = TerminalNeiCrafting
+                .createPatternBadgeStack(((BookmarksGridSlot) (Object) this).getItemStack());
         }
         if (!TerminalNeiCrafting.isCraftable(terminal, gtneverreset$patternKey)) return;
 

@@ -317,8 +317,8 @@ public final class MegaElectricBlastFurnace extends CrossRecipeMultiblockBase<Me
     }
 
     @Override
-    public boolean supportsBatchMode() {
-        return false;
+    protected boolean needsLegacyBatchModeMigration() {
+        return true;
     }
 
     @Override

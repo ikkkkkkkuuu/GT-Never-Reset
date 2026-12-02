@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.qa;
 
 import java.awt.Point;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -12,12 +13,16 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import javax.imageio.ImageIO;
+
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -49,6 +54,7 @@ import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
@@ -61,6 +67,7 @@ import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.common.terminal.RecipePoolMatches;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
+import com.xyp.gtneverreset.compat.nei.TerminalNeiCrafting;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
@@ -72,6 +79,7 @@ import appeng.api.features.IWirelessTermHandler;
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.implementations.tiles.IWirelessAccessPoint;
+import appeng.api.networking.IGridConnection;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ITerminalHost;
@@ -101,19 +109,23 @@ import appeng.tile.networking.TileWireless;
 import appeng.tile.storage.TileDrive;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
+import codechicken.nei.NEIClientConfig;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiOverlayButton;
 import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.RecipePageManager;
 import codechicken.nei.recipe.widget.RecipeWidget;
+import codechicken.nei.scroll.ScrollContainer;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
@@ -141,6 +153,7 @@ public final class QuickTerminalRenderChecks {
     private static final int RECIPE_POOL_MODE = 9;
     private static final int FLUID_PROVIDER_MODE = 10;
     private static final int PANEL_LAYOUT_MODE = 11;
+    private static final int NEI_RECIPE_BADGE_MODE = 12;
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -157,6 +170,8 @@ public final class QuickTerminalRenderChecks {
     private TileWireless recipePoolAccess;
     private TileDrive panelLayoutDrive;
     private TileInterface panelLayoutInterface;
+    private TileInterface recipeBadgeInterface;
+    private RecipeBadgePixels terminalBadgePixels;
     private PanelLayout savedItemLayout;
     private PanelLayout savedPatternLayout;
     private final List<TileEntityPackagedProvider> fluidRoutingProviders = new ArrayList<>();
@@ -167,6 +182,7 @@ public final class QuickTerminalRenderChecks {
     private BaseMetaTileEntity recipePoolBlastFurnace;
     private MTEHatchCraftingInputME recipePoolPatternBus;
     private final List<CrossRecipeMEPatternBuffer> namedChambers = new ArrayList<>();
+    private final List<CrossRecipeMEPatternBuffer> hadronChambers = new ArrayList<>();
     private ItemStack namedRoutingPattern;
     private String exactChamberName;
     private int expectedUploadZ;
@@ -189,6 +205,21 @@ public final class QuickTerminalRenderChecks {
             .bus()
             .register(this);
         if (NEO_ECO_QA) MinecraftForge.EVENT_BUS.register(this);
+    }
+
+    @Mod.EventHandler
+    public void addNeiBadgeFixtureRecipe(FMLLoadCompleteEvent event) {
+        if (mode == NEI_RECIPE_BADGE_MODE) {
+            GameRegistry.addShapedRecipe(
+                new ItemStack(Items.item_frame),
+                "SSS",
+                "SLS",
+                "SSS",
+                'S',
+                Items.stick,
+                'L',
+                Items.leather);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)
@@ -216,6 +247,10 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == PANEL_LAYOUT_MODE) {
                 checkPanelLayoutServer(player);
+                return;
+            }
+            if (mode == NEI_RECIPE_BADGE_MODE) {
+                prepareNeiRecipeBadgeNetwork(player);
                 return;
             }
             if (provider == null) {
@@ -403,6 +438,10 @@ public final class QuickTerminalRenderChecks {
                 }
                 return;
             }
+            if (mode == NEI_RECIPE_BADGE_MODE) {
+                checkNeiRecipeBadgeClient(mc);
+                return;
+            }
             if (updates == null) return;
             if (gui == null) {
                 AEConfig.instance.showOnlyInterfacesWithFreeSlotsInInterfaceTerminal = mode == 1 || mode == 5;
@@ -460,6 +499,165 @@ public final class QuickTerminalRenderChecks {
             finish(error);
         }
     }
+
+    private void prepareNeiRecipeBadgeNetwork(EntityPlayerMP player) {
+        if (recipePoolAccess == null) {
+            World world = player.worldObj;
+            int x = (int) player.posX + 2;
+            int y = (int) player.posY + 1;
+            int z = (int) player.posZ;
+            var blocks = AEApi.instance()
+                .definitions()
+                .blocks();
+            placeFixtureBlock(
+                world,
+                x,
+                y,
+                z,
+                blocks.energyCellCreative()
+                    .maybeStack(1)
+                    .get());
+            placeFixtureBlock(
+                world,
+                x - 1,
+                y,
+                z,
+                blocks.wireless()
+                    .maybeStack(1)
+                    .get());
+            recipePoolAccess = (TileWireless) world.getTileEntity(x - 1, y, z);
+            recipePoolAccess.setOrientation(ForgeDirection.WEST, ForgeDirection.UP);
+            placeFixtureBlock(
+                world,
+                x + 1,
+                y,
+                z,
+                blocks.iface()
+                    .maybeStack(1)
+                    .get());
+            recipeBadgeInterface = (TileInterface) world.getTileEntity(x + 1, y, z);
+            return;
+        }
+        if (++networkTicks > 240) throw new AssertionError("NEI badge fixture network did not activate");
+        if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
+            || !recipeBadgeInterface.getProxy()
+                .isActive())
+            return;
+
+        var patterns = recipeBadgeInterface.getInterfaceDuality()
+            .getPatterns();
+        var input = AEItemStack.create(new ItemStack(Items.iron_ingot));
+        patterns.setInventorySlotContents(0, processingPattern(new ItemStack(Items.stick), input));
+        patterns.setInventorySlotContents(1, processingPattern(new ItemStack(Items.item_frame), input));
+        openFixtureTerminal(player, "NEI recipe badges QA");
+        checked = true;
+    }
+
+    private void checkNeiRecipeBadgeClient(Minecraft minecraft) throws Exception {
+        if (!NEIClientConfig.isLoaded()) return;
+        if (step == 0 && minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal) {
+            if (!TerminalNeiCrafting.isCraftable(terminal, AEItemStack.create(new ItemStack(Items.stick)))
+                || !TerminalNeiCrafting.isCraftable(terminal, AEItemStack.create(new ItemStack(Items.item_frame))))
+                return;
+            if (TerminalNeiCrafting.isCraftable(terminal, AEItemStack.create(new ItemStack(Items.leather)))) {
+                throw new AssertionError("leather should be unavailable for crafting in the fixture network");
+            }
+            step = 1;
+        } else if (step == 2) {
+            minecraft.thePlayer.closeScreen();
+            minecraft.displayGuiScreen(new GuiInventory(minecraft.thePlayer));
+            step = 3;
+        } else if ((step == 1 || step == 3) && minecraft.currentScreen instanceof GuiCraftingRecipe recipe) {
+            // The NEI header is visible before the scroll container draws its first recipe row.
+            if (++frames % 12 == 0) captureNeiRecipeBadges(minecraft, recipe);
+            return;
+        } else {
+            return;
+        }
+        frames = 0;
+        if (!GuiCraftingRecipe.openRecipeGui("item", new ItemStack(Items.item_frame))) {
+            throw new AssertionError("NEI could not open the item frame recipe");
+        }
+    }
+
+    private void captureNeiRecipeBadges(Minecraft minecraft, GuiCraftingRecipe recipe) throws Exception {
+        if ((recipe.getFirstScreen() instanceof QuickEncodingTerminalGui) != (step == 1)
+            || recipe.getFirstScreen() == null) throw new AssertionError("NEI lost the original GUI");
+        var positions = findRecipeBadgeSlots(recipe);
+        if (positions == null) {
+            if (frames >= 72) throw new AssertionError("NEI recipe widgets did not expose the fixture recipe");
+            return;
+        }
+        String name = step == 1 ? "nei-crafting-patterns" : "nei-crafting-no-network";
+        screenshot(name);
+        var image = ImageIO.read(
+            Path.of("screenshots", "quick-terminal-render-" + name + ".png")
+                .toFile());
+        int scale = new ScaledResolution(minecraft, minecraft.displayWidth, minecraft.displayHeight).getScaleFactor();
+        if (!recipeItemDrawn(image, positions[0], scale)) {
+            if (frames >= 72) throw new AssertionError("NEI recipe panel did not draw the fixture stick");
+            return;
+        }
+        var pixels = new RecipeBadgePixels(
+            recipeBadgePixels(image, positions[0], scale),
+            recipeBadgePixels(image, positions[1], scale),
+            recipeBadgePixels(image, positions[2], scale));
+        if (step == 1) {
+            terminalBadgePixels = pixels;
+            step = 2;
+            return;
+        }
+        if (Arrays.equals(terminalBadgePixels.stick(), pixels.stick())) {
+            throw new AssertionError("opening NEI from the terminal did not render a badge on the craftable stick");
+        }
+        if (!Arrays.equals(terminalBadgePixels.leather(), pixels.leather())
+            || !Arrays.equals(terminalBadgePixels.output(), pixels.output())) {
+            throw new AssertionError("showing the ME network changed an uncraftable input or the recipe output");
+        }
+        System.out.println("[quick-terminal-render-qa] verified a badge only on the craftable NEI recipe input");
+        finish(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Point[] findRecipeBadgeSlots(GuiCraftingRecipe recipe) throws Exception {
+        var container = (ScrollContainer) field(GuiRecipe.class, "container").get(recipe);
+        for (var widget : container.getWidgets()) {
+            if (!(widget instanceof RecipeWidget row)) continue;
+            var inputs = (List<PositionedStack>) method(RecipeWidget.class, "getCyclingStacks").invoke(row);
+            var outputs = (List<PositionedStack>) method(RecipeWidget.class, "getOutputs").invoke(row);
+            Point stick = recipeBadgeSlot(row, inputs, Items.stick);
+            Point leather = recipeBadgeSlot(row, inputs, Items.leather);
+            Point output = recipeBadgeSlot(row, outputs, Items.item_frame);
+            if (stick != null && leather != null && output != null) return new Point[] { stick, leather, output };
+        }
+        return null;
+    }
+
+    private static Point recipeBadgeSlot(RecipeWidget row, List<PositionedStack> stacks, net.minecraft.item.Item item) {
+        for (PositionedStack stack : stacks) {
+            if (stack.item != null && stack.item.getItem() == item) {
+                return new Point(
+                    row.x + stack.relx,
+                    row.y + row.getHandlerInfo()
+                        .getYShift() + stack.rely);
+            }
+        }
+        return null;
+    }
+
+    private static boolean recipeItemDrawn(BufferedImage image, Point slot, int scale) {
+        int size = 16 * scale;
+        int[] pixels = image.getRGB(slot.x * scale, slot.y * scale, size, size, null, 0, size);
+        return Arrays.stream(pixels)
+            .anyMatch(pixel -> ((pixel >> 16) & 0xff) > (pixel & 0xff) + 10);
+    }
+
+    private static int[] recipeBadgePixels(BufferedImage image, Point slot, int scale) {
+        int width = 7 * scale;
+        return image.getRGB((slot.x + 9) * scale, slot.y * scale, width, 7 * scale, null, 0, width);
+    }
+
+    private record RecipeBadgePixels(int[] stick, int[] leather, int[] output) {}
 
     private void checkScrolledPatterns() throws Exception {
         Object embedded = interfaceGui();
@@ -647,6 +845,10 @@ public final class QuickTerminalRenderChecks {
     }
 
     private static ItemStack processingPattern(ItemStack output, IAEStack<?>... ingredients) {
+        return processingPattern(AEItemStack.create(output), ingredients);
+    }
+
+    private static ItemStack processingPattern(IAEStack<?> output, IAEStack<?>... ingredients) {
         ItemStack pattern = AEApi.instance()
             .definitions()
             .items()
@@ -657,9 +859,7 @@ public final class QuickTerminalRenderChecks {
         var inputs = new NBTTagList();
         for (var ingredient : ingredients) inputs.appendTag(ingredient.toNBTGeneric());
         var outputs = new NBTTagList();
-        outputs.appendTag(
-            AEItemStack.create(output)
-                .toNBTGeneric());
+        outputs.appendTag(output.toNBTGeneric());
         tag.setTag("in", inputs);
         tag.setTag("out", outputs);
         pattern.setTagCompound(tag);
@@ -815,6 +1015,9 @@ public final class QuickTerminalRenderChecks {
 
     private void checkPanelLayoutClient(Minecraft minecraft) throws Exception {
         if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        if (minecraft.thePlayer.openContainer != terminal.inventorySlots) {
+            throw new AssertionError("the embedded interface replaced the active terminal container");
+        }
         Object itemPanel = field(QuickEncodingTerminalGui.class, "itemPanel").get(terminal);
         Object patternPanel = field(QuickEncodingTerminalGui.class, "patternPanel").get(terminal);
         Object interfacePanel = field(QuickEncodingTerminalGui.class, "interfacePanel").get(terminal);
@@ -1430,7 +1633,7 @@ public final class QuickTerminalRenderChecks {
                 recipePoolFixtureStep = 16;
             }
             case 16 -> {
-                if (!connectNamedChambers()) return;
+                if (!connectRoutingChambers(namedChambers)) return;
                 var setup = PatternContents.of(namedRoutingPattern, player.worldObj)
                     .virtualSetup();
                 String key = RememberedChoices.key(RecipeMaps.maceratorRecipes.unlocalizedName, setup, null);
@@ -1477,6 +1680,41 @@ public final class QuickTerminalRenderChecks {
                     "assembler-configured Joint Factory chamber");
                 assertRememberedUpload(player, namedChambers.get(2));
                 recipePoolFixtureStep = 24;
+            }
+            case 25 -> {
+                buildHadronRoutingFixture(player);
+                networkTicks = 0;
+                recipePoolFixtureStep = 26;
+            }
+            case 26 -> {
+                if (!connectRoutingChambers(hadronChambers)) return;
+                String pool = RecipeMaps.fluidExtractionRecipes.unlocalizedName;
+                expectedUploadedPattern = fluidExtractionPattern();
+                var setup = PatternContents.of(expectedUploadedPattern, player.worldObj)
+                    .virtualSetup();
+                RememberedChoices.remember(player, RememberedChoices.key(pool, setup, null), hadronChambers.get(1));
+                terminalPatterns.setInventorySlotContents(1, expectedUploadedPattern.copy());
+                container.detectAndSendChanges();
+                recipePoolFixtureStep = 27;
+            }
+            case 28 -> {
+                if (terminalPatterns.getStackInSlot(1) != null) return;
+                assertPatternInventory(
+                    hadronChambers.get(0)
+                        .getPatterns(),
+                    expectedUploadedPattern,
+                    "Hadron Fluid Extraction chamber");
+                assertPatternInventory(
+                    hadronChambers.get(1)
+                        .getPatterns(),
+                    null,
+                    "Hadron Autoclave chamber");
+                assertPatternInventory(
+                    hadronChambers.get(2)
+                        .getPatterns(),
+                    null,
+                    "Hadron unnamed-pool chamber");
+                recipePoolFixtureStep = 29;
             }
         }
     }
@@ -1556,11 +1794,83 @@ public final class QuickTerminalRenderChecks {
         return tile;
     }
 
-    private boolean connectNamedChambers() throws Exception {
+    private void buildHadronRoutingFixture(EntityPlayerMP player) {
+        // The named factory is already verified. Free its synthetic ME links without breaking its structure.
+        var connections = new ArrayList<IGridConnection>();
+        for (var chamber : namedChambers) chamber.getProxy()
+            .getNode()
+            .getConnections()
+            .forEach(connections::add);
+        connections.forEach(IGridConnection::destroy);
+
+        int x = recipePoolAccess.xCoord + 40;
+        int y = 80;
+        int z = recipePoolAccess.zCoord + 12;
+        var controller = placeFactoryPart(player, x, y, z, GTNRItemList.HadronCatalyticRefinery.get(1));
+        controller.disableWorking();
+        var refinery = (HadronCatalyticRefinery) controller.getMetaTileEntity();
+        refinery.fixAllIssues();
+        refinery.construct(new ItemStack(Items.stick), false);
+        var energy = placeFactoryPart(player, x - 3, y, z, ItemList.Hatch_Energy_HV.get(1));
+        placeFactoryPart(player, x - 2, y, z, ItemList.Hatch_Output_LV.get(1));
+        placeFactoryPart(player, x - 1, y, z, ItemList.Hatch_Maintenance.get(1));
+        for (int offset = 1; offset <= 3; offset++) {
+            var tile = placeFactoryPart(player, x + offset, y, z, GTNRItemList.CrossRecipeMEPatternBuffer.get(1));
+            hadronChambers.add((CrossRecipeMEPatternBuffer) tile.getMetaTileEntity());
+        }
+        int mode = refinery.getAvailableRecipeMaps()
+            .indexOf(RecipeMaps.autoclaveRecipes);
+        if (mode < 0) throw new AssertionError("the Hadron refinery has no Autoclave mode");
+        refinery.setMachineMode(mode);
+        if (!refinery.checkStructure(true, controller) || refinery.getRecipeMap() != RecipeMaps.autoclaveRecipes
+            || !refinery.mDualInputHatches.containsAll(hadronChambers)) {
+            throw new AssertionError("the Hadron refinery did not form with its cross-recipe chambers");
+        }
+        hadronChambers.get(0)
+            .setTerminalRecipeMap(RecipeMaps.fluidExtractionRecipes.unlocalizedName);
+        hadronChambers.get(0)
+            .setCustomName("QA Hadron Extractor");
+        hadronChambers.get(1)
+            .setTerminalRecipeMap(RecipeMaps.autoclaveRecipes.unlocalizedName);
+        hadronChambers.get(1)
+            .setCustomName(
+                StatCollector
+                    .translateToLocal(RecipeMaps.fluidExtractionRecipes.getDefaultRecipeCategory().unlocalizedName));
+        hadronChambers.get(2)
+            .setCustomName("QA Hadron Unset");
+        if (!RecipeMaps.autoclaveRecipes.unlocalizedName.equals(
+            hadronChambers.get(1)
+                .getAssignedTerminalRecipeMap())) {
+            throw new AssertionError("the Hadron mismatched chamber was not assigned");
+        }
+        energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
+    }
+
+    private static ItemStack fluidExtractionPattern() {
+        var recipe = RecipeMaps.fluidExtractionRecipes.getAllRecipes()
+            .stream()
+            .filter(
+                candidate -> candidate.mEUt > 0 && candidate.mEUt <= GTValues.V[VoltageIndex.HV]
+                    && candidate.mInputs.length == 1
+                    && candidate.mInputs[0] != null
+                    && candidate.mInputs[0].stackSize > 0
+                    && candidate.mFluidInputs.length == 0
+                    && candidate.mOutputs.length == 0
+                    && candidate.mFluidOutputs.length == 1)
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("no deterministic fluid-only Fluid Extraction test recipe"));
+        ItemStack pattern = processingPattern(
+            AEFluidStack.create(recipe.mFluidOutputs[0]),
+            AEItemStack.create(recipe.mInputs[0]));
+        PatternRecipeMap.write(pattern, RecipeMaps.fluidExtractionRecipes.unlocalizedName);
+        return pattern;
+    }
+
+    private boolean connectRoutingChambers(List<CrossRecipeMEPatternBuffer> chambers) throws Exception {
         if (++networkTicks > 300)
-            throw new AssertionError("named Joint Factory hatches did not connect to the QA grid");
+            throw new AssertionError("the cross-recipe fixture hatches did not connect to the QA grid");
         var anchor = recipePoolAccess.getActionableNode();
-        for (var chamber : namedChambers) {
+        for (var chamber : chambers) {
             var node = chamber.getProxy()
                 .getNode();
             if (node == null || node.getGrid() == null) return false;
@@ -2175,12 +2485,53 @@ public final class QuickTerminalRenderChecks {
                 if (recipePoolFixtureStep != 24 || patterns.getStackInSlot(1) != null || results == null) return;
                 assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
                 assertEmbeddedPattern(terminal, namedChambers.get(2), expectedUploadedPattern);
+                recipePoolFixtureStep = 25;
+            }
+            case 25 -> {
+                if (recipePoolFixtureStep != 27 || !sidebarCurrent
+                    || !RecipeMaps.fluidExtractionRecipes.unlocalizedName.equals(results.poolId())) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+                assertHadronRouting(results);
+            }
+            case 26 -> {
+                screenshot("recipe-pool-hadron-fluid-extraction");
+                interfaceListBeforeRouting = embeddedInterfaceList(terminal);
+                var target = hadronChambers.get(0)
+                    .getLocation();
+                int index = machineIndexAt(results, target.x, target.y, target.z);
+                recipePoolFixtureStep = 28;
+                clickPanelRow(terminal, panel, click, index);
+            }
+            case 27 -> {
+                if (recipePoolFixtureStep != 29 || patterns.getStackInSlot(1) != null || results == null) return;
+                assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+                assertEmbeddedPattern(terminal, hadronChambers.get(0), expectedUploadedPattern);
                 System.out.println(
-                    "[quick-terminal-render-qa] PASS routing, live slots, duplicate extraction, cards, chamber pool filtering, and Advanced Heat Exchanger upload");
+                    "[quick-terminal-render-qa] PASS Joint Factory and Hadron cross-recipe chamber filtering and uploads");
                 finish(null);
             }
         }
         step++;
+    }
+
+    private void assertHadronRouting(RecipePoolMatches results) {
+        var wrong = hadronChambers.get(1)
+            .getLocation();
+        if (results.machines()
+            .stream()
+            .anyMatch(row -> row.x() == wrong.x && row.y() == wrong.y && row.z() == wrong.z)) {
+            throw new AssertionError("the Autoclave-assigned Hadron chamber appeared for Fluid Extraction");
+        }
+        for (int index : new int[] { 0, 2 }) {
+            var location = hadronChambers.get(index)
+                .getLocation();
+            var row = results.machines()
+                .get(machineIndexAt(results, location.x, location.y, location.z));
+            if (!row.available() || (row.flags() & ProviderScore.SETUP_FITS) == 0) {
+                throw new AssertionError("Hadron Fluid Extraction candidate was not usable: " + row);
+            }
+            assertIconAndVoltage(row, GTNRItemList.HadronCatalyticRefinery.get(1), VoltageIndex.HV);
+        }
     }
 
     private static void checkUploadToolbarBeforeEncode(QuickEncodingTerminalGui terminal, Method click)

@@ -22,6 +22,8 @@ import gregtech.api.recipe.maps.LargeNEIFrontend;
 
 public final class GTNRRecipeMaps {
 
+    public static final int MODERN_CENTRIFUGE_ITEM_OUTPUTS = 9;
+
     public static final RecipeMap<RecipeMapBackend> LightHunterRockBreakingRecipes = RecipeMapBuilder
         // #tr gtnr.recipe.satellite_rock_breaking
         // # Satellite Rock Breaking
@@ -61,7 +63,7 @@ public final class GTNRRecipeMaps {
         // # Integrated Petrochemistry
         // # zh_CN 石化工厂
         .of("gtnr.recipe.petrochemical_plant")
-        .maxIO(0, 1, 2, 11)
+        .maxIO(1, 1, 2, 11)
         .minInputs(0, 1)
         .progressBar(GTUITextures.PROGRESSBAR_ARROW_MULTIPLE)
         .progressBarMUI2(GTGuiTextures.PROGRESSBAR_ARROW_MULTIPLE)
@@ -140,7 +142,7 @@ public final class GTNRRecipeMaps {
         // # Small Centrifuge (Direct Fluids)
         // # zh_CN 小型离心机（直接流体）
         .of("gtnr.recipe.modern_centrifuge")
-        .maxIO(2, 6, 1, 6)
+        .maxIO(2, MODERN_CENTRIFUGE_ITEM_OUTPUTS, 1, 6)
         .progressBar(GTUITextures.PROGRESSBAR_EXTRACT)
         .progressBarMUI2(GTGuiTextures.PROGRESSBAR_EXTRACT)
         .frontend(LargeNEIFrontend::new)

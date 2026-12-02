@@ -90,6 +90,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                     "gregtech.SteamFurnaceSpeedMixin",
                     "gregtech.ScannerSpeedMixin",
                     "gregtech.AssemblyLineSpeedMixin",
+                    "gregtech.NanochipModuleSpeedMixin",
                     "gregtech.PurificationPlantSpeedMixin",
                     "gregtech.ExtremeEntityCrusherSpeedMixin",
                     "gregtech.ThermalBoilerSpeedMixin",
@@ -128,6 +129,9 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             }
             if (!loadedMods.contains(ModList.ModIds.AE2_CONVENIENCE_FEATURES)) {
                 mixins.add("appliedenergistics2.CraftingCompletionMixin");
+                if (loadedMods.contains(ModList.NeoEcoAEExtension.ID)) {
+                    mixins.add("neoecoae.NeoEcoCraftingCompletionMixin");
+                }
             }
             if (loadedMods.contains(ModList.ModIds.MATTER_MANIPULATOR)) {
                 mixins.addAll(
@@ -224,6 +228,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         if (loadedMods.contains(ModList.ModIds.NOT_ENOUGH_ITEMS)) {
             mixins.add("nei.TerminalPanelWidgetMixin");
             mixins.add("nei.TerminalBookmarkSlotMixin");
+            mixins.add("nei.TerminalRecipeIngredientMixin");
         }
         return mixins;
     }

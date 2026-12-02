@@ -8,9 +8,13 @@ import gregtech.api.enums.OrePrefixes;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTOreDictUnificator;
+import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipeBuilder;
+import gregtech.api.util.GTUtility;
 
 public final class BenderRecipes {
+
+    private static final int BULK_IMPLOSION_FALLBACK_CIRCUIT = 24;
 
     public static void register() {
         RecipeMap<?> benderRecipes = RecipeMaps.benderRecipes;
@@ -60,6 +64,59 @@ public final class BenderRecipes {
             .eut(30)
             .addTo(benderRecipes);
 
+    }
+
+    public static void registerImplosionRecipes() {
+        for (GTRecipe recipe : RecipeMaps.implosionRecipes.getAllRecipes()) {
+            if (!recipe.mEnabled || recipe.mFakeRecipe) continue;
+
+            // The second input is the explosive. Bending has one output slot for the main product.
+            ItemStack input = recipe.getRepresentativeInput(0);
+            ItemStack output = recipe.getOutput(0);
+            if (input == null || output == null) continue;
+
+            int circuit = getImplosionCircuit(input.stackSize);
+            if (registerOrMatchImplosionRecipe(recipe, input, output, circuit) || circuit == 1) continue;
+
+            // Existing plate recipes can occupy both bulk circuits for the same material.
+            if (!registerOrMatchImplosionRecipe(recipe, input, output, circuit == 3 ? 9 : 3)) {
+                registerOrMatchImplosionRecipe(recipe, input, output, BULK_IMPLOSION_FALLBACK_CIRCUIT);
+            }
+        }
+    }
+
+    private static boolean registerOrMatchImplosionRecipe(GTRecipe source, ItemStack input, ItemStack output,
+        int circuit) {
+        RecipeMap<?> benderRecipes = RecipeMaps.benderRecipes;
+        GTRecipe existing = benderRecipes.findRecipeQuery()
+            .items(input, GTUtility.getIntegratedCircuit(circuit))
+            .dontCheckStackSizes(true)
+            .find();
+        if (existing != null) {
+            // Explosive variants and ore dictionary aliases can share the same bending recipe.
+            return existing.mInputs.length == 2 && existing.mInputs[0] != null
+                && existing.mInputs[0].stackSize == input.stackSize
+                && existing.mOutputs.length == 1
+                && ItemStack.areItemStacksEqual(existing.mOutputs[0], output)
+                && existing.getOutputChance(0) == source.getOutputChance(0)
+                && existing.mDuration == source.mDuration
+                && existing.mEUt == source.mEUt;
+        }
+
+        return !GTRecipeBuilder.builder()
+            .itemInputsUnsafe(input)
+            .circuit(circuit)
+            .itemOutputs(output)
+            .outputChances(source.getOutputChance(0))
+            .duration(source.mDuration)
+            .eut(source.mEUt)
+            .addTo(benderRecipes)
+            .isEmpty();
+    }
+
+    private static int getImplosionCircuit(int inputAmount) {
+        if (inputAmount >= 9) return 9;
+        return inputAmount > 1 ? 3 : 1;
     }
 
 }

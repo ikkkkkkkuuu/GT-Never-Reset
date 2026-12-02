@@ -24,6 +24,7 @@ import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.entity.RenderItem;
 import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.inventory.Container;
@@ -63,6 +64,7 @@ import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.compat.ae2conveniencefeatures.AE2ConvenienceCompletion;
 import com.xyp.gtneverreset.compat.nei.NeiCraftingFluid;
 import com.xyp.gtneverreset.compat.nei.QuickTerminalRecipeTransferHandler;
+import com.xyp.gtneverreset.compat.tenkeitech.TenkeiTechTerminalCompat;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.config.ClientConfig.WirelessTerminal.PanelLayout;
 import com.xyp.gtneverreset.loader.ConfigLoader;
@@ -270,6 +272,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         int oldLeft = guiLeft;
         int oldTop = guiTop;
         List<GuiButton> nativeButtons = new ArrayList<>(buttonList);
+        if (ModList.TenkeiTech.isModLoaded()) TenkeiTechTerminalCompat.removeNeeSettingsButton(this, nativeButtons);
         if (patternContainer.getTarget() instanceof ICustomButtonProvider provider
             && provider.getDataObject() instanceof WirelessTerminalMagnetGui magnet) {
             nativeButtons.removeIf(magnet::ownsButton);
@@ -3146,8 +3149,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         private int lastEntryViewHeight = Integer.MIN_VALUE;
         private String[] lastEntrySearchTexts;
 
-        private EmbeddedInterfaceTerminal(Container container, InterfacePanel interfacePanel) {
-            super(container);
+        private EmbeddedInterfaceTerminal(QuickEncodingTerminalContainer container, InterfacePanel interfacePanel) {
+            super(container.getInterfaceDelegate());
             this.interfacePanel = interfacePanel;
             // The old combined terminal always used human/numeric ordering (3, 13, 23). AE2's NATURAL option is
             // plain String ordering (13, 23, 3), while ALPHANUM is the equivalent of the old terminal comparator.
@@ -3275,7 +3278,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         private void initialize(Minecraft minecraft, int width, int height, int viewHeightLimit) {
             this.viewHeightLimit = viewHeightLimit;
-            setWorldAndResolution(minecraft, width, height);
+            // Initializing a GuiContainer binds its inventory to the player. Slot packets use the outer window.
+            EntityPlayer player = minecraft.thePlayer;
+            Container activeContainer = player.openContainer;
+            try {
+                setWorldAndResolution(minecraft, width, height);
+            } finally {
+                if (player.openContainer == inventorySlots) player.openContainer = activeContainer;
+            }
             entryHitBoxesDirty = true;
             ensureCtrlTeleportTooltip();
         }

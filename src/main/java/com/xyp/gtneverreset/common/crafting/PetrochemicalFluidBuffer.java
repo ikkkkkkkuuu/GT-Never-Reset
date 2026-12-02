@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -15,11 +16,40 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThr
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes;
 
+import gregtech.api.enums.Materials;
+
 public final class PetrochemicalFluidBuffer implements FluidOutputRouter {
 
     private static final int CAPACITY_PER_FLUID = 64_000;
+    private static final int BUFFER_LIGHT_FUEL = 1;
+    private static final int BUFFER_HEAVY_FUEL = 2;
+    private static final int BUFFER_BOTH_FUELS = BUFFER_LIGHT_FUEL | BUFFER_HEAVY_FUEL;
 
     private final Map<Fluid, FluidStack> fluids = new LinkedHashMap<>();
+    private final FluidOutputRouter[] fuelRouters = { this, new FuelOutputs(BUFFER_LIGHT_FUEL),
+        new FuelOutputs(BUFFER_HEAVY_FUEL), new FuelOutputs(BUFFER_BOTH_FUELS) };
+
+    public FluidOutputRouter outputsForStation(int station) {
+        return station > 0 && station <= BUFFER_BOTH_FUELS ? fuelRouters[station] : this;
+    }
+
+    public int selectFuelStation(FluidStack[] outputs, List<RecipeThreadTask> inFlight,
+        IntFunction<FluidOutputRouter> routerForStation) {
+        long light = 0;
+        long heavy = 0;
+        for (FluidStack stack : outputs) {
+            if (stack == null) continue;
+            if (stack.getFluid() == DieselFeeds.LIGHT) light += stack.amount;
+            if (stack.getFluid() == DieselFeeds.HEAVY) heavy += stack.amount;
+        }
+        int station = 0;
+        // Keep producing diesel when a crude's yield fills one fuel buffer before the other.
+        if (light > 0 && light <= available(DieselFeeds.LIGHT, inFlight, routerForStation))
+            station |= BUFFER_LIGHT_FUEL;
+        if (heavy > 0 && heavy <= available(DieselFeeds.HEAVY, inFlight, routerForStation))
+            station |= BUFFER_HEAVY_FUEL;
+        return station == 0 ? -1 : station;
+    }
 
     public void prependInputs(List<FluidStack> inputs) {
         inputs.addAll(
@@ -30,22 +60,16 @@ public final class PetrochemicalFluidBuffer implements FluidOutputRouter {
                 .toList());
     }
 
-    public int limitParallels(FluidStack[] outputs, List<RecipeThreadTask> inFlight) {
+    public int limitParallels(FluidStack[] outputs, List<RecipeThreadTask> inFlight, FluidOutputRouter router,
+        IntFunction<FluidOutputRouter> routerForStation) {
         Map<Fluid, Long> amounts = new HashMap<>();
         for (FluidStack stack : outputs) {
-            if (routes(stack) && stack.amount > 0) amounts.merge(stack.getFluid(), (long) stack.amount, Long::sum);
+            if (stack != null && stack.amount > 0 && router.routes(stack))
+                amounts.merge(stack.getFluid(), (long) stack.amount, Long::sum);
         }
         int limit = Integer.MAX_VALUE;
         for (var output : amounts.entrySet()) {
-            int remaining = freeSpace(output.getKey());
-            FluidStack fluid = new FluidStack(output.getKey(), 1);
-            for (RecipeThreadTask task : inFlight) {
-                remaining -= task.getOutputs()
-                    .getFluidAmount(fluid)
-                    .min(BigInteger.valueOf(remaining))
-                    .intValueExact();
-                if (remaining == 0) break;
-            }
+            int remaining = available(output.getKey(), inFlight, routerForStation);
             limit = Math.min(limit, (int) (remaining / output.getValue()));
         }
         return limit;
@@ -87,12 +111,65 @@ public final class PetrochemicalFluidBuffer implements FluidOutputRouter {
         fluids.clear();
         for (int i = 0; i < data.tagCount(); i++) {
             FluidStack stack = FluidStack.loadFluidStackFromNBT(data.getCompoundTagAt(i));
-            if (routes(stack) && stack.amount > 0) fluids.putIfAbsent(stack.getFluid(), stack);
+            if (fuelRouters[BUFFER_BOTH_FUELS].routes(stack) && stack.amount > 0)
+                fluids.putIfAbsent(stack.getFluid(), stack);
         }
+    }
+
+    private int available(Fluid type, List<RecipeThreadTask> inFlight,
+        IntFunction<FluidOutputRouter> routerForStation) {
+        int remaining = freeSpace(type);
+        FluidStack fluid = new FluidStack(type, 1);
+        for (RecipeThreadTask task : inFlight) {
+            if (remaining == 0) break;
+            FluidOutputRouter taskRouter = routerForStation.apply(task.getStation());
+            if (taskRouter == null || !taskRouter.routes(fluid)) continue;
+            remaining -= task.getOutputs()
+                .getFluidAmount(fluid)
+                .min(BigInteger.valueOf(remaining))
+                .intValueExact();
+        }
+        return remaining;
     }
 
     private int freeSpace(Fluid fluid) {
         FluidStack stored = fluids.get(fluid);
         return stored == null ? CAPACITY_PER_FLUID : Math.max(0, CAPACITY_PER_FLUID - stored.amount);
+    }
+
+    private static final class DieselFeeds {
+
+        private static final Fluid LIGHT = Materials.LightFuel.getFluid(1)
+            .getFluid();
+        private static final Fluid HEAVY = Materials.HeavyFuel.getFluid(1)
+            .getFluid();
+    }
+
+    private final class FuelOutputs implements FluidOutputRouter {
+
+        private final int station;
+
+        private FuelOutputs(int station) {
+            this.station = station;
+        }
+
+        @Override
+        public boolean routes(FluidStack stack) {
+            if (stack == null) return false;
+            Fluid type = stack.getFluid();
+            return type == DieselFeeds.LIGHT && (station & BUFFER_LIGHT_FUEL) != 0
+                || type == DieselFeeds.HEAVY && (station & BUFFER_HEAVY_FUEL) != 0
+                || PetrochemicalFluidBuffer.this.routes(stack);
+        }
+
+        @Override
+        public boolean canStore(List<FluidStack> stacks) {
+            return PetrochemicalFluidBuffer.this.canStore(stacks);
+        }
+
+        @Override
+        public void store(List<FluidStack> stacks) {
+            PetrochemicalFluidBuffer.this.store(stacks);
+        }
     }
 }

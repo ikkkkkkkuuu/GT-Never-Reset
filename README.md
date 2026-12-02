@@ -8,12 +8,13 @@
 
 | GTNH 版本 | 模组版本 | 现状 | 下载 |
 | --- | --- | --- | --- |
-| `2.9.0`（当前开发基准） | `0.1.63` | 已发布 | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.63) |
+| `2.9.2`（当前开发基准） | `0.1.66` | 仅适配 `2.9.2` | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.66) |
+| `2.9.0` | `0.1.63` | 已发布 | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.63) |
 | `2.9.0-RC-2` | `0.1.10` | 已发布 | [![Download Releases](https://img.shields.io/badge/Download-Releases-blue)](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.10) |
 
-可在 [0.1.63 发行页](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.63) 下载正式模组文件 `gtneverreset-0.1.63.jar`。构建状态与日志可在 [Actions](https://github.com/ikkkkkkkuuu/GT-Never-Reset/actions) 查看。
+可在 [0.1.66 发行页](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.66) 下载正式模组文件 `gtneverreset-0.1.66.jar`。构建状态与日志可在 [Actions](https://github.com/ikkkkkkkuuu/GT-Never-Reset/actions) 查看。
 
-开发环境使用 Minecraft `1.7.10`、Forge `10.13.4.1614`，主模组与 GTNRLib 共用 GTNH [`2.9.0` 正式版依赖清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.0.json)，由 `gradle.properties` 中的 `elytra.manifest.version` 统一选择；其他 GTNH 版本的兼容性尚待验证。
+开发环境使用 Minecraft `1.7.10`、Forge `10.13.4.1614`，主模组与 GTNRLib 共用 GTNH [`2.9.2` 正式版依赖清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.2.json)，由 `gradle.properties` 中的 `elytra.manifest.version` 统一选择。
 
 安装 GT-Never-Reset 时，请同时安装同次构建的 GTNRLib。只使用第一人称动画时，装好 GTNH 常规前置和 GTNRLib 即可。
 
@@ -117,7 +118,9 @@ NEI 配方示例：查看维度展示方块、电路编号、产物概率、耗�
 
 ### 奥术星图
 
-控制器由 UEV 装配线制作，多方块结构为 33 × 33 × 33 格。在控制器或输入总线放入维度展示方块，使用 NEI 中的鸿蒙之眼配方。奥术星图内置 8 条配方线程，每条最多 1024 并行，运行时在结构中心显示星体与行星轨道。
+控制器由 UMV 装配线制作，每台消耗 64 个鸿蒙之眼控制器。多方块结构为 33 × 33 × 33 格，使用鸿蒙之眼的原版外壳和力场发生器。成型要求时间加速和稳定力场发生器使用最高级，所有时空压缩力场发生器使用同一等级。时空压缩力场等级决定可运行的维度配方。
+
+在控制器或输入总线放入维度展示方块，使用 NEI 中的鸿蒙之眼配方。奥术星图内置 8 条配方线程，每条最多 1024 并行，运行时在结构中心显示星体与行星轨道。
 
 在普通 ME 输入仓标记氢和氦，各线程按实际启动的并行数从 ME 网络取用。启动电量由无线电网一次性支付，成功率固定为 100%，机器不输出 EU。输入总线的编程电路可设为 0–24 档，每升一档将耗时缩至四分之一并把启动耗电乘 4，耗时最低为 1 tick。
 

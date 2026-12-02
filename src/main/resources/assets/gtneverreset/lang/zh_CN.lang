@@ -1369,6 +1369,7 @@ GT5U.gui.text.recipe_result.gtnr_thread_me_request_overflow=ME 输入请求数�
 GT5U.gui.text.recipe_result.gtnr_thread_me_fluid_unavailable=ME 流体模拟抽取量不足本次计划用量
 GT5U.gui.text.recipe_result.gtnr_thread_me_item_unavailable=ME 物品模拟抽取量不足本次计划用量
 GT5U.gui.text.recipe_result.gtnr_thread_me_energy_unavailable=ME 抽取能量模拟返回值不足本次计划用量
+gtnr.arcane_star_chart.compression_field=时空压缩场发生器
 gtnr.arcane_star_chart.fuel_buffer=内部%s储量：%s L
 gtnr.compact.interface.show_pattern.enabled=§a在接口终端显示
 gtnr.compact.interface.show_pattern.disabled=§c在接口终端隐藏
