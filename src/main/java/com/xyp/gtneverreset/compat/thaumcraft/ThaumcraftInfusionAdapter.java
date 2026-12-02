@@ -104,6 +104,7 @@ public final class ThaumcraftInfusionAdapter implements PackagedCoreRegistry.Ada
                     .setInventorySlotContents(0, null);
                 return null;
             }
+            InfusionPedestalReturns.attach(matrix, provider, pedestals.subList(0, components.size()));
             DirectEssentiaSupply.attach(matrix, provider);
             center.markDirty();
             world.markBlockForUpdate(center.xCoord, center.yCoord, center.zCoord);
@@ -146,9 +147,20 @@ public final class ThaumcraftInfusionAdapter implements PackagedCoreRegistry.Ada
     }
 
     @Override
+    public boolean collectAdditionalReturns(TileEntityPackagedProvider provider, TileEntity target) {
+        return InfusionPedestalReturns.collect(provider, (TileInfusionMatrix) target);
+    }
+
+    @Override
+    public void collected(TileEntity target) {
+        InfusionPedestalReturns.clear((TileInfusionMatrix) target);
+    }
+
+    @Override
     public boolean canRelease(TileEntity target, ItemStack expected) {
         if (!(target instanceof TileInfusionMatrix matrix)) return true;
         if (matrix.crafting) return false;
+        if (InfusionPedestalReturns.didNotFinish(matrix)) return true;
         IInventory output = output(target);
         return output == null || !TileEntityPackagedProvider.sameItem(output.getStackInSlot(0), expected);
     }
