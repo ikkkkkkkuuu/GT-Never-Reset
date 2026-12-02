@@ -51,6 +51,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             && loadedMods.contains(ModList.ModIds.APPLIED_ENERGISTICS_2)) {
             mixins.add("thaumcraft.MixinPackagedEssentiaHandler");
             mixins.add("thaumcraft.MixinPackagedInfusionSource");
+            mixins.add("thaumcraft.MixinPackagedInfusionPedestal");
             mixins.add("thaumcraft.MixinPackagedCrucible");
         }
         if (loadedMods.contains(ModList.ModIds.GREGTECH)) {

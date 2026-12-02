@@ -60,6 +60,11 @@ public final class PackagedCoreRegistry {
         /** Returns the real completed output inventory, or null while crafting/unavailable. */
         IInventory output(TileEntity target);
 
+        /** Returns true when job-owned secondary returns have been collected or are absent. */
+        default boolean collectAdditionalReturns(TileEntityPackagedProvider provider, TileEntity target) {
+            return true;
+        }
+
         /** Called after the expected output has safely moved into the provider's return inventory. */
         default void collected(TileEntity target) {}
 

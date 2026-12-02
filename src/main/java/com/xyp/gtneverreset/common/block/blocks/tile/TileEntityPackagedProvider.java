@@ -517,32 +517,41 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
                 if (adapter.canRelease(targetTile, job.expected)) altarStatus = AltarStatus.Interrupted;
                 continue;
             }
-            int destination = -1;
-            for (int slot = PATTERNS; slot < CORE; slot++) {
-                if (inventory[slot] == null) {
-                    destination = slot;
-                    break;
-                }
+            if (!adapter.collectAdditionalReturns(this, targetTile)) {
+                if (altarStatus == AltarStatus.ReturnsFull) return;
+                continue;
             }
-            if (destination < 0) {
-                altarStatus = AltarStatus.ReturnsFull;
-                return;
+            ItemStack actual = source.getStackInSlot(sourceSlot);
+            if (!sameItem(actual, job.expected) || actual.stackSize < job.expected.stackSize) continue;
+            if (!bufferReturn(source, sourceSlot, job.expected.stackSize)) {
+                if (altarStatus == AltarStatus.ReturnsFull) return;
+                continue;
             }
-            // Vanilla/TC inventory calls are synchronous on the server thread. Retain rejected network output locally.
-            ItemStack extracted = source.decrStackSize(sourceSlot, job.expected.stackSize);
-            if (extracted == null) continue;
-            inventory[destination] = extracted;
             adapter.collected(targetTile);
-            source.markDirty();
-            if (source instanceof TileEntity pedestal) {
-                worldObj.markBlockForUpdate(pedestal.xCoord, pedestal.yCoord, pedestal.zCoord);
-            }
             jobs.remove(index);
             nextDispatch = 0;
             failures = 0;
             if (jobs.isEmpty()) altarStatus = AltarStatus.Idle;
             markDirty();
         }
+    }
+
+    /** Moves a real output into an empty return slot before attempting any ME insertion. */
+    public boolean bufferReturn(IInventory source, int sourceSlot, int count) {
+        for (int slot = PATTERNS; slot < CORE; slot++) {
+            if (inventory[slot] != null) continue;
+            ItemStack extracted = source.decrStackSize(sourceSlot, count);
+            if (extracted == null) return false;
+            inventory[slot] = extracted;
+            source.markDirty();
+            if (source instanceof TileEntity tile) {
+                worldObj.markBlockForUpdate(tile.xCoord, tile.yCoord, tile.zCoord);
+            }
+            markDirty();
+            return true;
+        }
+        altarStatus = AltarStatus.ReturnsFull;
+        return false;
     }
 
     private void flushReturns() {
