@@ -58,7 +58,8 @@ public final class RecipeThreadInputPreflight {
                     || busType == SuperRequestableMEInputBus.class;
                 // Some subclasses replace the recipe snapshot on read. Let their own processing hook debit it.
                 if (busType != MTEHatchInputBusME.class && !expandedBus) continue;
-                int slots = expandedBus ? SuperAdvancedMEInputBus.SLOT_COUNT : MTEHatchInputBusME.SLOT_COUNT;
+                int slots = expandedBus ? ((SuperAdvancedMEInputBus) stocking).getStorageSlotCount()
+                    : MTEHatchInputBusME.SLOT_COUNT;
                 AENetworkProxy proxy = stocking.getProxy();
                 if (!proxy.isReady()) proxy.onReady();
                 IMEMonitor<IAEItemStack> inventory = proxy.getStorage()

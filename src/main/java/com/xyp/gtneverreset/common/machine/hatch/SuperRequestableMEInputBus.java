@@ -13,6 +13,7 @@ import net.minecraft.util.StatCollector;
 
 import com.github.bsideup.jabel.Desugar;
 import com.xyp.gtneverreset.common.me.request.ItemCraftingRequests;
+import com.xyp.gtneverreset.common.me.stockio.StockingSlotMigration;
 
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
@@ -26,6 +27,7 @@ import gregtech.api.metatileentity.MetaTileEntity;
 @IMetaTileEntity.SkipGenerateDescription
 public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
 
+    private static final int REQUESTABLE_SLOT_COUNT = 48;
     private static final String RESTOCK_SETTINGS_TAG = "itemRestockSettings";
     private static final RestockSettings NO_RESTOCK = new RestockSettings(0, 0);
     private final Map<Integer, RestockSettings> restockSettings = new HashMap<>();
@@ -35,11 +37,11 @@ public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
     private IActionHost requestHost;
 
     public SuperRequestableMEInputBus(int id, String name, String regionalName) {
-        super(id, name, regionalName);
+        super(id, name, regionalName, REQUESTABLE_SLOT_COUNT);
     }
 
     private SuperRequestableMEInputBus(String name, int tier, String[] description, ITexture[][][] textures) {
-        super(name, tier, description, textures);
+        super(name, tier, description, textures, REQUESTABLE_SLOT_COUNT);
     }
 
     @Override
@@ -100,7 +102,7 @@ public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
             || processingRecipe
             || isAutoPullItemList()
             || index < 0
-            || index >= SLOT_COUNT
+            || index >= slots.length
             || slots[index] == null) return;
         RestockSettings previous = restockSettings.getOrDefault(index, NO_RESTOCK);
         if (target == previous.target && amount == previous.requestAmount) return;
@@ -117,7 +119,7 @@ public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
 
     @Override
     public void setSlotConfig(int index, ItemStack config) {
-        if (index < 0 || index >= SLOT_COUNT) return;
+        if (index < 0 || index >= slots.length) return;
         Slot previous = slots[index];
         super.setSlotConfig(index, config);
         if (previous == slots[index]) return;
@@ -164,9 +166,10 @@ public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
 
     @Override
     public void loadNBTData(NBTTagCompound tag) {
+        NBTTagCompound settings = fitLegacySlots(tag);
         clearRestockSettings();
-        super.loadNBTData(tag);
-        readRestockSettings(tag);
+        super.loadNBTData(settings);
+        readRestockSettings(settings);
     }
 
     @Override
@@ -178,10 +181,21 @@ public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
 
     @Override
     public boolean pasteCopiedData(EntityPlayer player, NBTTagCompound tag) {
-        if (!super.pasteCopiedData(player, tag)) return false;
+        NBTTagCompound settings = fitLegacySlots(tag);
+        if (!super.pasteCopiedData(player, settings)) return false;
         clearRestockSettings();
-        readRestockSettings(tag);
+        readRestockSettings(settings);
         return true;
+    }
+
+    private static NBTTagCompound fitLegacySlots(NBTTagCompound tag) {
+        return StockingSlotMigration.fit(
+            tag,
+            SuperAdvancedMEInputBus.SLOT_COUNT,
+            REQUESTABLE_SLOT_COUNT,
+            RESTOCK_SETTINGS_TAG,
+            "index",
+            entry -> ItemStack.loadItemStackFromNBT(entry.getCompoundTag("item")) != null);
     }
 
     private void connectRequests(IGregTechTileEntity tile) {
@@ -245,7 +259,7 @@ public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
             int index = entry.getInteger("index");
-            if (index < 0 || index >= SLOT_COUNT || slots[index] == null) continue;
+            if (index < 0 || index >= slots.length || slots[index] == null) continue;
             long target = Math.max(0, entry.getLong("target"));
             long amount = Math.max(0, entry.getLong("requestAmount"));
             if (target > 0 || amount > 0) restockSettings.put(index, new RestockSettings(target, amount));

@@ -1,6 +1,5 @@
 package com.xyp.gtneverreset.common.gui.modularui.hatch;
 
-import static com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch.SLOT_COUNT;
 import static gregtech.api.modularui2.GTGuis.createPopUpPanel;
 
 import java.text.MessageFormat;
@@ -64,14 +63,16 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
 
     private static final String FILTER_INV_NAME = "filter_inv";
     private static final String STOCK_INV_NAME = "stock_inv";
-    private static final int FILTER_SLOT_ROW = 100;
-    private static final int FILTER_SLOT_PER_ROW = 9;
-    private static final int STOCK_SLOT_ROW = 100;
-    private static final int STOCK_SLOT_PER_ROW = 9;
+    private static final int VISIBLE_SLOT_ROWS = 4;
     private static final Pattern STOCK_AMOUNT_INPUT = Pattern.compile("[0-9]*");
     private static final MTEHatchInputMESlotAdapter SLOT_ADAPTER = new MTEHatchInputMESlotAdapter();
     private final Slot[] slots;
-    private final long[] availableAmounts = new long[SLOT_COUNT];
+    private final int slotCount;
+    private final int slotColumns;
+    private final int slotRows;
+    private final int gridWidth;
+    private final int filterWidth;
+    private final long[] availableAmounts;
     private final VerticalScrollData fluidScroll = new VerticalScrollData();
     private FluidStack selectedFluid;
     private IPanelHandler policyPanel;
@@ -79,6 +80,12 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     public SuperAdvancedMEInputHatchGui(SuperAdvancedMEInputHatch hatch, Slot[] slots) {
         super(hatch);
         this.slots = slots;
+        slotCount = hatch.getStorageSlotCount();
+        slotColumns = hatch instanceof SuperRequestableMEInputHatch ? 8 : 9;
+        slotRows = slotCount / slotColumns;
+        gridWidth = slotColumns * SLOT_SIZE + 4;
+        filterWidth = 2 * gridWidth + SLOT_SIZE;
+        availableAmounts = new long[slotCount];
     }
 
     @Override
@@ -100,8 +107,8 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     }
 
     private List<SlotPreview> collectSlotPreviews() {
-        List<SlotPreview> previews = new ArrayList<>(SLOT_COUNT);
-        for (int index = 0; index < SLOT_COUNT; index++) {
+        List<SlotPreview> previews = new ArrayList<>(slotCount);
+        for (int index = 0; index < slotCount; index++) {
             Slot slot = slots[index];
             if (slot == null) {
                 previews.add(null);
@@ -116,7 +123,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     }
 
     private void applySlotPreviews(List<SlotPreview> previews) {
-        for (int index = 0; index < SLOT_COUNT; index++) {
+        for (int index = 0; index < slotCount; index++) {
             SlotPreview preview = previews.get(index);
             machine.setSlotPreview(index, preview == null ? null : preview.slot());
             availableAmounts[index] = preview == null ? 0 : preview.available();
@@ -130,7 +137,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
 
     @Override
     protected int getBasePanelWidth() {
-        return 366;
+        return filterWidth + 16;
     }
 
     @Override
@@ -180,7 +187,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
         BooleanSyncValue valid = new BooleanSyncValue(machine::isFluidFilterValid);
         sync.syncValue("fluidFilterValid", valid);
         Flow content = Flow.col()
-            .width(350)
+            .width(filterWidth)
             .coverChildrenHeight()
             .childPadding(3);
         content.child(IKey.dynamic(() -> {
@@ -213,14 +220,14 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
                 .get();
         })
             .asWidget()
-            .maxWidth(350));
+            .maxWidth(filterWidth));
         // #tr gtnr.super_storage.filter_help
         // # Matches registered fluid names; case sensitive. Empty: all fluids. Example: ^(water|steam)$
         // # zh_CN 匹配流体注册名称，区分大小写；留空不限。例如：^(water|steam)$
         content.child(
             new TextFieldWidget().value(expression)
                 .setMaxLength(SuperAdvancedMEInputHatch.MAX_FILTER_LENGTH)
-                .width(350)
+                .width(filterWidth)
                 .height(16)
                 .addTooltipLine(IKey.lang("gtnr.super_storage.filter_help")));
         return content;
@@ -233,9 +240,9 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     }
 
     private Grid createFilterSlots(PanelSyncManager syncManager, BooleanSyncValue isAutoPullSyncer) {
-        syncManager.registerSlotGroup(FILTER_INV_NAME, FILTER_SLOT_ROW);
+        syncManager.registerSlotGroup(FILTER_INV_NAME, slotRows);
 
-        return new Grid().gridOfWidthHeight(FILTER_SLOT_PER_ROW, FILTER_SLOT_ROW, ($x, $y, index) -> new FluidSlot() {
+        return new Grid().gridOfWidthHeight(slotColumns, slotRows, ($x, $y, index) -> new FluidSlot() {
 
             @Override
             public @NotNull Result onMousePressed(int button) {
@@ -299,14 +306,14 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
                 new DynamicDrawable(
                     () -> !isAutoPullSyncer.getBoolValue() ? GTGuiTextures.SLOT_FLUID_DARK : GuiTextures.SLOT_FLUID),
                 GTGuiTextures.OVERLAY_SLOT_ARROW_ME))
-            .size(9 * SLOT_SIZE + 4, 4 * SLOT_SIZE)
+            .size(gridWidth, VISIBLE_SLOT_ROWS * SLOT_SIZE)
             .scrollable(fluidScroll);
     }
 
     private Flow createMiddleColumn(PanelSyncManager syncManager, ModularPanel panel,
         BooleanSyncValue isAutoPullSyncer) {
         Flow mainColumn = Flow.col()
-            .width(18)
+            .width(SLOT_SIZE)
             .marginTop(12)
             .mainAxisAlignment(Alignment.MainAxis.START)
             .coverChildrenHeight();
@@ -408,9 +415,9 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     }
 
     private Grid createStockSlots(PanelSyncManager syncManager) {
-        syncManager.registerSlotGroup(STOCK_INV_NAME, STOCK_SLOT_ROW);
+        syncManager.registerSlotGroup(STOCK_INV_NAME, slotRows);
 
-        return new Grid().gridOfWidthHeight(STOCK_SLOT_PER_ROW, STOCK_SLOT_ROW, ($x, $y, index) -> new FluidSlot() {
+        return new Grid().gridOfWidthHeight(slotColumns, slotRows, ($x, $y, index) -> new FluidSlot() {
 
             @Override
             public double getBaseUnitAmount(double amount) {
@@ -446,7 +453,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
             public void tryScrollPhantom(MouseData mouseData) {}
         }.phantom(true))
             .backgroundOverlay(GTGuiTextures.SLOT_ITEM_DARK))
-            .size(9 * SLOT_SIZE + 4, 4 * SLOT_SIZE)
+            .size(gridWidth, VISIBLE_SLOT_ROWS * SLOT_SIZE)
             .scrollable(fluidScroll);
     }
 
@@ -639,7 +646,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
 
     private int getSelectedSlot() {
         if (selectedFluid == null) return -1;
-        for (int i = 0; i < SLOT_COUNT; i++) {
+        for (int i = 0; i < slotCount; i++) {
             if (slots[i] != null && GTUtility.areFluidsEqual(slots[i].config, selectedFluid)) return i;
         }
         return -1;

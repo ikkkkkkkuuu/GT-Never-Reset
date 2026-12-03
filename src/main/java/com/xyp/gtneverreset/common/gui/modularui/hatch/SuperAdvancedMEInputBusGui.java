@@ -1,6 +1,5 @@
 package com.xyp.gtneverreset.common.gui.modularui.hatch;
 
-import static com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus.SLOT_COUNT;
 import static gregtech.api.modularui2.GTGuis.createPopUpPanel;
 
 import java.text.MessageFormat;
@@ -58,13 +57,15 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
 
     private static final String FILTER_INV_NAME = "filter_inv";
     private static final String STOCK_INV_NAME = "stock_inv";
-    private static final int FILTER_SLOT_ROW = 100;
-    private static final int FILTER_SLOT_PER_ROW = 9;
-    private static final int STOCK_SLOT_ROW = 100;
-    private static final int STOCK_SLOT_PER_ROW = 9;
+    private static final int VISIBLE_SLOT_ROWS = 4;
     private static final Pattern STOCK_AMOUNT_INPUT = Pattern.compile("[0-9]*");
     private static final int REQUEST_FIELD_WIDTH = 120;
     private final Slot[] slots;
+    private final int slotCount;
+    private final int slotColumns;
+    private final int slotRows;
+    private final int gridWidth;
+    private final int filterWidth;
     private final VerticalScrollData itemScroll = new VerticalScrollData();
     private ItemStack selectedItem;
     private AEItemStack selectedItemIdentity;
@@ -74,6 +75,11 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
     public SuperAdvancedMEInputBusGui(SuperAdvancedMEInputBus hatch, Slot[] slots) {
         super(hatch);
         this.slots = slots;
+        slotCount = hatch.getStorageSlotCount();
+        slotColumns = hatch instanceof SuperRequestableMEInputBus ? 8 : 9;
+        slotRows = slotCount / slotColumns;
+        gridWidth = slotColumns * SLOT_SIZE + 4;
+        filterWidth = 2 * gridWidth + SLOT_SIZE;
     }
 
     @Override
@@ -89,7 +95,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
                 copy.extractedAmount = slot.extractedAmount;
                 return copy;
             }))
-            .setter(slots2 -> System.arraycopy(slots2.toArray(new Slot[0]), 0, slots, 0, SLOT_COUNT))
+            .setter(slots2 -> System.arraycopy(slots2.toArray(new Slot[0]), 0, slots, 0, slotCount))
             .adapter(new MTEHatchInputBusMESlotAdapter())
             .build();
         syncManager.syncValue("slots", slotSyncHandler);
@@ -107,7 +113,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
 
     @Override
     protected int getBasePanelWidth() {
-        return 366;
+        return filterWidth + 16;
     }
 
     @Override
@@ -123,13 +129,13 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
 
             @Override
             public int getSlots() {
-                return SLOT_COUNT * 2;
+                return slotCount * 2;
             }
 
             @Override
             public ItemStack getStackInSlot(int slotIndex) {
-                boolean forConfig = slotIndex < SLOT_COUNT;
-                slotIndex %= SLOT_COUNT;
+                boolean forConfig = slotIndex < slotCount;
+                slotIndex %= slotCount;
 
                 Slot slot = GTDataUtils.getIndexSafe(slots, slotIndex);
 
@@ -156,7 +162,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
 
             @Override
             public void setStackInSlot(int slotIndex, ItemStack stack) {
-                if (slotIndex < 0 || slotIndex >= SLOT_COUNT
+                if (slotIndex < 0 || slotIndex >= slotCount
                     || !baseMetaTileEntity.isServerSide()
                     || machine.isAutoPullItemList()) return;
 
@@ -211,7 +217,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
         BooleanSyncValue valid = new BooleanSyncValue(machine::isOreFilterValid);
         sync.syncValue("oreFilterValid", valid);
         Flow content = Flow.col()
-            .width(350)
+            .width(filterWidth)
             .coverChildrenHeight()
             .childPadding(3);
         content.child(IKey.dynamic(() -> {
@@ -244,14 +250,14 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
                 .get();
         })
             .asWidget()
-            .maxWidth(350));
+            .maxWidth(filterWidth));
         // #tr gtnr.super_storage_bus.filter_help
         // # Matches any ore name; case sensitive. Empty: all items. Example: ^dust(Impure|Pure).*
         // # zh_CN 匹配任一矿词，区分大小写；留空不限。例如：^dust(Impure|Pure).*
         content.child(
             new TextFieldWidget().value(expression)
                 .setMaxLength(SuperAdvancedMEInputBus.MAX_FILTER_LENGTH)
-                .width(350)
+                .width(filterWidth)
                 .height(16)
                 .addTooltipLine(IKey.lang("gtnr.super_storage_bus.filter_help")));
         return content;
@@ -259,8 +265,8 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
 
     private Grid createFilterSlots(PanelSyncManager syncManager, IItemHandlerModifiable handler,
         BooleanSyncValue autoPull) {
-        syncManager.registerSlotGroup(FILTER_INV_NAME, FILTER_SLOT_PER_ROW);
-        return new Grid().gridOfWidthHeight(FILTER_SLOT_PER_ROW, FILTER_SLOT_ROW, (x, y, index) -> {
+        syncManager.registerSlotGroup(FILTER_INV_NAME, slotColumns);
+        return new Grid().gridOfWidthHeight(slotColumns, slotRows, (x, y, index) -> {
             StockingSlot widget = new StockingSlot(autoPull) {
 
                 @Override
@@ -282,14 +288,14 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
                 new ModularSlot(handler, index).slotGroup(FILTER_INV_NAME)
                     .filter(stack -> !autoPull.getBoolValue()));
         })
-            .size(9 * SLOT_SIZE + 4, 4 * SLOT_SIZE)
+            .size(gridWidth, VISIBLE_SLOT_ROWS * SLOT_SIZE)
             .scrollable(itemScroll);
     }
 
     private Flow createMiddleColumn(PanelSyncManager syncManager, ModularPanel panel,
         BooleanSyncValue isAutoPullSyncer) {
         Flow mainColumn = Flow.col()
-            .width(18)
+            .width(SLOT_SIZE)
             .marginTop(12)
             .mainAxisAlignment(Alignment.MainAxis.START)
             .coverChildrenHeight();
@@ -394,17 +400,17 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
     }
 
     private Grid createStockSlots(PanelSyncManager syncManager, IItemHandlerModifiable handler) {
-        syncManager.registerSlotGroup(STOCK_INV_NAME, STOCK_SLOT_PER_ROW);
+        syncManager.registerSlotGroup(STOCK_INV_NAME, slotColumns);
         return new Grid()
             .gridOfWidthHeight(
-                STOCK_SLOT_PER_ROW,
-                STOCK_SLOT_ROW,
+                slotColumns,
+                slotRows,
                 (x, y, index) -> new ItemSlot()
                     .slot(
-                        new ModularSlot(handler, SLOT_COUNT + index).slotGroup(STOCK_INV_NAME)
+                        new ModularSlot(handler, slotCount + index).slotGroup(STOCK_INV_NAME)
                             .accessibility(false, false))
                     .backgroundOverlay(GTGuiTextures.SLOT_ITEM_DARK))
-            .size(9 * SLOT_SIZE + 4, 4 * SLOT_SIZE)
+            .size(gridWidth, VISIBLE_SLOT_ROWS * SLOT_SIZE)
             .scrollable(itemScroll);
     }
 
@@ -634,7 +640,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
     private int getSelectedSlot() {
         if (selectedItem == null) return -1;
         if (selectedSlot >= 0 && matchesSelection(slots[selectedSlot])) return selectedSlot;
-        for (int i = 0; i < SLOT_COUNT; i++) {
+        for (int i = 0; i < slotCount; i++) {
             if (matchesSelection(slots[i])) return selectedSlot = i;
         }
         return selectedSlot = -1;
