@@ -4,6 +4,7 @@ import static com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus.
 import static gregtech.api.modularui2.GTGuis.createPopUpPanel;
 
 import java.text.MessageFormat;
+import java.util.regex.Pattern;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
@@ -56,6 +57,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
     private static final int FILTER_SLOT_PER_ROW = 9;
     private static final int STOCK_SLOT_ROW = 100;
     private static final int STOCK_SLOT_PER_ROW = 9;
+    private static final Pattern RESERVE_INPUT = Pattern.compile("[0-9]*");
     private final Slot[] slots;
     private final VerticalScrollData itemScroll = new VerticalScrollData();
     private ItemStack selectedItem;
@@ -315,28 +317,6 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
                 t.addLine(IKey.lang("GT5U.machines.stocking_bus.auto_pull.tooltip.2"));
             }));
 
-        BooleanSyncValue limited = new BooleanSyncValue(machine::isLimitedMode, machine::setLimitedMode).allowC2S();
-        BooleanSyncValue fixed = new BooleanSyncValue(machine::isFixedMode, machine::setFixedMode).allowC2S();
-        // #tr gtnr.super_storage_bus.limit_mode
-        // # Reserve mode: keep each item's configured reserve in ME
-        // # zh_CN 限制模式：在ME中保留每种物品设定的数量
-        mainColumn.child(
-            new ToggleButton().value(limited)
-                .size(16)
-                .margin(1)
-                .overlay(true, GTGuiTextures.OVERLAY_BUTTON_LOCKED)
-                .overlay(false, GTGuiTextures.OVERLAY_BUTTON_LOCK)
-                .addTooltipLine(IKey.lang("gtnr.super_storage_bus.limit_mode")));
-        // #tr gtnr.super_storage_bus.fixed_mode
-        // # Fixed mode: offer each item's configured quantity per recipe check
-        // # zh_CN 固定模式：每次配方检查提供各物品设定的数量
-        mainColumn.child(
-            new ToggleButton().value(fixed)
-                .size(16)
-                .margin(1)
-                .overlay(true, GTGuiTextures.OVERLAY_BUTTON_CHECKMARK)
-                .overlay(false, GTGuiTextures.OVERLAY_BUTTON_CROSS)
-                .addTooltipLine(IKey.lang("gtnr.super_storage_bus.fixed_mode")));
         // #tr gtnr.super_storage_bus.pull_settings
         // # Configure minimum stock and refresh interval
         // # zh_CN 设置最低库存与刷新间隔
@@ -489,7 +469,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
         }).allowC2S();
         IntSyncValue batch = new IntSyncValue(() -> {
             ItemPolicy policy = getSelectedPolicy();
-            return policy == null ? 1 : policy.batch;
+            return policy == null ? 0 : policy.batch;
         }, value -> {
             ItemPolicy policy = getSelectedPolicy();
             if (baseMetaTileEntity.isServerSide() && policy != null) {
@@ -505,34 +485,42 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
                 .asWidget()
                 .maxWidth(200));
         // #tr gtnr.super_storage_bus.reserve_amount
-        // # Keep in ME (items)
-        // # zh_CN ME网络保留量（个）
+        // # Keep in ME (items, 0 disables)
+        // # zh_CN ME 网络保留量（个，填 0 关闭）
         content.child(
             IKey.lang("gtnr.super_storage_bus.reserve_amount")
                 .asWidget());
         content.child(
-            new TextFieldWidget().value(reserve)
-                .numbersLong(0, Long.MAX_VALUE)
-                .formatAsInteger(true)
+            new TextFieldWidget().name("reserveAmount")
+                .value(reserve)
+                .setPattern(RESERVE_INPUT)
+                .setValidator(value -> {
+                    try {
+                        return value.isEmpty() ? "0" : Long.toString(Long.parseLong(value));
+                    } catch (NumberFormatException ignored) {
+                        return Long.toString(Long.MAX_VALUE);
+                    }
+                })
                 .setMaxLength(19)
                 .width(180)
                 .setEnabledIf(widget -> getSelectedSlot() >= 0));
         // #tr gtnr.super_storage_bus.batch_amount
-        // # Available per recipe check (items)
-        // # zh_CN 每次配方检查可用量（个）
+        // # Fixed amount per check (items, 0 disables)
+        // # zh_CN 每次配方检查固定可用量（个，填 0 关闭）
         content.child(
             IKey.lang("gtnr.super_storage_bus.batch_amount")
                 .asWidget());
         content.child(
-            new TextFieldWidget().value(batch)
-                .numbersInt(1, Integer.MAX_VALUE)
+            new TextFieldWidget().name("fixedAmount")
+                .value(batch)
+                .numbersInt(0, Integer.MAX_VALUE)
                 .formatAsInteger(true)
                 .setMaxLength(10)
                 .width(180)
                 .setEnabledIf(widget -> getSelectedSlot() >= 0));
         // #tr gtnr.super_storage_bus.batch_help
-        // # Waits for the full amount; consumes only what the recipe needs
-        // # zh_CN 不足设定量则等待，实际只扣除配方消耗
+        // # With a fixed amount, waits for enough stock and consumes only what the recipe needs
+        // # zh_CN 设置固定量后，库存足够时才运行，实际只扣除配方消耗
         content.child(
             IKey.lang("gtnr.super_storage_bus.batch_help")
                 .asWidget()

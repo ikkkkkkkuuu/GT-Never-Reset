@@ -7,6 +7,7 @@ import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import net.minecraft.item.ItemStack;
@@ -47,6 +48,7 @@ import com.cleanroommc.modularui.widgets.slot.FluidSlot;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch.FluidPolicy;
+import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputHatch;
 
 import appeng.core.localization.WailaText;
 import appeng.me.GridAccessException;
@@ -66,6 +68,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     private static final int FILTER_SLOT_PER_ROW = 9;
     private static final int STOCK_SLOT_ROW = 100;
     private static final int STOCK_SLOT_PER_ROW = 9;
+    private static final Pattern STOCK_AMOUNT_INPUT = Pattern.compile("[0-9]*");
     private static final MTEHatchInputMESlotAdapter SLOT_ADAPTER = new MTEHatchInputMESlotAdapter();
     private final Slot[] slots;
     private final long[] availableAmounts = new long[SLOT_COUNT];
@@ -115,7 +118,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     private void applySlotPreviews(List<SlotPreview> previews) {
         for (int index = 0; index < SLOT_COUNT; index++) {
             SlotPreview preview = previews.get(index);
-            slots[index] = preview == null ? null : preview.slot();
+            machine.setSlotPreview(index, preview == null ? null : preview.slot());
             availableAmounts[index] = preview == null ? 0 : preview.available();
         }
     }
@@ -133,11 +136,11 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     @Override
     protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
         syncManager.syncValue("selectedFluid", selection);
-        policyPanel = syncManager
-            .syncedPanel("fluidPolicy", true, (manager, handler) -> createPolicyPanel(panel, manager));
         BooleanSyncValue isAutoPullSyncer = new BooleanSyncValue(
             machine::isAutoPullFluidList,
             machine::setAutoPullFluidList).allowC2S();
+        policyPanel = syncManager
+            .syncedPanel("fluidPolicy", true, (manager, handler) -> createPolicyPanel(panel, isAutoPullSyncer));
 
         Flow mainRow = Flow.row()
             .coverChildren()
@@ -339,30 +342,6 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
                 t.addLine(IKey.lang("GT5U.machines.stocking_hatch.auto_pull.tooltip.2"));
             }));
 
-        // arrow
-
-        BooleanSyncValue limited = new BooleanSyncValue(machine::isLimitedMode, machine::setLimitedMode).allowC2S();
-        BooleanSyncValue fixed = new BooleanSyncValue(machine::isFixedMode, machine::setFixedMode).allowC2S();
-        // #tr gtnr.super_storage.limit_mode
-        // # Reserve mode: keep each fluid's configured reserve in ME
-        // # zh_CN 限制模式：在ME中保留每种流体设定的数量
-        mainColumn.child(
-            new ToggleButton().value(limited)
-                .size(16)
-                .margin(1)
-                .overlay(true, GTGuiTextures.OVERLAY_BUTTON_LOCKED)
-                .overlay(false, GTGuiTextures.OVERLAY_BUTTON_LOCK)
-                .addTooltipLine(IKey.lang("gtnr.super_storage.limit_mode")));
-        // #tr gtnr.super_storage.fixed_mode
-        // # Fixed mode: offer each fluid's configured quantity per recipe check
-        // # zh_CN 固定模式：每次配方检查提供各流体设定的数量
-        mainColumn.child(
-            new ToggleButton().value(fixed)
-                .size(16)
-                .margin(1)
-                .overlay(true, GTGuiTextures.OVERLAY_BUTTON_CHECKMARK)
-                .overlay(false, GTGuiTextures.OVERLAY_BUTTON_CROSS)
-                .addTooltipLine(IKey.lang("gtnr.super_storage.fixed_mode")));
         mainColumn.child(
             new ButtonWidget<>().size(16)
                 .margin(1)
@@ -507,7 +486,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
         return super.createBottomLeftCornerFlow(panel, syncManager).child(status);
     }
 
-    private ModularPanel createPolicyPanel(ModularPanel parent, PanelSyncManager sync) {
+    private ModularPanel createPolicyPanel(ModularPanel parent, BooleanSyncValue autoPull) {
         LongSyncValue reserve = new LongSyncValue(() -> {
             FluidPolicy policy = getSelectedPolicy();
             return policy == null ? 0 : policy.reserve;
@@ -520,11 +499,11 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
         }).allowC2S();
         IntSyncValue batch = new IntSyncValue(() -> {
             FluidPolicy policy = getSelectedPolicy();
-            return policy == null ? 1 : policy.batch;
+            return policy == null ? 0 : policy.batch;
         }, value -> {
             FluidPolicy policy = getSelectedPolicy();
             if (baseMetaTileEntity.isServerSide() && policy != null) {
-                policy.batch = Math.max(1, value);
+                policy.batch = Math.max(0, value);
                 machine.policyChanged();
             }
         }).allowC2S();
@@ -543,37 +522,113 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
             IKey.lang("gtnr.super_storage.reserve_amount")
                 .asWidget());
         content.child(
-            new TextFieldWidget().value(reserve)
-                .numbersLong(0, Long.MAX_VALUE)
-                .formatAsInteger(true)
-                .setMaxLength(19)
-                .width(180)
+            stockAmountField(reserve).name("reserveAmount")
                 .setEnabledIf(widget -> getSelectedSlot() >= 0));
         // #tr gtnr.super_storage.batch_amount
-        // # Available per recipe check (mB)
-        // # zh_CN 每次配方检查可用量（mB）
+        // # Fixed amount per recipe check (mB)
+        // # zh_CN 每次配方检查固定量（mB）
         content.child(
             IKey.lang("gtnr.super_storage.batch_amount")
                 .asWidget());
         content.child(
-            new TextFieldWidget().value(batch)
-                .numbersInt(1, Integer.MAX_VALUE)
+            new TextFieldWidget().name("fixedAmount")
+                .value(batch)
+                .numbersInt(0, Integer.MAX_VALUE)
                 .formatAsInteger(true)
                 .setMaxLength(10)
                 .width(180)
                 .setEnabledIf(widget -> getSelectedSlot() >= 0));
         // #tr gtnr.super_storage.batch_help
-        // # Waits for the full amount; consumes only what the recipe needs
-        // # zh_CN 不足设定量则等待，实际只扣除配方消耗
+        // # 0 disables a limit. The fixed amount must be available before processing.
+        // # zh_CN 填 0 关闭对应限制。可用量不足固定量时等待。
         content.child(
             IKey.lang("gtnr.super_storage.batch_help")
                 .asWidget()
                 .maxWidth(200));
-        return createPopUpPanel("fluidPolicy").size(224, 160)
+        int width = 224;
+        int height = 160;
+        if (machine instanceof SuperRequestableMEInputHatch requestable) {
+            LongSyncValue target = new LongSyncValue(() -> {
+                int index = getSelectedSlot();
+                return baseMetaTileEntity.isServerSide() && index >= 0 ? requestable.getRequestTarget(index) : 0;
+            }, value -> {
+                if (!baseMetaTileEntity.isServerSide() || machine.isAutoPullFluidList()) return;
+                int index = getSelectedSlot();
+                if (index >= 0) requestable.setRequestTarget(index, Math.max(0, value));
+            }).allowC2S();
+            IntSyncValue requestAmount = new IntSyncValue(() -> {
+                int index = getSelectedSlot();
+                return baseMetaTileEntity.isServerSide() && index >= 0 ? requestable.getRequestAmount(index) : 0;
+            }, value -> {
+                if (!baseMetaTileEntity.isServerSide() || machine.isAutoPullFluidList()) return;
+                int index = getSelectedSlot();
+                if (index >= 0) requestable.setRequestAmount(index, Math.max(0, value));
+            }).allowC2S();
+            // #tr gtnr.super_storage.fluid_request_target
+            // # Refill target (mB)
+            // # zh_CN 补货目标（mB）
+            Flow targetColumn = Flow.col()
+                .coverChildren()
+                .childPadding(2)
+                .child(
+                    IKey.lang("gtnr.super_storage.fluid_request_target")
+                        .asWidget())
+                .child(
+                    stockAmountField(target).name("requestTarget")
+                        .width(120)
+                        .setEnabledIf(widget -> !autoPull.getBoolValue() && getSelectedSlot() >= 0));
+            // #tr gtnr.super_storage.fluid_request_amount
+            // # Request amount (mB)
+            // # zh_CN 请求量（mB）
+            Flow amountColumn = Flow.col()
+                .coverChildren()
+                .childPadding(2)
+                .child(
+                    IKey.lang("gtnr.super_storage.fluid_request_amount")
+                        .asWidget())
+                .child(
+                    new TextFieldWidget().name("requestAmount")
+                        .value(requestAmount)
+                        .numbersInt(0, Integer.MAX_VALUE)
+                        .formatAsInteger(true)
+                        .setMaxLength(10)
+                        .width(120)
+                        .setEnabledIf(widget -> !autoPull.getBoolValue() && getSelectedSlot() >= 0));
+            content.child(
+                Flow.row()
+                    .coverChildren()
+                    .childPadding(8)
+                    .child(targetColumn)
+                    .child(amountColumn));
+            // #tr gtnr.super_storage.fluid_request_help
+            // # Target 0 disables requests. Amount 0 fills the deficit. A positive amount sets the order size.
+            // # zh_CN 补货目标为 0 时关闭请求。请求量为 0 时补差额，填正数时按该数量下单。
+            content.child(
+                IKey.lang("gtnr.super_storage.fluid_request_help")
+                    .asWidget()
+                    .maxWidth(248));
+            width = 272;
+            height = 196;
+        }
+        return createPopUpPanel("fluidPolicy").size(width, height)
             .relative(parent)
             .center()
             .padding(8)
             .child(content);
+    }
+
+    private TextFieldWidget stockAmountField(LongSyncValue amount) {
+        return new TextFieldWidget().value(amount)
+            .setPattern(STOCK_AMOUNT_INPUT)
+            .setValidator(value -> {
+                try {
+                    return value.isEmpty() ? "0" : Long.toString(Long.parseLong(value));
+                } catch (NumberFormatException ignored) {
+                    return Long.toString(Long.MAX_VALUE);
+                }
+            })
+            .setMaxLength(19)
+            .width(180);
     }
 
     private FluidPolicy getSelectedPolicy() {

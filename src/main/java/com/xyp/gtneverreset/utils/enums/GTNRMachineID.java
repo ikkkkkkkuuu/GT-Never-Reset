@@ -117,7 +117,9 @@ public enum GTNRMachineID {
     ThreadControllerT7(29562),
     ThreadControllerT8(29563),
     FragmentDimensionHatch(29565),
-    // 预留：29566–29599（34 个）。
+    SuperRequestableMEInputHatch(29568),
+    // 29566–29567、29572–29578 已用于撤回的机器，保留作存档兼容。
+    // 预留：29569–29571、29579–29599（24 个）。
     // endregion
 
     // region 单方块机器

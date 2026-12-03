@@ -18,6 +18,7 @@ import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtnrlib.mod.ModList;
 
+import appeng.api.AEApi;
 import cpw.mods.fml.common.Optional;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.GTValues;
@@ -96,6 +97,21 @@ public final class AssemblerRecipes {
                 new Object[] { OrePrefixes.circuit.get(Materials.LV), 2 },
                 GTOreDictUnificator.get(OrePrefixes.plate, Materials.Aluminium, 2))
             .itemOutputs(GTNRItemList.SuperAdvancedMEInputHatch.get(1))
+            .duration(5 * SECONDS)
+            .eut(RECIPE_LV)
+            .addTo(assemblerRecipes);
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTNRItemList.SuperAdvancedMEInputHatch.get(1),
+                AEApi.instance()
+                    .definitions()
+                    .materials()
+                    .cardCrafting()
+                    .maybeStack(1)
+                    .get(),
+                ItemList.Emitter_LV.get(1))
+            .fluidInputs(Materials.SolderingAlloy.getMolten(144))
+            .itemOutputs(GTNRItemList.SuperRequestableMEInputHatch.get(1))
             .duration(5 * SECONDS)
             .eut(RECIPE_LV)
             .addTo(assemblerRecipes);

@@ -62,6 +62,12 @@ localContract('checkMEOutputAcceleration',
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
+localContract('checkFluidCraftingRequestStress',
+    'com.xyp.gtneverreset.qa.FluidCraftingRequestStressChecks') {
+    description = 'Checks ME fluid request coalescing and scheduling limits with 4,000 request hosts.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
 localContract('checkModuleArtifacts',
     'com.xyp.gtneverreset.ModuleArtifactContracts') {
     dependsOn tasks.named('reobfJar'), tasks.named('collectLibraryArtifacts')
