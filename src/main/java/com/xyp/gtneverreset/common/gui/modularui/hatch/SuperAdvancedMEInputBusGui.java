@@ -29,6 +29,7 @@ import com.cleanroommc.modularui.value.sync.LongSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
@@ -416,6 +417,12 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
                     .backgroundOverlay(GTGuiTextures.SLOT_ITEM_DARK))
             .size(gridWidth, VISIBLE_SLOT_ROWS * SLOT_SIZE)
             .scrollable(itemScroll);
+    }
+
+    @Override
+    protected Widget<?> makeLogoWidget() {
+        return GTGuiTextures.PICTURE_GODFORGE_LOGO.asWidget()
+            .size(SLOT_SIZE);
     }
 
     @Override
