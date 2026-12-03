@@ -197,10 +197,6 @@ public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatc
                 .setTarget(host, AEFluidStack.create(slots[index].config), target, getRequestAmount(index)));
     }
 
-    public void removeFromRequestGrid(FluidCraftingRequests gridRequests) {
-        if (requests == gridRequests) disconnectRequests();
-    }
-
     private void disconnectRequests() {
         if (requests != null) requests.removeHost(requestHost);
         requests = null;

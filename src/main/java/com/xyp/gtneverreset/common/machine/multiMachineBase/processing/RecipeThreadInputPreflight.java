@@ -12,6 +12,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus;
+import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputBus;
 import com.xyp.gtnrlib.utils.LongMath;
 
 import appeng.api.config.Actionable;
@@ -53,10 +54,11 @@ public final class RecipeThreadInputPreflight {
         try {
             for (var input : validMTEList(machine.mInputBusses)) if (input instanceof MTEHatchInputBusME stocking) {
                 Class<?> busType = stocking.getClass();
+                boolean expandedBus = busType == SuperAdvancedMEInputBus.class
+                    || busType == SuperRequestableMEInputBus.class;
                 // Some subclasses replace the recipe snapshot on read. Let their own processing hook debit it.
-                if (busType != MTEHatchInputBusME.class && busType != SuperAdvancedMEInputBus.class) continue;
-                int slots = busType == SuperAdvancedMEInputBus.class ? SuperAdvancedMEInputBus.SLOT_COUNT
-                    : MTEHatchInputBusME.SLOT_COUNT;
+                if (busType != MTEHatchInputBusME.class && !expandedBus) continue;
+                int slots = expandedBus ? SuperAdvancedMEInputBus.SLOT_COUNT : MTEHatchInputBusME.SLOT_COUNT;
                 AENetworkProxy proxy = stocking.getProxy();
                 if (!proxy.isReady()) proxy.onReady();
                 IMEMonitor<IAEItemStack> inventory = proxy.getStorage()

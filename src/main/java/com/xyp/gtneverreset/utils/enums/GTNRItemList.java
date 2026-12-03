@@ -90,6 +90,7 @@ public enum GTNRItemList implements IItemContainer {
     CrossRecipeMEPatternMirror,
     MaxCapacityMEOutputBus,
     SuperAdvancedMEInputBus,
+    SuperRequestableMEInputBus,
     SuperAdvancedMEInputHatch,
     SuperRequestableMEInputHatch,
     MaxCapacityMEOutputHatch,

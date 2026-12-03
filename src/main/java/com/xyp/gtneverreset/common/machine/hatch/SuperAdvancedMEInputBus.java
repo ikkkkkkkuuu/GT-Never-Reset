@@ -65,6 +65,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     public static final int SLOT_COUNT = 900;
     public static final int MAX_FILTER_LENGTH = 512;
     private static final String DATA_IDENTIFIER = "superAdvancedStockingBus";
+    private static final String INDEPENDENT_POLICIES_TAG = "independentItemPolicies";
     protected final Slot[] slots = new Slot[SLOT_COUNT];
     private final ItemPolicy[] policies = new ItemPolicy[SLOT_COUNT];
     private final BitSet configuredSlots = new BitSet(SLOT_COUNT);
@@ -177,7 +178,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     public void onPostTick(IGregTechTileEntity tile, long timer) {
         // Native automatic selection has a fixed 16-slot loop. Its flag stays disabled.
         super.onPostTick(tile, timer);
-        if (tile.isServerSide() && timer % refreshTime == 0 && !processingRecipe) {
+        if (tile.isServerSide() && !processingRecipe && shouldRefreshStorage(tile, timer)) {
             if (autoPull) {
                 refreshItemList();
                 if (!isAllowedToWork()) clearExtractedStacks();
@@ -185,6 +186,10 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
                 updateAllInformationSlots();
             }
         }
+    }
+
+    protected boolean shouldRefreshStorage(IGregTechTileEntity tile, long timer) {
+        return timer % refreshTime == 0;
     }
 
     protected void refreshItemList() {
@@ -277,17 +282,26 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     @Override
     public void setSlotConfig(int index, ItemStack config) {
         if (index < 0 || index >= SLOT_COUNT || processingRecipe) return;
+        if (!assignSlotConfig(index, config)) return;
+        configureWatchers();
+        policyChanged();
+    }
+
+    private boolean assignSlotConfig(int index, ItemStack config) {
         if (config != null) {
-            for (int i = 0; i < SLOT_COUNT; i++) {
-                if (i != index && slots[i] != null && GTUtility.areStacksEqual(slots[i].config, config)) return;
+            for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+                if (i != index && matchesMark(slots[i].config, config)) return false;
             }
         }
-        if (slots[index] != null && GTUtility.areStacksEqual(slots[index].config, config)) return;
+        if (slots[index] == null ? config == null : matchesMark(slots[index].config, config)) return false;
         slots[index] = config == null ? null : new Slot(GTUtility.copyAmount(1, config));
         policies[index] = null;
         configuredSlots.set(index, config != null);
-        configureWatchers();
-        policyChanged();
+        return true;
+    }
+
+    protected boolean matchesMark(ItemStack current, ItemStack config) {
+        return GTUtility.areStacksEqual(current, config);
     }
 
     @Override
@@ -424,17 +438,26 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         return SimpleCheckRecipeResult.ofFailurePersistOnShutdown("stocking_bus_fail_extraction");
     }
 
-    private NBTTagList writeConfiguration() {
+    private void writeConfiguration(NBTTagCompound configuration) {
         NBTTagList list = new NBTTagList();
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            if (slots[i] == null) continue;
+        boolean reserveEnabled = false;
+        boolean allFixed = !configuredSlots.isEmpty();
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
             NBTTagCompound tag = new NBTTagCompound();
             tag.setInteger("index", i);
             tag.setTag("item", slots[i].config.writeToNBT(new NBTTagCompound()));
-            getPolicy(i).write(tag);
+            ItemPolicy policy = getPolicy(i);
+            policy.write(tag);
             list.appendTag(tag);
+            reserveEnabled |= policy.reserve > 0;
+            allFixed &= policy.batch > 0;
         }
-        return list;
+        configuration.setTag("superStorageSlots", list);
+        configuration.setBoolean(INDEPENDENT_POLICIES_TAG, true);
+        configuration.setBoolean("limitedMode", reserveEnabled);
+        // Legacy readers have a global fixed-mode switch. An absent flag preserves independent amounts in new readers.
+        if (allFixed) configuration.setBoolean("fixedMode", true);
+        else configuration.removeTag("fixedMode");
     }
 
     private void readConfiguration(NBTTagCompound configuration) {
@@ -448,7 +471,8 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
             if (index < 0 || index >= SLOT_COUNT) continue;
             ItemStack item = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("item"));
             if (item == null) continue;
-            setSlotConfig(index, item);
+            if (!assignSlotConfig(index, item) && (slots[index] == null || !matchesMark(slots[index].config, item)))
+                continue;
             getPolicy(index).read(tag, configuration);
         }
         configureWatchers();
@@ -457,10 +481,8 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     @Override
     public void saveNBTData(NBTTagCompound tag) {
         super.saveNBTData(tag);
-        tag.setTag("superStorageSlots", writeConfiguration());
+        writeConfiguration(tag);
         tag.setBoolean("superAutoPull", autoPull);
-        tag.removeTag("limitedMode");
-        tag.removeTag("fixedMode");
         tag.setInteger("superRefreshTime", refreshTime);
         tag.setString("oreFilter", oreFilter);
     }
@@ -485,7 +507,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     public NBTTagCompound getCopiedData(EntityPlayer player) {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setString("type", DATA_IDENTIFIER);
-        tag.setTag("superStorageSlots", writeConfiguration());
+        writeConfiguration(tag);
         tag.setBoolean("superAutoPull", autoPull);
         tag.setInteger("minAmount", minAutoPullStackSize);
         tag.setString("oreFilter", oreFilter);
@@ -597,7 +619,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         if (index < 0 || index >= slots.length || processingRecipe) return false;
 
         setSlotConfig(index, config);
-        if (!GTUtility.areStacksEqual(getSlotConfig(index), config)) return false;
+        if (!matchesMark(getSlotConfig(index), config)) return false;
 
         try {
             updateInformationSlot(index);
@@ -607,10 +629,8 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     }
 
     protected void clearExtractedStacks() {
-        for (Slot slot : slots) {
-            if (slot == null) continue;
-
-            slot.resetExtracted();
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+            slots[i].resetExtracted();
         }
     }
 
@@ -625,7 +645,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
 
             if (requireExtracted && (slot.extracted == null || slot.extractedAmount == 0)) continue;
 
-            if (!GTUtility.areStacksEqual(slot.config, itemStack)) continue;
+            if (!matchesMark(slot.config, itemStack)) continue;
 
             return slot;
         }
@@ -669,10 +689,8 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         if (this.watcher != null) {
             this.watcher.clear();
             if (MachineStats.machines.useStackWatcher) {
-                for (Slot slot : slots) {
-                    if (slot != null && slot.config != null) {
-                        watcher.add(AEItemStack.create(slot.config));
-                    }
+                for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+                    watcher.add(AEItemStack.create(slots[i].config));
                 }
             }
             scheduleRecipeCheck(RecipeCheckReason.THROTTLED);
@@ -736,9 +754,10 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         }
 
         private void read(NBTTagCompound tag, NBTTagCompound configuration) {
-            boolean reserveDisabled = configuration.hasKey("limitedMode") && !configuration.getBoolean("limitedMode");
-            reserve = reserveDisabled ? 0 : Math.max(0, tag.getLong("reserve"));
+            reserve = Math.max(0, tag.getLong("reserve"));
             batch = Math.max(0, tag.getInteger("batch"));
+            if (configuration.getBoolean(INDEPENDENT_POLICIES_TAG)) return;
+            if (configuration.hasKey("limitedMode") && !configuration.getBoolean("limitedMode")) reserve = 0;
             if (configuration.hasKey("fixedMode")) {
                 if (!configuration.getBoolean("fixedMode")) batch = 0;
                 else batch = tag.hasKey("batch") ? Math.max(1, batch) : 64;

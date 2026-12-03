@@ -33,7 +33,9 @@ import net.minecraftforge.fluids.FluidStack;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.xyp.gtneverreset.common.me.request.CraftingRequests;
 import com.xyp.gtneverreset.common.me.request.FluidCraftingRequests;
+import com.xyp.gtneverreset.common.me.request.ItemCraftingRequests;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.CraftingAllow;
@@ -50,6 +52,7 @@ import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.IMEMonitorHandlerReceiver;
 import appeng.api.storage.data.IAEFluidStack;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import cpw.mods.fml.common.Loader;
@@ -105,6 +108,9 @@ public final class FluidCraftingRequestStressChecks {
             checkFixedAmountPriority(world, water, lava);
             checkFixedAmountEditWhilePending(world, water);
             checkFixedAmountBelowShortage(world, water);
+            checkFluidOrderLimit(world, water);
+            checkMixedGridLimit(world, fluids.subList(0, GRID_PLAN_LIMIT));
+            checkMixedCpuReservation(world, water);
         }
         System.out.println("ME fluid request stress contracts passed");
     }
@@ -435,6 +441,83 @@ public final class FluidCraftingRequestStressChecks {
         }
     }
 
+    private static void checkFluidOrderLimit(World world, IAEFluidStack water) {
+        try (Simulation run = new Simulation()) {
+            MockGrid grid = run.grid(world, List.of(water), false);
+            grid.request(grid.hosts(1).getFirst(), water, (long) Integer.MAX_VALUE + 17);
+            run.awaitSubmissions(1);
+            require(grid.submissions.getFirst().amount == Integer.MAX_VALUE, "fluid order exceeded the Forge limit");
+            grid.deliverAll();
+            run.awaitSubmissions(2);
+            require(grid.submissions.getLast().amount == 17, "remaining long fluid deficit was not ordered");
+        }
+    }
+
+    private static void checkMixedGridLimit(World world, List<IAEFluidStack> fluids) {
+        List<IAEStack<?>> patterns = new ArrayList<>(fluids);
+        List<IAEItemStack> items = new ArrayList<>();
+        for (int i = 0; i < GRID_PLAN_LIMIT; i++) items.add(item(i, 1));
+        patterns.addAll(items);
+        try (Simulation run = new Simulation()) {
+            MockGrid grid = run.grid(world, patterns, true);
+            grid.deferPlanning = true;
+            IActionHost host = grid.hosts(1).getFirst();
+            fluids.forEach(fluid -> grid.request(host, fluid, 100));
+            items.forEach(item -> grid.itemScheduler.setTarget(host, item, 20, 0));
+            run.tick(4);
+            require(grid.plans.size() == GRID_PLAN_LIMIT, "both channels did not share the same grid cap");
+            grid.deferPlanning = false;
+            grid.deferred.forEach(CompletableFuture::complete);
+            run.awaitSubmissions(patterns.size());
+            require(grid.stock.size() == patterns.size(), "mixed grid lost replenishment work");
+        }
+    }
+
+    private static void checkMixedCpuReservation(World world, IAEFluidStack water) {
+        try (Simulation run = new Simulation()) {
+            IAEItemStack item = item(0, 1);
+            MockGrid grid = run.grid(world, List.of(water, item), true, 1);
+            grid.deferPlanning = true;
+            IActionHost host = grid.hosts(1).getFirst();
+            grid.request(host, water, 100);
+            grid.itemScheduler.setTarget(host, item, 20, 0);
+            run.tick(4);
+            require(grid.plans.size() == 1, "both channels reserved the only idle CPU");
+            grid.deferPlanning = false;
+            grid.deferred.forEach(CompletableFuture::complete);
+            run.awaitSubmissions(2);
+            require(Long.valueOf(100).equals(grid.stock.get(water)) && Long.valueOf(20).equals(grid.stock.get(item)),
+                "mixed CPU queue lost an order");
+        }
+    }
+
+    private static IAEItemStack item(int identity, long initialAmount) {
+        InvocationHandler behavior = new InvocationHandler() {
+
+            private long amount = initialAmount;
+
+            @Override
+            public Object invoke(Object self, Method method, Object[] args) {
+                return switch (method.getName()) {
+                    case "equals", "isSameType" -> args[0] instanceof IAEItemStack other
+                        && other.getItemDamage() == identity;
+                    case "hashCode", "getItemDamage" -> identity;
+                    case "getStackSize" -> amount;
+                    case "setStackSize" -> {
+                        amount = (long) args[0];
+                        yield self;
+                    }
+                    case "copy" -> item(identity, amount);
+                    default -> throw new AssertionError("unexpected item operation " + method.getName());
+                };
+            }
+        };
+        return (IAEItemStack) Proxy.newProxyInstance(
+            IAEItemStack.class.getClassLoader(),
+            new Class<?>[] { IAEItemStack.class },
+            behavior);
+    }
+
     private static IAEFluidStack fluid(Fluid fluid) {
         return new MockFluidStack(new FluidStack(fluid, 1), 1).asStack();
     }
@@ -460,7 +543,7 @@ public final class FluidCraftingRequestStressChecks {
         return sorted[(int) Math.ceil(sorted.length * percentile) - 1];
     }
 
-    private record Order(IAEFluidStack fluid, long amount, int tick) {}
+    private record Order(IAEStack<?> stack, long amount, int tick) {}
 
     private record NativeCalls(long gridCache, long patterns, long emit, long cpuLists, long cpuVisits, long stock) {
 
@@ -531,12 +614,12 @@ public final class FluidCraftingRequestStressChecks {
         private final TickEvent.ServerTickEvent endTick = new TickEvent.ServerTickEvent(TickEvent.Phase.END);
         private int tick;
 
-        private MockGrid grid(World world, List<IAEFluidStack> fluids, boolean instantDelivery) {
-            return grid(world, fluids, instantDelivery, MOCK_CPUS_PER_GRID);
+        private MockGrid grid(World world, List<? extends IAEStack<?>> patterns, boolean instantDelivery) {
+            return grid(world, patterns, instantDelivery, MOCK_CPUS_PER_GRID);
         }
 
-        private MockGrid grid(World world, List<IAEFluidStack> fluids, boolean instantDelivery, int cpuCount) {
-            MockGrid grid = new MockGrid(this, world, fluids, instantDelivery, cpuCount);
+        private MockGrid grid(World world, List<? extends IAEStack<?>> patterns, boolean instantDelivery, int cpuCount) {
+            MockGrid grid = new MockGrid(this, world, patterns, instantDelivery, cpuCount);
             grids.add(grid);
             return grid;
         }
@@ -546,7 +629,7 @@ public final class FluidCraftingRequestStressChecks {
                 int before = grids.stream().mapToInt(grid -> grid.plans.size()).sum();
                 tick++;
                 long start = System.nanoTime();
-                FluidCraftingRequests.DISPATCHER.onServerTick(endTick);
+                CraftingRequests.DISPATCHER.onServerTick(endTick);
                 tickCosts.add(System.nanoTime() - start);
                 int after = grids.stream().mapToInt(grid -> grid.plans.size()).sum();
                 require(after - before <= SERVER_PLAN_LIMIT, "server tick exceeded global planning limit");
@@ -593,7 +676,7 @@ public final class FluidCraftingRequestStressChecks {
 
         @Override
         public void close() {
-            FluidCraftingRequests.DISPATCHER.clear();
+            CraftingRequests.DISPATCHER.clear();
         }
     }
 
@@ -601,13 +684,14 @@ public final class FluidCraftingRequestStressChecks {
 
         private final Simulation simulation;
         private final boolean instantDelivery;
-        private final Map<IAEFluidStack, Long> stock = new HashMap<>();
-        private final Map<ICraftingCPU, IAEFluidStack> running = new IdentityHashMap<>();
+        private final Map<IAEStack<?>, Long> stock = new HashMap<>();
+        private final Map<ICraftingCPU, IAEStack<?>> running = new IdentityHashMap<>();
         private final Map<CompletableFuture<ICraftingJob<?>>, ICraftingJob<?>> deferred = new LinkedHashMap<>();
         private final Map<IMEMonitorHandlerReceiver<IAEFluidStack>, Object> listeners = new LinkedHashMap<>();
         private final List<Order> plans = new ArrayList<>();
         private final List<Order> submissions = new ArrayList<>();
         private final FluidCraftingRequests scheduler;
+        private final ItemCraftingRequests itemScheduler;
         private final IGridNode node;
         private final IMEMonitor<IAEFluidStack> inventory;
         private boolean cpusBlocked;
@@ -621,21 +705,21 @@ public final class FluidCraftingRequestStressChecks {
         private int cpuLists;
         private int cpuVisits;
 
-        private MockGrid(Simulation simulation, World world, List<IAEFluidStack> fluids, boolean instantDelivery,
+        private MockGrid(Simulation simulation, World world, List<? extends IAEStack<?>> patterns, boolean instantDelivery,
             int cpuCount) {
             this.simulation = simulation;
             this.instantDelivery = instantDelivery;
             ImmutableMap.Builder<IAEStack<?>, ImmutableList<ICraftingPatternDetails>> registeredPatterns =
                 ImmutableMap.builder();
-            fluids.forEach(fluid -> registeredPatterns.put(fluid, ImmutableList.of()));
-            var patterns = registeredPatterns.build();
+            patterns.forEach(stack -> registeredPatterns.put(stack, ImmutableList.of()));
+            var craftingPatterns = registeredPatterns.build();
             ImmutableSet.Builder<ICraftingCPU> cpuBuilder = ImmutableSet.builder();
             for (int i = 0; i < cpuCount; i++) cpuBuilder.add(MockCpu.create(this));
             var cpus = cpuBuilder.build();
             ICraftingGrid crafting = mock(ICraftingGrid.class, (self, method, args) -> switch (method.getName()) {
                 case "getCraftingMultiPatterns" -> {
                     patternReads++;
-                    yield patterns;
+                    yield craftingPatterns;
                 }
                 case "getEmitableItems" -> ImmutableSet.of();
                 case "canEmitFor" -> {
@@ -646,14 +730,16 @@ public final class FluidCraftingRequestStressChecks {
                     cpuLists++;
                     yield cpus;
                 }
-                case "beginCraftingJob" -> plan((IAEFluidStack) args[3]);
+                case "beginCraftingJob" -> plan((IAEStack<?>) args[3]);
                 case "submitJob" -> submit((ICraftingJob<?>) args[0], (ICraftingCPU) args[2]);
                 default -> throw new AssertionError("unexpected crafting operation " + method.getName());
             });
-            inventory = createMonitor();
-            IStorageGrid storage = mock(IStorageGrid.class, (self, method, args) -> {
-                require(method.getName().equals("getFluidInventory"), "unexpected storage query");
-                return inventory;
+            inventory = createMonitor(listeners);
+            IMEMonitor<IAEItemStack> itemInventory = createMonitor(new LinkedHashMap<>());
+            IStorageGrid storage = mock(IStorageGrid.class, (self, method, args) -> switch (method.getName()) {
+                case "getFluidInventory" -> inventory;
+                case "getItemInventory" -> itemInventory;
+                default -> throw new AssertionError("unexpected storage query " + method.getName());
             });
             UUID id = UUID.randomUUID();
             IGrid grid = mock(IGrid.class, (self, method, args) -> switch (method.getName()) {
@@ -671,26 +757,27 @@ public final class FluidCraftingRequestStressChecks {
                 default -> throw new AssertionError("unexpected node operation " + method.getName());
             });
             scheduler = new FluidCraftingRequests(grid);
+            itemScheduler = new ItemCraftingRequests(grid);
         }
 
         @SuppressWarnings("unchecked")
-        private IMEMonitor<IAEFluidStack> createMonitor() {
-            return (IMEMonitor<IAEFluidStack>) mock(
+        private <S extends IAEStack<S>> IMEMonitor<S> createMonitor(Map<IMEMonitorHandlerReceiver<S>, Object> receivers) {
+            return (IMEMonitor<S>) mock(
                 IMEMonitor.class,
                 (self, method, args) -> switch (method.getName()) {
                     case "extractItems" -> {
                         require(args[1] == Actionable.SIMULATE, "dispatcher performed an unexpected ME transaction");
                         extractions++;
-                        IAEFluidStack requested = (IAEFluidStack) args[0];
+                        IAEStack<?> requested = (IAEStack<?>) args[0];
                         long amount = Math.min(requested.getStackSize(), stock.getOrDefault(requested, 0L));
                         yield amount == 0 ? null : requested.copy().setStackSize(amount);
                     }
                     case "addListener" -> {
-                        listeners.put((IMEMonitorHandlerReceiver<IAEFluidStack>) args[0], args[1]);
+                        receivers.put((IMEMonitorHandlerReceiver<S>) args[0], args[1]);
                         yield null;
                     }
                     case "removeListener" -> {
-                        listeners.remove(args[0]);
+                        receivers.remove(args[0]);
                         yield null;
                     }
                     default -> throw new AssertionError("unexpected storage operation " + method.getName());
@@ -726,12 +813,12 @@ public final class FluidCraftingRequestStressChecks {
             scheduler.setTarget(host, fluid, target, amount);
         }
 
-        private CompletableFuture<ICraftingJob<?>> plan(IAEFluidStack fluid) {
+        private CompletableFuture<ICraftingJob<?>> plan(IAEStack<?> stack) {
             plansThisTick++;
-            plans.add(new Order(fluid, fluid.getStackSize(), simulation.tick));
+            plans.add(new Order(stack, stack.getStackSize(), simulation.tick));
             ICraftingJob<?> job = mock(ICraftingJob.class, (self, method, args) -> {
                 return switch (method.getName()) {
-                    case "getOutput" -> fluid;
+                    case "getOutput" -> stack;
                     case "isSimulation" -> false;
                     case "supportsCPUCluster" -> true;
                     case "getByteTotal" -> 1L;
@@ -751,10 +838,10 @@ public final class FluidCraftingRequestStressChecks {
 
         private ICraftingLink submit(ICraftingJob<?> job, ICraftingCPU cpu) {
             require(!cpu.isBusy(), "dispatcher submitted to a busy CPU");
-            IAEFluidStack fluid = (IAEFluidStack) job.getOutput();
-            submissions.add(new Order(fluid, fluid.getStackSize(), simulation.tick));
-            if (instantDelivery) deliver(fluid);
-            else running.put(cpu, fluid);
+            IAEStack<?> stack = job.getOutput();
+            submissions.add(new Order(stack, stack.getStackSize(), simulation.tick));
+            if (instantDelivery) deliver(stack);
+            else running.put(cpu, stack);
             return mock(ICraftingLink.class, (self, method, args) -> {
                 throw new AssertionError("unexpected link operation " + method.getName());
             });
@@ -765,8 +852,8 @@ public final class FluidCraftingRequestStressChecks {
             running.clear();
         }
 
-        private void deliver(IAEFluidStack fluid) {
-            stock.merge(fluid, fluid.getStackSize(), Long::sum);
+        private void deliver(IAEStack<?> stack) {
+            stock.merge(stack, stack.getStackSize(), Long::sum);
         }
     }
 

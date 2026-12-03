@@ -4,9 +4,12 @@ import static com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus.
 import static gregtech.api.modularui2.GTGuis.createPopUpPanel;
 
 import java.text.MessageFormat;
+import java.util.function.LongConsumer;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.EnumChatFormatting;
 
 import org.jetbrains.annotations.NotNull;
@@ -37,9 +40,11 @@ import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus.ItemPolicy;
+import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputBus;
 
 import appeng.core.localization.WailaText;
 import appeng.me.GridAccessException;
+import appeng.util.item.AEItemStack;
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.modularui2.GTWidgetThemes;
 import gregtech.api.util.GTDataUtils;
@@ -57,10 +62,13 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
     private static final int FILTER_SLOT_PER_ROW = 9;
     private static final int STOCK_SLOT_ROW = 100;
     private static final int STOCK_SLOT_PER_ROW = 9;
-    private static final Pattern RESERVE_INPUT = Pattern.compile("[0-9]*");
+    private static final Pattern STOCK_AMOUNT_INPUT = Pattern.compile("[0-9]*");
+    private static final int REQUEST_FIELD_WIDTH = 120;
     private final Slot[] slots;
     private final VerticalScrollData itemScroll = new VerticalScrollData();
     private ItemStack selectedItem;
+    private AEItemStack selectedItemIdentity;
+    private int selectedSlot = -1;
     private IPanelHandler policyPanel;
 
     public SuperAdvancedMEInputBusGui(SuperAdvancedMEInputBus hatch, Slot[] slots) {
@@ -105,11 +113,11 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
     @Override
     protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
         syncManager.syncValue("selectedItem", selection);
-        policyPanel = syncManager
-            .syncedPanel("itemPolicy", true, (manager, handler) -> createPolicyPanel(panel, manager));
         BooleanSyncValue isAutoPullSyncer = new BooleanSyncValue(
             machine::isAutoPullItemList,
             machine::setAutoPullItemList).allowC2S();
+        policyPanel = syncManager
+            .syncedPanel("itemPolicy", true, (manager, handler) -> createPolicyPanel(panel, isAutoPullSyncer));
 
         IItemHandlerModifiable configItemHandler = new IItemHandlerModifiable() {
 
@@ -457,7 +465,8 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
         return super.createBottomLeftCornerFlow(panel, syncManager).child(status);
     }
 
-    private ModularPanel createPolicyPanel(ModularPanel parent, PanelSyncManager sync) {
+    private ModularPanel createPolicyPanel(ModularPanel parent, BooleanSyncValue autoPull) {
+        boolean hasRestocking = machine instanceof SuperRequestableMEInputBus;
         LongSyncValue reserve = new LongSyncValue(() -> {
             ItemPolicy policy = getSelectedPolicy();
             return policy == null ? 0 : policy.reserve;
@@ -490,20 +499,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
         content.child(
             IKey.lang("gtnr.super_storage_bus.reserve_amount")
                 .asWidget());
-        content.child(
-            new TextFieldWidget().name("reserveAmount")
-                .value(reserve)
-                .setPattern(RESERVE_INPUT)
-                .setValidator(value -> {
-                    try {
-                        return value.isEmpty() ? "0" : Long.toString(Long.parseLong(value));
-                    } catch (NumberFormatException ignored) {
-                        return Long.toString(Long.MAX_VALUE);
-                    }
-                })
-                .setMaxLength(19)
-                .width(180)
-                .setEnabledIf(widget -> getSelectedSlot() >= 0));
+        content.child(stockAmountField("reserveAmount", reserve, 180).setEnabledIf(widget -> getSelectedSlot() >= 0));
         // #tr gtnr.super_storage_bus.batch_amount
         // # Fixed amount per check (items, 0 disables)
         // # zh_CN 每次配方检查固定可用量（个，填 0 关闭）
@@ -524,12 +520,109 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
         content.child(
             IKey.lang("gtnr.super_storage_bus.batch_help")
                 .asWidget()
-                .maxWidth(200));
-        return createPopUpPanel("itemPolicy").size(224, 160)
+                .maxWidth(hasRestocking ? 248 : 200));
+        if (machine instanceof SuperRequestableMEInputBus requestable) {
+            addRequestSettings(content, requestable, autoPull);
+        }
+        return createPopUpPanel("itemPolicy").size(hasRestocking ? 272 : 224, hasRestocking ? 196 : 160)
             .relative(parent)
             .center()
             .padding(8)
             .child(content);
+    }
+
+    private void addRequestSettings(Flow content, SuperRequestableMEInputBus requestable, BooleanSyncValue autoPull) {
+        LongSyncValue target = restockSyncValue(() -> {
+            int index = getSelectedSlot();
+            return baseMetaTileEntity.isServerSide() && index >= 0 ? requestable.getRestockTarget(index) : 0;
+        }, value -> {
+            if (!baseMetaTileEntity.isServerSide() || machine.isAutoPullItemList()) return;
+            int index = getSelectedSlot();
+            if (index >= 0) requestable.setRestockTarget(index, value);
+        });
+        LongSyncValue amount = restockSyncValue(() -> {
+            int index = getSelectedSlot();
+            return baseMetaTileEntity.isServerSide() && index >= 0 ? requestable.getRequestAmount(index) : 0;
+        }, value -> {
+            if (!baseMetaTileEntity.isServerSide() || machine.isAutoPullItemList()) return;
+            int index = getSelectedSlot();
+            if (index >= 0) requestable.setRequestAmount(index, value);
+        });
+
+        // #tr gtnr.super_storage_bus.request_target
+        // # Restock target
+        // # zh_CN 补货目标
+        Flow targetColumn = requestColumn(
+            IKey.lang("gtnr.super_storage_bus.request_target"),
+            "requestTarget",
+            target,
+            autoPull);
+        // #tr gtnr.super_storage_bus.request_amount
+        // # Request amount
+        // # zh_CN 请求量
+        Flow amountColumn = requestColumn(
+            IKey.lang("gtnr.super_storage_bus.request_amount"),
+            "requestAmount",
+            amount,
+            autoPull);
+        content.child(
+            Flow.row()
+                .coverChildren()
+                .childPadding(8)
+                .child(targetColumn)
+                .child(amountColumn));
+        // #tr gtnr.super_storage_bus.request_manual
+        // # Switch to manual marks to configure automatic restocking.
+        // # zh_CN 切换到手动标记后可设置自动补货。
+        // #tr gtnr.super_storage_bus.request_help
+        // # Target 0 disables restocking. Amount 0 fills the deficit. A positive amount can stock above the target.
+        // # zh_CN 目标填 0 关闭补货。请求量填 0 补足差额，填正数按指定数量下单，可超过目标。
+        content.child(
+            IKey.dynamic(
+                () -> IKey
+                    .lang(
+                        autoPull.getBoolValue() ? "gtnr.super_storage_bus.request_manual"
+                            : "gtnr.super_storage_bus.request_help")
+                    .get())
+                .asWidget()
+                .maxWidth(248));
+    }
+
+    private static LongSyncValue restockSyncValue(LongSupplier getter, LongConsumer setter) {
+        return new LongSyncValue(getter, setter) {
+
+            @Override
+            public void read(PacketBuffer buffer) {
+                super.read(buffer);
+                // An initial server snapshot can arrive after the client starts editing the popup.
+                if (!getSyncManager().isClient()) notifyUpdate();
+            }
+        }.allowC2S();
+    }
+
+    private Flow requestColumn(IKey label, String name, LongSyncValue amount, BooleanSyncValue autoPull) {
+        return Flow.col()
+            .coverChildren()
+            .childPadding(2)
+            .child(label.asWidget())
+            .child(
+                stockAmountField(name, amount, REQUEST_FIELD_WIDTH)
+                    .setEnabledIf(widget -> !autoPull.getBoolValue() && getSelectedSlot() >= 0));
+    }
+
+    private TextFieldWidget stockAmountField(String name, LongSyncValue amount, int width) {
+        return new TextFieldWidget().name(name)
+            .value(amount)
+            .setPattern(STOCK_AMOUNT_INPUT)
+            .setValidator(value -> {
+                try {
+                    return value.isEmpty() ? "0" : Long.toString(Math.max(0, Long.parseLong(value)));
+                } catch (NumberFormatException ignored) {
+                    return Long.toString(Long.MAX_VALUE);
+                }
+            })
+            .setMaxLength(19)
+            .width(width);
     }
 
     private ItemPolicy getSelectedPolicy() {
@@ -540,15 +633,27 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
 
     private int getSelectedSlot() {
         if (selectedItem == null) return -1;
+        if (selectedSlot >= 0 && matchesSelection(slots[selectedSlot])) return selectedSlot;
         for (int i = 0; i < SLOT_COUNT; i++) {
-            if (slots[i] != null && GTUtility.areStacksEqual(slots[i].config, selectedItem)) return i;
+            if (matchesSelection(slots[i])) return selectedSlot = i;
         }
-        return -1;
+        return selectedSlot = -1;
+    }
+
+    private boolean matchesSelection(Slot slot) {
+        if (slot == null) return false;
+        return selectedItemIdentity == null ? GTUtility.areStacksEqual(slot.config, selectedItem)
+            : selectedItemIdentity.isSameType(AEItemStack.create(slot.config));
     }
 
     private final GenericSyncValue<ItemStack, ?> selection = GenericSyncValue.builder(ItemStack.class)
         .getter(() -> selectedItem)
-        .setter(value -> selectedItem = GTUtility.copyAmount(1, value))
+        .setter(value -> {
+            selectedItem = GTUtility.copyAmount(1, value);
+            selectedItemIdentity = machine instanceof SuperRequestableMEInputBus ? AEItemStack.create(selectedItem)
+                : null;
+            selectedSlot = -1;
+        })
         .adapter(ByteBufAdapters.ITEM_STACK)
         .nullable()
         .build()

@@ -100,9 +100,27 @@ public final class AssemblerRecipes {
             .duration(5 * SECONDS)
             .eut(RECIPE_LV)
             .addTo(assemblerRecipes);
+        registerRequestableMEInputUpgrade(
+            GTNRItemList.SuperAdvancedMEInputHatch,
+            GTNRItemList.SuperRequestableMEInputHatch);
         GTRecipeBuilder.builder()
             .itemInputs(
-                GTNRItemList.SuperAdvancedMEInputHatch.get(1),
+                ItemList.Hatch_Input_Bus_ME_Advanced.get(1),
+                new Object[] { OrePrefixes.circuit.get(Materials.LV), 2 },
+                GTOreDictUnificator.get(OrePrefixes.plate, Materials.Aluminium, 2))
+            .itemOutputs(GTNRItemList.SuperAdvancedMEInputBus.get(1))
+            .duration(5 * SECONDS)
+            .eut(RECIPE_LV)
+            .addTo(assemblerRecipes);
+        registerRequestableMEInputUpgrade(
+            GTNRItemList.SuperAdvancedMEInputBus,
+            GTNRItemList.SuperRequestableMEInputBus);
+    }
+
+    private static void registerRequestableMEInputUpgrade(GTNRItemList input, GTNRItemList output) {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                input.get(1),
                 AEApi.instance()
                     .definitions()
                     .materials()
@@ -111,16 +129,7 @@ public final class AssemblerRecipes {
                     .get(),
                 ItemList.Emitter_LV.get(1))
             .fluidInputs(Materials.SolderingAlloy.getMolten(144))
-            .itemOutputs(GTNRItemList.SuperRequestableMEInputHatch.get(1))
-            .duration(5 * SECONDS)
-            .eut(RECIPE_LV)
-            .addTo(assemblerRecipes);
-        GTRecipeBuilder.builder()
-            .itemInputs(
-                ItemList.Hatch_Input_Bus_ME_Advanced.get(1),
-                new Object[] { OrePrefixes.circuit.get(Materials.LV), 2 },
-                GTOreDictUnificator.get(OrePrefixes.plate, Materials.Aluminium, 2))
-            .itemOutputs(GTNRItemList.SuperAdvancedMEInputBus.get(1))
+            .itemOutputs(output.get(1))
             .duration(5 * SECONDS)
             .eut(RECIPE_LV)
             .addTo(assemblerRecipes);

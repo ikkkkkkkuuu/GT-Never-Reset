@@ -19,28 +19,25 @@ import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.MachineSource;
-import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEMonitor;
-import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.me.cache.CraftingGridCache;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 
-final class FluidCraftingNetwork {
+final class CraftingRequestNetwork<S extends IAEStack<S>> {
 
     private final IGrid grid;
     private final ICraftingGrid crafting;
-    private final IMEMonitor<IAEFluidStack> inventory;
+    private final IMEMonitor<S> inventory;
     private Map<IAEStack<?>, ?> patterns;
     private List<CraftingCPUCluster> availableCpus;
-    private Set<IAEFluidStack> activeOutputs;
+    private Set<IAEStack<?>> activeOutputs;
     private boolean hasCpus;
 
-    FluidCraftingNetwork(IGrid grid) {
+    CraftingRequestNetwork(IGrid grid, IMEMonitor<S> inventory) {
         this.grid = grid;
         crafting = grid.getCache(ICraftingGrid.class);
-        IStorageGrid storage = grid.getCache(IStorageGrid.class);
-        inventory = storage == null ? null : storage.getFluidInventory();
+        this.inventory = inventory;
     }
 
     boolean hasCpus() {
@@ -53,34 +50,39 @@ final class FluidCraftingNetwork {
         return availableCpus.size();
     }
 
-    long available(IAEFluidStack fluid, IActionHost host, long upTo) {
+    long available(S identity, IActionHost host, long upTo) {
         if (upTo <= 0 || inventory == null || activeNode(host) == null) return 0;
-        IAEFluidStack request = fluid.copy()
+        S request = identity.copy()
             .setStackSize(upTo);
-        IAEFluidStack extracted = inventory.extractItems(request, Actionable.SIMULATE, new MachineSource(host));
+        S extracted = inventory.extractItems(request, Actionable.SIMULATE, new MachineSource(host));
         return extracted == null ? 0 : Math.max(0, extracted.getStackSize());
     }
 
-    boolean isCraftable(IAEFluidStack fluid) {
+    boolean isCraftable(S identity) {
         if (crafting == null) return false;
         if (patterns == null) patterns = crafting.getCraftingMultiPatterns();
-        return patterns.containsKey(fluid) || crafting.canEmitFor(fluid);
+        return patterns.containsKey(identity) || crafting.canEmitFor(identity);
     }
 
-    boolean hasActiveOutput(IAEFluidStack fluid) {
+    boolean hasInventory() {
+        return inventory != null;
+    }
+
+    boolean hasActiveOutput(S identity) {
         loadCpuSnapshot();
-        return activeOutputs.contains(fluid);
+        return activeOutputs.contains(identity);
     }
 
-    Future<ICraftingJob> plan(IAEFluidStack fluid, long count, IActionHost host) {
+    Future<ICraftingJob> plan(S identity, long count, IActionHost host) {
         if (count <= 0 || availableCpuCount() == 0) return null;
         IGridNode node = activeNode(host);
         World world = node == null ? null : node.getWorld();
         if (world == null || world.isRemote) return null;
         MachineSource source = new MachineSource(host);
-        IAEFluidStack request = fluid.copy()
+        S request = identity.copy()
             .setStackSize(count);
         if (crafting instanceof CraftingGridCache nativeCrafting) {
+            // Select AE's tick-sliced planner even when the grid defaults to the lite planner.
             return nativeCrafting.beginCraftingJob(world, grid, source, request, CraftingMode.STANDARD, false, null);
         }
         return crafting.beginCraftingJob(world, grid, source, request, null);
@@ -99,7 +101,7 @@ final class FluidCraftingNetwork {
                 || !job.supportsCPUCluster(cpu)) continue;
             if (crafting.submitJob(job, null, cpu, false, source) != null) {
                 candidates.remove();
-                if (job.getOutput() instanceof IAEFluidStack fluid) activeOutputs.add(fluid);
+                activeOutputs.add(job.getOutput());
                 return true;
             }
         }
@@ -113,17 +115,18 @@ final class FluidCraftingNetwork {
         if (crafting == null) return;
 
         // AE's CPU snapshot includes both idle and busy active clusters.
-        var cpus = crafting.getCpus();
-        hasCpus = !cpus.isEmpty();
-        for (ICraftingCPU cpu : cpus) {
+        for (ICraftingCPU cpu : crafting.getCpus()) {
+            boolean canCraft = cpu.getCraftingAllowMode() != CraftingAllow.ONLY_PLAYER;
+            hasCpus |= canCraft;
             if (cpu.isBusy()) {
-                if (cpu.isCraftingLinkStandalone() && cpu.getFinalMultiOutput() instanceof IAEFluidStack fluid) {
-                    activeOutputs.add(fluid);
+                // Standalone jobs deposit their output in ME storage. Other jobs return it to a requester.
+                if (cpu.isCraftingLinkStandalone()) {
+                    IAEStack<?> output = cpu.getFinalMultiOutput();
+                    if (output != null) activeOutputs.add(output);
                 }
-            } else if (cpu instanceof CraftingCPUCluster cluster
-                && cluster.getCraftingAllowMode() != CraftingAllow.ONLY_PLAYER) {
-                    availableCpus.add(cluster);
-                }
+            } else if (canCraft && cpu instanceof CraftingCPUCluster cluster) {
+                availableCpus.add(cluster);
+            }
         }
     }
 
