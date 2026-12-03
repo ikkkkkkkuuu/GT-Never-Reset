@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.wireless;
 
 import java.lang.ref.WeakReference;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
@@ -30,6 +31,7 @@ public final class WirelessPowerSavedData extends WorldSavedData {
     private static WirelessPowerSavedData instance;
     private final Map<UUID, Connection> connections = new LinkedHashMap<>();
     private final Map<UUID, String> names = new LinkedHashMap<>();
+    private final Map<UUID, Map<UUID, SourceAccess>> accessBySource = new LinkedHashMap<>();
 
     public WirelessPowerSavedData() {
         super(DATA_NAME);
@@ -74,7 +76,7 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             || tile.isInvalid()
             || tile.getMetaTileID() != previous.metaId
             || !previous.id.equals(((IWirelessPowerReceiver) tile).gtnr$powerConnection())) return;
-        Connection relocated = new Connection(previous.id, previous.owner, previous.source, tile);
+        Connection relocated = new Connection(previous.id, previous.owner, previous.source, previous.teamSource, tile);
         relocated.paused = previous.paused;
         connections.put(relocated.id, relocated);
         tile.markDirty();
@@ -82,9 +84,15 @@ public final class WirelessPowerSavedData extends WorldSavedData {
     }
 
     public Connection connect(BaseMetaTileEntity tile, UUID owner, UUID source) {
+        if (!canUseSource(owner, source)) return null;
         connections.values()
             .removeIf(connection -> connection.matchesPosition(tile));
-        Connection connection = new Connection(UUID.randomUUID(), owner, source, tile);
+        Connection connection = new Connection(
+            UUID.randomUUID(),
+            owner,
+            source,
+            source.equals(teamSource(owner)),
+            tile);
         connections.put(connection.id, connection);
         ((IWirelessPowerReceiver) tile).gtnr$setPowerConnection(connection.id);
         tile.markDirty();
@@ -146,11 +154,8 @@ public final class WirelessPowerSavedData extends WorldSavedData {
 
     public List<UUID> sources() {
         List<UUID> sources = new ArrayList<>();
-        for (UUID player : GlobalVariableStorage.GlobalEnergy.keySet()) {
-            // GT accepts a null owner in its wireless energy map; such an entry has no name or identity.
-            if (player == null) continue;
-            UUID leader = SpaceProjectManager.getLeader(player);
-            if (leader != null && !sources.contains(leader)) sources.add(leader);
+        for (UUID source : GlobalVariableStorage.GlobalEnergy.keySet()) {
+            if (sourceExists(source)) sources.add(source);
         }
         sources.sort(
             Comparator.comparing(this::name, String.CASE_INSENSITIVE_ORDER)
@@ -158,8 +163,81 @@ public final class WirelessPowerSavedData extends WorldSavedData {
         return sources;
     }
 
-    public static boolean sourceExists(UUID id) {
-        return id != null && GlobalVariableStorage.GlobalEnergy.containsKey(SpaceProjectManager.getLeader(id));
+    public static UUID teamSource(UUID user) {
+        return user == null ? null : SpaceProjectManager.getLeader(user);
+    }
+
+    public static BigInteger balance(UUID source) {
+        return GlobalVariableStorage.GlobalEnergy.getOrDefault(source, BigInteger.ZERO);
+    }
+
+    public static boolean sourceExists(UUID source) {
+        return source != null && GlobalVariableStorage.GlobalEnergy.containsKey(source) && isLeader(source);
+    }
+
+    public SourceAccess sourceAccess(UUID user, UUID source) {
+        if (user == null || source == null) return SourceAccess.UNAVAILABLE;
+        if (source.equals(teamSource(user))) return SourceAccess.AUTHORIZED;
+        if (!sourceExists(source)) return SourceAccess.UNAVAILABLE;
+        var users = accessBySource.get(source);
+        return users == null ? SourceAccess.AVAILABLE : users.getOrDefault(user, SourceAccess.AVAILABLE);
+    }
+
+    public boolean canUseSource(UUID user, UUID source) {
+        return sourceAccess(user, source) == SourceAccess.AUTHORIZED;
+    }
+
+    public boolean requestAccess(UUID user, UUID source) {
+        if (sourceAccess(user, source) != SourceAccess.AVAILABLE) return false;
+        accessBySource.computeIfAbsent(source, ignored -> new LinkedHashMap<>())
+            .put(user, SourceAccess.PENDING);
+        markDirty();
+        return true;
+    }
+
+    public List<UUID> pendingRequests(UUID leader) {
+        return usersWithAccess(leader, SourceAccess.PENDING);
+    }
+
+    public List<UUID> approvedUsers(UUID leader) {
+        return usersWithAccess(leader, SourceAccess.AUTHORIZED);
+    }
+
+    public boolean respondToRequest(UUID leader, UUID user, boolean approve) {
+        return updateAccess(leader, user, SourceAccess.PENDING, approve ? SourceAccess.AUTHORIZED : null);
+    }
+
+    public boolean revokeAccess(UUID leader, UUID user) {
+        return updateAccess(leader, user, SourceAccess.AUTHORIZED, null);
+    }
+
+    private List<UUID> usersWithAccess(UUID leader, SourceAccess state) {
+        var users = accessBySource.get(leader);
+        if (users == null || !isLeader(leader)) return List.of();
+        return users.entrySet()
+            .stream()
+            .filter(entry -> entry.getValue() == state)
+            .map(Map.Entry::getKey)
+            .filter(user -> state != SourceAccess.PENDING || !leader.equals(teamSource(user)))
+            .toList();
+    }
+
+    private boolean updateAccess(UUID leader, UUID user, SourceAccess expected, SourceAccess next) {
+        var users = accessBySource.get(leader);
+        if (users == null || !isLeader(leader) || users.get(user) != expected) return false;
+        if (next == null) {
+            users.remove(user);
+            if (users.isEmpty()) accessBySource.remove(leader);
+        } else {
+            if (leader.equals(teamSource(user)) || !sourceExists(leader)) return false;
+            users.put(user, next);
+        }
+        markDirty();
+        return true;
+    }
+
+    private static boolean isLeader(UUID source) {
+        return source != null && source.equals(teamSource(source));
     }
 
     public static UUID uuid(NBTTagCompound tag, String key) {
@@ -175,6 +253,7 @@ public final class WirelessPowerSavedData extends WorldSavedData {
     public void readFromNBT(NBTTagCompound tag) {
         connections.clear();
         names.clear();
+        accessBySource.clear();
         NBTTagList list = tag.getTagList("connections", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound saved = list.getCompoundTagAt(i);
@@ -188,6 +267,14 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             NBTTagCompound player = players.getCompoundTagAt(i);
             UUID id = uuid(player, "id");
             if (id != null) names.put(id, player.getString("name"));
+        }
+        NBTTagList access = tag.getTagList("sourceAccess", 10);
+        for (int i = 0; i < access.tagCount(); i++) {
+            var entry = access.getCompoundTagAt(i);
+            UUID source = uuid(entry, "source"), user = uuid(entry, "user");
+            if (source == null || user == null || source.equals(user)) continue;
+            accessBySource.computeIfAbsent(source, ignored -> new LinkedHashMap<>())
+                .putIfAbsent(user, entry.getBoolean("approved") ? SourceAccess.AUTHORIZED : SourceAccess.PENDING);
         }
     }
 
@@ -204,6 +291,22 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             players.appendTag(player);
         });
         tag.setTag("names", players);
+        NBTTagList access = new NBTTagList();
+        accessBySource.forEach((source, users) -> users.forEach((user, state) -> {
+            var entry = new NBTTagCompound();
+            entry.setString("source", source.toString());
+            entry.setString("user", user.toString());
+            entry.setBoolean("approved", state == SourceAccess.AUTHORIZED);
+            access.appendTag(entry);
+        }));
+        tag.setTag("sourceAccess", access);
+    }
+
+    public enum SourceAccess {
+        UNAVAILABLE,
+        AVAILABLE,
+        PENDING,
+        AUTHORIZED
     }
 
     public static final class Connection {
@@ -211,14 +314,16 @@ public final class WirelessPowerSavedData extends WorldSavedData {
         public final UUID id, owner, source;
         public final int dimension, x, y, z, metaId;
         public final String name;
+        private final boolean teamSource;
         private boolean paused;
         private WeakReference<BaseMetaTileEntity> loaded = new WeakReference<>(null);
         private final TransferRate transferRate = new TransferRate();
 
-        private Connection(UUID id, UUID owner, UUID source, BaseMetaTileEntity tile) {
+        private Connection(UUID id, UUID owner, UUID source, boolean teamSource, BaseMetaTileEntity tile) {
             this.id = id;
             this.owner = owner;
             this.source = source;
+            this.teamSource = teamSource;
             dimension = tile.getWorld().provider.dimensionId;
             x = tile.xCoord;
             y = tile.yCoord;
@@ -233,6 +338,7 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             this.id = id;
             this.owner = owner;
             this.source = source;
+            teamSource = tag.hasKey("teamSource", 1) ? tag.getBoolean("teamSource") : owner.equals(source);
             dimension = tag.getInteger("dimension");
             x = tag.getInteger("x");
             y = tag.getInteger("y");
@@ -240,6 +346,10 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             metaId = tag.getInteger("metaId");
             name = tag.getString("name");
             paused = tag.getBoolean("paused");
+        }
+
+        public UUID powerSource() {
+            return teamSource ? teamSource(owner) : source;
         }
 
         public boolean paused() {
@@ -298,6 +408,7 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             tag.setString("id", id.toString());
             tag.setString("owner", owner.toString());
             tag.setString("source", source.toString());
+            tag.setBoolean("teamSource", teamSource);
             tag.setInteger("dimension", dimension);
             tag.setInteger("x", x);
             tag.setInteger("y", y);
