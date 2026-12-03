@@ -119,8 +119,9 @@ public enum GTNRMachineID {
     FragmentDimensionHatch(29565),
     SuperRequestableMEInputHatch(29568),
     SuperRequestableMEInputBus(29569),
+    SuperRequestableMEInputAssembly(29570),
     // 29566–29567、29572–29578 已用于撤回的机器，保留作存档兼容。
-    // 预留：29570–29571、29579–29599（23 个）。
+    // 预留：29571、29579–29599（22 个）。
     // endregion
 
     // region 单方块机器

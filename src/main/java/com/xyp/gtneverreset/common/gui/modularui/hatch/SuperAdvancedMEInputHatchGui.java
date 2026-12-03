@@ -61,8 +61,9 @@ import gregtech.common.tileentities.machines.MTEHatchInputME.Slot;
 
 public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedMEInputHatch> {
 
-    private static final String FILTER_INV_NAME = "filter_inv";
-    private static final String STOCK_INV_NAME = "stock_inv";
+    private static final String FILTER_INV_NAME = "fluid_filter_inv";
+    private static final String STOCK_INV_NAME = "fluid_stock_inv";
+    private static final String PULL_SETTINGS_PANEL = "fluidConfigPanel";
     private static final int VISIBLE_SLOT_ROWS = 4;
     private static final Pattern STOCK_AMOUNT_INPUT = Pattern.compile("[0-9]*");
     private static final MTEHatchInputMESlotAdapter SLOT_ADAPTER = new MTEHatchInputMESlotAdapter();
@@ -91,7 +92,10 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
     @Override
     public void registerSyncValues(PanelSyncManager syncManager) {
         super.registerSyncValues(syncManager);
+        registerSlotPreviews(syncManager);
+    }
 
+    void registerSlotPreviews(PanelSyncManager syncManager) {
         var slotSyncHandler = GenericListSyncHandler.<SlotPreview>builder()
             .getter(this::collectSlotPreviews)
             .setter(this::applySlotPreviews)
@@ -103,7 +107,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
                 if (preview != null) buffer.writeLong(preview.available());
             }, null))
             .build();
-        syncManager.syncValue("slots", slotSyncHandler);
+        syncManager.syncValue("fluidSlots", slotSyncHandler);
     }
 
     private List<SlotPreview> collectSlotPreviews() {
@@ -142,6 +146,10 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
 
     @Override
     protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
+        return super.createContentSection(panel, syncManager).child(createStorageControls(panel, syncManager));
+    }
+
+    Flow createStorageControls(ModularPanel panel, PanelSyncManager syncManager) {
         syncManager.syncValue("selectedFluid", selection);
         BooleanSyncValue isAutoPullSyncer = new BooleanSyncValue(
             machine::isAutoPullFluidList,
@@ -174,12 +182,11 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
                         .asWidget())
                 .child(createStockSlots(syncManager)));
 
-        return super.createContentSection(panel, syncManager).child(
-            Flow.col()
-                .coverChildren()
-                .childPadding(4)
-                .child(mainRow)
-                .child(createFluidFilter(syncManager, isAutoPullSyncer)));
+        return Flow.col()
+            .coverChildren()
+            .childPadding(4)
+            .child(mainRow)
+            .child(createFluidFilter(syncManager, isAutoPullSyncer));
     }
 
     private Flow createFluidFilter(PanelSyncManager sync, BooleanSyncValue autoPull) {
@@ -320,7 +327,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
 
         // toggle button for config panel
         IPanelHandler settingsPanel = syncManager
-            .syncedPanel("configPanel", true, (manager, handler) -> createStackSizeConfigurationPanel(panel));
+            .syncedPanel(PULL_SETTINGS_PANEL, true, (manager, handler) -> createStackSizeConfigurationPanel(panel));
         mainColumn.child(new ToggleButton() {
 
             @Override
@@ -407,7 +414,7 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
                 .setTextAlignment(Alignment.CENTER)
                 .width(144));
 
-        return createPopUpPanel("configPanel").size(160, 112)
+        return createPopUpPanel(PULL_SETTINGS_PANEL).size(160, 112)
             .relative(parent)
             .center()
             .padding(8)
@@ -491,6 +498,12 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
             .widgetTheme(GTWidgetThemes.DISPLAY_TEXT_WHITE);
 
         return super.createBottomLeftCornerFlow(panel, syncManager).child(status);
+    }
+
+    @Override
+    protected Flow createBottomRightCornerFlow(ModularPanel panel, PanelSyncManager syncManager) {
+        return super.createBottomRightCornerFlow(panel, syncManager)
+            .child(MEInputCatalystGui.createButton(syncManager, machine.getCatalystInventory(), "fluidInput"));
     }
 
     private ModularPanel createPolicyPanel(ModularPanel parent, BooleanSyncValue autoPull) {

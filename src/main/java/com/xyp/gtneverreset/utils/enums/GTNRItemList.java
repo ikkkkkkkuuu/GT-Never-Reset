@@ -93,6 +93,7 @@ public enum GTNRItemList implements IItemContainer {
     SuperRequestableMEInputBus,
     SuperAdvancedMEInputHatch,
     SuperRequestableMEInputHatch,
+    SuperRequestableMEInputAssembly,
     MaxCapacityMEOutputHatch,
     MEOutputAssembly,
     VaultPortHatch,

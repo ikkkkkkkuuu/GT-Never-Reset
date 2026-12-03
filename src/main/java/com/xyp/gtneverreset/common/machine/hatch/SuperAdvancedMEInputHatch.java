@@ -24,6 +24,7 @@ import net.minecraftforge.fluids.FluidTankInfo;
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.xyp.gtneverreset.common.gui.modularui.hatch.SuperAdvancedMEInputHatchGui;
 import com.xyp.gtneverreset.common.me.MERecipeFluidStack;
@@ -68,6 +69,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     public static final int SLOT_COUNT = 900;
     public static final int MAX_FILTER_LENGTH = 512;
     private static final String DATA_IDENTIFIER = "superAdvancedStockingHatch";
+    private static final String CATALYSTS_TAG = "inputCatalysts";
     protected final Slot[] slots;
     private final BitSet configuredSlots = new BitSet();
     private final FluidPolicy[] policies;
@@ -79,6 +81,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     private boolean validFluidFilter = true;
     private final Map<String, Boolean> fluidMatches = new HashMap<>();
     private IStackWatcher watcher;
+    private MEInputCatalystInventory catalystInventory;
 
     public SuperAdvancedMEInputHatch(int id, String name, String regionalName) {
         this(id, name, regionalName, SLOT_COUNT);
@@ -106,6 +109,25 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     @Override
     public MetaTileEntity newMetaEntity(IGregTechTileEntity tile) {
         return new SuperAdvancedMEInputHatch(mName, mTier, mDescriptionArray, mTextures);
+    }
+
+    @Override
+    public void onBlockDestroyed() {
+        super.onBlockDestroyed();
+        if (catalystInventory != null) catalystInventory.drop(getBaseMetaTileEntity());
+    }
+
+    public ItemStackHandler getCatalystInventory() {
+        if (catalystInventory == null) catalystInventory = new MEInputCatalystInventory(this::policyChanged);
+        return catalystInventory;
+    }
+
+    public void appendRecipeCatalysts(List<ItemStack> inputs) {
+        if (!processingRecipe || catalystInventory == null) return;
+        for (int slot = 0; slot < MEInputCatalystInventory.SLOT_COUNT; slot++) {
+            ItemStack stack = catalystInventory.recipeStack(slot);
+            if (stack != null) inputs.add(stack);
+        }
     }
 
     public Slot[] getStorageSlots() {
@@ -572,6 +594,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         tag.removeTag("fixedMode");
         tag.setInteger("superRefreshTime", refreshTime);
         tag.setString("fluidFilter", fluidFilter);
+        if (catalystInventory != null) tag.setTag(CATALYSTS_TAG, catalystInventory.serializeNBT());
     }
 
     @Override
@@ -580,6 +603,10 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         autoPullFluidList = false;
         autoPull = tag.getBoolean("superAutoPull");
         compileFluidFilter(tag.getString("fluidFilter"));
+        if (tag.hasKey(CATALYSTS_TAG, 10) || catalystInventory != null) {
+            if (catalystInventory == null) catalystInventory = new MEInputCatalystInventory(this::policyChanged);
+            catalystInventory.load(tag.getCompoundTag(CATALYSTS_TAG));
+        }
         minAutoPullAmount = Math.max(1, minAutoPullAmount);
         refreshTime = tag.hasKey("superRefreshTime") ? Math.max(1, tag.getInteger("superRefreshTime")) : 100;
         readConfiguration(tag);
@@ -765,15 +792,17 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         return firstValid;
     }
 
-    private void configureWatchers() {
-        if (this.watcher != null) {
-            this.watcher.clear();
-            if (MachineStats.machines.useStackWatcher) {
-                for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
-                    watcher.add(AEFluidStack.create(slots[i].config));
-                }
-            }
+    protected void configureWatchers() {
+        if (watcher != null) {
+            watcher.clear();
+            if (MachineStats.machines.useStackWatcher) addWatchedStacks(watcher);
             scheduleRecipeCheck(RecipeCheckReason.THROTTLED);
+        }
+    }
+
+    protected void addWatchedStacks(IStackWatcher watcher) {
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+            watcher.add(AEFluidStack.create(slots[i].config));
         }
     }
 

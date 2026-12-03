@@ -17,6 +17,7 @@ import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
+import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputAssembly;
 import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputBus;
 import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputHatch;
 import com.xyp.gtneverreset.common.machine.hatch.VaultPortHatch;
@@ -82,6 +83,17 @@ public final class HatchLoader {
                 StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_bus.name")));
         AnimatedTooltipHandler
             .addItemTooltip(GTNRItemList.SuperRequestableMEInputBus.get(1), AnimatedText.GT_NEVER_RESET);
+
+        GTNRItemList.SuperRequestableMEInputAssembly.set(
+            new SuperRequestableMEInputAssembly(
+                GTNRMachineID.SuperRequestableMEInputAssembly.id,
+                "gtneverreset.super_requestable_me_input_assembly",
+                // #tr gtnr.hatch.super_requestable_me_input_assembly.name
+                // # Super Requestable Input Assembly (ME)
+                // # zh_CN ME 超级可请求输入总成
+                StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.name")));
+        AnimatedTooltipHandler
+            .addItemTooltip(GTNRItemList.SuperRequestableMEInputAssembly.get(1), AnimatedText.GT_NEVER_RESET);
 
         GTNRItemList.MaxCapacityMEOutputBus.set(
             new MaxCapacityMEOutputBus(

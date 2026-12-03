@@ -12,6 +12,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus;
+import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputAssembly;
 import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputBus;
 import com.xyp.gtnrlib.utils.LongMath;
 
@@ -55,7 +56,8 @@ public final class RecipeThreadInputPreflight {
             for (var input : validMTEList(machine.mInputBusses)) if (input instanceof MTEHatchInputBusME stocking) {
                 Class<?> busType = stocking.getClass();
                 boolean expandedBus = busType == SuperAdvancedMEInputBus.class
-                    || busType == SuperRequestableMEInputBus.class;
+                    || busType == SuperRequestableMEInputBus.class
+                    || busType == SuperRequestableMEInputAssembly.class;
                 // Some subclasses replace the recipe snapshot on read. Let their own processing hook debit it.
                 if (busType != MTEHatchInputBusME.class && !expandedBus) continue;
                 int slots = expandedBus ? ((SuperAdvancedMEInputBus) stocking).getStorageSlotCount()

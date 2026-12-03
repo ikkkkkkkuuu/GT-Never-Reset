@@ -25,7 +25,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 
 @IMetaTileEntity.SkipGenerateDescription
-public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
+public class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
 
     private static final int REQUESTABLE_SLOT_COUNT = 48;
     private static final String RESTOCK_SETTINGS_TAG = "itemRestockSettings";
@@ -40,7 +40,7 @@ public final class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
         super(id, name, regionalName, REQUESTABLE_SLOT_COUNT);
     }
 
-    private SuperRequestableMEInputBus(String name, int tier, String[] description, ITexture[][][] textures) {
+    protected SuperRequestableMEInputBus(String name, int tier, String[] description, ITexture[][][] textures) {
         super(name, tier, description, textures, REQUESTABLE_SLOT_COUNT);
     }
 
