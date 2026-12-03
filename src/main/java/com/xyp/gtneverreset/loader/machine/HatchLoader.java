@@ -57,8 +57,8 @@ public final class HatchLoader {
                 GTNRMachineID.SuperRequestableMEInputHatch.id,
                 "gtneverreset.super_requestable_me_input_hatch",
                 // #tr gtnr.hatch.super_requestable_me_input_hatch.name
-                // # Super Requestable Fluid Input Hatch (ME)
-                // # zh_CN ME 超级可请求流体输入仓
+                // # Super Requestable Input Hatch (ME)
+                // # zh_CN ME 超级可请求输入仓
                 StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_hatch.name")));
         AnimatedTooltipHandler
             .addItemTooltip(GTNRItemList.SuperRequestableMEInputHatch.get(1), AnimatedText.GT_NEVER_RESET);
