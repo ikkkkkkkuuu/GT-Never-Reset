@@ -2,14 +2,14 @@ package com.xyp.gtneverreset.client.radialmenu.script;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.io.Reader;
-import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -24,6 +24,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 public final class ScriptStore {
 
     private static final String FILE = "script-store.json";
+    private static final long RETRY_DELAY_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting()
         .create();
@@ -31,6 +32,7 @@ public final class ScriptStore {
     private static Map<String, String> values;
 
     private static boolean dirty;
+    private static long retryAfter;
 
     public static synchronized String get(String key) {
         if (key == null || key.isEmpty()) {
@@ -52,26 +54,24 @@ public final class ScriptStore {
     }
 
     public static synchronized void flush() {
-        if (!dirty || values == null) {
+        if (!dirty || values == null || retryAfter != 0 && System.nanoTime() - retryAfter < 0) {
             return;
         }
-        dirty = false;
 
         File file = new File(ProfileStorage.rootDir(), FILE);
-        Writer writer = null;
         try {
-            writer = new OutputStreamWriter(new FileOutputStream(file), "UTF-8");
-            GSON.toJson(values, writer);
-        } catch (Exception failure) {
+            ProfileStorage.writeAtomically(file, GSON.toJson(values));
+            dirty = false;
+            retryAfter = 0;
+        } catch (IOException | RuntimeException failure) {
+            retryAfter = System.nanoTime() + RETRY_DELAY_NANOS;
             GTNeverReset.LOG.warn("Could not write the script store", failure);
-        } finally {
-            close(writer);
         }
     }
 
     public static synchronized void reload() {
         flush();
-        values = null;
+        if (!dirty) values = null;
     }
 
     private static void load() {
@@ -86,7 +86,7 @@ public final class ScriptStore {
         }
         Reader reader = null;
         try {
-            reader = new InputStreamReader(new FileInputStream(file), "UTF-8");
+            reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8);
             Map<String, String> read = GSON
                 .fromJson(reader, new TypeToken<LinkedHashMap<String, String>>() {}.getType());
             if (read != null) {

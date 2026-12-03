@@ -5,6 +5,21 @@ dependencies {
 
 tasks.named('test', Test) { useJUnitPlatform() }
 
+// Resolve declared outputs instead of the downgrader's filtered collection, which is empty
+// when Gradle snapshots the task graph before the class directories exist.
+gradle.projectsEvaluated {
+    if (tasks.names.contains('downgradeTestClasses')) {
+        def downgradedTest = files(tasks.named('downgradeTestClasses').map { it.outputMap.values().toList() })
+        def downgradedMain = files(tasks.named('downgradeMainClasses').map { it.outputMap.values().toList() })
+        def compiledClasses = sourceSets.main.output.classesDirs + sourceSets.test.output.classesDirs
+        def runtimeDependencies = sourceSets.test.runtimeClasspath - compiledClasses
+        tasks.named('test', Test) {
+            testClassesDirs = downgradedTest
+            classpath = downgradedTest + downgradedMain + runtimeDependencies
+        }
+    }
+}
+
 tasks.named('compileJava', JavaCompile) {
     options.annotationProcessorPath = configurations.annotationProcessor
 }

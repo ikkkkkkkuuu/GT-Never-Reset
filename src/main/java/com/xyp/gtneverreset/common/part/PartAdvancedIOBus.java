@@ -154,8 +154,10 @@ public final class PartAdvancedIOBus extends PartExportBus {
             if (!flushPending()) return TickRateModulation.SLOWER;
             var self = getTile();
             var side = getSide();
-            var tile = self.getWorldObj()
-                .getTileEntity(self.xCoord + side.offsetX, self.yCoord + side.offsetY, self.zCoord + side.offsetZ);
+            var world = self.getWorldObj();
+            int x = self.xCoord + side.offsetX, y = self.yCoord + side.offsetY, z = self.zCoord + side.offsetZ;
+            if (!world.blockExists(x, y, z)) return TickRateModulation.SLOWER;
+            var tile = world.getTileEntity(x, y, z);
             if (tile == null || tile.isInvalid()) return TickRateModulation.SLOWER;
             var target = new BusTarget(tile, side.getOpposite());
             if (!target.available()) return TickRateModulation.SLOWER;

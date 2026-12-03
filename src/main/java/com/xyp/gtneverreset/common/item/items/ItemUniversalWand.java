@@ -259,9 +259,17 @@ public final class ItemUniversalWand extends Item
         // # zh_CN 余辉尚堪一用，万般巧用皆藏于此杖。
         tooltip.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("gtnr.item.universal_wand.lore_2"));
         tooltip.add("");
-        tooltip.add(EnumChatFormatting.DARK_GRAY + "---- Tools ----");
+        // #tr gtnr.item.universal_wand.group.tools
+        // # ---- Tools ----
+        // # zh_CN ---- 工具 ----
+        tooltip
+            .add(EnumChatFormatting.DARK_GRAY + StatCollector.translateToLocal("gtnr.item.universal_wand.group.tools"));
         addStateTooltip(tooltip, "protection", isProtectionMode(stack), EnumChatFormatting.BLUE);
-        tooltip.add(EnumChatFormatting.DARK_GRAY + "---- Mining ----");
+        // #tr gtnr.item.universal_wand.group.mining
+        // # ---- Mining ----
+        // # zh_CN ---- 采掘 ----
+        tooltip.add(
+            EnumChatFormatting.DARK_GRAY + StatCollector.translateToLocal("gtnr.item.universal_wand.group.mining"));
         addStateTooltip(tooltip, "enhanced_chain", isEnhancedChain(stack), EnumChatFormatting.GREEN);
         addStateTooltip(tooltip, "ore_backfill", isOreBackfillEnabled(stack), EnumChatFormatting.YELLOW);
         addStateTooltip(tooltip, "gt_small_chain", isGtSmallChainEnabled(stack), EnumChatFormatting.GREEN);
@@ -269,7 +277,11 @@ public final class ItemUniversalWand extends Item
         addStateTooltip(tooltip, "crop_sticks", isCropSticksEnabled(stack), EnumChatFormatting.GREEN);
         addStateTooltip(tooltip, "force_bedrock", isForceBedrock(stack), EnumChatFormatting.RED);
         addStateTooltip(tooltip, "collect_items", isInventoryCollection(stack), EnumChatFormatting.AQUA);
-        tooltip.add(EnumChatFormatting.DARK_GRAY + "---- Combat ----");
+        // #tr gtnr.item.universal_wand.group.combat
+        // # ---- Combat ----
+        // # zh_CN ---- 战斗 ----
+        tooltip.add(
+            EnumChatFormatting.DARK_GRAY + StatCollector.translateToLocal("gtnr.item.universal_wand.group.combat"));
         addStateTooltip(tooltip, "force_kill", isForceKillEnabled(stack), EnumChatFormatting.RED);
         addStateTooltip(tooltip, "beheading", isBeheadingEnabled(stack), EnumChatFormatting.RED);
         addStateTooltip(tooltip, "spawn_egg", isSpawnEggEnabled(stack), EnumChatFormatting.GREEN);
@@ -277,7 +289,11 @@ public final class ItemUniversalWand extends Item
         // # Area damage
         // # zh_CN 范围伤害
         addStateTooltip(tooltip, "aoe", isAoeDamageEnabled(stack), EnumChatFormatting.RED);
-        tooltip.add(EnumChatFormatting.DARK_GRAY + "---- Auxiliary ----");
+        // #tr gtnr.item.universal_wand.group.auxiliary
+        // # ---- Auxiliary ----
+        // # zh_CN ---- 辅助 ----
+        tooltip.add(
+            EnumChatFormatting.DARK_GRAY + StatCollector.translateToLocal("gtnr.item.universal_wand.group.auxiliary"));
         addStateTooltip(
             tooltip,
             "player_protection",

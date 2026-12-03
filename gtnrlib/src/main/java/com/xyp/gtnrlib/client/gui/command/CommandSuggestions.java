@@ -25,7 +25,6 @@ import org.lwjgl.input.Mouse;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
-import com.xyp.gtnrlib.client.command.ClientCommandTree;
 import com.xyp.gtnrlib.client.command.GuiTextFieldExtras;
 import com.xyp.gtnrlib.client.command.NetHandlerPlayClientExtras;
 import com.xyp.gtnrlib.command.brigadier.CommandDispatcher;
@@ -97,7 +96,7 @@ public class CommandSuggestions {
             .thenAccept(commands -> {
                 if (this.minecraft.currentScreen != this.screen || this.minecraft.thePlayer == null
                     || this.minecraft.thePlayer.sendQueue != connection) return;
-                ClientCommandTree.mergeServer(connection.gtnrlib$commands(), commands);
+                connection.gtnrlib$refreshServerCommands(commands);
                 this.currentParse = null;
                 this.updateCommandInfo();
             });
@@ -183,6 +182,7 @@ public class CommandSuggestions {
         }
 
         if (!this.keepSuggestions) {
+            this.pendingSuggestions = null;
             ((GuiTextFieldExtras) this.input).gtnrlib$suggestion(null);
             this.suggestions = null;
         }
@@ -215,13 +215,15 @@ public class CommandSuggestions {
 
         int minCursor = this.config.onlyShowIfCursorPastError ? reader.getCursor() : 1;
         if (cursorPos >= minCursor && (this.suggestions == null || !this.keepSuggestions)) {
-            CompletableFuture<Suggestions> requested = dispatcher
-                .getCompletionSuggestions(this.currentParse, cursorPos);
+            var parse = this.currentParse;
+            CompletableFuture<Suggestions> requested = dispatcher.getCompletionSuggestions(parse, cursorPos);
             this.pendingSuggestions = requested;
             requested.thenRun(() -> {
-                if (this.pendingSuggestions == requested && requested.isDone()) {
+                if (this.pendingSuggestions == requested && this.currentParse == parse
+                    && this.input.getCursorPosition() == cursorPos
+                    && this.input.getText()
+                        .equals(reader.getString()))
                     this.updateUsageInfo();
-                }
             });
         }
     }
@@ -701,6 +703,7 @@ public class CommandSuggestions {
             CommandSuggestions.this.input.setCursorPosition(cursorPos);
             CommandSuggestions.this.input.setSelectionPos(cursorPos);
             this.select(this.selectedIndex);
+            CommandSuggestions.this.updateCommandInfo();
             CommandSuggestions.this.keepSuggestions = false;
             this.tabCycles = true;
         }

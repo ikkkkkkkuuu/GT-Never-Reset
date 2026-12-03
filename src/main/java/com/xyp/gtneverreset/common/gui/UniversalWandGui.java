@@ -340,8 +340,7 @@ public final class UniversalWandGui {
         // # Advanced stealth
         // # zh_CN 高级隐身
         // #tr gtnr.gui.universal_wand.no_aggro.tooltip
-        // # While carried, hide from view and mobs; no natural spawning or vanilla spawner activation. Interaction
-        // stays available.
+        // # While carried, hide, stop natural and vanilla spawner spawns, and keep interactions enabled.
         // # zh_CN 携带时隐身、免仇恨，不触发自然刷怪与原版刷怪笼；仍可交互。
         abilities.child(
             stateSwitch("no_aggro", noAggro).pos(6, 34)
@@ -359,9 +358,7 @@ public final class UniversalWandGui {
         // # Flight speed override
         // # zh_CN 飞行速度覆盖
         // #tr gtnr.gui.universal_wand.flight_speed_override.tooltip
-        // # When enabled, prioritize wand flight speed, suppress extra equipment thrust horizontally, and slow faster
-        // after releasing movement keys. When disabled, allow equipment boosts with no extra wand slowing. Enabled by
-        // default.
+        // # Wand speed overrides horizontal boosts and brakes faster. Turn off for normal boosts. On by default.
         // # zh_CN 开启时优先使用工具飞行速度、抑制装备额外水平推力，松开按键后加快减速；关闭时保留装备加速，停止工具的额外减速。默认开启。
         abilities.child(
             stateSwitch("flight_speed_override", flightOverride).pos(6, 106)

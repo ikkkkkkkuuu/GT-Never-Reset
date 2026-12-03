@@ -12,6 +12,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.xyp.gtneverreset.GTNeverReset;
+
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.util.FluidEjectionHelper;
 import gregtech.api.util.GTUtility;
@@ -223,17 +225,27 @@ public final class RecipeThreadOutputs {
         for (int i = 0; i < fluids.length; i++)
             fluids[i] = FluidStack.loadFluidStackFromNBT(fluidTags.getCompoundTagAt(i));
         RecipeThreadOutputs result = new RecipeThreadOutputs(items, fluids);
-        for (int i = 0; i < items.length; i++) if (itemTags.getCompoundTagAt(i)
-            .hasKey("amount", 8))
-            result.itemAmounts[i] = new BigInteger(
-                itemTags.getCompoundTagAt(i)
-                    .getString("amount"));
-        for (int i = 0; i < fluids.length; i++) if (fluidTags.getCompoundTagAt(i)
-            .hasKey("bigAmount", 8))
-            result.fluidAmounts[i] = new BigInteger(
-                fluidTags.getCompoundTagAt(i)
-                    .getString("bigAmount"));
+        for (int i = 0; i < items.length; i++) {
+            if (items[i] != null) {
+                result.itemAmounts[i] = readAmount(itemTags.getCompoundTagAt(i), "amount", result.itemAmounts[i]);
+            }
+        }
+        for (int i = 0; i < fluids.length; i++) {
+            if (fluids[i] != null) {
+                result.fluidAmounts[i] = readAmount(fluidTags.getCompoundTagAt(i), "bigAmount", result.fluidAmounts[i]);
+            }
+        }
         return result;
+    }
+
+    private static BigInteger readAmount(NBTTagCompound tag, String key, BigInteger fallback) {
+        if (!tag.hasKey(key, 8)) return fallback;
+        try {
+            return new BigInteger(tag.getString(key)).max(BigInteger.ZERO);
+        } catch (NumberFormatException invalid) {
+            GTNeverReset.LOG.warn("invalid saved recipe thread output amount for {}", key);
+            return fallback;
+        }
     }
 
     public interface FluidOutputRouter {

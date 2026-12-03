@@ -68,13 +68,11 @@ final class PatternRoutingText {
             // # zh_CN 编码一个样板后，这里会显示适用的机器。
             case "patternrouter.note.nopattern" -> I18n.format("gtnr.terminal.routing.panel.note.nopattern", args);
             // #tr gtnr.terminal.routing.panel.note.noreply
-            // # The server does not answer. Pattern Router may be missing on the server, or its version there is too
-            // old or too new.
+            // # The server did not reply. Check that it has a compatible version of Pattern Router.
             // # zh_CN 服务器没有响应。服务器上可能没有安装 Pattern Router，或其版本过旧或过新。
             case "patternrouter.note.noreply" -> I18n.format("gtnr.terminal.routing.panel.note.noreply", args);
             // #tr gtnr.terminal.routing.panel.note.unformed
-            // # No machine in the network runs this recipe. Some hatches belong to no formed multiblock: check the
-            // structure.
+            // # No network machine can run this recipe. Check the structure of unattached hatches.
             // # zh_CN 网络中没有能执行此配方的机器。部分仓室不属于已成型的多方块结构，请检查结构。
             case "patternrouter.note.unformed" -> I18n.format("gtnr.terminal.routing.panel.note.unformed", args);
             // #tr gtnr.terminal.routing.panel.note.waiting

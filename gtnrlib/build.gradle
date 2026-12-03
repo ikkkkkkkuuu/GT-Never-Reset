@@ -65,7 +65,6 @@ tasks.register('checkLibraryContracts', JavaExec) {
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 tasks.named('check') { dependsOn 'checkLibraryContracts' }
-tasks.named('test', Test) { failOnNoDiscoveredTests = false }
 
 configurations.create('distribution') {
     canBeConsumed = true

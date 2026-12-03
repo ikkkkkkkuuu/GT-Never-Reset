@@ -32,6 +32,8 @@ public class GuiChatMixin extends GuiScreen {
     private CommandSuggestions gtnrlib$commandSuggestions;
     @Unique
     private String gtnrlib$lastText = "";
+    @Unique
+    private int gtnrlib$lastCursor;
 
     @Inject(method = "initGui", at = @At("TAIL"))
     private void onInitGui(CallbackInfo ci) {
@@ -57,7 +59,7 @@ public class GuiChatMixin extends GuiScreen {
             (lines, x, y) -> drawHoveringText(lines, x, y, this.fontRendererObj));
         this.gtnrlib$commandSuggestions.updateCommandInfo();
         this.gtnrlib$commandSuggestions.refreshCommands();
-        this.gtnrlib$lastText = this.inputField.getText();
+        gtnrlib$rememberInput();
     }
 
     @Inject(method = "handleMouseInput", at = @At("HEAD"), cancellable = true)
@@ -70,8 +72,10 @@ public class GuiChatMixin extends GuiScreen {
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void onMouseClicked(int mouseX, int mouseY, int mouseButton, CallbackInfo ci) {
-        if (this.gtnrlib$commandSuggestions != null
-            && this.gtnrlib$commandSuggestions.handleMouseClick(mouseX, mouseY, mouseButton)) {
+        if (this.gtnrlib$commandSuggestions == null) return;
+        gtnrlib$updateSuggestions();
+        if (this.gtnrlib$commandSuggestions.handleMouseClick(mouseX, mouseY, mouseButton)) {
+            gtnrlib$rememberInput();
             ci.cancel();
         }
     }
@@ -79,21 +83,36 @@ public class GuiChatMixin extends GuiScreen {
     @Inject(method = "drawScreen", at = @At("TAIL"))
     private void onDrawScreen(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {
         if (this.gtnrlib$commandSuggestions != null) {
-            // Poll for text changes since 1.7.10 has no GuiResponder
-            String currentText = this.inputField.getText();
-            if (!currentText.equals(this.gtnrlib$lastText)) {
-                this.gtnrlib$lastText = currentText;
-                this.gtnrlib$commandSuggestions.allowSuggestions(!currentText.equals(this.defaultInputFieldText));
-                this.gtnrlib$commandSuggestions.updateCommandInfo();
-            }
+            gtnrlib$updateSuggestions();
             this.gtnrlib$commandSuggestions.render(mouseX, mouseY);
         }
     }
 
     @Override
     public void handleKeyboardInput() {
-        if (Keyboard.getEventKeyState() && this.gtnrlib$commandSuggestions != null
-            && this.gtnrlib$commandSuggestions.handleKeyPress(Keyboard.getEventKey())) return;
+        if (Keyboard.getEventKeyState() && this.gtnrlib$commandSuggestions != null) {
+            gtnrlib$updateSuggestions();
+            if (this.gtnrlib$commandSuggestions.handleKeyPress(Keyboard.getEventKey())) {
+                gtnrlib$rememberInput();
+                return;
+            }
+        }
         super.handleKeyboardInput();
+    }
+
+    @Unique
+    private void gtnrlib$updateSuggestions() {
+        String text = this.inputField.getText();
+        int cursor = this.inputField.getCursorPosition();
+        if (text.equals(this.gtnrlib$lastText) && cursor == this.gtnrlib$lastCursor) return;
+        gtnrlib$rememberInput();
+        this.gtnrlib$commandSuggestions.allowSuggestions(!text.equals(this.defaultInputFieldText));
+        this.gtnrlib$commandSuggestions.updateCommandInfo();
+    }
+
+    @Unique
+    private void gtnrlib$rememberInput() {
+        this.gtnrlib$lastText = this.inputField.getText();
+        this.gtnrlib$lastCursor = this.inputField.getCursorPosition();
     }
 }

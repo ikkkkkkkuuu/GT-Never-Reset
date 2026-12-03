@@ -42,17 +42,16 @@ public final class SwitchGuisPacket extends ServerboundPacket {
 
     @Override
     public void handleServer(EntityPlayerMP player) {
-        if (!restoreSaved && type == null) return;
-        int slot = -1;
-        if (!restoreSaved && player.openContainer instanceof AEBaseContainer container
-            && container.getTarget() instanceof WirelessTerminalGuiObject host) {
-            int nativeSlot = host.getInventorySlot();
-            slot = nativeSlot >= Platform.baublesSlotsOffset
-                ? WirelessTerminalSession.BAUBLE_SLOT_OFFSET + nativeSlot - Platform.baublesSlotsOffset
-                : nativeSlot;
-        } else if (restoreSaved) {
-            slot = WirelessTerminalSession.findDualInterfaceTerminal(player);
+        if (restoreSaved) {
+            WirelessTerminalSession.openLast(player);
+            return;
         }
-        if (slot >= 0) WirelessTerminalSession.open(player, slot, restoreSaved ? null : type);
+        if (type == null || !(player.openContainer instanceof AEBaseContainer container)
+            || !(container.getTarget() instanceof WirelessTerminalGuiObject host)) return;
+        int nativeSlot = host.getInventorySlot();
+        int slot = nativeSlot >= Platform.baublesSlotsOffset
+            ? WirelessTerminalSession.BAUBLE_SLOT_OFFSET + nativeSlot - Platform.baublesSlotsOffset
+            : nativeSlot;
+        if (slot >= 0) WirelessTerminalSession.open(player, slot, type);
     }
 }

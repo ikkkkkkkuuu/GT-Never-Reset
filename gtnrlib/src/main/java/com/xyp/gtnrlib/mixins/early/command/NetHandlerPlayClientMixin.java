@@ -17,6 +17,7 @@ import com.xyp.gtnrlib.client.command.ClientCommandTree;
 import com.xyp.gtnrlib.client.command.ClientSuggestionProvider;
 import com.xyp.gtnrlib.client.command.NetHandlerPlayClientExtras;
 import com.xyp.gtnrlib.command.brigadier.CommandDispatcher;
+import com.xyp.gtnrlib.command.brigadier.suggestion.Suggestions;
 import com.xyp.gtnrlib.command.tree.ISuggestionProvider;
 
 import cpw.mods.fml.relauncher.Side;
@@ -32,7 +33,9 @@ public class NetHandlerPlayClientMixin implements NetHandlerPlayClientExtras {
     @Unique
     private ClientSuggestionProvider gtnrlib$suggestionsProvider;
     @Unique
-    private CommandDispatcher<ISuggestionProvider> gtnrlib$commands = new CommandDispatcher<ISuggestionProvider>();
+    private CommandDispatcher<ISuggestionProvider> gtnrlib$commands = new CommandDispatcher<>();
+    @Unique
+    private CommandDispatcher<ISuggestionProvider> gtnrlib$loginCommands = new CommandDispatcher<>();
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void onInit(CallbackInfo ci) {
@@ -68,7 +71,18 @@ public class NetHandlerPlayClientMixin implements NetHandlerPlayClientExtras {
     @Unique
     @Override
     public void gtnrlib$setCommands(@NotNull CommandDispatcher<ISuggestionProvider> dispatcher) {
-        this.gtnrlib$commands = dispatcher;
+        this.gtnrlib$loginCommands = dispatcher;
+        this.gtnrlib$commands = new CommandDispatcher<>();
+        dispatcher.getRoot()
+            .getChildren()
+            .forEach(this.gtnrlib$commands.getRoot()::addChild);
+        gtnrlib$commands();
+    }
+
+    @Unique
+    @Override
+    public void gtnrlib$refreshServerCommands(Suggestions commands) {
+        this.gtnrlib$commands = ClientCommandTree.refreshServer(this.gtnrlib$loginCommands, commands);
         gtnrlib$commands();
     }
 }

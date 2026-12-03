@@ -15,7 +15,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.SoundCategory;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommand;
+import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.ScreenShotHelper;
@@ -38,6 +40,7 @@ import com.xyp.gtnrlib.text.TextEffects;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
@@ -65,6 +68,30 @@ public final class CommandTreeClientChecks {
         if (Boolean.getBoolean("gtnrlib.commandtree.qa")) FMLCommonHandler.instance()
             .bus()
             .register(this);
+    }
+
+    @Mod.EventHandler
+    public void registerCommand(FMLServerStartingEvent event) {
+        if (Boolean.getBoolean("gtnrlib.commandtree.qa")) event.registerServerCommand(new CommandBase() {
+
+            @Override
+            public String getCommandName() {
+                return "qakeep";
+            }
+
+            @Override
+            public String getCommandUsage(ICommandSender sender) {
+                return "/qakeep";
+            }
+
+            @Override
+            public boolean canCommandSenderUseCommand(ICommandSender sender) {
+                return true;
+            }
+
+            @Override
+            public void processCommand(ICommandSender sender, String[] arguments) {}
+        });
     }
 
     @SubscribeEvent
@@ -127,18 +154,16 @@ public final class CommandTreeClientChecks {
             NetHandlerPlayClientExtras connection = (NetHandlerPlayClientExtras) mc.thePlayer.sendQueue;
             CommandDispatcher<ISuggestionProvider> dispatcher = connection.gtnrlib$commands();
             if (stage == 0) {
-                if (dispatcher.getRoot()
-                    .getChildren()
-                    .isEmpty()) return;
+                preservedNode = dispatcher.getRoot()
+                    .getChild("qakeep");
+                if (preservedNode == null) return;
                 require(
                     dispatcher.getRoot()
                         .getChild("time") == null,
                     "login tree omits unavailable admin command");
-                preservedNode = LiteralArgumentBuilder.<ISuggestionProvider>literal("qakeep")
-                    .then(LiteralArgumentBuilder.<ISuggestionProvider>literal("detail"))
-                    .build();
-                dispatcher.getRoot()
-                    .addChild(preservedNode);
+                preservedNode.addChild(
+                    LiteralArgumentBuilder.<ISuggestionProvider>literal("detail")
+                        .build());
                 log(
                     "LOGIN restricted roots=" + dispatcher.getRoot()
                         .getChildren()
@@ -164,9 +189,11 @@ public final class CommandTreeClientChecks {
                     setText(MissingCommand);
                     advance(6);
                 }
-            } else if (stage == 3) {
-                if (!pending().isDone() || !input().getText()
-                    .equals("/time s") || ++frames < 20) return;
+            } else if (stage == 3 || stage == 9) {
+                if (pending() == null || !pending().isDone()
+                    || !input().getText()
+                        .equals("/time s")
+                    || ++frames < 20) return;
                 Suggestions completed = pending().join();
                 require(
                     completed.getList()
@@ -175,6 +202,11 @@ public final class CommandTreeClientChecks {
                             value -> value.getText()
                                 .equals("set")),
                     "real server supplies set subcommand");
+                if (stage == 3) {
+                    input().setCursorPosition(1);
+                    advance(8);
+                    return;
+                }
                 log("SERVER_COMPLETION " + completed.getList());
                 screenshot(mc, "command-tree-subcommand.png");
                 require(suggestions.handleKeyPress(15), "Tab handled by command suggestions");
@@ -193,6 +225,18 @@ public final class CommandTreeClientChecks {
                         .getChild("time") == null,
                     "reopen starts with nonempty stale tree");
                 advance(4);
+            } else if (stage == 8) {
+                if (++frames < 20 || pending() == null || !pending().isDone()) return;
+                require(
+                    pending().join()
+                        .getList()
+                        .stream()
+                        .noneMatch(
+                            value -> value.getText()
+                                .equals("set")),
+                    "moving the caret discards the previous argument's suggestions");
+                input().setCursorPositionEnd();
+                advance(9);
             } else if (stage == 4) {
                 if (++frames < 20) return;
                 openChat(mc, ValidCommand);

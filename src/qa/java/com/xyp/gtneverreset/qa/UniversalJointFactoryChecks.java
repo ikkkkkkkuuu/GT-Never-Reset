@@ -15,22 +15,26 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.widgets.CycleButtonWidget;
 import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource.TieredPart;
 import com.xyp.gtneverreset.api.me.RecipeMapPatternInventory;
+import com.xyp.gtneverreset.common.gui.modularui.multiblock.GTNRMultiBlockBaseGui;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessingLogic;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadOutputs;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
@@ -56,6 +60,7 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.SingleRecipeCheck;
 import gregtech.api.structure.error.StructureError;
+import io.netty.buffer.Unpooled;
 
 @Mod(modid = "universalfactoryqa", name = "Universal Factory QA", version = "1", dependencies = "after:gtneverreset")
 public final class UniversalJointFactoryChecks {
@@ -114,7 +119,10 @@ public final class UniversalJointFactoryChecks {
         try {
             mc.gameSettings.pauseOnLostFocus = false;
             mc.gameSettings.renderDistanceChunks = 6;
-            if (!launched && mc.currentScreen instanceof GuiMainMenu) {
+            if (!launched && mc.currentScreen != null
+                && (mc.currentScreen instanceof GuiMainMenu || mc.currentScreen.getClass()
+                    .getSimpleName()
+                    .equals("GSGuiMainMenu"))) {
                 launched = true;
                 mc.launchIntegratedServer(
                     "factory-" + System.currentTimeMillis(),
@@ -375,6 +383,7 @@ public final class UniversalJointFactoryChecks {
     }
 
     private void verify(EntityPlayerMP player) throws Exception {
+        verifyOutputPersistenceAndDisplay();
         verifyStructureContracts(player);
         UniversalJointFactory detached = new UniversalJointFactory("qa");
         for (int tier = 1; tier <= 14; tier++) {
@@ -618,6 +627,23 @@ public final class UniversalJointFactoryChecks {
                 .wasSuccessful() && logic.getOutputItems()[0].getItem() == Items.emerald,
             "ordinary assembly follows controller mode switch");
         logic.finishRecipe();
+        for (int encodedInputCount : new int[] { 1, 2 }) {
+            ItemStack encodedInput = new ItemStack(Items.firework_charge, encodedInputCount);
+            var ratio = liveSlot(
+                hatch,
+                pattern(encodedInput, new ItemStack(Items.emerald, 2)),
+                RecipeMaps.compressorRecipes,
+                material);
+            logic.prepareRecipe(16384);
+            require(logic.tryCachePossibleRecipesFromPattern(ratio), "scaled pattern supplied for matching");
+            logic.setInputItems(ratio.getItemInputs())
+                .setInputFluids();
+            require(
+                logic.process()
+                    .wasSuccessful() == (encodedInputCount == 2),
+                "pattern must keep the input/output ratio, including a valid scaled batch");
+            logic.finishRecipe();
+        }
         factory.setMachineMode(18);
         QaSlot slot = new QaSlot(pattern(input, new ItemStack(Items.emerald)), hatch, world, material);
         logic.prepareRecipe(16384);
@@ -805,6 +831,50 @@ public final class UniversalJointFactoryChecks {
         require(factory.getMachineMode() == 0, "invalid synchronized mode rejected");
     }
 
+    private void verifyOutputPersistenceAndDisplay() throws Exception {
+        ItemStack product = new ItemStack(Items.paper, 256);
+        NBTTagCompound custom = new NBTTagCompound();
+        custom.setString("displayContract", "keep original NBT");
+        custom.setString("gtneverreset:recipe_output", "keep an existing tag with the same key");
+        product.setTagCompound(custom);
+        PacketBuffer buffer = new PacketBuffer(Unpooled.buffer());
+        try {
+            GTNRMultiBlockBaseGui.writeRecipeOutputItem(buffer, product);
+            ItemStack roundTrip = GTNRMultiBlockBaseGui.readRecipeOutputItem(buffer);
+            require(ItemStack.areItemStacksEqual(product, roundTrip), "display codec keeps full count and custom NBT");
+            ItemStack oldEncoding = new ItemStack(Items.paper, 64);
+            buffer.writeItemStackToBuffer(oldEncoding);
+            require(
+                ItemStack.areItemStacksEqual(oldEncoding, GTNRMultiBlockBaseGui.readRecipeOutputItem(buffer)),
+                "current display codec still reads existing stack packets");
+            require(!buffer.isReadable(), "recipe output decoding keeps both frames aligned");
+        } finally {
+            buffer.release();
+        }
+
+        NBTTagCompound saved = new RecipeThreadOutputs(new ItemStack[] { product }, null).save();
+        NBTTagCompound missingItem = new NBTTagCompound();
+        missingItem.setTag("stack", new NBTTagCompound());
+        missingItem.setString("amount", "1000");
+        saved.getTagList("items", 10)
+            .appendTag(missingItem);
+        NBTTagCompound missingFluid = new NBTTagCompound();
+        missingFluid.setString("FluidName", "gtnr_missing_recipe_output");
+        missingFluid.setString("bigAmount", "1000");
+        NBTTagList fluids = new NBTTagList();
+        fluids.appendTag(missingFluid);
+        saved.setTag("fluids", fluids);
+        RecipeThreadOutputs restored = RecipeThreadOutputs.load(saved);
+        List<ItemStack> items = new ArrayList<>();
+        restored.appendDisplayItems(items);
+        require(
+            items.size() == 1 && ItemStack.areItemStacksEqual(product, items.get(0)),
+            "missing item registration leaves valid neighbour outputs intact");
+        List<FluidStack> displayedFluids = new ArrayList<>();
+        restored.appendDisplayFluids(displayedFluids);
+        require(displayedFluids.isEmpty(), "missing fluid registration is omitted from saved thread replay");
+    }
+
     private void verifyThreads(World world, SuperMTEHatchCraftingInputME hatch) throws Exception {
         boolean crossRecipe = hatch instanceof CrossRecipeMEPatternBuffer;
         String inputs = hatch == null ? "ordinary hatches"
@@ -814,57 +884,51 @@ public final class UniversalJointFactoryChecks {
         GTValues.RA.stdBuilder()
             .itemInputs(ingredient.copy())
             .itemOutputs(new ItemStack(Items.stick))
-            .duration(200)
+            .duration(1)
             .eut(1)
             .addTo(RecipeMaps.extractorRecipes);
         GTValues.RA.stdBuilder()
             .itemInputs(ingredient.copy())
             .itemOutputs(new ItemStack(Items.gold_nugget))
-            .duration(200)
+            .duration(1)
             .eut(1)
             .addTo(RecipeMaps.compressorRecipes);
-        SuperMTEHatchCraftingInputME.PatternSlot<?>[] slots = null;
-        if (hatch != null) {
-            java.lang.reflect.Field field = SuperMTEHatchCraftingInputME.class.getDeclaredField("internalInventory");
-            field.setAccessible(true);
-            slots = (SuperMTEHatchCraftingInputME.PatternSlot<?>[]) field.get(hatch);
-        }
-        ItemStack first = ingredient.copy(), second = ingredient.copy();
-        first.stackSize = 64;
-        second.stackSize = 64;
+        var setPatternSlot = hatch == null ? null
+            : SuperMTEHatchCraftingInputME.class
+                .getDeclaredMethod("setPatternSlot", int.class, SuperMTEHatchCraftingInputME.PatternSlot.class);
+        if (setPatternSlot != null) setPatternSlot.setAccessible(true);
         var inputBus = ((BaseMetaTileEntity) world.getTileEntity(-3, 80, 0)).getMetaTileEntity();
-        if (slots == null) {
-            inputBus.setInventorySlotContents(0, first);
-            inputBus.setInventorySlotContents(1, second);
-        } else {
-            slots[0] = liveSlot(
-                hatch,
-                pattern(ingredient, new ItemStack(Items.stick)),
-                RecipeMaps.extractorRecipes,
-                first);
-            slots[1] = liveSlot(
-                hatch,
-                pattern(ingredient, new ItemStack(crossRecipe ? Items.gold_nugget : Items.stick)),
-                RecipeMaps.compressorRecipes,
-                second);
-        }
         NBTTagCompound before = new NBTTagCompound();
         factory.saveNBTData(before);
         factory.setMachineMode(18);
         factory.setBatchMode(false);
-        for (int i = 0; i < 32; i++) require(
-            factory.checkProcessing()
-                .wasSuccessful(),
-            inputs + ": start live thread " + (i + 1));
+        // Supply one craft at a time so a thread's internal parallelism cannot consume future jobs.
+        for (int i = 0; i <= 32; i++) {
+            ItemStack material = ingredient.copy();
+            if (setPatternSlot == null) {
+                inputBus.setInventorySlotContents(0, material);
+            } else {
+                boolean second = (i & 1) != 0;
+                setPatternSlot.invoke(hatch, second ? 0 : 1, null);
+                var next = liveSlot(
+                    hatch,
+                    pattern(ingredient, new ItemStack(crossRecipe && second ? Items.gold_nugget : Items.stick)),
+                    crossRecipe && second ? RecipeMaps.compressorRecipes : RecipeMaps.extractorRecipes,
+                    material);
+                setPatternSlot.invoke(hatch, second ? 1 : 0, next);
+            }
+            var result = factory.checkProcessing();
+            if (i < 32) require(
+                result.wasSuccessful(),
+                inputs + ": start live thread " + (i + 1) + " (" + result.getID() + ")");
+            else require(
+                !result.wasSuccessful() && material.stackSize == 1,
+                inputs + ": 33rd job rejected without consuming inputs");
+        }
         require(
             factory.getRecipeThreadTasks()
                 .size() == 32,
             inputs + ": 32 independent jobs remain active together");
-        int remaining = first.stackSize + second.stackSize;
-        require(
-            !factory.checkProcessing()
-                .wasSuccessful() && remaining == first.stackSize + second.stackSize,
-            inputs + ": 33rd job rejected without consuming inputs");
         List<ItemStack> products = new ArrayList<>();
         factory.getRecipeThreadTasks()
             .forEach(
@@ -890,12 +954,12 @@ public final class UniversalJointFactoryChecks {
                 .size() == 32,
             inputs + ": all 32 jobs survive NBT reload");
         factory.loadNBTData(before);
-        if (slots == null) {
+        if (setPatternSlot == null) {
             inputBus.setInventorySlotContents(0, null);
             inputBus.setInventorySlotContents(1, null);
         } else {
-            slots[0] = null;
-            slots[1] = null;
+            setPatternSlot.invoke(hatch, 0, null);
+            setPatternSlot.invoke(hatch, 1, null);
         }
     }
 

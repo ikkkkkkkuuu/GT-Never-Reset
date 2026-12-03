@@ -11,6 +11,14 @@ gradle.projectsEvaluated {
         fixtureClass = 'ProjectorHatchFacingChecks'
         fixtureDirectory = 'projector-hatch-facing-qa'
     }
+    if (root.providers.gradleProperty('vaultStorageChecks').isPresent()) {
+        fixtureClass = 'VaultStorageServerChecks'
+        fixtureDirectory = 'vault-storage-server-qa'
+    }
+    if (root.providers.gradleProperty('quantumStorageChecks').isPresent()) {
+        fixtureClass = 'QuantumStorageServerChecks'
+        fixtureDirectory = 'quantum-storage-server-qa'
+    }
     def output = root.layout.buildDirectory.dir(fixtureDirectory).get().asFile
     def fixture = root.tasks.register('compileProjectorDedicatedServerQA', JavaCompile) {
         dependsOn root.tasks.named('classes')
@@ -42,7 +50,7 @@ gradle.projectsEvaluated {
         doLast {
             def result = new File(output, 'result.txt')
             if (!result.isFile() || result.text.trim() != 'PASS') {
-                throw new GradleException("Projector dedicated-server regression failed; see ${output}")
+                throw new GradleException("${fixtureClass} failed; see ${output}")
             }
         }
     }

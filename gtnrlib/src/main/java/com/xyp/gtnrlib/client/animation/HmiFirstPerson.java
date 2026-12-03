@@ -33,7 +33,6 @@ import net.minecraftforge.client.MinecraftForgeClient;
 import org.joml.Matrix4f;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
-import org.lwjgl.input.Keyboard;
 
 import com.xyp.gtnrlib.GTNRLib;
 import com.xyp.gtnrlib.client.render.animation.DefaultItemModels;
@@ -306,7 +305,7 @@ public final class HmiFirstPerson {
                 LuaValue.valueOf(
                     !(held instanceof ItemBlock) && !actions.inspecting()
                         && mc.currentScreen == null
-                        && Keyboard.isKeyDown(Keyboard.KEY_J)));
+                        && FirstPersonAnimations.INSTANCE.inspectionKeyHeld()));
             frame.set("swings", swings);
             frame.set("speed", Math.sqrt(p.motionX * p.motionX + p.motionY * p.motionY + p.motionZ * p.motionZ));
             frame.set("vertical", p.motionY);

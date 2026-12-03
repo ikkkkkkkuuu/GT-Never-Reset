@@ -5,7 +5,6 @@ import org.luaj.vm2.LuaError;
 import org.luaj.vm2.LuaThread;
 import org.luaj.vm2.LuaValue;
 import org.luaj.vm2.Varargs;
-import org.luaj.vm2.lib.VarArgFunction;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -13,7 +12,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 public final class ScriptTask {
 
-    private static final int HOOK_INTERVAL = 500;
+    private static final int TIME_CHECK_INTERVAL = 500;
 
     private final String token;
     private final ScriptContext context;
@@ -28,12 +27,13 @@ public final class ScriptTask {
 
     private int instructionsThisResume;
     private long resumeDeadlineNanos;
+    private boolean budgetActive, timedOut;
 
     private ScriptTask(String token, ScriptContext context, ScriptLimits limits) {
         this.token = token;
         this.context = context;
         this.limits = limits;
-        this.globals = ScriptSandbox.newGlobals();
+        this.globals = ScriptSandbox.newGlobals(this::checkBudget);
     }
 
     public static ScriptTask start(String source, String name, String token, ScriptContext context,
@@ -60,10 +60,6 @@ public final class ScriptTask {
         }
 
         thread = new LuaThread(globals, chunk);
-
-        thread.state.hookfunc = new Watchdog();
-        thread.state.hookcount = HOOK_INTERVAL;
-
         resume(LuaValue.NONE);
     }
 
@@ -134,7 +130,9 @@ public final class ScriptTask {
 
         pending = null;
         instructionsThisResume = 0;
+        timedOut = false;
         resumeDeadlineNanos = System.nanoTime() + limits.nanosPerResume;
+        budgetActive = true;
 
         Varargs result;
         try {
@@ -142,6 +140,8 @@ public final class ScriptTask {
         } catch (LuaError e) {
             fail(e);
             return;
+        } finally {
+            budgetActive = false;
         }
 
         if (!result.arg1()
@@ -171,20 +171,17 @@ public final class ScriptTask {
         }
     }
 
-    private final class Watchdog extends VarArgFunction {
-
-        @Override
-        public Varargs invoke(Varargs args) {
-            instructionsThisResume += HOOK_INTERVAL;
-            if (instructionsThisResume > limits.instructionsPerResume) {
-                throw new LuaError(
-                    "script ran " + limits.instructionsPerResume + " instructions without waiting for anything");
-            }
-            if (System.nanoTime() > resumeDeadlineNanos) {
-                throw new LuaError(
-                    "script ran for more than " + limits.nanosPerResume / 1_000_000L + "ms without waiting");
-            }
-            return LuaValue.NONE;
+    private void checkBudget() {
+        if (!budgetActive) return;
+        if (instructionsThisResume >= limits.instructionsPerResume) {
+            throw new LuaError(
+                "script ran " + limits.instructionsPerResume + " instructions without waiting for anything");
+        }
+        instructionsThisResume++;
+        if (timedOut
+            || instructionsThisResume % TIME_CHECK_INTERVAL == 0 && System.nanoTime() - resumeDeadlineNanos >= 0) {
+            timedOut = true;
+            throw new LuaError("script ran for more than " + limits.nanosPerResume / 1_000_000L + "ms without waiting");
         }
     }
 }

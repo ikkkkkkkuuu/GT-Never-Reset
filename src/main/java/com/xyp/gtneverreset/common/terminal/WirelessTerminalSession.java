@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.terminal;
 
 import java.lang.reflect.Method;
+import java.util.function.BiFunction;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -30,14 +31,10 @@ public final class WirelessTerminalSession {
 
     public static void open(EntityPlayer player, int slot, WirelessTerminalGuiType requested) {
         ItemStack stack = getTerminalInSlot(player, slot);
-        if (stack == null || !(stack.getItem() instanceof ItemWirelessDualInterfaceTerminal item)) return;
-        String key = item.getEncryptionKey(stack);
-        if (key == null || key.isEmpty()) {
-            player.addChatMessage(PlayerMessages.DeviceNotLinked.get());
-            return;
-        }
-        if (!item.hasPower(player, 0.5, stack)) {
-            player.addChatMessage(PlayerMessages.DeviceNotPowered.get());
+        if (stack == null || !(stack.getItem() instanceof ItemWirelessDualInterfaceTerminal)) return;
+        PlayerMessages problem = unusableReason(player, stack);
+        if (problem != null) {
+            player.addChatMessage(problem.get());
             return;
         }
         if (player.openContainer instanceof QuickEncodingTerminalContainer container) container.restoreNativePinRows();
@@ -46,6 +43,17 @@ public final class WirelessTerminalSession {
             : requested;
         if (requested != null) setLastGuiMode(player, slot, type);
         WirelessTerminalGuiHandler.openGui(player, slot, type);
+    }
+
+    public static void openLast(EntityPlayerMP player) {
+        Integer usable = findTerminal(player, (slot, stack) -> {
+            if (unusableReason(player, stack) != null) return null;
+            var type = getLastGuiMode(stack, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
+            return WirelessTerminalGuiHandler.canOpen(player, slot, type) ? slot : null;
+        });
+        // When none can be opened, keep the original feedback for the first terminal the player carries.
+        int slot = usable == null ? findTerminalSlot(player, null) : usable;
+        if (slot >= 0) open(player, slot, null);
     }
 
     public static ItemStack getTerminalInSlot(EntityPlayer player, int slot) {
@@ -59,20 +67,39 @@ public final class WirelessTerminalSession {
     }
 
     public static int findDualInterfaceTerminal(EntityPlayer player) {
-        return player == null ? -1 : findTerminalSlot(player, null);
+        if (player == null) return -1;
+        Integer slot = findTerminal(player, (index, stack) -> unusableReason(player, stack) == null ? index : null);
+        return slot == null ? -1 : slot;
     }
 
     public static int findTerminalSlot(EntityPlayer player, ItemStack wanted) {
-        for (int slot = 0; slot < player.inventory.mainInventory.length; slot++) {
-            if (matches(player.inventory.mainInventory[slot], wanted)) return slot;
-        }
+        Integer slot = findTerminal(player, (index, stack) -> wanted == null || stack == wanted ? index : null);
+        return slot == null ? -1 : slot;
+    }
+
+    private static <T> T findTerminal(EntityPlayer player, BiFunction<Integer, ItemStack, T> select) {
+        T result = findTerminal(player.inventory, player.inventory.mainInventory.length, 0, select);
+        if (result != null) return result;
         IInventory baubles = BaublesApi.getBaubles(player);
-        if (baubles != null) {
-            for (int slot = 0; slot < baubles.getSizeInventory(); slot++) {
-                if (matches(baubles.getStackInSlot(slot), wanted)) return BAUBLE_SLOT_OFFSET + slot;
-            }
+        return baubles == null ? null : findTerminal(baubles, baubles.getSizeInventory(), BAUBLE_SLOT_OFFSET, select);
+    }
+
+    private static <T> T findTerminal(IInventory inventory, int size, int offset,
+        BiFunction<Integer, ItemStack, T> select) {
+        for (int slot = 0; slot < size; slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (stack == null || !(stack.getItem() instanceof ItemWirelessDualInterfaceTerminal)) continue;
+            T result = select.apply(offset + slot, stack);
+            if (result != null) return result;
         }
-        return -1;
+        return null;
+    }
+
+    private static PlayerMessages unusableReason(EntityPlayer player, ItemStack stack) {
+        var item = (ItemWirelessDualInterfaceTerminal) stack.getItem();
+        String key = item.getEncryptionKey(stack);
+        if (key == null || key.isEmpty()) return PlayerMessages.DeviceNotLinked;
+        return item.hasPower(player, 0.5, stack) ? null : PlayerMessages.DeviceNotPowered;
     }
 
     public static void writeBackTerminal(EntityPlayer player, int slot, ItemStack stack) {
@@ -162,14 +189,16 @@ public final class WirelessTerminalSession {
     }
 
     private static WirelessTerminalGuiObject storageHost(EntityPlayerMP player, SecurityPermissions permission) {
-        int slot = findDualInterfaceTerminal(player);
-        if (slot < 0) return null;
-        WirelessTerminalGuiObject host = WirelessTerminalGuiHandler
-            .buildHost(player, player.worldObj, slot, WirelessTerminalGuiType.WirelessCraftingTerminal);
-        if (host == null || !host.rangeCheck() || host.getGrid() == null) return null;
-        ISecurityGrid security = host.getGrid()
-            .getCache(ISecurityGrid.class);
-        return security.hasPermission(player, permission) ? host : null;
+        return findTerminal(player, (slot, stack) -> {
+            if (unusableReason(player, stack) != null) return null;
+            WirelessTerminalGuiObject host = WirelessTerminalGuiHandler
+                .buildHost(player, player.worldObj, slot, WirelessTerminalGuiType.WirelessCraftingTerminal);
+            if (host == null || !host.rangeCheck() || host.getGrid() == null || host.getItemInventory() == null)
+                return null;
+            ISecurityGrid security = host.getGrid()
+                .getCache(ISecurityGrid.class);
+            return security.hasPermission(player, permission) ? host : null;
+        });
     }
 
     private static int availableSpace(EntityPlayer player, ItemStack incoming) {
@@ -193,11 +222,6 @@ public final class WirelessTerminalSession {
         writeBackTerminal(player, slot, host.getItemStack());
         player.inventory.markDirty();
         player.inventoryContainer.detectAndSendChanges();
-    }
-
-    private static boolean matches(ItemStack stack, ItemStack wanted) {
-        return stack != null && stack.getItem() instanceof ItemWirelessDualInterfaceTerminal
-            && (wanted == null || stack == wanted);
     }
 
 }

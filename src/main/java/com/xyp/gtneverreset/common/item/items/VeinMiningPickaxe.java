@@ -15,7 +15,6 @@ import net.minecraft.block.BlockOre;
 import net.minecraft.block.BlockRedstoneOre;
 import net.minecraft.client.Minecraft;
 import net.minecraft.creativetab.CreativeTabs;
-import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -57,6 +56,7 @@ public class VeinMiningPickaxe extends ItemPickaxe {
 
     /** Players currently being processed by the synchronous vein-harvest pass. */
     private final Set<UUID> activePlayers = new HashSet<>();
+    private HarvestCapture activeHarvest;
 
     /** Deferred until the outer harvest completes, so it cannot mine the replacement stone again. */
     private final Map<World, Set<BackfillPosition>> pendingBackfill = new HashMap<>();
@@ -294,10 +294,6 @@ public class VeinMiningPickaxe extends ItemPickaxe {
         return false;
     }
 
-    private boolean isHarvesting(EntityPlayer player) {
-        return activePlayers.contains(player.getUniqueID());
-    }
-
     private void queueOreBackfill(World world, int x, int y, int z) {
         if (!world.isRemote && isOre(world, x, y, z, world.getBlock(x, y, z))) {
             pendingBackfill.computeIfAbsent(world, ignored -> new HashSet<>())
@@ -325,8 +321,6 @@ public class VeinMiningPickaxe extends ItemPickaxe {
             int blocksSinceHunger = 0;
             int toolMaxDamage = stack.getMaxDamage();
             long toolDamage = MetaGeneratedTool.getToolDamage(stack);
-            boolean silkTouch = EnchantmentHelper.getSilkTouchModifier(player);
-            int fortune = EnchantmentHelper.getFortuneModifier(player);
             String[] targetOreNames = oreNames(new ItemStack(targetBlock, 1, targetMeta));
             Object2IntOpenHashMap<ItemStackWrapper> merged = new Object2IntOpenHashMap<>();
 
@@ -364,16 +358,8 @@ public class VeinMiningPickaxe extends ItemPickaxe {
                 }
 
                 if (matches) {
-                    List<ItemStack> drops = removeBlockAndGetDrops(
-                        player,
-                        stack,
-                        world,
-                        px,
-                        py,
-                        pz,
-                        block,
-                        silkTouch,
-                        fortune);
+                    List<ItemStack> drops = harvestMatchingBlock(player, px, py, pz);
+                    if (drops == null) continue;
                     if (!player.capabilities.isCreativeMode) {
                         for (ItemStack drop : drops) {
                             if (drop != null) merged.addTo(new ItemStackWrapper(drop), drop.stackSize);
@@ -444,37 +430,36 @@ public class VeinMiningPickaxe extends ItemPickaxe {
         }
     }
 
-    public List<ItemStack> removeBlockAndGetDrops(EntityPlayerMP player, ItemStack stack, World world, int x, int y,
-        int z, Block block, boolean silk, int fortune) {
-        List<ItemStack> drops = new ArrayList<>();
-        if (!world.blockExists(x, y, z)) return drops;
+    private List<ItemStack> harvestMatchingBlock(EntityPlayerMP player, int x, int y, int z) {
+        HarvestCapture previous = activeHarvest;
+        HarvestCapture capture = new HarvestCapture(player, x, y, z, new ArrayList<>());
+        activeHarvest = capture;
+        try {
+            return player.theItemInWorldManager.tryHarvestBlock(x, y, z) ? capture.drops() : null;
+        } finally {
+            activeHarvest = previous;
+        }
+    }
 
-        Block blk = world.getBlock(x, y, z);
-        int meta = world.getBlockMetadata(x, y, z);
-
-        if (blk == null || blk.isAir(world, x, y, z)) return drops;
-        if (block != null && blk != block) return drops;
-
-        float hardness = blk.getBlockHardness(world, x, y, z);
-        if (hardness < 0) return drops;
-
-        if (player.theItemInWorldManager.tryHarvestBlock(x, y, z)) {
-            if (silk) {
-                Item item = Item.getItemFromBlock(blk);
-                if (item != null) {
-                    drops.add(new ItemStack(item, 1, blk.damageDropped(meta)));
-                }
-            } else {
-                drops.addAll(blk.getDrops(world, x, y, z, meta, fortune));
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onHarvestDrops(BlockEvent.HarvestDropsEvent event) {
+        HarvestCapture capture = activeHarvest;
+        if (capture == null || event.harvester != capture.player()
+            || event.world != capture.player().worldObj
+            || event.x != capture.x()
+            || event.y != capture.y()
+            || event.z != capture.z()) return;
+        for (ItemStack stack : event.drops) {
+            if (stack != null && stack.stackSize > 0
+                && (event.isSilkTouching || event.world.rand.nextFloat() <= event.dropChance)) {
+                capture.drops()
+                    .add(stack);
             }
         }
-        return drops;
+        event.drops.clear();
     }
 
-    @SubscribeEvent
-    public void onHarvestDrops(BlockEvent.HarvestDropsEvent event) {
-        if (event.harvester != null && isHarvesting(event.harvester)) event.drops.clear();
-    }
+    private record HarvestCapture(EntityPlayerMP player, int x, int y, int z, List<ItemStack> drops) {}
 
     private static long positionKey(int x, int y, int z) {
         return (((long) x) & 0x3FFFFFF) << 38 | (((long) y) & 0xFFF) << 26 | (((long) z) & 0x3FFFFFF);

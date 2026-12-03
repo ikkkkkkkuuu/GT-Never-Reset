@@ -58,6 +58,7 @@ public class ProjectorCreativeChecks {
 
     private static final int SEPARATE_GAP = 4;
     private static final int BUILD_REQUEST_INTERVAL = 41;
+    private static final int OBSTRUCTION_METADATA = 11;
     private boolean launched, opening, readyToClick, armed, worldPreviewChecked;
     private int worldPreviewFrames, captureFrames, smartWorldFrames;
     private boolean smartProjectionChecked;
@@ -92,7 +93,6 @@ public class ProjectorCreativeChecks {
     }
 
     private volatile Stage stage = Stage.SETUP;
-    private int deniedX, deniedY, deniedZ;
     private boolean deniedPlacement;
     private int wait, ticks, x, y, z;
     private ProjectorStructure expected;
@@ -143,11 +143,13 @@ public class ProjectorCreativeChecks {
                 require(player.worldObj.getBlock(x, y, z) == Blocks.bedrock, "unbreakable obstruction was cleared");
                 require(batchPlaced > 0, "an unbreakable obstruction stopped unaffected placements");
                 clearStructure(player);
+                player.worldObj.setBlock(x, y, z, Blocks.wool, OBSTRUCTION_METADATA, 3);
                 stage = Stage.PROTECTED;
             } else if (stage == Stage.VERIFY_ROLLBACK) {
                 require(
-                    deniedPlacement && player.worldObj.isAirBlock(deniedX, deniedY, deniedZ),
-                    "protected placement did not roll back");
+                    deniedPlacement && player.worldObj.getBlock(x, y, z) == Blocks.wool
+                        && player.worldObj.getBlockMetadata(x, y, z) == OBSTRUCTION_METADATA,
+                    "denied replacement did not restore the original obstruction and its metadata");
                 require(batchPlaced > 0, "a denied placement stopped unaffected placements");
                 clearStructure(player);
                 stage = Stage.CREATIVE;
@@ -507,10 +509,7 @@ public class ProjectorCreativeChecks {
     public void place(BlockEvent.PlaceEvent event) {
         if (!(event.world instanceof net.minecraft.world.WorldServer) || !(event.player instanceof EntityPlayerMP))
             return;
-        if (stage == Stage.WAIT_PROTECTION && !event.world.isRemote && !deniedPlacement) {
-            deniedX = event.x;
-            deniedY = event.y;
-            deniedZ = event.z;
+        if (stage == Stage.WAIT_PROTECTION && !event.world.isRemote && event.x == x && event.y == y && event.z == z) {
             deniedPlacement = true;
             event.setCanceled(true);
         }
