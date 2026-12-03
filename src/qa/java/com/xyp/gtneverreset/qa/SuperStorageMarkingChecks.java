@@ -148,8 +148,11 @@ public final class SuperStorageMarkingChecks {
                 require(
                     storage.injectItems(lava, Actionable.MODULATE, new BaseActionSource()) == null,
                     "ME stores six billion mB of marked lava");
+                require(
+                    serverHatch.getPolicy(1).reserve == 0 && serverHatch.getPolicy(1).batch == 0,
+                    "newly marked lava has no reserve or fixed amount");
                 serverHatch.getPolicy(1).reserve = LAVA_RESERVE;
-                serverHatch.setLimitedMode(true);
+                serverHatch.policyChanged();
                 serverHatch.updateInformationSlot(1);
                 acknowledged = 10;
             } else if (request == 11 && acknowledged < 11) {

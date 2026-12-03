@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,11 +69,10 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     public static final int MAX_FILTER_LENGTH = 512;
     private static final String DATA_IDENTIFIER = "superAdvancedStockingHatch";
     protected final Slot[] slots = new Slot[SLOT_COUNT];
+    private final BitSet configuredSlots = new BitSet();
     private final FluidPolicy[] policies = new FluidPolicy[SLOT_COUNT];
     private final long[] recipeAvailableAmounts = new long[SLOT_COUNT];
     private boolean autoPull;
-    private boolean limitedMode;
-    private boolean fixedMode;
     private int refreshTime = 100;
     private String fluidFilter = "";
     private Pattern fluidPattern;
@@ -97,6 +97,13 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         return slots;
     }
 
+    public void setSlotPreview(int index, Slot slot) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile == null || !tile.isClientSide()) return;
+        slots[index] = slot;
+        configuredSlots.set(index, slot != null);
+    }
+
     public long getRecipeAvailableAmount(int index) {
         return recipeAvailableAmounts[index];
     }
@@ -105,30 +112,6 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         if (index < 0 || index >= SLOT_COUNT) throw new IndexOutOfBoundsException();
         if (policies[index] == null) policies[index] = new FluidPolicy();
         return policies[index];
-    }
-
-    public boolean isLimitedMode() {
-        return limitedMode;
-    }
-
-    public void setLimitedMode(boolean enabled) {
-        if (getBaseMetaTileEntity() == null || !getBaseMetaTileEntity().isServerSide() || processingRecipe) return;
-        limitedMode = enabled;
-        policyChanged();
-    }
-
-    public boolean isFixedMode() {
-        return fixedMode;
-    }
-
-    public void setFixedMode(boolean enabled) {
-        if (getBaseMetaTileEntity() == null || !getBaseMetaTileEntity().isServerSide() || processingRecipe) return;
-        fixedMode = enabled;
-        policyChanged();
-    }
-
-    private int availableAmount(int index, long stored) {
-        return getPolicy(index).offered(stored, limitedMode, fixedMode);
     }
 
     public String getFluidFilter() {
@@ -187,7 +170,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     public void onPostTick(IGregTechTileEntity tile, long timer) {
         // Native automatic selection has a fixed 16-slot loop. Its flag stays disabled.
         super.onPostTick(tile, timer);
-        if (tile.isServerSide() && timer % refreshTime == 0 && !processingRecipe) {
+        if (tile.isServerSide() && !processingRecipe && shouldRefreshStorage(tile, timer)) {
             if (autoPull) {
                 refreshFluidList();
                 if (!isAllowedToWork()) clearExtractedStacks();
@@ -197,12 +180,20 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         }
     }
 
+    protected boolean shouldRefreshStorage(IGregTechTileEntity tile, long timer) {
+        return timer % refreshTime == 0;
+    }
+
     private void refreshFluidList() {
         if (!isAllowedToWork()) return;
         try {
             Slot[] refreshed = new Slot[SLOT_COUNT];
             FluidPolicy[] refreshedPolicies = new FluidPolicy[SLOT_COUNT];
             long[] refreshedAmounts = new long[SLOT_COUNT];
+            Map<GTUtility.FluidId, Integer> previousSlots = new HashMap<>();
+            for (int old = configuredSlots.nextSetBit(0); old >= 0; old = configuredSlots.nextSetBit(old + 1)) {
+                previousSlots.putIfAbsent(GTUtility.FluidId.create(slots[old].config), old);
+            }
             int index = 0;
             boolean newFluids = false;
             for (IAEFluidStack stack : getProxy().getStorage()
@@ -211,18 +202,12 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
                 if (stack.getStackSize() < minAutoPullAmount) continue;
                 FluidStack config = GTUtility.copyAmount(1, stack.getFluidStack());
                 if (!matchesFluidFilter(config)) continue;
-                Slot slot = null;
-                FluidPolicy policy = null;
-                for (int old = 0; old < SLOT_COUNT; old++) {
-                    if (slots[old] != null && GTUtility.areFluidsEqual(slots[old].config, config)) {
-                        slot = slots[old];
-                        policy = policies[old];
-                        break;
-                    }
-                }
+                Integer old = previousSlots.get(GTUtility.FluidId.create(config));
+                Slot slot = old == null ? null : slots[old];
+                FluidPolicy policy = old == null ? null : policies[old];
                 if (slot == null) slot = new Slot(config);
                 if (policy == null) policy = new FluidPolicy();
-                long offered = policy.offeredLong(stack.getStackSize(), limitedMode, fixedMode);
+                long offered = policy.offeredLong(stack.getStackSize());
                 int amount = (int) Math.min(Integer.MAX_VALUE, offered);
                 if (amount > slot.extractedAmount) newFluids = true;
                 slot.extracted = amount == 0 ? null : GTUtility.copyAmount(amount, slot.config);
@@ -232,14 +217,16 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
                 refreshedAmounts[index] = offered;
                 if (++index == SLOT_COUNT) break;
             }
-            boolean changed = false;
-            for (int i = 0; i < SLOT_COUNT; i++) {
-                if (slots[i] != refreshed[i]) changed = true;
+            boolean changed = configuredSlots.cardinality() != index;
+            for (int i = 0; !changed && i < index; i++) {
+                changed = slots[i] != refreshed[i];
             }
             System.arraycopy(refreshed, 0, slots, 0, SLOT_COUNT);
             System.arraycopy(refreshedPolicies, 0, policies, 0, SLOT_COUNT);
             System.arraycopy(refreshedAmounts, 0, recipeAvailableAmounts, 0, SLOT_COUNT);
             if (changed) {
+                configuredSlots.clear();
+                configuredSlots.set(0, index);
                 configureWatchers();
                 policyChanged();
             }
@@ -289,27 +276,38 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     @Override
     public void setSlotConfig(int index, FluidStack config) {
         if (index < 0 || index >= SLOT_COUNT || processingRecipe) return;
-        if (config != null) {
-            for (int i = 0; i < SLOT_COUNT; i++) {
-                if (i != index && slots[i] != null && GTUtility.areFluidsEqual(slots[i].config, config)) return;
-            }
-        }
-        if (slots[index] != null && GTUtility.areFluidsEqual(slots[index].config, config)) return;
-        slots[index] = config == null ? null : new Slot(GTUtility.copyAmount(1, config));
-        policies[index] = null;
-        recipeAvailableAmounts[index] = 0;
+        if (!replaceSlotConfig(index, config)) return;
         configureWatchers();
         policyChanged();
+    }
+
+    private boolean replaceSlotConfig(int index, FluidStack config) {
+        if (config != null) {
+            for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+                if (i != index && GTUtility.areFluidsEqual(slots[i].config, config)) return false;
+            }
+        }
+        if (slots[index] != null && GTUtility.areFluidsEqual(slots[index].config, config)) return false;
+        slots[index] = config == null ? null : new Slot(GTUtility.copyAmount(1, config));
+        configuredSlots.set(index, config != null);
+        policies[index] = null;
+        recipeAvailableAmounts[index] = 0;
+        return true;
     }
 
     @Override
     protected void clearSlotConfigs() {
         if (processingRecipe) return;
+        resetSlotConfiguration();
+        configureWatchers();
+        policyChanged();
+    }
+
+    private void resetSlotConfiguration() {
+        configuredSlots.clear();
         Arrays.fill(slots, null);
         Arrays.fill(policies, null);
         Arrays.fill(recipeAvailableAmounts, 0);
-        configureWatchers();
-        policyChanged();
     }
 
     private BaseActionSource actionSource() {
@@ -317,29 +315,36 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         return requestSource;
     }
 
-    private long available(IMEMonitor<IAEFluidStack> inventory, FluidStack fluid) {
-        IAEFluidStack request = AEFluidStack.create(fluid);
-        request.setStackSize(Long.MAX_VALUE);
+    private long offered(IMEMonitor<IAEFluidStack> inventory, int index) {
+        FluidPolicy policy = getPolicy(index);
+        IAEFluidStack request = AEFluidStack.create(slots[index].config);
+        request.setStackSize(policy.availabilityProbeLimit());
         IAEFluidStack result = inventory.extractItems(request, Actionable.SIMULATE, actionSource());
-        return result == null ? 0 : Math.max(0, result.getStackSize());
+        return result == null ? 0 : policy.offeredLong(result.getStackSize());
     }
 
     @Override
     public void updateInformationSlot(int index) throws GridAccessException {
-        if (index < 0 || index >= SLOT_COUNT || slots[index] == null) return;
+        if (index < 0 || index >= SLOT_COUNT || !configuredSlots.get(index)) return;
+        if (!isAllowedToWork()) {
+            slots[index].resetExtracted();
+            recipeAvailableAmounts[index] = 0;
+            return;
+        }
+        refreshInformationSlot(
+            index,
+            getProxy().getStorage()
+                .getFluidInventory());
+    }
+
+    private void refreshInformationSlot(int index, IMEMonitor<IAEFluidStack> inventory) throws GridAccessException {
         Slot slot = slots[index];
-        if (!isAllowedToWork() || (autoPull && !matchesFluidFilter(slot.config))) {
+        if (autoPull && !matchesFluidFilter(slot.config)) {
             slot.resetExtracted();
             recipeAvailableAmounts[index] = 0;
             return;
         }
-        long offered = getPolicy(index).offeredLong(
-            available(
-                getProxy().getStorage()
-                    .getFluidInventory(),
-                slot.config),
-            limitedMode,
-            fixedMode);
+        long offered = offered(inventory, index);
         int amount = (int) Math.min(Integer.MAX_VALUE, offered);
         if (processingRecipe && offered > Integer.MAX_VALUE) {
             IGrid network = getProxy().getGrid();
@@ -361,11 +366,10 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         try {
             IMEMonitor<IAEFluidStack> inventory = getProxy().getStorage()
                 .getFluidInventory();
-            for (int i = 0; i < SLOT_COUNT; i++) {
+            for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
                 Slot slot = slots[i];
-                if (slot == null) continue;
                 FluidStack fluid = processingRecipe ? slot.extracted
-                    : GTUtility.copyAmount(availableAmount(i, available(inventory, slot.config)), slot.config);
+                    : GTUtility.copyAmount((int) Math.min(Integer.MAX_VALUE, offered(inventory, i)), slot.config);
                 if (fluid != null && fluid.amount > 0) tanks.add(new FluidTankInfo(fluid, Integer.MAX_VALUE));
             }
         } catch (GridAccessException ignored) {}
@@ -380,8 +384,9 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     @Override
     public FluidStack drain(ForgeDirection side, FluidStack fluid, int amount, boolean doDrain) {
         if (side != ForgeDirection.UNKNOWN || fluid == null || amount < 0) return null;
-        Slot slot = getMatchingSlot(fluid, processingRecipe);
-        if (slot == null) return null;
+        int index = getMatchingSlotIndex(fluid, processingRecipe);
+        if (index < 0) return null;
+        Slot slot = slots[index];
         if (processingRecipe) {
             int drained = Math.min(amount, slot.extracted.amount);
             if (slot.extracted.amount <= 0) return null;
@@ -392,11 +397,9 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         try {
             IMEMonitor<IAEFluidStack> inventory = getProxy().getStorage()
                 .getFluidInventory();
-            int index = Arrays.asList(slots)
-                .indexOf(slot);
-            int offered = availableAmount(index, available(inventory, fluid));
-            int drained = Math.min(amount, offered);
+            long offered = offered(inventory, index);
             if (offered == 0) return null;
+            int drained = (int) Math.min(amount, offered);
             IAEFluidStack request = AEFluidStack.create(fluid);
             request.setStackSize(drained);
             if (drained == 0) return GTUtility.copyAmount(0, fluid);
@@ -413,14 +416,14 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     /** Withdraws directly into a controller buffer while preserving this hatch's fluid stock limits. */
     public long drainToControllerBuffer(FluidStack fluid, long amount) {
         if (processingRecipe || amount <= 0) return 0;
-        Slot slot = getMatchingSlot(fluid, false);
-        if (slot == null) return 0;
+        int index = getMatchingSlotIndex(fluid, false);
+        if (index < 0) return 0;
         try {
             IMEMonitor<IAEFluidStack> inventory = getProxy().getStorage()
                 .getFluidInventory();
-            long offered = controllerBufferOffer(slot, available(inventory, slot.config));
+            long offered = offered(inventory, index);
             if (offered <= 0) return 0;
-            IAEFluidStack request = AEFluidStack.create(slot.config)
+            IAEFluidStack request = AEFluidStack.create(slots[index].config)
                 .setStackSize(Math.min(amount, offered));
             IAEFluidStack extracted = inventory.extractItems(request, Actionable.MODULATE, actionSource());
             return extracted == null ? 0 : extracted.getStackSize();
@@ -432,14 +435,8 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     /** Applies the slot's stock rules to an inventory amount after planned withdrawals. */
     public long getControllerBufferOffer(FluidStack fluid, long stored) {
         if (processingRecipe) return 0;
-        Slot slot = getMatchingSlot(fluid, false);
-        return slot == null ? 0 : controllerBufferOffer(slot, stored);
-    }
-
-    private long controllerBufferOffer(Slot slot, long stored) {
-        int index = Arrays.asList(slots)
-            .indexOf(slot);
-        return getPolicy(index).offeredLong(stored, limitedMode, fixedMode);
+        int index = getMatchingSlotIndex(fluid, false);
+        return index < 0 ? 0 : getPolicy(index).offeredLong(stored);
     }
 
     @Override
@@ -458,9 +455,9 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
             IMEMonitor<IAEFluidStack> inventory = getProxy().getStorage()
                 .getFluidInventory();
             IEnergyGrid energy = getProxy().getEnergy();
-            for (int i = 0; i < SLOT_COUNT; i++) {
+            for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
                 Slot slot = slots[i];
-                if (slot == null || slot.extracted == null) continue;
+                if (slot.extracted == null) continue;
                 MERecipeFluidStack stocked = slot.extracted instanceof MERecipeFluidStack wide ? wide : null;
                 long consumed = stocked != null ? stocked.getConsumedAmount()
                     : (long) slot.extractedAmount - slot.extracted.amount;
@@ -468,8 +465,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
                 recipeAvailableAmounts[i] = MERecipeFluidStack.getAmount(slot.extracted);
                 if (consumed <= 0) continue;
                 // Another hatch may have consumed stock since the simulation. Recheck the reserve at commit.
-                long offered = stocked == null ? availableAmount(i, available(inventory, slot.config))
-                    : stocked.getCurrentOffer();
+                long offered = stocked == null ? offered(inventory, i) : stocked.getCurrentOffer();
                 if (offered < consumed
                     || extractFluid(inventory, energy, slot.config, consumed, stocked != null) != consumed) {
                     result = extractionFailed(controller);
@@ -497,7 +493,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
                 || getProxy().getGrid() != network) return 0;
             var inventory = getProxy().getStorage()
                 .getFluidInventory();
-            return getPolicy(index).offeredLong(available(inventory, slot.config), limitedMode, fixedMode);
+            return offered(inventory, index);
         } catch (GridAccessException ignored) {
             return 0;
         }
@@ -518,8 +514,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
 
     private NBTTagList writeConfiguration() {
         NBTTagList list = new NBTTagList();
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            if (slots[i] == null) continue;
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
             NBTTagCompound tag = new NBTTagCompound();
             tag.setInteger("index", i);
             tag.setTag("fluid", slots[i].config.writeToNBT(new NBTTagCompound()));
@@ -529,18 +524,22 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         return list;
     }
 
-    private void readConfiguration(NBTTagList list) {
-        Arrays.fill(slots, null);
-        Arrays.fill(policies, null);
-        Arrays.fill(recipeAvailableAmounts, 0);
+    private void readConfiguration(NBTTagCompound settings) {
+        NBTTagList list = settings.getTagList("superStorageSlots", 10);
+        boolean useReserve = !settings.hasKey("limitedMode") || settings.getBoolean("limitedMode");
+        boolean legacyFixed = settings.getBoolean("fixedMode");
+        boolean useBatch = legacyFixed || !settings.hasKey("fixedMode");
+        resetSlotConfiguration();
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound tag = list.getCompoundTagAt(i);
             int index = tag.getInteger("index");
             if (index < 0 || index >= SLOT_COUNT) continue;
             FluidStack fluid = FluidStack.loadFluidStackFromNBT(tag.getCompoundTag("fluid"));
             if (fluid == null) continue;
-            setSlotConfig(index, fluid);
-            getPolicy(index).read(tag);
+            if (replaceSlotConfig(index, fluid)
+                || (configuredSlots.get(index) && GTUtility.areFluidsEqual(slots[index].config, fluid))) {
+                getPolicy(index).read(tag, useReserve, useBatch, legacyFixed);
+            }
         }
         configureWatchers();
     }
@@ -550,8 +549,8 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         super.saveNBTData(tag);
         tag.setTag("superStorageSlots", writeConfiguration());
         tag.setBoolean("superAutoPull", autoPull);
-        tag.setBoolean("limitedMode", limitedMode);
-        tag.setBoolean("fixedMode", fixedMode);
+        tag.removeTag("limitedMode");
+        tag.removeTag("fixedMode");
         tag.setInteger("superRefreshTime", refreshTime);
         tag.setString("fluidFilter", fluidFilter);
     }
@@ -561,12 +560,10 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         super.loadNBTData(tag);
         autoPullFluidList = false;
         autoPull = tag.getBoolean("superAutoPull");
-        limitedMode = tag.getBoolean("limitedMode");
-        fixedMode = tag.getBoolean("fixedMode");
         compileFluidFilter(tag.getString("fluidFilter"));
         minAutoPullAmount = Math.max(1, minAutoPullAmount);
         refreshTime = tag.hasKey("superRefreshTime") ? Math.max(1, tag.getInteger("superRefreshTime")) : 100;
-        readConfiguration(tag.getTagList("superStorageSlots", 10));
+        readConfiguration(tag);
     }
 
     @Override
@@ -580,8 +577,6 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         tag.setString("type", DATA_IDENTIFIER);
         tag.setTag("superStorageSlots", writeConfiguration());
         tag.setBoolean("superAutoPull", autoPull);
-        tag.setBoolean("limitedMode", limitedMode);
-        tag.setBoolean("fixedMode", fixedMode);
         tag.setInteger("minAmount", minAutoPullAmount);
         tag.setInteger("superRefreshTime", refreshTime);
         tag.setString("fluidFilter", fluidFilter);
@@ -593,10 +588,8 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     @Override
     public boolean pasteCopiedData(EntityPlayer player, NBTTagCompound tag) {
         if (processingRecipe || tag == null || !DATA_IDENTIFIER.equals(tag.getString("type"))) return false;
-        readConfiguration(tag.getTagList("superStorageSlots", 10));
+        readConfiguration(tag);
         autoPull = tag.getBoolean("superAutoPull");
-        limitedMode = tag.getBoolean("limitedMode");
-        fixedMode = tag.getBoolean("fixedMode");
         compileFluidFilter(tag.getString("fluidFilter"));
         setMinAutoPullAmount(tag.getInteger("minAmount"));
         setAutoPullRefreshTime(tag.getInteger("superRefreshTime"));
@@ -639,12 +632,12 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
             // # zh_CN 从 ME 提供最多 900 种标记流体；需要供电和一个频道
             StatCollector.translateToLocal("gtnr.super_storage.slots"),
             // #tr gtnr.super_storage.reserve
-            // # Reserve mode: only stock above each fluid's reserve can be used
-            // # zh_CN 保留模式：仅允许使用超出各流体保留量的部分
+            // # Only stock above the marked fluid's reserve can be used. Set the reserve to 0 to disable it.
+            // # zh_CN 仅可取用超出该流体保留量的部分。填 0 关闭保留。
             StatCollector.translateToLocal("gtnr.super_storage.reserve"),
             // #tr gtnr.super_storage.fixed
-            // # Fixed mode: offers the configured amount per recipe check; waits if insufficient
-            // # zh_CN 固定模式：每次配方检查提供设定量，不足时等待
+            // # Waits for the fixed amount. Set it to 0 to offer all available stock.
+            // # zh_CN 固定量大于 0 时按设定量提供，不足则等待。填 0 时提供全部可用量。
             StatCollector.translateToLocal("gtnr.super_storage.fixed"),
             // #tr gtnr.super_storage.virtual
             // # No local fluid storage; only recipe consumption is withdrawn from ME
@@ -668,44 +661,30 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         if (!isAllowedToWork()) {
             return new FluidStack[0];
         }
-
-        if (processingRecipe) {
-            List<FluidStack> fluids = new ObjectArrayList<>(GTDataUtils.countNonNulls(slots));
-
-            for (Slot slot : slots) {
-                if (slot == null) continue;
-
-                // Must pass the reference out to the multi
+        List<FluidStack> fluids = new ObjectArrayList<>(configuredSlots.cardinality());
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+            Slot slot = slots[i];
+            if (processingRecipe) {
+                // The controller records consumption on the same stack.
                 if (slot.extracted != null) fluids.add(slot.extracted);
-            }
-
-            return fluids.toArray(GTValues.emptyFluidStackArray);
-        } else {
-            List<FluidStack> fluids = new ObjectArrayList<>(GTDataUtils.countNonNulls(slots));
-
-            for (Slot slot : slots) {
-                if (slot == null) continue;
-
-                // The caller should only use this to determine the configuration.
-                // If it wants to know more, it can query AE itself.
+            } else {
+                // Outside recipe processing, this exposes only the configured fluids.
                 fluids.add(GTUtility.copyAmount(1, slot.config));
             }
-
-            return fluids.toArray(GTValues.emptyFluidStackArray);
         }
+        return fluids.toArray(GTValues.emptyFluidStackArray);
     }
 
     protected void updateAllInformationSlots() {
         clearExtractedStacks();
-        if (isAllowedToWork()) {
-            try {
-                for (int index = 0; index < SLOT_COUNT; index++) {
-                    updateInformationSlot(index);
-                }
-            } catch (GridAccessException e) {
-                clearExtractedStacks();
+        if (configuredSlots.isEmpty() || !isAllowedToWork()) return;
+        try {
+            IMEMonitor<IAEFluidStack> inventory = getProxy().getStorage()
+                .getFluidInventory();
+            for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+                refreshInformationSlot(i, inventory);
             }
-        } else {
+        } catch (GridAccessException e) {
             clearExtractedStacks();
         }
     }
@@ -730,31 +709,25 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     }
 
     protected void clearExtractedStacks() {
-        Arrays.fill(recipeAvailableAmounts, 0);
-        for (Slot slot : slots) {
-            if (slot == null) continue;
-
-            slot.resetExtracted();
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+            recipeAvailableAmounts[i] = 0;
+            slots[i].resetExtracted();
         }
     }
 
     protected Slot getMatchingSlot(FluidStack fluidStack, boolean requireExtracted) {
-        if (fluidStack == null) return null;
-        if (!isAllowedToWork()) return null;
+        int index = getMatchingSlotIndex(fluidStack, requireExtracted);
+        return index < 0 ? null : slots[index];
+    }
 
-        for (int i = 0; i < slots.length; i++) {
+    private int getMatchingSlotIndex(FluidStack fluidStack, boolean requireExtracted) {
+        if (fluidStack == null || !isAllowedToWork()) return -1;
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
             Slot slot = slots[i];
-
-            if (slot == null) continue;
-
             if (requireExtracted && (slot.extracted == null || slot.extractedAmount == 0)) continue;
-
-            if (!GTUtility.areFluidsEqual(slot.config, fluidStack)) continue;
-
-            return slot;
+            if (GTUtility.areFluidsEqual(slot.config, fluidStack)) return i;
         }
-
-        return null;
+        return -1;
     }
 
     public FluidStack getFirstValidStack() {
@@ -762,41 +735,23 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     }
 
     public FluidStack getFirstValidStack(boolean slotsMustMatch) {
-        if (slotsMustMatch) {
-            FluidStack firstValid = null;
-
-            for (Slot slot : slots) {
-                if (slot == null || slot.extracted == null) continue;
-
-                if (firstValid == null) {
-                    firstValid = slot.extracted;
-                } else {
-                    if (!GTUtility.areFluidsEqual(firstValid, slot.extracted)) {
-                        return null;
-                    }
-                }
-            }
-
-            return firstValid;
-        } else {
-            for (Slot slot : slots) {
-                if (slot == null || slot.extracted == null) continue;
-
-                return slot.extracted;
-            }
-
-            return null;
+        FluidStack firstValid = null;
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+            FluidStack extracted = slots[i].extracted;
+            if (extracted == null) continue;
+            if (!slotsMustMatch) return extracted;
+            if (firstValid == null) firstValid = extracted;
+            else if (!GTUtility.areFluidsEqual(firstValid, extracted)) return null;
         }
+        return firstValid;
     }
 
     private void configureWatchers() {
         if (this.watcher != null) {
             this.watcher.clear();
             if (MachineStats.machines.useStackWatcher) {
-                for (Slot slot : slots) {
-                    if (slot != null && slot.config != null) {
-                        watcher.add(AEFluidStack.create(slot.config));
-                    }
+                for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+                    watcher.add(AEFluidStack.create(slots[i].config));
                 }
             }
             scheduleRecipeCheck(RecipeCheckReason.THROTTLED);
@@ -818,26 +773,39 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     public static final class FluidPolicy {
 
         public long reserve;
-        public int batch = 1000;
+        public int batch;
 
-        public int offered(long stored, boolean limited, boolean fixed) {
-            return (int) Math.min(Integer.MAX_VALUE, offeredLong(stored, limited, fixed));
+        public int offered(long stored) {
+            return (int) Math.min(Integer.MAX_VALUE, offeredLong(stored));
         }
 
-        private long offeredLong(long stored, boolean limited, boolean fixed) {
-            long usable = Math.max(0, stored - (limited ? Math.max(0, reserve) : 0));
-            int quantity = Math.max(1, batch);
-            return fixed ? (usable >= quantity ? quantity : 0) : usable;
+        private long offeredLong(long stored) {
+            long reserved = Math.max(0, reserve);
+            long usable = stored > reserved ? stored - reserved : 0;
+            if (batch <= 0) return usable;
+            return usable >= batch ? batch : 0;
+        }
+
+        private long availabilityProbeLimit() {
+            if (batch <= 0) return Long.MAX_VALUE;
+            long reserved = Math.max(0, reserve);
+            return reserved <= Long.MAX_VALUE - batch ? reserved + batch : Long.MAX_VALUE;
         }
 
         private void write(NBTTagCompound tag) {
             tag.setLong("reserve", Math.max(0, reserve));
-            tag.setInteger("batch", Math.max(1, batch));
+            tag.setInteger("batch", Math.max(0, batch));
         }
 
-        private void read(NBTTagCompound tag) {
-            reserve = Math.max(0, tag.getLong("reserve"));
-            batch = tag.hasKey("batch") ? Math.max(1, tag.getInteger("batch")) : 1000;
+        private void read(NBTTagCompound tag, boolean useReserve, boolean useBatch, boolean legacyFixed) {
+            reserve = useReserve ? Math.max(0, tag.getLong("reserve")) : 0;
+            if (!useBatch) {
+                batch = 0;
+            } else if (legacyFixed) {
+                batch = tag.hasKey("batch") ? Math.max(1, tag.getInteger("batch")) : 1000;
+            } else {
+                batch = Math.max(0, tag.getInteger("batch"));
+            }
         }
     }
 

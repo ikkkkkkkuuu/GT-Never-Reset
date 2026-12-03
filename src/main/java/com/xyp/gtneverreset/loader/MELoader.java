@@ -9,6 +9,9 @@ import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.me.ChatComponentInterfaceNameSuffix;
+import com.xyp.gtneverreset.common.me.request.CraftingRequests;
+import com.xyp.gtneverreset.common.me.request.FluidCraftingRequests;
+import com.xyp.gtneverreset.common.me.request.ItemCraftingRequests;
 import com.xyp.gtneverreset.common.me.routing.RecipeRoutingTasks;
 import com.xyp.gtnrlib.mod.ModList;
 
@@ -19,13 +22,18 @@ public final class MELoader implements IContentLoader {
 
     @Override
     public void init() {
-        FMLCommonHandler.instance()
-            .bus()
-            .register(RecipeRoutingTasks.INSTANCE);
+        var gridCaches = AEApi.instance()
+            .registries()
+            .gridCache();
+        gridCaches.registerGridCache(FluidCraftingRequests.class, FluidCraftingRequests.class);
+        gridCaches.registerGridCache(ItemCraftingRequests.class, ItemCraftingRequests.class);
+
+        var eventBus = FMLCommonHandler.instance()
+            .bus();
+        eventBus.register(CraftingRequests.DISPATCHER);
+        eventBus.register(RecipeRoutingTasks.INSTANCE);
         if (!ModList.AE2ConvenienceFeatures.isModLoaded()) {
-            FMLCommonHandler.instance()
-                .bus()
-                .register(CraftingCompletionService.INSTANCE);
+            eventBus.register(CraftingCompletionService.INSTANCE);
         }
     }
 
@@ -47,5 +55,6 @@ public final class MELoader implements IContentLoader {
     public void serverStopped() {
         CraftingCompletionService.clear();
         RecipeRoutingTasks.clear();
+        CraftingRequests.DISPATCHER.clear();
     }
 }
