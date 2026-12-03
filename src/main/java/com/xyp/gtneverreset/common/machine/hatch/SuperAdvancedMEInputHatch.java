@@ -68,10 +68,10 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     public static final int SLOT_COUNT = 900;
     public static final int MAX_FILTER_LENGTH = 512;
     private static final String DATA_IDENTIFIER = "superAdvancedStockingHatch";
-    protected final Slot[] slots = new Slot[SLOT_COUNT];
+    protected final Slot[] slots;
     private final BitSet configuredSlots = new BitSet();
-    private final FluidPolicy[] policies = new FluidPolicy[SLOT_COUNT];
-    private final long[] recipeAvailableAmounts = new long[SLOT_COUNT];
+    private final FluidPolicy[] policies;
+    private final long[] recipeAvailableAmounts;
     private boolean autoPull;
     private int refreshTime = 100;
     private String fluidFilter = "";
@@ -81,11 +81,26 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     private IStackWatcher watcher;
 
     public SuperAdvancedMEInputHatch(int id, String name, String regionalName) {
+        this(id, name, regionalName, SLOT_COUNT);
+    }
+
+    protected SuperAdvancedMEInputHatch(int id, String name, String regionalName, int slotCount) {
         super(id, true, name, regionalName);
+        slots = new Slot[slotCount];
+        policies = new FluidPolicy[slotCount];
+        recipeAvailableAmounts = new long[slotCount];
     }
 
     public SuperAdvancedMEInputHatch(String name, int tier, String[] description, ITexture[][][] textures) {
+        this(name, tier, description, textures, SLOT_COUNT);
+    }
+
+    protected SuperAdvancedMEInputHatch(String name, int tier, String[] description, ITexture[][][] textures,
+        int slotCount) {
         super(name, true, tier, description, textures);
+        slots = new Slot[slotCount];
+        policies = new FluidPolicy[slotCount];
+        recipeAvailableAmounts = new long[slotCount];
     }
 
     @Override
@@ -97,9 +112,13 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         return slots;
     }
 
+    public final int getStorageSlotCount() {
+        return slots.length;
+    }
+
     public void setSlotPreview(int index, Slot slot) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
-        if (tile == null || !tile.isClientSide()) return;
+        if (tile == null || !tile.isClientSide() || index < 0 || index >= slots.length) return;
         slots[index] = slot;
         configuredSlots.set(index, slot != null);
     }
@@ -109,7 +128,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     }
 
     public FluidPolicy getPolicy(int index) {
-        if (index < 0 || index >= SLOT_COUNT) throw new IndexOutOfBoundsException();
+        if (index < 0 || index >= slots.length) throw new IndexOutOfBoundsException();
         if (policies[index] == null) policies[index] = new FluidPolicy();
         return policies[index];
     }
@@ -187,9 +206,9 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     private void refreshFluidList() {
         if (!isAllowedToWork()) return;
         try {
-            Slot[] refreshed = new Slot[SLOT_COUNT];
-            FluidPolicy[] refreshedPolicies = new FluidPolicy[SLOT_COUNT];
-            long[] refreshedAmounts = new long[SLOT_COUNT];
+            Slot[] refreshed = new Slot[slots.length];
+            FluidPolicy[] refreshedPolicies = new FluidPolicy[slots.length];
+            long[] refreshedAmounts = new long[slots.length];
             Map<GTUtility.FluidId, Integer> previousSlots = new HashMap<>();
             for (int old = configuredSlots.nextSetBit(0); old >= 0; old = configuredSlots.nextSetBit(old + 1)) {
                 previousSlots.putIfAbsent(GTUtility.FluidId.create(slots[old].config), old);
@@ -215,15 +234,15 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
                 refreshed[index] = slot;
                 refreshedPolicies[index] = policy;
                 refreshedAmounts[index] = offered;
-                if (++index == SLOT_COUNT) break;
+                if (++index == slots.length) break;
             }
             boolean changed = configuredSlots.cardinality() != index;
             for (int i = 0; !changed && i < index; i++) {
                 changed = slots[i] != refreshed[i];
             }
-            System.arraycopy(refreshed, 0, slots, 0, SLOT_COUNT);
-            System.arraycopy(refreshedPolicies, 0, policies, 0, SLOT_COUNT);
-            System.arraycopy(refreshedAmounts, 0, recipeAvailableAmounts, 0, SLOT_COUNT);
+            System.arraycopy(refreshed, 0, slots, 0, slots.length);
+            System.arraycopy(refreshedPolicies, 0, policies, 0, policies.length);
+            System.arraycopy(refreshedAmounts, 0, recipeAvailableAmounts, 0, recipeAvailableAmounts.length);
             if (changed) {
                 configuredSlots.clear();
                 configuredSlots.set(0, index);
@@ -275,7 +294,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
 
     @Override
     public void setSlotConfig(int index, FluidStack config) {
-        if (index < 0 || index >= SLOT_COUNT || processingRecipe) return;
+        if (index < 0 || index >= slots.length || processingRecipe) return;
         if (!replaceSlotConfig(index, config)) return;
         configureWatchers();
         policyChanged();
@@ -325,7 +344,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
 
     @Override
     public void updateInformationSlot(int index) throws GridAccessException {
-        if (index < 0 || index >= SLOT_COUNT || !configuredSlots.get(index)) return;
+        if (index < 0 || index >= slots.length || !configuredSlots.get(index)) return;
         if (!isAllowedToWork()) {
             slots[index].resetExtracted();
             recipeAvailableAmounts[index] = 0;
@@ -533,7 +552,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound tag = list.getCompoundTagAt(i);
             int index = tag.getInteger("index");
-            if (index < 0 || index >= SLOT_COUNT) continue;
+            if (index < 0 || index >= slots.length) continue;
             FluidStack fluid = FluidStack.loadFluidStackFromNBT(tag.getCompoundTag("fluid"));
             if (fluid == null) continue;
             if (replaceSlotConfig(index, fluid)
@@ -628,9 +647,9 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
             // # zh_CN 自动拉取支持流体注册名称正则过滤；留空接收全部流体
             StatCollector.translateToLocal("gtnr.super_storage.fluid_filter"),
             // #tr gtnr.super_storage.slots
-            // # Supplies up to 900 marked fluids from ME; requires power and one channel
-            // # zh_CN 从 ME 提供最多 900 种标记流体；需要供电和一个频道
-            StatCollector.translateToLocal("gtnr.super_storage.slots"),
+            // # Supplies up to %s marked fluids from ME; requires power and one channel
+            // # zh_CN 从 ME 提供最多 %s 种标记流体；需要供电和一个频道
+            StatCollector.translateToLocalFormatted("gtnr.super_storage.slots", getStorageSlotCount()),
             // #tr gtnr.super_storage.reserve
             // # Only stock above the marked fluid's reserve can be used. Set the reserve to 0 to disable it.
             // # zh_CN 仅可取用超出该流体保留量的部分。填 0 关闭保留。

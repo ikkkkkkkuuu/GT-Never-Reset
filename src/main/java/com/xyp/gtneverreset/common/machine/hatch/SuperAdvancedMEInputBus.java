@@ -66,9 +66,9 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     public static final int MAX_FILTER_LENGTH = 512;
     private static final String DATA_IDENTIFIER = "superAdvancedStockingBus";
     private static final String INDEPENDENT_POLICIES_TAG = "independentItemPolicies";
-    protected final Slot[] slots = new Slot[SLOT_COUNT];
-    private final ItemPolicy[] policies = new ItemPolicy[SLOT_COUNT];
-    private final BitSet configuredSlots = new BitSet(SLOT_COUNT);
+    protected final Slot[] slots;
+    private final ItemPolicy[] policies;
+    private final BitSet configuredSlots = new BitSet();
     private boolean autoPull;
     private int refreshTime = 100;
     private String oreFilter = "";
@@ -78,11 +78,24 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     private IStackWatcher watcher;
 
     public SuperAdvancedMEInputBus(int id, String name, String regionalName) {
+        this(id, name, regionalName, SLOT_COUNT);
+    }
+
+    protected SuperAdvancedMEInputBus(int id, String name, String regionalName, int slotCount) {
         super(id, true, name, regionalName);
+        slots = new Slot[slotCount];
+        policies = new ItemPolicy[slotCount];
     }
 
     public SuperAdvancedMEInputBus(String name, int tier, String[] description, ITexture[][][] textures) {
+        this(name, tier, description, textures, SLOT_COUNT);
+    }
+
+    protected SuperAdvancedMEInputBus(String name, int tier, String[] description, ITexture[][][] textures,
+        int slotCount) {
         super(name, true, tier, description, textures);
+        slots = new Slot[slotCount];
+        policies = new ItemPolicy[slotCount];
     }
 
     @Override
@@ -94,8 +107,12 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         return slots;
     }
 
+    public final int getStorageSlotCount() {
+        return slots.length;
+    }
+
     public ItemPolicy getPolicy(int index) {
-        if (index < 0 || index >= SLOT_COUNT) throw new IndexOutOfBoundsException();
+        if (index < 0 || index >= slots.length) throw new IndexOutOfBoundsException();
         if (policies[index] == null) policies[index] = new ItemPolicy();
         return policies[index];
     }
@@ -158,7 +175,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         if (getBaseMetaTileEntity() == null || !getBaseMetaTileEntity().isServerSide()
             || processingRecipe
             || index < 0
-            || index >= SLOT_COUNT
+            || index >= slots.length
             || slots[index] == null) return;
         getPolicy(index).reserve = Math.max(0, reserve);
         policyChanged();
@@ -168,7 +185,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         if (getBaseMetaTileEntity() == null || !getBaseMetaTileEntity().isServerSide()
             || processingRecipe
             || index < 0
-            || index >= SLOT_COUNT
+            || index >= slots.length
             || slots[index] == null) return;
         getPolicy(index).batch = Math.max(0, batch);
         policyChanged();
@@ -195,8 +212,8 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     protected void refreshItemList() {
         if (!isAllowedToWork()) return;
         try {
-            Slot[] refreshed = new Slot[SLOT_COUNT];
-            ItemPolicy[] refreshedPolicies = new ItemPolicy[SLOT_COUNT];
+            Slot[] refreshed = new Slot[slots.length];
+            ItemPolicy[] refreshedPolicies = new ItemPolicy[slots.length];
             int index = 0;
             boolean newItems = false;
             Map<GTUtility.ItemId, Integer> previousSlots = new HashMap<>();
@@ -220,14 +237,14 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
                 slot.extractedAmount = amount;
                 refreshed[index] = slot;
                 refreshedPolicies[index] = policy;
-                if (++index == SLOT_COUNT) break;
+                if (++index == slots.length) break;
             }
             boolean changed = configuredSlots.cardinality() != index;
             for (int i = 0; i < index && !changed; i++) {
                 changed = slots[i] != refreshed[i];
             }
-            System.arraycopy(refreshed, 0, slots, 0, SLOT_COUNT);
-            System.arraycopy(refreshedPolicies, 0, policies, 0, SLOT_COUNT);
+            System.arraycopy(refreshed, 0, slots, 0, slots.length);
+            System.arraycopy(refreshedPolicies, 0, policies, 0, policies.length);
             configuredSlots.clear();
             configuredSlots.set(0, index);
             if (changed) {
@@ -281,7 +298,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
 
     @Override
     public void setSlotConfig(int index, ItemStack config) {
-        if (index < 0 || index >= SLOT_COUNT || processingRecipe) return;
+        if (index < 0 || index >= slots.length || processingRecipe) return;
         if (!assignSlotConfig(index, config)) return;
         configureWatchers();
         policyChanged();
@@ -332,7 +349,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
 
     @Override
     public void updateInformationSlot(int index) throws GridAccessException {
-        if (index < 0 || index >= SLOT_COUNT || slots[index] == null) return;
+        if (index < 0 || index >= slots.length || slots[index] == null) return;
         Slot slot = slots[index];
         if (!isAllowedToWork()) {
             slot.resetExtracted();
@@ -357,16 +374,16 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
 
     @Override
     public int getSizeInventory() {
-        return SLOT_COUNT + 2;
+        return slots.length + 2;
     }
 
     @Override
     public ItemStack getStackInSlot(int index) {
         if (index < 0 || index >= getSizeInventory()) return null;
-        int offset = processingRecipe ? SLOT_COUNT : 0;
+        int offset = processingRecipe ? slots.length : 0;
         if (index == getCircuitSlot() + offset) return mInventory[getCircuitSlot()];
         if (index == getManualSlot() + offset) return mInventory[getManualSlot()];
-        if (!processingRecipe || !isAllowedToWork() || index >= SLOT_COUNT) return null;
+        if (!processingRecipe || !isAllowedToWork() || index >= slots.length) return null;
         return slots[index] == null ? null : slots[index].extracted;
     }
 
@@ -375,8 +392,8 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     public ItemStack decrStackSize(int index, int amount) {
         if (amount <= 0) return null;
         if (!processingRecipe) return index >= 0 && index < 2 ? super.decrStackSize(index, amount) : null;
-        if (index >= SLOT_COUNT && index < SLOT_COUNT + 2) {
-            int physical = index - SLOT_COUNT;
+        if (index >= slots.length && index < getSizeInventory()) {
+            int physical = index - slots.length;
             ItemStack stack = mInventory[physical];
             if (stack == null) return null;
             ItemStack taken = stack.splitStack(Math.min(amount, stack.stackSize));
@@ -468,7 +485,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound tag = list.getCompoundTagAt(i);
             int index = tag.getInteger("index");
-            if (index < 0 || index >= SLOT_COUNT) continue;
+            if (index < 0 || index >= slots.length) continue;
             ItemStack item = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("item"));
             if (item == null) continue;
             if (!assignSlotConfig(index, item) && (slots[index] == null || !matchesMark(slots[index].config, item)))
@@ -559,9 +576,9 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     public String[] getDescription() {
         return new String[] {
             // #tr gtnr.super_storage_bus.slots
-            // # Supplies up to 900 marked items from ME; requires power and one channel
-            // # zh_CN 从 ME 提供最多 900 种标记物品；需要供电和一个频道
-            StatCollector.translateToLocal("gtnr.super_storage_bus.slots"),
+            // # Supplies up to %s marked items from ME; requires power and one channel
+            // # zh_CN 从 ME 提供最多 %s 种标记物品；需要供电和一个频道
+            StatCollector.translateToLocalFormatted("gtnr.super_storage_bus.slots", getStorageSlotCount()),
             // #tr gtnr.super_storage_bus.reserve
             // # Only stock above each marked item's reserve is available. Set the reserve to 0 to disable it.
             // # zh_CN 每种标记物品只提供超出保留量的库存，保留量填 0 时关闭。

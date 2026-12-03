@@ -11,6 +11,7 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.common.me.request.FluidCraftingRequests;
+import com.xyp.gtneverreset.common.me.stockio.StockingSlotMigration;
 
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
@@ -22,6 +23,7 @@ import gregtech.api.metatileentity.MetaTileEntity;
 
 public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatch {
 
+    private static final int REQUESTABLE_SLOT_COUNT = 48;
     private static final String REQUEST_TARGETS_TAG = "fluidRequestTargets";
     private final Map<Integer, Long> requestTargets = new HashMap<>();
     private final Map<Integer, Integer> requestAmounts = new HashMap<>();
@@ -30,11 +32,11 @@ public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatc
     private IActionHost requestHost;
 
     public SuperRequestableMEInputHatch(int id, String name, String regionalName) {
-        super(id, name, regionalName);
+        super(id, name, regionalName, REQUESTABLE_SLOT_COUNT);
     }
 
     private SuperRequestableMEInputHatch(String name, int tier, String[] description, ITexture[][][] textures) {
-        super(name, tier, description, textures);
+        super(name, tier, description, textures, REQUESTABLE_SLOT_COUNT);
     }
 
     @Override
@@ -94,7 +96,7 @@ public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatc
             || processingRecipe
             || isAutoPullFluidList()
             || index < 0
-            || index >= SLOT_COUNT
+            || index >= slots.length
             || slots[index] == null) return;
         long previousTarget = getRequestTarget(index);
         if (target == previousTarget && requestAmount == getRequestAmount(index)) return;
@@ -111,7 +113,7 @@ public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatc
 
     @Override
     public void setSlotConfig(int index, FluidStack config) {
-        if (index < 0 || index >= SLOT_COUNT) return;
+        if (index < 0 || index >= slots.length) return;
         Slot previous = slots[index];
         super.setSlotConfig(index, config);
         if (previous == slots[index]) return;
@@ -154,9 +156,10 @@ public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatc
 
     @Override
     public void loadNBTData(NBTTagCompound tag) {
+        NBTTagCompound settings = fitLegacySlots(tag);
         clearRequestSettings();
-        super.loadNBTData(tag);
-        readTargets(tag);
+        super.loadNBTData(settings);
+        readTargets(settings);
     }
 
     @Override
@@ -168,10 +171,21 @@ public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatc
 
     @Override
     public boolean pasteCopiedData(EntityPlayer player, NBTTagCompound tag) {
-        if (!super.pasteCopiedData(player, tag)) return false;
+        NBTTagCompound settings = fitLegacySlots(tag);
+        if (!super.pasteCopiedData(player, settings)) return false;
         clearRequestSettings();
-        readTargets(tag);
+        readTargets(settings);
         return true;
+    }
+
+    private static NBTTagCompound fitLegacySlots(NBTTagCompound tag) {
+        return StockingSlotMigration.fit(
+            tag,
+            SuperAdvancedMEInputHatch.SLOT_COUNT,
+            REQUESTABLE_SLOT_COUNT,
+            REQUEST_TARGETS_TAG,
+            "slot",
+            entry -> FluidStack.loadFluidStackFromNBT(entry.getCompoundTag("fluid")) != null);
     }
 
     private void connectRequests(IGregTechTileEntity tile) {
@@ -238,7 +252,7 @@ public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatc
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
             int index = entry.getInteger("slot");
-            if (index < 0 || index >= SLOT_COUNT || slots[index] == null) continue;
+            if (index < 0 || index >= slots.length || slots[index] == null) continue;
             long target = entry.getLong("amount");
             int requestAmount = entry.getInteger("requestAmount");
             if (target > 0) requestTargets.put(index, target);

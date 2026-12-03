@@ -68,6 +68,11 @@ localContract('checkFluidCraftingRequestStress',
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
+localContract('checkStockingSlotMigration',
+    'com.xyp.gtneverreset.common.me.stockio.StockingSlotMigrationContracts') {
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
 localContract('checkVaultStorageTransfer',
     'com.xyp.gtneverreset.common.me.vault.VaultStorageTransferContracts') {
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
