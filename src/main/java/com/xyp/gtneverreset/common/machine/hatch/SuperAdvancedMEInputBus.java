@@ -23,6 +23,7 @@ import net.minecraftforge.oredict.OreDictionary;
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.xyp.gtneverreset.common.gui.modularui.hatch.SuperAdvancedMEInputBusGui;
 
@@ -66,6 +67,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     public static final int MAX_FILTER_LENGTH = 512;
     private static final String DATA_IDENTIFIER = "superAdvancedStockingBus";
     private static final String INDEPENDENT_POLICIES_TAG = "independentItemPolicies";
+    private static final String CATALYSTS_TAG = "inputCatalysts";
     protected final Slot[] slots;
     private final ItemPolicy[] policies;
     private final BitSet configuredSlots = new BitSet();
@@ -76,6 +78,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     private boolean validOreFilter = true;
     private final Map<Integer, Boolean> oreMatches = new HashMap<>();
     private IStackWatcher watcher;
+    private final MEInputCatalystInventory catalystInventory = new MEInputCatalystInventory(this::catalystsChanged);
 
     public SuperAdvancedMEInputBus(int id, String name, String regionalName) {
         this(id, name, regionalName, SLOT_COUNT);
@@ -101,6 +104,16 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     @Override
     public MetaTileEntity newMetaEntity(IGregTechTileEntity tile) {
         return new SuperAdvancedMEInputBus(mName, mTier, mDescriptionArray, mTextures);
+    }
+
+    @Override
+    public void onBlockDestroyed() {
+        super.onBlockDestroyed();
+        catalystInventory.drop(getBaseMetaTileEntity());
+    }
+
+    public ItemStackHandler getCatalystInventory() {
+        return catalystInventory;
     }
 
     public Slot[] getStorageSlots() {
@@ -169,6 +182,12 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
             getBaseMetaTileEntity().markDirty();
             scheduleRecipeCheck(RecipeCheckReason.THROTTLED);
         }
+    }
+
+    private void catalystsChanged() {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile != null && tile.isServerSide() && tile.getWorld() != null) tile.enableTicking();
+        policyChanged();
     }
 
     public void setItemReserve(int index, long reserve) {
@@ -374,7 +393,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
 
     @Override
     public int getSizeInventory() {
-        return slots.length + 2;
+        return slots.length + 1 + MEInputCatalystInventory.SLOT_COUNT;
     }
 
     @Override
@@ -382,22 +401,22 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         if (index < 0 || index >= getSizeInventory()) return null;
         int offset = processingRecipe ? slots.length : 0;
         if (index == getCircuitSlot() + offset) return mInventory[getCircuitSlot()];
-        if (index == getManualSlot() + offset) return mInventory[getManualSlot()];
-        if (!processingRecipe || !isAllowedToWork() || index >= slots.length) return null;
+        if (!processingRecipe) return null;
+        if (index > slots.length) return catalystInventory.recipeStack(index - slots.length - 1);
+        if (index >= slots.length || !isAllowedToWork()) return null;
         return slots[index] == null ? null : slots[index].extracted;
     }
 
     /** Recipe helpers may consume through inventory APIs instead of mutating the shared snapshot. */
     @Override
     public ItemStack decrStackSize(int index, int amount) {
-        if (amount <= 0) return null;
-        if (!processingRecipe) return index >= 0 && index < 2 ? super.decrStackSize(index, amount) : null;
-        if (index >= slots.length && index < getSizeInventory()) {
-            int physical = index - slots.length;
-            ItemStack stack = mInventory[physical];
+        if (amount <= 0 || index > slots.length) return null;
+        if (!processingRecipe) return index == getCircuitSlot() ? super.decrStackSize(index, amount) : null;
+        if (index == slots.length + getCircuitSlot()) {
+            ItemStack stack = mInventory[getCircuitSlot()];
             if (stack == null) return null;
             ItemStack taken = stack.splitStack(Math.min(amount, stack.stackSize));
-            if (stack.stackSize == 0) mInventory[physical] = null;
+            if (stack.stackSize == 0) mInventory[getCircuitSlot()] = null;
             return taken;
         }
         ItemStack stack = getStackInSlot(index);
@@ -405,6 +424,21 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         int taken = Math.min(amount, stack.stackSize);
         stack.stackSize -= taken;
         return GTUtility.copyAmountUnsafe(taken, stack);
+    }
+
+    @Override
+    public boolean isValidSlot(int index) {
+        return false;
+    }
+
+    @Override
+    public boolean allowPutStack(IGregTechTileEntity tile, int index, ForgeDirection side, ItemStack stack) {
+        return false;
+    }
+
+    @Override
+    public boolean allowPullStack(IGregTechTileEntity tile, int index, ForgeDirection side, ItemStack stack) {
+        return false;
     }
 
     @Override
@@ -502,6 +536,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         tag.setBoolean("superAutoPull", autoPull);
         tag.setInteger("superRefreshTime", refreshTime);
         tag.setString("oreFilter", oreFilter);
+        tag.setTag(CATALYSTS_TAG, catalystInventory.serializeNBT());
     }
 
     @Override
@@ -513,6 +548,11 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         refreshTime = tag.hasKey("superRefreshTime") ? Math.max(1, tag.getInteger("superRefreshTime")) : 100;
         compileOreFilter(tag.getString("oreFilter"));
         readConfiguration(tag);
+        catalystInventory.load(tag.getCompoundTag(CATALYSTS_TAG));
+        if (!tag.hasKey(CATALYSTS_TAG, 10) && mInventory[getManualSlot()] != null) {
+            catalystInventory.setStackInSlot(0, mInventory[getManualSlot()]);
+        }
+        mInventory[getManualSlot()] = null;
     }
 
     @Override
@@ -702,15 +742,17 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         }
     }
 
-    private void configureWatchers() {
-        if (this.watcher != null) {
-            this.watcher.clear();
-            if (MachineStats.machines.useStackWatcher) {
-                for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
-                    watcher.add(AEItemStack.create(slots[i].config));
-                }
-            }
+    protected void configureWatchers() {
+        if (watcher != null) {
+            watcher.clear();
+            if (MachineStats.machines.useStackWatcher) addWatchedStacks(watcher);
             scheduleRecipeCheck(RecipeCheckReason.THROTTLED);
+        }
+    }
+
+    protected void addWatchedStacks(IStackWatcher watcher) {
+        for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
+            watcher.add(AEItemStack.create(slots[i].config));
         }
     }
 

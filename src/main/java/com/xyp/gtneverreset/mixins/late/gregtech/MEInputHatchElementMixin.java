@@ -11,19 +11,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
+import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputAssembly;
 
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 
 @Mixin(targets = "gregtech.api.enums.HatchElement$3", remap = false)
-public abstract class PatternInputHatchElementMixin {
+public abstract class MEInputHatchElementMixin {
 
     @Inject(method = "mteClasses", at = @At("RETURN"), cancellable = true)
-    private void gtneverreset$includePatternInputs(
+    private void gtneverreset$includeMEInputs(
         CallbackInfoReturnable<List<? extends Class<? extends IMetaTileEntity>>> cir) {
         List<Class<? extends IMetaTileEntity>> classes = new ArrayList<>(cir.getReturnValue());
         classes.add(SuperMTEHatchCraftingInputME.class);
         classes.add(SuperMTEHatchCraftingInputSlave.class);
+        classes.add(SuperRequestableMEInputAssembly.class);
         cir.setReturnValue(Collections.unmodifiableList(classes));
     }
 

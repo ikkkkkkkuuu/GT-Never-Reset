@@ -115,6 +115,14 @@ public final class AssemblerRecipes {
         registerRequestableMEInputUpgrade(
             GTNRItemList.SuperAdvancedMEInputBus,
             GTNRItemList.SuperRequestableMEInputBus);
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTNRItemList.SuperRequestableMEInputBus.get(1),
+                GTNRItemList.SuperRequestableMEInputHatch.get(1))
+            .itemOutputs(GTNRItemList.SuperRequestableMEInputAssembly.get(1))
+            .duration(5 * SECONDS)
+            .eut(RECIPE_LV)
+            .addTo(assemblerRecipes);
     }
 
     private static void registerRequestableMEInputUpgrade(GTNRItemList input, GTNRItemList output) {

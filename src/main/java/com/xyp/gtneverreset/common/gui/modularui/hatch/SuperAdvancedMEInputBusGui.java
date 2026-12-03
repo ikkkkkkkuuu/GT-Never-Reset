@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 import com.cleanroommc.modularui.api.IPanelHandler;
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.utils.item.IItemHandlerModifiable;
@@ -28,6 +29,7 @@ import com.cleanroommc.modularui.value.sync.LongSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
@@ -85,7 +87,6 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
     @Override
     public void registerSyncValues(PanelSyncManager syncManager) {
         super.registerSyncValues(syncManager);
-        syncManager.registerSlotGroup("item_inv", 1);
 
         GenericListSyncHandler<Slot> slotSyncHandler = GenericListSyncHandler.<Slot>builder()
             .getter(() -> GTDataUtils.mapToList(slots, slot -> {
@@ -118,6 +119,10 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
 
     @Override
     protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
+        return super.createContentSection(panel, syncManager).child(createStorageControls(panel, syncManager));
+    }
+
+    IWidget createStorageControls(ModularPanel panel, PanelSyncManager syncManager) {
         syncManager.syncValue("selectedItem", selection);
         BooleanSyncValue isAutoPullSyncer = new BooleanSyncValue(
             machine::isAutoPullItemList,
@@ -209,7 +214,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
             .childPadding(4);
         content.child(mainRow);
         content.child(createOreFilter(syncManager, isAutoPullSyncer));
-        return super.createContentSection(panel, syncManager).child(content);
+        return content;
     }
 
     private Flow createOreFilter(PanelSyncManager sync, BooleanSyncValue autoPull) {
@@ -415,6 +420,12 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
     }
 
     @Override
+    protected Widget<?> makeLogoWidget() {
+        return GTGuiTextures.PICTURE_GODFORGE_LOGO.asWidget()
+            .size(SLOT_SIZE);
+    }
+
+    @Override
     protected Flow createBottomRightCornerFlow(ModularPanel panel, PanelSyncManager syncManager) {
         return Flow.row()
             .coverChildren()
@@ -422,17 +433,12 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
             .verticalCenter()
             .rightRel(0)
             .child(createCircuitSlot(syncManager))
-            .child(
-                new ItemSlot().slot(
-                    new ModularSlot(machine.inventoryHandler, machine.getManualSlot()).slotGroup("item_inv")
-                        .changeListener((stack, amountOnly, client, init) -> {
-                            if (!client) {
-                                baseMetaTileEntity.enableTicking();
-                                machine.onContentsChanged(machine.getManualSlot());
-                            }
-                        }))
-                    .addTooltipLine(IKey.lang("GT5U.machines.stocking_bus.manual_slot.tooltip.1")))
+            .child(MEInputCatalystGui.createButton(syncManager, machine.getCatalystInventory(), catalystGuiName()))
             .child(makeLogoWidget());
+    }
+
+    String catalystGuiName() {
+        return "itemInput";
     }
 
     @Override

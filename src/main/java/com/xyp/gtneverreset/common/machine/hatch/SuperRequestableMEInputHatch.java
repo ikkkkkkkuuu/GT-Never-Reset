@@ -21,7 +21,7 @@ import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 
-public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatch {
+public class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatch {
 
     private static final int REQUESTABLE_SLOT_COUNT = 48;
     private static final String REQUEST_TARGETS_TAG = "fluidRequestTargets";
@@ -35,7 +35,7 @@ public final class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatc
         super(id, name, regionalName, REQUESTABLE_SLOT_COUNT);
     }
 
-    private SuperRequestableMEInputHatch(String name, int tier, String[] description, ITexture[][][] textures) {
+    protected SuperRequestableMEInputHatch(String name, int tier, String[] description, ITexture[][][] textures) {
         super(name, tier, description, textures, REQUESTABLE_SLOT_COUNT);
     }
 

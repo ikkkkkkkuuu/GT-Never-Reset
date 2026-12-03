@@ -104,7 +104,9 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             mixins.add("gregtech.AutoStructureTooltipMixin");
             mixins.add("gregtech.MultiblockRecipeOutputDisplayMixin");
             mixins.add("gregtech.MachineStorageHarvestMixin");
-            mixins.add("gregtech.PatternInputHatchElementMixin");
+            mixins.add("gregtech.MEInputHatchElementMixin");
+            mixins.add("gregtech.MEInputAssemblyMultiblockMixin");
+            mixins.add("gregtech.MEInputCatalystsMixin");
             mixins.add("gregtech.PatternRecipeProcessingMixin");
             if (LateMixinsLoader.class.getResource("/gregtech/api/util/LongFluidStack.class") == null) {
                 mixins.add("gregtech.StockingHatchRecipeMixin");
