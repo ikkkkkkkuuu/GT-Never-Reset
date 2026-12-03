@@ -1586,6 +1586,7 @@ gtneverreset.projector.removal.unreadable=A machine's structure could not be rea
 gtneverreset.projector.removal.done=Projector removal finished. Removed %s blocks and skipped %s.
 gtneverreset.projector.build.missing=Missing materials. No blocks placed. Restock and press Generate again.
 gtneverreset.projector.build.missing_item=Missing %s × %s
+gtneverreset.projector.build.missing_fluid=Missing %s: %s mB
 gtneverreset.projector.build.busy=A generation request is already active or was just submitted.
 gtneverreset.projector.build.started=Checking the build site…
 gtneverreset.projector.build.cancelled=Generation cancelled. Kept %s placed blocks.

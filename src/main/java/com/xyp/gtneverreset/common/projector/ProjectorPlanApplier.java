@@ -126,7 +126,7 @@ public class ProjectorPlanApplier {
             }
         }
         if (cells.length == 0) Arrays.fill(bounds, 0);
-        ItemStackMap<Tally> totals = new ItemStackMap<>(false);
+        ItemStackMap<Tally> totals = new ItemStackMap<>(true);
         ProjectorStructure structure = new ProjectorStructure(simulation, cells.length);
         for (int i = 0; i < cells.length; i++) {
             int x = ProjectorPlan.unpackA(cells[i]), y = ProjectorPlan.unpackB(cells[i]),
@@ -140,16 +140,19 @@ public class ProjectorPlanApplier {
             if (slot != null && slot >= 0) structure.hatchFront[i] = (byte) simulation.outward(x, y, z)
                 .ordinal();
             Integer choice = element == null ? null : simulation.choiceOfElement.get(element);
+            var fluid = ProjectorFluids.fluidOf(block);
             ItemStack item = id > 0 ? ProjectorMachines.stackOf(id)
-                : block == Blocks.air ? null : simulation.itemOf(block, meta, x, y, z);
+                : fluid != null ? ProjectorBuildMaterials.fluidDisplay(fluid)
+                    : block == Blocks.air ? null : simulation.itemOf(block, meta, x, y, z);
             if (item != null) {
                 Tally tally = totals.computeIfAbsent(item, Tally::new);
                 tally.count++;
                 item = tally.stack;
             }
-            int shownMeta = id == 0 && element != null && block != Blocks.air && acceptsAnyMeta(element, x, y, z)
-                ? ProjectorStructure.ANY_META
-                : meta;
+            int shownMeta = id == 0 && element != null
+                && block != Blocks.air
+                && fluid == null
+                && acceptsAnyMeta(element, x, y, z) ? ProjectorStructure.ANY_META : meta;
             structure.set(
                 i,
                 relative[0],

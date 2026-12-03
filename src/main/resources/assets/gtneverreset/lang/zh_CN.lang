@@ -1586,6 +1586,7 @@ gtneverreset.projector.removal.unreadable=无法读取一台机器的实际结�
 gtneverreset.projector.removal.done=投影拆除结束，已拆除 %s 个方块，跳过 %s 个。
 gtneverreset.projector.build.missing=材料不足，本次未放置方块。补齐后再次点击生成。
 gtneverreset.projector.build.missing_item=缺少 %s × %s
+gtneverreset.projector.build.missing_fluid=缺少 %s（%s mB）
 gtneverreset.projector.build.busy=已有生成任务或刚提交过请求，请稍后再试。
 gtneverreset.projector.build.started=正在检查生成位置……
 gtneverreset.projector.build.cancelled=已取消生成，保留已放置的 %s 个方块。

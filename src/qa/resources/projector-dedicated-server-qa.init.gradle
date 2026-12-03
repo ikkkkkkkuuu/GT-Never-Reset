@@ -7,6 +7,10 @@ gradle.projectsEvaluated {
         fixtureClass = 'ProjectorConstructionActionChecks'
         fixtureDirectory = 'projector-construction-action-qa'
     }
+    if (root.providers.gradleProperty('projectorFluidGenerationChecks').isPresent()) {
+        fixtureClass = 'ProjectorFluidGenerationChecks'
+        fixtureDirectory = 'projector-fluid-generation-qa'
+    }
     if (root.providers.gradleProperty('projectorHatchFacingChecks').isPresent()) {
         fixtureClass = 'ProjectorHatchFacingChecks'
         fixtureDirectory = 'projector-hatch-facing-qa'

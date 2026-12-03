@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -64,6 +65,7 @@ public final class ProjectorConstructionActionChecks {
     private EntityPlayerMP player;
     private ProjectorPlan plan;
     private List<Cell> casings;
+    private final List<Long> placementOrder = new ArrayList<>(), removalOrder = new ArrayList<>();
     private Phase phase;
     private long started;
     private boolean deniedBreak;
@@ -160,6 +162,7 @@ public final class ProjectorConstructionActionChecks {
                     require(blockAt(obstruction) == Blocks.air, "undo did not remove the recorded casing");
                     require(matches(casings.get(0)), "undo removed a hand-placed casing");
                     require(blockAt(casings.get(2)) == Blocks.gold_block, "undo removed a changed block");
+                    requireReverseOrder(Set.of(pack(casings.get(2))));
                     place(casings.get(3));
                     setMode(GameType.SURVIVAL);
                     transition(Phase.DISMANTLING);
@@ -205,6 +208,7 @@ public final class ProjectorConstructionActionChecks {
                         int z = CoordinatePacker.unpackZ(packed);
                         require(world.isAirBlock(x, y, z), "formed dismantle left a real machine block");
                     }
+                    requireReverseOrder(Set.of());
                     startFallbackCheck();
                 }
                 case INCOMPLETE_DISMANTLING -> {
@@ -222,8 +226,17 @@ public final class ProjectorConstructionActionChecks {
     }
 
     @SubscribeEvent
-    public void denyOneBreak(BlockEvent.BreakEvent event) {
-        if (phase != Phase.DISMANTLING || event.getPlayer() != player) return;
+    public void observePlacement(BlockEvent.PlaceEvent event) {
+        if (event.player == player && (phase == Phase.BUILDING || phase == Phase.FORMING))
+            placementOrder.add(CoordinatePacker.pack(event.x, event.y, event.z));
+    }
+
+    @SubscribeEvent
+    public void observeRemoval(BlockEvent.BreakEvent event) {
+        if (event.getPlayer() != player) return;
+        if (phase == Phase.UNDOING || phase == Phase.FORMED_DISMANTLING)
+            removalOrder.add(CoordinatePacker.pack(event.x, event.y, event.z));
+        if (phase != Phase.DISMANTLING) return;
         Cell denied = casings.get(3);
         if (event.x == denied.x && event.y == denied.y && event.z == denied.z) {
             deniedBreak = true;
@@ -232,6 +245,8 @@ public final class ProjectorConstructionActionChecks {
     }
 
     private void startFormedCheck() {
+        placementOrder.clear();
+        removalOrder.clear();
         plan.x += 16;
         plan.overrides.clear();
         plan.facing = ExtendedFacing.of(ForgeDirection.NORTH);
@@ -371,6 +386,15 @@ public final class ProjectorConstructionActionChecks {
         ProjectorBuildLedger reloaded = new ProjectorBuildLedger(LEDGER_NAME);
         reloaded.readFromNBT(nbt);
         world.mapStorage.setData(LEDGER_NAME, reloaded);
+    }
+
+    private void requireReverseOrder(Set<Long> changed) {
+        List<Long> expected = new ArrayList<>(placementOrder);
+        expected.removeIf(changed::contains);
+        Collections.reverse(expected);
+        require(
+            !expected.isEmpty() && removalOrder.equals(expected),
+            phase + " did not reverse actual placement order");
     }
 
     private void action(Action action) {

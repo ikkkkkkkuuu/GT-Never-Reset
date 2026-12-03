@@ -5,11 +5,14 @@ import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidStack;
 
 import com.github.bsideup.jabel.Desugar;
 import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
 
 import appeng.api.AEApi;
+import appeng.api.config.Actionable;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionHost;
@@ -18,6 +21,7 @@ import appeng.api.networking.security.PlayerSource;
 import appeng.helpers.WirelessTerminalGuiObject;
 import appeng.tile.networking.TileWireless;
 import appeng.util.Platform;
+import appeng.util.item.AEFluidStack;
 
 final class ProjectorWirelessAccess {
 
@@ -63,5 +67,25 @@ final class ProjectorWirelessAccess {
     }
 
     @Desugar
-    record Link(WirelessTerminalGuiObject host, PlayerSource source) {}
+    record Link(WirelessTerminalGuiObject host, PlayerSource source) {
+
+        long extractFluid(Fluid fluid, long amount, boolean simulate) {
+            var storage = host.getFluidInventory();
+            if (storage == null) return 0;
+            var request = AEFluidStack.create(new FluidStack(fluid, 1))
+                .setStackSize(amount);
+            var extracted = simulate ? storage.extractItems(request, Actionable.SIMULATE, source)
+                : Platform.poweredExtraction(host, storage, request, source);
+            return extracted == null ? 0 : Math.max(0, Math.min(amount, extracted.getStackSize()));
+        }
+
+        long insertFluid(Fluid fluid, long amount) {
+            var storage = host.getFluidInventory();
+            if (storage == null) return amount;
+            var request = AEFluidStack.create(new FluidStack(fluid, 1))
+                .setStackSize(amount);
+            var rest = Platform.poweredInsert(host, storage, request, source);
+            return rest == null ? 0 : Math.max(0, Math.min(amount, rest.getStackSize()));
+        }
+    }
 }

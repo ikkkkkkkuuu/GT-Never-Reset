@@ -124,6 +124,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             mixins.add("gregtech.wireless.MixinWirelessHatchOwner");
         }
         if (loadedMods.contains(ModList.ModIds.STRUCTURE_LIB)) {
+            mixins.add("structurelib.ProjectorFluidSimulationMixin");
             mixins.add("structurelib.TooltipLazyStructureElementMixin");
         }
         if (loadedMods.contains(ModList.ModIds.APPLIED_ENERGISTICS_2)) {

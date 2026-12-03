@@ -18,6 +18,9 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidContainerRegistry;
+import net.minecraftforge.fluids.IFluidBlock;
 import net.minecraftforge.fluids.IFluidHandler;
 
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
@@ -43,6 +46,16 @@ public final class ProjectorBlockRemoval {
 
     static Result remove(EntityPlayerMP player, int x, int y, int z, boolean protectBlockEntity, ItemStack expectedDrop,
         Consumer<ItemStack> drops) {
+        return remove(player, x, y, z, protectBlockEntity, expectedDrop, drops, false);
+    }
+
+    static Result removeProjected(EntityPlayerMP player, int x, int y, int z, ItemStack expectedDrop,
+        Consumer<ItemStack> drops) {
+        return remove(player, x, y, z, false, expectedDrop, drops, true);
+    }
+
+    private static Result remove(EntityPlayerMP player, int x, int y, int z, boolean protectBlockEntity,
+        ItemStack expectedDrop, Consumer<ItemStack> drops, boolean projected) {
         World world = player.worldObj;
         if (y < 0 || y >= world.getHeight()
             || !world.getChunkProvider()
@@ -50,8 +63,10 @@ public final class ProjectorBlockRemoval {
             return Result.FAILED;
         Block block = world.getBlock(x, y, z);
         if (block.isAir(world, x, y, z)) return Result.FAILED;
-        if (!breakable(world, block, x, y, z) || protectBlockEntity && protectedTile(world.getTileEntity(x, y, z)))
-            return Result.OCCUPIED;
+        Fluid fluid = projected ? ProjectorFluids.fluidOf(block) : null;
+        boolean fluidSource = fluid != null && isFluidSource(world, block, x, y, z);
+        if ((fluid != null ? !fluidSource : !breakable(world, block, x, y, z))
+            || protectBlockEntity && protectedTile(world.getTileEntity(x, y, z))) return Result.OCCUPIED;
         if (!canEdit(player, x, y, z, player.getCurrentEquippedItem())
             || ForgeHooks.onBlockBreakEvent(world, player.theItemInWorldManager.getGameType(), player, x, y, z)
                 .isCanceled())
@@ -63,13 +78,14 @@ public final class ProjectorBlockRemoval {
             && world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile ? tile : null;
         var controller = machine == null ? null : machine.getMetaTileEntity();
         int machineId = machine == null ? -1 : machine.getMetaTileID();
-        List<ItemStack> harvested = creative ? List.of()
+        List<ItemStack> harvested = creative || fluidSource ? List.of()
             : expectedDrop != null && !block.hasTileEntity(meta) ? List.of(expectedDrop.copy())
                 : block.getDrops(world, x, y, z, meta, 0);
         AxisAlignedBB area = AxisAlignedBB.getBoundingBox(x - 0.5, y - 0.5, z - 0.5, x + 1.5, y + 1.5, z + 1.5);
         Set<EntityItem> existing = new HashSet<>();
         for (Object entry : world.getEntitiesWithinAABB(EntityItem.class, area)) existing.add((EntityItem) entry);
-        block.onBlockHarvested(world, x, y, z, meta, player);
+        // Projected fluid sources use fluid recovery instead of item harvesting.
+        if (!fluidSource) block.onBlockHarvested(world, x, y, z, meta, player);
         if (!block.removedByPlayer(world, player, x, y, z, false)) return Result.FAILED;
         // GT detaches the controller during removal. Add its recovery payload to the captured machine drop.
         if (controller instanceof QuantumComputer || controller instanceof SingularityDataHub) {
@@ -83,16 +99,34 @@ public final class ProjectorBlockRemoval {
                 break;
             }
         }
-        block.onBlockDestroyedByPlayer(world, x, y, z, meta);
+        if (!fluidSource) block.onBlockDestroyedByPlayer(world, x, y, z, meta);
         for (ItemStack stack : harvested) if (stack != null && stack.stackSize > 0) drops.accept(stack);
         for (Object entry : world.getEntitiesWithinAABB(EntityItem.class, area)) {
             EntityItem entity = (EntityItem) entry;
             if (entity.isDead || existing.contains(entity)) continue;
             ItemStack stack = entity.getEntityItem();
             entity.setDead();
-            if (stack != null && stack.stackSize > 0) drops.accept(stack);
+            if (!fluidSource && stack != null && stack.stackSize > 0) drops.accept(stack);
         }
         return Result.REMOVED;
+    }
+
+    static Fluid sourceFluid(World world, int x, int y, int z) {
+        Block block = world.getBlock(x, y, z);
+        Fluid fluid = ProjectorFluids.fluidOf(block);
+        return fluid != null && isFluidSource(world, block, x, y, z) ? fluid : null;
+    }
+
+    static boolean canRemoveProjected(World world, Block block, int x, int y, int z) {
+        return ProjectorFluids.fluidOf(block) == null ? breakable(world, block, x, y, z)
+            : isFluidSource(world, world.getBlock(x, y, z), x, y, z);
+    }
+
+    private static boolean isFluidSource(World world, Block block, int x, int y, int z) {
+        if (!(block instanceof IFluidBlock fluid)) return world.getBlockMetadata(x, y, z) == 0;
+        if (!fluid.canDrain(world, x, y, z)) return false;
+        var drained = fluid.drain(world, x, y, z, false);
+        return drained != null && drained.amount >= FluidContainerRegistry.BUCKET_VOLUME;
     }
 
     private static boolean breakable(World world, Block block, int x, int y, int z) {

@@ -8,6 +8,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.tileentity.TileEntity;
@@ -28,6 +29,8 @@ import net.minecraft.world.storage.IPlayerFileData;
 import net.minecraft.world.storage.ISaveHandler;
 import net.minecraft.world.storage.WorldInfo;
 
+import com.gtnewhorizon.structurelib.structure.IStructureElement;
+
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
@@ -44,6 +47,8 @@ public class ProjectorSimulationWorld extends World {
     public boolean outOfHeight;
     public final LongOpenHashSet positions = new LongOpenHashSet();
     private boolean changed;
+    private boolean probingFluid;
+    private long fluidProbePosition;
 
     public ProjectorSimulationWorld() {
         super(new EmptySaveHandler(), "GTNRProjectorSimulation", SETTINGS, new WorldProviderSurface(), new Profiler());
@@ -60,6 +65,24 @@ public class ProjectorSimulationWorld extends World {
         return result;
     }
 
+    public boolean tryPlaceFluid(IStructureElement<Object> element, Object machine, int x, int y, int z,
+        ItemStack trigger) {
+        if (!isAirBlock(x, y, z)) return false;
+        boolean placed = false;
+        probingFluid = true;
+        fluidProbePosition = ProjectorPlan.pack(x, y, z);
+        try {
+            placed = element.placeBlock(machine, this, x, y, z, trigger)
+                && ProjectorFluids.fluidOf(getBlock(x, y, z)) != null;
+            return placed;
+        } catch (RuntimeException unsupportedPlacement) {
+            return false;
+        } finally {
+            probingFluid = false;
+            if (!placed && !isAirBlock(x, y, z)) setBlock(x, y, z, Blocks.air, 0, 2);
+        }
+    }
+
     @Override
     public boolean blockExists(int x, int y, int z) {
         if (y >= 0 && y < 256) return true;
@@ -69,6 +92,9 @@ public class ProjectorSimulationWorld extends World {
 
     @Override
     public boolean setBlock(int x, int y, int z, Block block, int meta, int flags) {
+        if (probingFluid
+            && (ProjectorPlan.pack(x, y, z) != fluidProbePosition || ProjectorFluids.fluidOf(block) == null))
+            return false;
         if (y < 0 || y >= 256) {
             outOfHeight = true;
             return false;
@@ -86,6 +112,7 @@ public class ProjectorSimulationWorld extends World {
 
     @Override
     public boolean setBlockMetadataWithNotify(int x, int y, int z, int meta, int flags) {
+        if (probingFluid && ProjectorPlan.pack(x, y, z) != fluidProbePosition) return false;
         boolean result = super.setBlockMetadataWithNotify(x, y, z, meta, flags);
         if (result) changed = true;
         return result;

@@ -87,7 +87,8 @@ final class ProjectorStructureCapture {
                 z = CoordinatePacker.unpackZ(position);
             if (!ProjectorBuildSite.loaded(world, x, y, z)) return null;
             Block block = world.getBlock(x, y, z);
-            if (block.isAir(world, x, y, z) || block.isReplaceable(world, x, y, z)) continue;
+            if (block.isAir(world, x, y, z)
+                || block.isReplaceable(world, x, y, z) && ProjectorFluids.fluidOf(block) == null) continue;
             // StructureLib announces the visit before it knows whether the element accepted the block.
             if (visit.element()
                 .check(machine, world, x, y, z)) blocks.add(position);
