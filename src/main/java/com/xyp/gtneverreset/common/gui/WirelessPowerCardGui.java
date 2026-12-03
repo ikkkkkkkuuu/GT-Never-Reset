@@ -17,6 +17,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -37,27 +38,29 @@ import com.xyp.gtneverreset.common.wireless.WirelessChannelManager.Address;
 import com.xyp.gtneverreset.common.wireless.WirelessHatchOwner;
 import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData;
 import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData.Connection;
+import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData.SourceAccess;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import galacticgreg.api.enums.DimensionDef;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
-import gregtech.common.misc.WirelessNetworkManager;
 
 public final class WirelessPowerCardGui {
 
     public static final int MIN_ROWS = 5, MAX_ROWS = 9;
     public static final int SOURCES = 1, DEVICES = 2, PREVIOUS = 3, NEXT = 4, AUTO = 5, SELECT = 6, PAUSE = 7,
         REMOVE = 8, REFRESH = 9, RESIZE = 10, FILTER = 11, TELEPORT = 12, HIGHLIGHT = 13, OPEN = 14, CLOSE = 15,
-        STATE = 16, DIMENSION = 17, MERGE_TYPES = 18, EXPAND_TYPE = 19, SCROLL_TO = 20, SCROLL_BY = 21;
+        STATE = 16, DIMENSION = 17, MERGE_TYPES = 18, EXPAND_TYPE = 19, SCROLL_TO = 20, SCROLL_BY = 21,
+        APPROVE_REQUEST = 22, DECLINE_REQUEST = 23, REVOKE_ACCESS = 24;
 
     public enum PowerState {
         ALL,
         CONNECTED,
         OFFLINE,
         NO_POWER,
-        PAUSED
+        PAUSED,
+        UNAUTHORIZED
     }
 
     private WirelessPowerCardGui() {}
@@ -130,18 +133,23 @@ public final class WirelessPowerCardGui {
             scrollDirty = false;
             var player = data.getPlayer();
             ItemStack card = container.card();
-            saved.remember(player.getUniqueID(), player.getCommandSenderName());
+            UUID owner = player.getUniqueID();
+            saved.remember(owner, player.getCommandSenderName());
             UUID selected = WirelessPowerCard.source(card, player, true);
+            boolean authorized = saved.canUseSource(owner, selected);
+            var requests = saved.pendingRequests(owner);
             NBTTagCompound next = new NBTTagCompound();
             next.setBoolean("sources", sources);
             next.setBoolean("auto", WirelessPowerCard.automatic(card));
             next.setString("selected", selected.toString());
             next.setString("sourceName", saved.name(selected));
+            next.setBoolean("sourceAuthorized", authorized);
             next.setString(
                 "balance",
-                WirelessNetworkManager.getUserEU(selected)
-                    .toString());
-            List<UUID> networks = sources ? saved.sources() : List.of();
+                authorized ? WirelessPowerSavedData.balance(selected)
+                    .toString() : "");
+            next.setInteger("requestCount", requests.size());
+            List<SourceRow> networks = sources ? sourceRows(saved, owner, selected, requests) : List.of();
             List<DeviceRow> devices = sources ? List.of() : deviceRows(saved);
             if (!detail.isEmpty()) {
                 DeviceRow group = devices.stream()
@@ -176,25 +184,30 @@ public final class WirelessPowerCardGui {
             next.setString("filter", filter);
             NBTTagList rows = new NBTTagList();
             for (int i = offset; i < Math.min(total, offset + count); i++) {
-                NBTTagCompound row;
-                if (sources) {
-                    UUID id = networks.get(i);
-                    row = new NBTTagCompound();
-                    row.setString("id", id.toString());
-                    row.setString("name", saved.name(id));
-                    row.setString(
-                        "balance",
-                        WirelessNetworkManager.getUserEU(id)
-                            .toString());
-                } else {
-                    row = devices.get(i)
-                        .write(saved);
-                }
-                rows.appendTag(row);
+                rows.appendTag(
+                    sources ? networks.get(i)
+                        .write(saved, owner, selected)
+                        : devices.get(i)
+                            .write(saved));
             }
             next.setTag("rows", rows);
             display = next;
             syncToClient(0, buffer -> buffer.writeNBTTagCompoundToBuffer(next));
+        }
+
+        private List<SourceRow> sourceRows(WirelessPowerSavedData saved, UUID owner, UUID selected,
+            List<UUID> requests) {
+            List<SourceRow> rows = new ArrayList<>();
+            for (UUID requester : requests) rows.add(new SourceRow(requester, "request"));
+            UUID team = WirelessPowerSavedData.teamSource(owner);
+            rows.add(new SourceRow(team, "source"));
+            List<UUID> networks = saved.sources();
+            for (UUID source : networks) {
+                if (!source.equals(team)) rows.add(new SourceRow(source, "source"));
+            }
+            if (!selected.equals(team) && !networks.contains(selected)) rows.add(new SourceRow(selected, "source"));
+            for (UUID user : saved.approvedUsers(owner)) rows.add(new SourceRow(user, "grant"));
+            return rows;
         }
 
         private List<DeviceRow> overview(List<DeviceRow> devices, WirelessPowerSavedData saved, NBTTagCompound next) {
@@ -221,7 +234,7 @@ public final class WirelessPowerCardGui {
             List<DeviceRow> matches = new ArrayList<>();
             String query = filter.toLowerCase(Locale.ROOT);
             for (DeviceRow row : devices) {
-                PowerState status = row.status();
+                PowerState status = row.status(saved);
                 overall[status.ordinal()]++;
                 if (dimension != null && row.dimension() != dimension || !query.isEmpty() && !row.matches(query, saved))
                     continue;
@@ -302,13 +315,14 @@ public final class WirelessPowerCardGui {
 
         @Override
         public void readOnServer(int action, PacketBuffer buffer) throws IOException {
-            if (action < SOURCES || action > SCROLL_BY) return;
+            if (action < SOURCES || action > REVOKE_ACCESS) return;
             String target = buffer.readStringFromBuffer(64);
             ServerThreadUtil.addScheduledTask(() -> {
                 if (!isValid() || !hasCard() || data.getPlayer().openContainer != container) return;
                 ItemStack card = container.card();
+                boolean sourceAction = action == SELECT || action >= APPROVE_REQUEST;
                 long now = data.getPlayer().worldObj.getTotalWorldTime();
-                if (action != RESIZE && action != FILTER && action < STATE) {
+                if (sourceAction || action < STATE && action != RESIZE && action != FILTER) {
                     if (lastAction == now) return;
                     lastAction = now;
                 }
@@ -325,11 +339,18 @@ public final class WirelessPowerCardGui {
                     } catch (NumberFormatException ignored) {}
                     return;
                 }
-                if (action >= STATE && (sources || !detail.isEmpty())) return;
                 WirelessPowerSavedData saved = WirelessPowerSavedData.get();
                 if (saved == null) return;
+                if (sourceAction) {
+                    if (sources) {
+                        handleSourceAction(saved, card, action, target);
+                        update();
+                    }
+                    return;
+                }
+                if (action >= STATE && (sources || !detail.isEmpty())) return;
                 UUID id = null;
-                if (action >= SELECT && action <= REMOVE || action == TELEPORT || action == HIGHLIGHT) {
+                if (action == PAUSE || action == REMOVE || action == TELEPORT || action == HIGHLIGHT) {
                     try {
                         id = UUID.fromString(target);
                     } catch (IllegalArgumentException invalid) {
@@ -350,11 +371,6 @@ public final class WirelessPowerCardGui {
                     case PREVIOUS -> offset = Math.max(0, offset - visibleRows);
                     case NEXT -> offset = Math.min(display.getInteger("maxScroll"), offset + visibleRows);
                     case AUTO -> WirelessPowerCard.toggleAutomatic(card, data.getPlayer());
-                    case SELECT -> {
-                        WirelessPowerCard.selectSource(card, data.getPlayer(), id);
-                        sources = false;
-                        offset = 0;
-                    }
                     case PAUSE -> saved.toggle(
                         id,
                         data.getPlayer()
@@ -466,6 +482,77 @@ public final class WirelessPowerCardGui {
             });
         }
 
+        private void handleSourceAction(WirelessPowerSavedData saved, ItemStack card, int action, String target) {
+            String type = switch (action) {
+                case SELECT -> "source";
+                case APPROVE_REQUEST, DECLINE_REQUEST -> "request";
+                case REVOKE_ACCESS -> "grant";
+                default -> throw new IllegalArgumentException("Invalid source action");
+            };
+            UUID id = null;
+            NBTTagList rows = display.getTagList("rows", 10);
+            for (int i = 0; i < rows.tagCount(); i++) {
+                NBTTagCompound row = rows.getCompoundTagAt(i);
+                if (type.equals(row.getString("type")) && target.equals(row.getString("id"))) {
+                    id = WirelessPowerSavedData.uuid(row, "id");
+                    break;
+                }
+            }
+            if (id == null) return;
+            var player = data.getPlayer();
+            UUID owner = player.getUniqueID();
+            String name = player.getCommandSenderName();
+            switch (action) {
+                case SELECT -> {
+                    if (WirelessPowerCard.selectSource(card, player, id)) {
+                        sources = false;
+                        offset = 0;
+                    } else if (saved.requestAccess(owner, id)) {
+                        // #tr gtnr.power.card.source_request_received
+                        // # %s requested access to your power network. Open the wireless power card to respond.
+                        // # zh_CN %s 申请接入你的无线电网。请打开无线电网卡处理。
+                        notifyPlayer(id, "gtnr.power.card.source_request_received", name);
+                    }
+                }
+                case APPROVE_REQUEST -> {
+                    if (saved.respondToRequest(owner, id, true)) {
+                        // #tr gtnr.power.card.source_request_approved
+                        // # %s approved your request. You can now select their power source on your card.
+                        // # zh_CN %s 已同意你的申请。现在可以在无线电网卡里选择对方的供电源。
+                        notifyPlayer(id, "gtnr.power.card.source_request_approved", name);
+                    }
+                }
+                case DECLINE_REQUEST -> {
+                    if (saved.respondToRequest(owner, id, false)) {
+                        // #tr gtnr.power.card.source_request_declined
+                        // # %s declined your request to access their power network.
+                        // # zh_CN %s 拒绝了你的无线电网接入申请。
+                        notifyPlayer(id, "gtnr.power.card.source_request_declined", name);
+                    }
+                }
+                case REVOKE_ACCESS -> {
+                    if (saved.revokeAccess(owner, id)) {
+                        // #tr gtnr.power.card.source_access_revoked
+                        // # %s revoked your access to their power network.
+                        // # zh_CN %s 已撤销你对其无线电网的使用授权。
+                        notifyPlayer(id, "gtnr.power.card.source_access_revoked", name);
+                    }
+                }
+                default -> {}
+            }
+        }
+
+        private static void notifyPlayer(UUID id, String key, String name) {
+            var server = MinecraftServer.getServer();
+            if (server == null) return;
+            for (Object entry : server.getConfigurationManager().playerEntityList) {
+                if (entry instanceof EntityPlayerMP player && id.equals(player.getUniqueID())) {
+                    player.addChatMessage(new ChatComponentTranslation(key, name));
+                    return;
+                }
+            }
+        }
+
         @Override
         @SideOnly(Side.CLIENT)
         public void readOnClient(int id, PacketBuffer buffer) throws IOException {
@@ -478,6 +565,28 @@ public final class WirelessPowerCardGui {
                     else com.xyp.gtneverreset.client.wireless.WirelessWorldHighlightRender
                         .show(net.minecraft.client.Minecraft.getMinecraft(), next.getTagList("positions", 10));
                 });
+        }
+
+        private record SourceRow(UUID id, String type) {
+
+            private NBTTagCompound write(WirelessPowerSavedData saved, UUID owner, UUID selected) {
+                var row = new NBTTagCompound();
+                row.setString("id", id.toString());
+                row.setString("name", saved.name(id));
+                row.setString("type", type);
+                if ("source".equals(type)) {
+                    SourceAccess access = saved.sourceAccess(owner, id);
+                    row.setString("access", access.name());
+                    row.setBoolean("self", id.equals(WirelessPowerSavedData.teamSource(owner)));
+                    row.setBoolean("selected", id.equals(selected));
+                    row.setString(
+                        "balance",
+                        access == SourceAccess.UNAVAILABLE ? ""
+                            : WirelessPowerSavedData.balance(id)
+                                .toString());
+                }
+                return row;
+            }
         }
 
         private static final class DeviceRow {
@@ -520,19 +629,24 @@ public final class WirelessPowerCardGui {
                 return members.get(0).dimension;
             }
 
-            private PowerState status() {
+            private PowerState status(WirelessPowerSavedData saved) {
                 if (status == null) {
                     online = 0;
                     paused = true;
                     ready = true;
+                    boolean authorized = true;
                     for (Connection member : members) {
                         if (member.loadedTile() != null) online++;
                         paused &= member.paused();
-                        ready &= WirelessNetworkManager.getUserEU(member.source)
+                        UUID source = member.powerSource();
+                        boolean allowed = saved.canUseSource(member.owner, source);
+                        authorized &= allowed;
+                        ready &= allowed && WirelessPowerSavedData.balance(source)
                             .signum() > 0;
                     }
                     status = paused ? PowerState.PAUSED
-                        : online == 0 ? PowerState.OFFLINE : !ready ? PowerState.NO_POWER : PowerState.CONNECTED;
+                        : !authorized ? PowerState.UNAUTHORIZED
+                            : online == 0 ? PowerState.OFFLINE : !ready ? PowerState.NO_POWER : PowerState.CONNECTED;
                 }
                 return status;
             }
@@ -547,7 +661,7 @@ public final class WirelessPowerCardGui {
                 return members.stream()
                     .anyMatch(
                         connection -> (connection.name + " "
-                            + saved.name(connection.source)
+                            + saved.name(connection.powerSource())
                             + " "
                             + searchPosition(connection.dimension, connection.x, connection.y, connection.z))
                                 .toLowerCase(Locale.ROOT)
@@ -579,7 +693,7 @@ public final class WirelessPowerCardGui {
                 row.setString("id", key());
                 row.setBoolean("group", controller != null);
                 row.setInteger("members", members.size());
-                row.setInteger("state", status().ordinal());
+                row.setInteger("state", status(saved).ordinal());
                 row.setInteger("online", online);
                 row.setBoolean("loaded", online > 0);
                 row.setBoolean("paused", paused);
@@ -592,7 +706,7 @@ public final class WirelessPowerCardGui {
                 BaseMetaTileEntity tile = first.loadedTile();
                 if (controller == null && tile != null && tile.getMetaTileEntity() instanceof MTEBasicMachine machine)
                     row.setLong("recipeEUt", machine.mMaxProgresstime > 0 ? Math.max(0, machine.mEUt) : 0);
-                row.setString("sourceName", saved.name(first.source));
+                row.setString("sourceName", saved.name(first.powerSource()));
                 if (controller != null) {
                     row.setInteger("metaId", controller.getMetaTileID());
                     row.setString(

@@ -91,10 +91,11 @@ public final class WirelessPowerCardPanel extends ModularPanel {
     private final Map<Integer, ItemStack> icons = new HashMap<>();
     private final ButtonWidget<?> back, refresh, sourceLink;
     private final ToggleButton automatic;
-    private final ButtonWidget<?>[] select = new ButtonWidget<?>[MAX_ROWS], sourceRows = new ButtonWidget<?>[MAX_ROWS],
-        remove = new ButtonWidget<?>[MAX_ROWS], teleport = new ButtonWidget<?>[MAX_ROWS],
-        copy = new ButtonWidget<?>[MAX_ROWS], highlight = new ButtonWidget<?>[MAX_ROWS],
-        deviceRows = new ButtonWidget<?>[MAX_ROWS];
+    private final ButtonWidget<?>[] select = new ButtonWidget<?>[MAX_ROWS], approve = new ButtonWidget<?>[MAX_ROWS],
+        decline = new ButtonWidget<?>[MAX_ROWS], revoke = new ButtonWidget<?>[MAX_ROWS],
+        sourceRows = new ButtonWidget<?>[MAX_ROWS], remove = new ButtonWidget<?>[MAX_ROWS],
+        teleport = new ButtonWidget<?>[MAX_ROWS], copy = new ButtonWidget<?>[MAX_ROWS],
+        highlight = new ButtonWidget<?>[MAX_ROWS], deviceRows = new ButtonWidget<?>[MAX_ROWS];
     private final ToggleButton[] power = new ToggleButton[MAX_ROWS];
     private final TextFieldWidget search;
     private String searchText = "";
@@ -130,7 +131,8 @@ public final class WirelessPowerCardPanel extends ModularPanel {
             () -> tr("gtnr.power.gui.refresh"),
             () -> session.request(REFRESH, ""),
             () -> true);
-        sourceLink = new ThemedButton<>().background(IDrawable.EMPTY)
+        sourceLink = new ThemedButton<>().name("sources")
+            .background(IDrawable.EMPTY)
             .hoverBackground(IDrawable.EMPTY)
             .onMousePressed(mouse -> {
                 if (mouse == 0) session.request(SOURCES, "");
@@ -142,7 +144,11 @@ public final class WirelessPowerCardPanel extends ModularPanel {
             // # Power source: %s
             // # zh_CN 供电源：%s
             tooltip.addLine(tr("gtnr.power.gui.selected", view().getString("sourceName")));
-            tooltip.addLine(view().getString("balance") + " EU");
+            tooltip.addLine(
+                view().getBoolean("sourceAuthorized") ? view().getString("balance") + " EU"
+                    : stateLabel(PowerState.UNAUTHORIZED));
+            int requests = view().getInteger("requestCount");
+            if (requests > 0) tooltip.addLine(requestsLabel(requests));
         })
             .tooltipAutoUpdate(true);
         child(sourceLink);
@@ -214,28 +220,48 @@ public final class WirelessPowerCardPanel extends ModularPanel {
         }
         for (int i = 0; i < MAX_ROWS; i++) {
             final int index = i;
-            // #tr gtnr.power.gui.select
-            // # Select
-            // # zh_CN 选择
-            // #tr gtnr.power.gui.selected_row
-            // # Selected
-            // # zh_CN 已选中
             select[i] = button(
-                () -> tr(selected(index) ? "gtnr.power.gui.selected_row" : "gtnr.power.gui.select"),
+                () -> sourceActionLabel(row(index)),
                 SELECT,
                 () -> row(index).getString("id"),
-                () -> !selected(index));
-            select[i].setEnabledIf(widget -> sources() && hasRow(index));
-            sourceRows[i] = new ThemedButton<>().background(IDrawable.EMPTY)
+                () -> canSelectSource(index)).name("source_" + i)
+                    .setEnabledIf(widget -> sourceRow(index, "source"));
+            // #tr gtnr.power.gui.source.approve
+            // # Approve
+            // # zh_CN 同意
+            approve[i] = sourceAction(
+                index,
+                APPROVE_REQUEST,
+                "source_approve_",
+                "request",
+                "gtnr.power.gui.source.approve");
+            // #tr gtnr.power.gui.source.decline
+            // # Deny
+            // # zh_CN 拒绝
+            decline[i] = sourceAction(
+                index,
+                DECLINE_REQUEST,
+                "source_decline_",
+                "request",
+                "gtnr.power.gui.source.decline");
+            // #tr gtnr.power.gui.source.revoke
+            // # Revoke
+            // # zh_CN 撤销授权
+            revoke[i] = sourceAction(index, REVOKE_ACCESS, "source_revoke_", "grant", "gtnr.power.gui.source.revoke");
+            sourceRows[i] = new ThemedButton<>().name("source_row_" + i)
+                .background(IDrawable.EMPTY)
                 .hoverBackground(IDrawable.EMPTY)
                 .onMousePressed(mouse -> {
-                    if (mouse == 0) session.request(SELECT, row(index).getString("id"));
+                    if (mouse == 0 && canSelectSource(index)) session.request(SELECT, row(index).getString("id"));
                     return true;
                 })
                 .setEnabledIf(widget -> sources() && hasRow(index));
             sourceRows[i].tooltipBuilder(tooltip -> {
-                tooltip.addLine(row(index).getString("name"));
-                tooltip.addLine(row(index).getString("balance") + " EU");
+                var row = row(index);
+                tooltip.addLine(row.getString("name"));
+                String description = sourceRowDescription(row, false);
+                if (!description.isEmpty()) tooltip.addLine(description);
+                if (sourceRow(index, "source")) tooltip.addLine(sourceActionLabel(row));
             })
                 .tooltipAutoUpdate(true);
             child(sourceRows[i]);
@@ -303,7 +329,9 @@ public final class WirelessPowerCardPanel extends ModularPanel {
                 // # Wireless input (1s avg): %s EU/t
                 // # zh_CN 无线供电（近1秒平均）：%s EU/t
                 tooltip.addLine(tr("gtnr.power.gui.wireless_input", rate(row.getDouble("transfer"))));
-                if (!row.getBoolean("loaded")) {
+                if (row.getInteger("state") == PowerState.UNAUTHORIZED.ordinal()) {
+                    tooltip.addLine(stateLabel(PowerState.UNAUTHORIZED));
+                } else if (!row.getBoolean("loaded")) {
                     // #tr gtnr.power.gui.unloaded_hint
                     // # This chunk is not loaded. The connection is kept and resumes when the chunk loads.
                     // # zh_CN 目标区块未加载；保留连接，区块加载后自动恢复供电。
@@ -379,8 +407,14 @@ public final class WirelessPowerCardPanel extends ModularPanel {
             int y = rowTop() + i * ROW_HEIGHT;
             select[i].pos(rowRight() - 67, y + 2)
                 .size(64, 20);
+            approve[i].pos(rowRight() - 111, y + 2)
+                .size(52, 20);
+            decline[i].pos(rowRight() - 55, y + 2)
+                .size(52, 20);
+            revoke[i].pos(rowRight() - 67, y + 2)
+                .size(64, 20);
             sourceRows[i].pos(10, y)
-                .size(rowRight() - 85, ROW_HEIGHT);
+                .size(rowRight() - 124, ROW_HEIGHT);
             teleport[i].pos(rowRight() - 91, y + 4)
                 .size(16, 16);
             copy[i].pos(rowRight() - 73, y + 4)
@@ -540,13 +574,15 @@ public final class WirelessPowerCardPanel extends ModularPanel {
                 // # zh_CN 无线电网卡 · 电网源
                 text(tr("gtnr.power.gui.sources_title"), 10, 11, xSize - 20, text);
                 // #tr gtnr.power.gui.sources_hint
-                // # Select a player's avatar or press Select to use their wireless power network.
-                // # zh_CN 点击玩家头像或选择按钮，使用该玩家的无线电网。
+                // # Request approval before using another team's wireless power.
+                // # zh_CN 使用其他队伍的无线电网前，需要对方同意。
                 text(tr("gtnr.power.gui.sources_hint"), 10, 29, xSize - 20, text);
                 // #tr gtnr.power.gui.sources_auto_hint
-                // # Auto-connect uses the selected source; existing connections stay unchanged.
-                // # zh_CN 自动连接使用当前选中的源；已有连接保持不变。
+                // # Select an approved source for new connections.
+                // # zh_CN 获得授权后，可选择该电网供新设备接入。
                 text(tr("gtnr.power.gui.sources_auto_hint"), 10, 47, xSize - 20, text);
+                int requests = view().getInteger("requestCount");
+                if (requests > 0) text(requestsLabel(requests), 10, 65, xSize - 20, text);
             } else {
                 drawOverview(text);
             }
@@ -555,13 +591,17 @@ public final class WirelessPowerCardPanel extends ModularPanel {
             int hovered = isBelowMouse() && mouseX >= 9 && mouseX < rowRight() && mouseY >= 0 ? mouseY / ROW_HEIGHT
                 : -1;
             for (int i = 0; i < visibleRows && hasRow(i); i++)
-                drawRow(i, i == hovered || row(i).getBoolean("expanded") || sources() && selected(i));
+                drawRow(i, i == hovered || row(i).getBoolean("expanded") || sources() && selectedSource(row(i)));
             if (view().getInteger("total") == 0) {
+                // #tr gtnr.power.gui.source.empty
+                // # No power sources or requests to show.
+                // # zh_CN 暂无可显示的供电源或申请。
                 // #tr gtnr.power.gui.empty
                 // # No matching devices. Carry this card when placing GT receivers, or right-click existing ones.
                 // # zh_CN 暂无匹配的设备。携带卡片放置 GT 用电设备，或手持卡片右键已有设备。
+                String message = tr(sources() ? "gtnr.power.gui.source.empty" : "gtnr.power.gui.empty");
                 int y = rowTop() + 24;
-                for (String line : font.listFormattedStringToWidth(tr("gtnr.power.gui.empty"), xSize - 48)) {
+                for (String line : font.listFormattedStringToWidth(message, xSize - 48)) {
                     font.drawString(line, (xSize - font.getStringWidth(line)) / 2, y, text);
                     y += 12;
                 }
@@ -603,8 +643,17 @@ public final class WirelessPowerCardPanel extends ModularPanel {
         // #tr gtnr.power.gui.source_title
         // # Power source
         // # zh_CN 供电源
-        text(tr("gtnr.power.gui.source_title"), x, 23, width - 8, foreground);
-        text(compact(data.getString("balance")) + " EU", x, 44, width - 8, good);
+        String sourceTitle = tr("gtnr.power.gui.source_title");
+        int requests = data.getInteger("requestCount");
+        if (requests > 0) sourceTitle += " (" + requests + ")";
+        text(sourceTitle, x, 23, width - 8, foreground);
+        boolean authorized = data.getBoolean("sourceAuthorized");
+        text(
+            authorized ? compact(data.getString("balance")) + " EU" : stateLabel(PowerState.UNAUTHORIZED),
+            x,
+            44,
+            width - 8,
+            authorized ? good : warning);
         text(data.getString("sourceName"), x, 34, width - 8, secondary);
         x += width + 6;
         drawRect(x - 8, 22, x - 7, 50, line);
@@ -621,15 +670,17 @@ public final class WirelessPowerCardPanel extends ModularPanel {
         text(stateLabel(PowerState.PAUSED) + " " + overall[PowerState.PAUSED.ordinal()], x, 44, width - 8, secondary);
         x += width + 6;
         drawRect(x - 8, 22, x - 7, 50, line);
-        int offline = overall[PowerState.OFFLINE.ordinal()], empty = overall[PowerState.NO_POWER.ordinal()];
+        int offline = overall[PowerState.OFFLINE.ordinal()], empty = overall[PowerState.NO_POWER.ordinal()],
+            unauthorized = overall[PowerState.UNAUTHORIZED.ordinal()];
+        int unavailable = offline + empty + unauthorized;
         // #tr gtnr.power.gui.unavailable
         // # Unavailable
         // # zh_CN 供电异常
         drawStat(
             x,
             tr("gtnr.power.gui.unavailable"),
-            Integer.toString(offline + empty),
-            offline + empty,
+            Integer.toString(unavailable),
+            unavailable,
             total,
             warning,
             foreground,
@@ -637,7 +688,13 @@ public final class WirelessPowerCardPanel extends ModularPanel {
         // #tr gtnr.power.gui.unavailable_counts
         // # Offline %s · No power %s
         // # zh_CN 未加载 %s · 缺电 %s
-        text(tr("gtnr.power.gui.unavailable_counts", offline, empty), x, 44, width - 8, secondary);
+        text(
+            unauthorized > 0 ? stateLabel(PowerState.UNAUTHORIZED) + " " + unauthorized
+                : tr("gtnr.power.gui.unavailable_counts", offline, empty),
+            x,
+            44,
+            width - 8,
+            secondary);
     }
 
     private void drawStat(int x, String title, String value, int count, int total, int color, int foreground,
@@ -676,8 +733,9 @@ public final class WirelessPowerCardPanel extends ModularPanel {
             portraits.computeIfAbsent(row.getString("id"), key -> new Portrait(key, row.getString("name")))
                 .draw(12, y + 4, 16, 16);
             Platform.setupDrawFont();
-            text(row.getString("name"), 34, y + 2, rowRight() - 117, textColor);
-            text(compact(row.getString("balance")) + " EU", 34, y + 13, rowRight() - 117, secondary);
+            int width = rowRight() - (sourceRow(index, "request") ? 149 : 117);
+            text(row.getString("name"), 34, y + 2, width, textColor);
+            text(sourceRowDescription(row, true), 34, y + 13, width, secondary);
         } else {
             ItemStack icon = icon(row);
             int indent = row.getBoolean("indented") ? 12 : 0;
@@ -753,6 +811,10 @@ public final class WirelessPowerCardPanel extends ModularPanel {
             // # Paused
             // # zh_CN 已暂停
             case PAUSED -> tr("gtnr.power.gui.paused");
+            // #tr gtnr.power.gui.unauthorized
+            // # No access
+            // # zh_CN 未授权
+            case UNAUTHORIZED -> tr("gtnr.power.gui.unauthorized");
         };
     }
 
@@ -761,7 +823,8 @@ public final class WirelessPowerCardPanel extends ModularPanel {
             case ALL -> colors == null ? ColorUtils.guiTextColorGray.getColor() : colors.text();
             case CONNECTED -> colors == null ? ColorUtils.craftConfirmPercent50.getColor() : colors.good();
             case OFFLINE -> colors == null ? ColorUtils.craftConfirmPercent25.getColor() : colors.warning();
-            case NO_POWER, PAUSED -> colors == null ? ColorUtils.reshuffleStatusFailed.getColor() : colors.bad();
+            case NO_POWER, PAUSED, UNAUTHORIZED -> colors == null ? ColorUtils.reshuffleStatusFailed.getColor()
+                : colors.bad();
         };
     }
 
@@ -908,11 +971,74 @@ public final class WirelessPowerCardPanel extends ModularPanel {
             && row(index).getInteger("typeCount") == 0;
     }
 
-    private boolean selected(int index) {
-        return row(index).getString("id")
-            .equals(
-                session.display()
-                    .getString("selected"));
+    private boolean sourceRow(int index, String type) {
+        return sources() && hasRow(index) && type.equals(row(index).getString("type"));
+    }
+
+    private ButtonWidget<?> sourceAction(int index, int action, String name, String type, String key) {
+        return button(() -> tr(key), action, () -> row(index).getString("id"), () -> true).name(name + index)
+            .setEnabledIf(widget -> sourceRow(index, type));
+    }
+
+    private boolean canSelectSource(int index) {
+        if (!sourceRow(index, "source")) return false;
+        var entry = row(index);
+        String access = entry.getString("access");
+        return !selectedSource(entry) && ("AVAILABLE".equals(access) || "AUTHORIZED".equals(access));
+    }
+
+    private static boolean selectedSource(NBTTagCompound row) {
+        return "source".equals(row.getString("type")) && row.getBoolean("selected")
+            && "AUTHORIZED".equals(row.getString("access"));
+    }
+
+    private static String sourceActionLabel(NBTTagCompound row) {
+        // #tr gtnr.power.gui.selected_row
+        // # Selected
+        // # zh_CN 已选中
+        if (selectedSource(row)) return tr("gtnr.power.gui.selected_row");
+        return switch (row.getString("access")) {
+            // #tr gtnr.power.gui.select
+            // # Select
+            // # zh_CN 选择
+            case "AUTHORIZED" -> tr("gtnr.power.gui.select");
+            // #tr gtnr.power.gui.source.request
+            // # Request
+            // # zh_CN 申请
+            case "AVAILABLE" -> tr("gtnr.power.gui.source.request");
+            // #tr gtnr.power.gui.source.pending
+            // # Pending
+            // # zh_CN 等待同意
+            case "PENDING" -> tr("gtnr.power.gui.source.pending");
+            // #tr gtnr.power.gui.source.unavailable
+            // # Unavailable
+            // # zh_CN 不可用
+            default -> tr("gtnr.power.gui.source.unavailable");
+        };
+    }
+
+    private static String sourceRowDescription(NBTTagCompound row, boolean compactBalance) {
+        return switch (row.getString("type")) {
+            // #tr gtnr.power.gui.source.request_row
+            // # Requested access to your power network
+            // # zh_CN 申请接入你的电网
+            case "request" -> tr("gtnr.power.gui.source.request_row");
+            // #tr gtnr.power.gui.source.grant_row
+            // # Has access to your power network
+            // # zh_CN 已获准接入你的电网
+            case "grant" -> tr("gtnr.power.gui.source.grant_row");
+            default -> {
+                String balance = row.getString("balance");
+                yield balance.isEmpty() ? "" : (compactBalance ? compact(balance) : balance) + " EU";
+            }
+        };
+    }
+
+    private static String requestsLabel(int requests) {
+        // #tr gtnr.power.gui.source.requests
+        // # Pending requests: %s
+        // # zh_CN 待处理申请：%s
+        return tr("gtnr.power.gui.source.requests", requests);
     }
 
     private static String tr(String key, Object... args) {

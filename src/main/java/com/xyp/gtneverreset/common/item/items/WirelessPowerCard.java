@@ -35,7 +35,6 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.common.misc.WirelessNetworkManager;
-import gregtech.common.misc.spaceprojects.SpaceProjectManager;
 
 public final class WirelessPowerCard extends Item implements IBaubleExpanded, IGuiHolder<PlayerInventoryGuiData> {
 
@@ -79,7 +78,8 @@ public final class WirelessPowerCard extends Item implements IBaubleExpanded, IG
         var connection = saved == null ? null
             : saved.connection(((IWirelessPowerReceiver) tile).gtnr$powerConnection());
         if (connection != null && connection.owner.equals(player.getUniqueID())
-            && connection.source.equals(source)
+            && connection.powerSource()
+                .equals(source)
             && tile.isUseableByPlayer(player)
             && player.canPlayerEdit(x, y, z, side, stack)) {
             saved.remove(connection.id, player.getUniqueID());
@@ -87,6 +87,11 @@ public final class WirelessPowerCard extends Item implements IBaubleExpanded, IG
             // # Disconnected from wireless power.
             // # zh_CN 已断开无线供电。
             player.addChatMessage(new ChatComponentTranslation("gtnr.power.card.disconnected"));
+        } else if (saved != null && !saved.canUseSource(player.getUniqueID(), source)) {
+            // #tr gtnr.power.card.source_denied
+            // # The selected power source requires approval. Open the card to request access or choose another source.
+            // # zh_CN 所选供电源需要授权。请打开电网卡申请接入或更换供电源。
+            player.addChatMessage(new ChatComponentTranslation("gtnr.power.card.source_denied"));
         } else if (WirelessPowerTransfer.connect(tile, player, source)) {
             // #tr gtnr.power.card.connected
             // # Connected to %s's wireless power network.
@@ -116,7 +121,6 @@ public final class WirelessPowerCard extends Item implements IBaubleExpanded, IG
             toggleAutomatic(stack, player);
             player.addChatMessage(new ChatComponentTranslation(automatic(stack) ? autoOnKey() : autoOffKey()));
         } else {
-            source(stack, player, true);
             GuiFactories.playerInventory()
                 .openFromMainHand(player);
         }
@@ -124,21 +128,27 @@ public final class WirelessPowerCard extends Item implements IBaubleExpanded, IG
     }
 
     public static UUID source(ItemStack card, EntityPlayer player, boolean initialize) {
+        UUID owner = player.getUniqueID();
+        if (initialize && !player.worldObj.isRemote) WirelessNetworkManager.strongCheckOrAddUser(owner);
         UUID selected = WirelessPowerSavedData.uuid(card.getTagCompound(), "powerSource");
-        if (selected != null) return SpaceProjectManager.getLeader(selected);
-        if (initialize && !player.worldObj.isRemote) WirelessNetworkManager.strongCheckOrAddUser(player.getUniqueID());
-        return SpaceProjectManager.getLeader(player.getUniqueID());
+        return selected == null || selected.equals(owner) ? WirelessPowerSavedData.teamSource(owner) : selected;
     }
 
-    public static void selectSource(ItemStack card, EntityPlayer player, UUID source) {
-        if (player.worldObj.isRemote || !WirelessPowerSavedData.sourceExists(source)) return;
+    public static boolean selectSource(ItemStack card, EntityPlayer player, UUID source) {
+        if (player.worldObj.isRemote) return false;
+        var saved = WirelessPowerSavedData.get();
+        UUID owner = player.getUniqueID();
+        if (saved == null || !saved.canUseSource(owner, source)) return false;
         NBTTagCompound tag = ItemStackNBT.get(card);
-        tag.setString("powerSource", source.toString());
-        tag.setString(
-            "powerSourceName",
-            WirelessPowerSavedData.get()
-                .name(source));
+        if (source.equals(WirelessPowerSavedData.teamSource(owner))) {
+            tag.removeTag("powerSource");
+            tag.removeTag("powerSourceName");
+        } else {
+            tag.setString("powerSource", source.toString());
+            tag.setString("powerSourceName", saved.name(source));
+        }
         WirelessCardInventory.sync(player, card);
+        return true;
     }
 
     public static boolean automatic(ItemStack card) {
@@ -237,8 +247,12 @@ public final class WirelessPowerCard extends Item implements IBaubleExpanded, IG
         // # zh_CN 同时携带多张已开启自动连接、但选择不同电网的卡时，自动连接暂停。
         lines.add(StatCollector.translateToLocal("gtnr.power.card.multiple"));
         // #tr gtnr.power.card.limits
-        // # Uses real EU; respects voltage and amperage limits. Does not load chunks. All listed networks are public.
-        // # zh_CN 消耗实际 EU，保留电压与安培限制，不加载区块；列表中的电网均可自由取电。
+        // # Uses real EU, respects voltage and amperage limits, and does not load chunks.
+        // # zh_CN 消耗实际 EU，保留电压与安培限制，不加载区块。
+        // #tr gtnr.power.card.approval
+        // # Power sources outside your GT team require approval from their owner.
+        // # zh_CN 使用其他 GT 队伍的供电源需要对方同意。
         lines.add(StatCollector.translateToLocal("gtnr.power.card.limits"));
+        lines.add(StatCollector.translateToLocal("gtnr.power.card.approval"));
     }
 }

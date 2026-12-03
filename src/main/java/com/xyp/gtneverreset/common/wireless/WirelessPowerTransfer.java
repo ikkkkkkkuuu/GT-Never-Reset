@@ -46,15 +46,14 @@ public final class WirelessPowerTransfer {
 
     private static boolean bind(BaseMetaTileEntity tile, EntityPlayer player, UUID source) {
         if (player.worldObj.isRemote || !supports(tile)
-            || !player.canPlayerEdit(tile.xCoord, tile.yCoord, tile.zCoord, 1, player.getCurrentEquippedItem())
-            || !WirelessPowerSavedData.sourceExists(source)) return false;
+            || !player.canPlayerEdit(tile.xCoord, tile.yCoord, tile.zCoord, 1, player.getCurrentEquippedItem()))
+            return false;
         WirelessPowerSavedData data = WirelessPowerSavedData.get();
         if (data == null) return false;
         var old = data.connection(((IWirelessPowerReceiver) tile).gtnr$powerConnection());
         if (old != null && !old.owner.equals(player.getUniqueID())) return false;
         data.remember(player.getUniqueID(), player.getCommandSenderName());
-        data.connect(tile, player.getUniqueID(), source);
-        return true;
+        return data.connect(tile, player.getUniqueID(), source) != null;
     }
 
     public static void tick(BaseMetaTileEntity tile, UUID id) {
@@ -72,13 +71,17 @@ public final class WirelessPowerTransfer {
         long voltage = tile.getInputVoltage();
         long room = Math.max(0, tile.getEUCapacity() - tile.getStoredEU());
         if (room < voltage) return;
-        long available = WirelessNetworkManager.getUserEU(connection.source)
+        UUID source = connection.powerSource();
+        if (!data.canUseSource(connection.owner, source)) return;
+        // GT resolves the account once through the supplied player's current team.
+        UUID account = source.equals(WirelessPowerSavedData.teamSource(connection.owner)) ? connection.owner : source;
+        long available = WirelessPowerSavedData.balance(source)
             .min(MAX_TRANSFER)
             .longValue();
         long amperes = offeredAmperes(voltage, tile.getInputAmperage(), room, available);
         if (amperes == 0) return;
         long reserved = voltage * amperes;
-        if (!WirelessNetworkManager.addEUToGlobalEnergyMap(connection.source, -reserved)) return;
+        if (!WirelessNetworkManager.addEUToGlobalEnergyMap(account, -reserved)) return;
         long accepted = 0;
         long before = tile.getStoredEU();
         try {
@@ -89,8 +92,7 @@ public final class WirelessPowerTransfer {
             accepted = Math.max(0, Math.min(reserved, tile.getStoredEU() - before));
             throw failure;
         } finally {
-            if (accepted < reserved)
-                WirelessNetworkManager.addEUToGlobalEnergyMap(connection.source, reserved - accepted);
+            if (accepted < reserved) WirelessNetworkManager.addEUToGlobalEnergyMap(account, reserved - accepted);
             if (accepted > 0) connection.recordTransfer(
                 tile.getWorld()
                     .getTotalWorldTime(),
@@ -104,7 +106,10 @@ public final class WirelessPowerTransfer {
         var connection = data == null ? null : data.connectionAt(tile);
         if (connection == null) return null;
         NBTTagCompound settings = new NBTTagCompound();
-        settings.setString("source", connection.source.toString());
+        settings.setString(
+            "source",
+            connection.powerSource()
+                .toString());
         settings.setInteger("metaId", connection.metaId);
         settings.setBoolean("paused", connection.paused());
         return settings;
@@ -126,16 +131,15 @@ public final class WirelessPowerTransfer {
                 .getTileEntity(tile.xCoord, tile.yCoord, tile.zCoord) != tile)
             return;
         UUID source = WirelessPowerSavedData.uuid(settings, "source");
-        if (!WirelessPowerSavedData.sourceExists(source)) return;
         WirelessPowerSavedData data = WirelessPowerSavedData.get();
         if (data == null) return;
         var old = data.connection(((IWirelessPowerReceiver) tile).gtnr$powerConnection());
         boolean paused = settings.getBoolean("paused");
-        if (old != null && (!old.owner.equals(player.getUniqueID())
-            || old.matches(tile) && old.source.equals(source) && old.paused() == paused)) return;
+        if (old != null && (!old.owner.equals(player.getUniqueID()) || old.matches(tile) && old.powerSource()
+            .equals(source) && old.paused() == paused)) return;
         data.remember(player.getUniqueID(), player.getCommandSenderName());
         var connection = data.connect(tile, player.getUniqueID(), source);
-        if (paused) data.toggle(connection.id, connection.owner);
+        if (paused && connection != null) data.toggle(connection.id, connection.owner);
     }
 
     public static long offeredAmperes(long voltage, long limit, long room, long available) {
