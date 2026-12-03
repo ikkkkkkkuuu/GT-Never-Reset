@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.projector;
 
 import java.util.Collection;
+import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -8,9 +9,11 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.Constants;
+import net.minecraftforge.fluids.Fluid;
 
 import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
 
+import appeng.api.config.SecurityPermissions;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
@@ -18,13 +21,14 @@ import appeng.util.item.AEItemStack;
 final class ProjectorRemovedItems {
 
     private static final String RECOVERED = "gtneverresetProjectorRecovered";
+    private static final String RECOVERED_FLUIDS = "gtneverresetProjectorRecoveredFluids";
 
     private ProjectorRemovedItems() {}
 
     static boolean pending(EntityPlayerMP player) {
-        return player.getEntityData()
-            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
-            .hasKey(RECOVERED);
+        NBTTagCompound persisted = player.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        return persisted.hasKey(RECOVERED) || persisted.hasKey(RECOVERED_FLUIDS);
     }
 
     static void save(EntityPlayerMP player, ItemStack stack) {
@@ -42,9 +46,37 @@ final class ProjectorRemovedItems {
         data.setTag(EntityPlayer.PERSISTED_NBT_TAG, persisted);
     }
 
+    static void save(EntityPlayerMP player, Fluid fluid) {
+        NBTTagCompound data = player.getEntityData();
+        NBTTagCompound persisted = data.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        NBTTagCompound recovered = persisted.getCompoundTag(RECOVERED_FLUIDS);
+        String name = fluid.getName();
+        recovered.setLong(name, recovered.getLong(name) + ProjectorBuildMaterials.FLUID_PER_BLOCK);
+        persisted.setTag(RECOVERED_FLUIDS, recovered);
+        data.setTag(EntityPlayer.PERSISTED_NBT_TAG, persisted);
+    }
+
     static boolean deliver(EntityPlayerMP player, Collection<ProjectorWirelessAccess.Link> networks) {
         NBTTagCompound persisted = player.getEntityData()
             .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        boolean itemsBlocked = deliverItems(player, persisted, networks);
+        boolean fluidsBlocked = ProjectorBuildMaterials.returnFluids(player, persisted, RECOVERED_FLUIDS, networks);
+        return itemsBlocked || fluidsBlocked;
+    }
+
+    static void retry(EntityPlayerMP player) {
+        NBTTagCompound persisted = player.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        deliverItems(player, persisted, List.of());
+        if (persisted.hasKey(RECOVERED_FLUIDS)) {
+            var networks = ProjectorWirelessAccess.find(player, SecurityPermissions.INJECT)
+                .values();
+            ProjectorBuildMaterials.returnFluids(player, persisted, RECOVERED_FLUIDS, networks);
+        }
+    }
+
+    private static boolean deliverItems(EntityPlayerMP player, NBTTagCompound persisted,
+        Collection<ProjectorWirelessAccess.Link> networks) {
         NBTTagList recovered = persisted.getTagList(RECOVERED, Constants.NBT.TAG_COMPOUND);
         boolean blocked = false;
         for (int i = recovered.tagCount() - 1; i >= 0; i--) {

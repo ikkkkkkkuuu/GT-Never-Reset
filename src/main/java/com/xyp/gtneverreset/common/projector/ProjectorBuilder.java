@@ -181,7 +181,8 @@ public final class ProjectorBuilder {
         private final ProjectorBuildMaterials materials;
         private final Cell cell = new Cell();
         private final IntArrayList turns = new IntArrayList(), clears = new IntArrayList();
-        private final IntArrayList retry = new IntArrayList(), controllers = new IntArrayList();
+        private final IntArrayList retry = new IntArrayList(), controllers = new IntArrayList(),
+            fluids = new IntArrayList();
         private final int[] bounds = { Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE,
             Integer.MIN_VALUE, Integer.MIN_VALUE };
         private final int[] outcomes = new int[Outcome.values().length];
@@ -189,7 +190,8 @@ public final class ProjectorBuilder {
         private ProjectorSiteChunks chunks;
         private LongArrayList candidates = new LongArrayList();
         private long[] order;
-        private int scanned, turned, checkedClears, next, retried, controllersPlaced, placed, cleared, oriented, denied;
+        private int scanned, turned, checkedClears, next, retried, controllersPlaced, fluidsPlaced, placed, cleared,
+            oriented, denied;
         private boolean loaded, started, completed;
         private ProjectorBuildLedger.Build record;
         private ProjectorPlacementUpdates updates;
@@ -238,7 +240,8 @@ public final class ProjectorBuilder {
                     } else if (next < order.length) {
                         int index = (int) order[next++] & CELL_INDEX_MASK;
                         if (!site.select(index, cell)) continue;
-                        if (cell.controller) controllers.add(index);
+                        if (cell.fluid != null) fluids.add(index);
+                        else if (cell.controller) controllers.add(index);
                         else attempt(index, true);
                     } else if (visibleBands < bands) {
                         return false;
@@ -246,6 +249,8 @@ public final class ProjectorBuilder {
                         if (site.select(retry.getInt(retried++), cell)) attempt(cell.index, false);
                     } else if (controllersPlaced < controllers.size()) {
                         if (site.select(controllers.getInt(controllersPlaced++), cell)) attempt(cell.index, false);
+                    } else if (fluidsPlaced < fluids.size()) {
+                        if (site.select(fluids.getInt(fluidsPlaced++), cell)) attempt(cell.index, false);
                     } else {
                         if (updates != null && updates.hasPendingRelease()) return false;
                         completed = true;
@@ -329,15 +334,18 @@ public final class ProjectorBuilder {
                         if (state == State.OBSTACLE) clears.add(cell.index);
                         return;
                     }
-                    if (!ProjectorBlockRemoval.canEdit(player, cell.x, cell.y, cell.z, cell.item)) {
+                    if (!ProjectorBlockRemoval.canEdit(player, cell.x, cell.y, cell.z, cell.placementItem())) {
                         count(Outcome.DENIED);
                         return;
                     }
-                    if (materials != null && !hasItem()) {
-                        count(Outcome.FAILED);
-                        return;
+                    if (materials != null) {
+                        if (cell.fluid != null) materials.require(cell.x, cell.y, cell.z, cell.fluid);
+                        else if (hasItem()) materials.require(cell.x, cell.y, cell.z, cell.item);
+                        else {
+                            count(Outcome.FAILED);
+                            return;
+                        }
                     }
-                    if (materials != null) materials.require(cell.x, cell.y, cell.z, cell.item);
                     int[] area = site.bounds();
                     int width = area[3] - area[0] + 1;
                     int depth = area[5] - area[2] + 1;
@@ -375,9 +383,13 @@ public final class ProjectorBuilder {
             if (state == State.MATCHED) return Outcome.EXISTING;
             if (state == State.UNLOADED) return Outcome.UNLOADED;
             if (state == State.TURN) return turn() ? Outcome.EXISTING : Outcome.DENIED;
-            if (!ProjectorBlockRemoval.canEdit(player, cell.x, cell.y, cell.z, cell.item)) return Outcome.DENIED;
-            if (materials != null && !player.capabilities.isCreativeMode
-                && !materials.canPlace(cell.x, cell.y, cell.z, cell.item)) return Outcome.FAILED;
+            if (!ProjectorBlockRemoval.canEdit(player, cell.x, cell.y, cell.z, cell.placementItem()))
+                return Outcome.DENIED;
+            if (materials != null && !player.capabilities.isCreativeMode) {
+                boolean reserved = cell.fluid == null ? materials.canPlace(cell.x, cell.y, cell.z, cell.item)
+                    : materials.canPlace(cell.x, cell.y, cell.z, cell.fluid);
+                if (!reserved) return Outcome.FAILED;
+            }
             if (updates != null) updates.hold(deployment.bandAt(cell.x, cell.z, bands), cell.x, cell.y, cell.z);
             if (ProjectorBlockRemoval.protectedTile(world.getTileEntity(cell.x, cell.y, cell.z)))
                 return Outcome.OCCUPIED;
@@ -410,7 +422,7 @@ public final class ProjectorBuilder {
                         false,
                         ForgeDirection.UP.ordinal(),
                         null,
-                        cell.item) || !putBlock()) return Outcome.OBSTRUCTED;
+                        cell.placementItem()) || !putBlock()) return Outcome.OBSTRUCTED;
                 } finally {
                     world.captureBlockSnapshots = false;
                     List<BlockSnapshot> captured = world.capturedBlockSnapshots
@@ -430,17 +442,23 @@ public final class ProjectorBuilder {
                         : ForgeEventFactory.onPlayerMultiBlockPlace(player, changes, ForgeDirection.UP)
                             .isCanceled();
                 if (cancelled) return Outcome.DENIED;
+                if (cell.fluid != null && !matchesPlacedBlock()) return Outcome.OBSTRUCTED;
                 accepted = true;
-                if (materials != null && !player.capabilities.isCreativeMode)
-                    materials.placed(cell.x, cell.y, cell.z, cell.item);
-                record.recordPlaced(world, cell.x, cell.y, cell.z, cell.item);
+                boolean paid = materials != null && !player.capabilities.isCreativeMode;
+                if (paid) {
+                    if (cell.fluid == null) materials.placed(cell.x, cell.y, cell.z, cell.item);
+                    else materials.placed(cell.x, cell.y, cell.z, cell.fluid);
+                }
+                record.recordPlaced(world, cell.x, cell.y, cell.z, cell.placementItem(), paid && cell.fluid != null);
                 placed++;
                 if (clearObstacle) cleared++;
                 drops.forEach(this::give);
                 for (BlockSnapshot change : changes) {
                     Block current = world.getBlock(change.x, change.y, change.z);
                     int meta = world.getBlockMetadata(change.x, change.y, change.z);
-                    if (!current.hasTileEntity(meta)) current.onBlockAdded(world, change.x, change.y, change.z);
+                    // The chunk already called onBlockAdded and scheduled the initial fluid tick.
+                    if (!current.hasTileEntity(meta) && ProjectorFluids.fluidOf(current) == null)
+                        current.onBlockAdded(world, change.x, change.y, change.z);
                     world.markAndNotifyBlock(
                         change.x,
                         change.y,
@@ -471,7 +489,7 @@ public final class ProjectorBuilder {
         }
 
         private boolean putBlock() {
-            if (hasItem()) {
+            if (cell.fluid == null && hasItem()) {
                 ItemBlock item = (ItemBlock) cell.item.getItem();
                 if (!item.placeBlockAt(
                     cell.item.copy(),
@@ -485,10 +503,10 @@ public final class ProjectorBuilder {
                     .5f,
                     .5f,
                     cell.meta)) return false;
-            } else if (cell.machine != 0 || !world.setBlock(cell.x, cell.y, cell.z, cell.block, cell.meta, 3))
+            } else if (cell.machine != 0
+                || !world.setBlock(cell.x, cell.y, cell.z, ProjectorFluids.placementBlock(cell.block), cell.meta, 3))
                 return false;
-            if (world.getBlock(cell.x, cell.y, cell.z) != cell.block
-                || world.getBlockMetadata(cell.x, cell.y, cell.z) != cell.meta) return false;
+            if (!matchesPlacedBlock()) return false;
             if (cell.machine == 0) return true;
             TileEntity entity = world.getTileEntity(cell.x, cell.y, cell.z);
             if (!(entity instanceof IGregTechTileEntity tile) || tile.getMetaTileID() != cell.machine) return false;
@@ -500,6 +518,11 @@ public final class ProjectorBuilder {
                 if (front != ForgeDirection.UNKNOWN) tile.setFrontFacing(front);
             }
             return true;
+        }
+
+        private boolean matchesPlacedBlock() {
+            return ProjectorFluids.sameBlock(world.getBlock(cell.x, cell.y, cell.z), cell.block)
+                && world.getBlockMetadata(cell.x, cell.y, cell.z) == cell.meta;
         }
 
         private void attemptTurn() {

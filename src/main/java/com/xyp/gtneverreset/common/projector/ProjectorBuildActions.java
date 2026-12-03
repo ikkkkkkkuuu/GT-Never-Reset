@@ -1,9 +1,11 @@
 package com.xyp.gtneverreset.common.projector;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -27,6 +29,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongBidirectionalIterator;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 
 public final class ProjectorBuildActions {
@@ -138,19 +141,23 @@ public final class ProjectorBuildActions {
         private final int location;
         private final boolean creative, batch;
         private final ProjectorBuildLedger.Build build;
-        private final LongBidirectionalIterator history;
+        private final List<ProjectorBuildLedger.Build> siteHistory;
         private final ProjectorBuildSite.Cell cell = new ProjectorBuildSite.Cell();
         private final LongArrayList[] layers;
         private final Long2ObjectOpenHashMap<BlockState> projectedTargets;
         private final ObjectOpenHashSet<BlockState> targetStates;
-        private final LongArrayList undoTargets;
+        private final LongArrayList fluidTargets = new LongArrayList();
+        private final LongArrayList targets = new LongArrayList();
+        private LongBidirectionalIterator history;
+        private LongOpenHashSet ordered;
         private ProjectorSimulation simulation;
         private ProjectorBuildSite site;
         private ProjectorSiteChunks chunks;
         private ProjectorRemovalAnimation animation;
         private boolean[] formedCopies;
         private LongIterator captured;
-        private int copy, scanning, layer, layerCell, undoIndex, removed, skipped;
+        private long capturedController;
+        private int copy, scanning, historyIndex, layer, remainingInLayer = -1, targetIndex, removed, skipped;
         private boolean chunksLoaded, ready, pauseReported, overflow, completed, reportedUnreadable;
 
         private Removal(EntityPlayerMP player, int location, ItemStack projector, ProjectorPlan plan, boolean batch,
@@ -167,15 +174,15 @@ public final class ProjectorBuildActions {
                 simulation = new ProjectorSimulation(
                     batch ? plan.batchSettings() : plan.settings(),
                     SIMULATION_ROUND_CELLS);
-                layers = new LongArrayList[world.getHeight()];
+                layers = new LongArrayList[world.getHeight() + 2];
                 projectedTargets = new Long2ObjectOpenHashMap<>();
                 targetStates = new ObjectOpenHashSet<>();
                 layer = layers.length - 1;
-                history = null;
-                undoTargets = null;
+                siteHistory = ProjectorBuildLedger.recent(player, plan);
+                if (!siteHistory.isEmpty()) ordered = new LongOpenHashSet();
             } else {
                 history = build.newestFirst();
-                undoTargets = new LongArrayList();
+                siteHistory = List.of();
                 layers = null;
                 projectedTargets = null;
                 targetStates = null;
@@ -255,17 +262,18 @@ public final class ProjectorBuildActions {
             while (scanning < site.size() && System.nanoTime() < deadline && !overflow) {
                 int index = scanning++;
                 if (!formedCopies[site.copyOf(index)] && site.select(index, cell) && site.holdsStructure(world, cell))
-                    addProjectedTarget(CoordinatePacker.pack(cell.x, cell.y, cell.z), false);
+                    addProjectedTarget(CoordinatePacker.pack(cell.x, cell.y, cell.z), false, cell.controller);
             }
             if (overflow) return report();
-            ready = scanning >= site.size();
+            ready = scanning >= site.size() && prepareProjectedOrder(deadline);
             return ready;
         }
 
         private boolean collectFormed(long deadline) {
             while (System.nanoTime() < deadline && !overflow) {
                 if (captured != null && captured.hasNext()) {
-                    addProjectedTarget(captured.nextLong(), true);
+                    long position = captured.nextLong();
+                    addProjectedTarget(position, true, position == capturedController);
                     continue;
                 }
                 if (copy == formedCopies.length) return true;
@@ -276,6 +284,7 @@ public final class ProjectorBuildActions {
                 if (blocks != null) {
                     formedCopies[copy] = true;
                     captured = blocks.iterator();
+                    capturedController = CoordinatePacker.pack(x, y, z);
                     if (blocks.isEmpty() && !reportedUnreadable) {
                         reportedUnreadable = true;
                         // #tr gtneverreset.projector.removal.unreadable
@@ -290,7 +299,7 @@ public final class ProjectorBuildActions {
             return overflow || copy == formedCopies.length && (captured == null || !captured.hasNext());
         }
 
-        private void addProjectedTarget(long position, boolean formed) {
+        private void addProjectedTarget(long position, boolean formed, boolean controller) {
             if (projectedTargets.containsKey(position)) return;
             int x = CoordinatePacker.unpackX(position), y = CoordinatePacker.unpackY(position),
                 z = CoordinatePacker.unpackZ(position);
@@ -299,7 +308,7 @@ public final class ProjectorBuildActions {
                 skipped++;
                 return;
             }
-            BlockState state = BlockState.capture(world, x, y, z, null);
+            BlockState state = BlockState.capture(world, x, y, z, null, false);
             if (!canRemove(state, x, y, z)) {
                 skipped++;
                 return;
@@ -309,8 +318,67 @@ public final class ProjectorBuildActions {
                 return;
             }
             projectedTargets.put(position, targetStates.addOrGet(state));
-            if (layers[y] == null) layers[y] = new LongArrayList();
-            layers[y].add(position);
+            int targetLayer = ProjectorFluids.fluidOf(state.block()) != null ? layers.length - 1
+                : controller ? layers.length - 2 : y;
+            if (layers[targetLayer] == null) layers[targetLayer] = new LongArrayList();
+            layers[targetLayer].add(position);
+        }
+
+        private boolean prepareProjectedOrder(long deadline) {
+            int targetCount = projectedTargets.size();
+            while (fluidTargets.size() + targets.size() < targetCount && historyIndex < siteHistory.size()
+                && System.nanoTime() < deadline) {
+                var record = siteHistory.get(historyIndex);
+                if (history == null) history = record.newestFirst();
+                if (!history.hasPrevious()) {
+                    history = null;
+                    historyIndex++;
+                    continue;
+                }
+                long position = history.previousLong();
+                BlockState target = projectedTargets.get(position);
+                if (target != null && target.sameBlock(record.stateAt(position)) && ordered.add(position)) {
+                    if (ProjectorFluids.fluidOf(target.block()) != null) fluidTargets.add(position);
+                    else targets.add(position);
+                }
+            }
+            if (fluidTargets.size() + targets.size() == targetCount) {
+                Arrays.fill(layers, null);
+                ordered = null;
+                history = null;
+                return true;
+            }
+            if (historyIndex < siteHistory.size()) return false;
+
+            while (layer >= 0 && System.nanoTime() < deadline) {
+                LongArrayList cells = layers[layer];
+                if (cells == null || remainingInLayer == 0) {
+                    layers[layer--] = null;
+                    remainingInLayer = -1;
+                    continue;
+                }
+                if (remainingInLayer < 0) {
+                    // Liquids follow controllers during placement. Each group uses world Y/Z/X order.
+                    cells.sort(Removal::comparePlacement);
+                    remainingInLayer = cells.size();
+                }
+                long position = cells.getLong(--remainingInLayer);
+                if (ordered == null || !ordered.contains(position)) {
+                    if (layer == layers.length - 1) fluidTargets.add(position);
+                    else targets.add(position);
+                }
+            }
+            if (layer >= 0) return false;
+            ordered = null;
+            return true;
+        }
+
+        private static int comparePlacement(long first, long second) {
+            int height = Integer.compare(CoordinatePacker.unpackY(first), CoordinatePacker.unpackY(second));
+            if (height != 0) return height;
+            int depth = Integer.compare(CoordinatePacker.unpackZ(first), CoordinatePacker.unpackZ(second));
+            return depth != 0 ? depth
+                : Integer.compare(CoordinatePacker.unpackX(first), CoordinatePacker.unpackX(second));
         }
 
         private boolean prepareUndo(long deadline) {
@@ -328,7 +396,7 @@ public final class ProjectorBuildActions {
                     history.remove();
                     build.changed();
                 } else if (canRemove(state, x, y, z)) {
-                    undoTargets.add(position);
+                    targets.add(position);
                 } else {
                     skipped++;
                 }
@@ -337,22 +405,21 @@ public final class ProjectorBuildActions {
         }
 
         private void beginAnimation() {
-            int count = build == null ? projectedTargets.size() : undoTargets.size();
+            int fluidCount = fluidTargets.size();
+            int count = fluidCount + targets.size();
             if (plan.buildStyle == StructureDeploymentStyle.NONE || count == 0
                 || count > ProjectorRemovalAnimation.MAX_POSITIONS) return;
-            animation = ProjectorRemovalAnimation.start(
-                player,
-                build == null ? projectedTargets.keySet()
-                    .toLongArray() : undoTargets.toLongArray());
+            long[] positions = new long[count];
+            fluidTargets.getElements(0, positions, 0, fluidCount);
+            targets.getElements(0, positions, fluidCount, targets.size());
+            animation = ProjectorRemovalAnimation.start(player, positions);
         }
 
         private boolean nextProjected() {
-            while (layer >= 0 && (layers[layer] == null || layerCell >= layers[layer].size())) {
-                layer--;
-                layerCell = 0;
-            }
-            if (layer < 0) return false;
-            long position = layers[layer].getLong(layerCell++);
+            int fluidCount = fluidTargets.size();
+            if (targetIndex >= fluidCount + targets.size()) return false;
+            int index = targetIndex++;
+            long position = index < fluidCount ? fluidTargets.getLong(index) : targets.getLong(index - fluidCount);
             int x = CoordinatePacker.unpackX(position), y = CoordinatePacker.unpackY(position),
                 z = CoordinatePacker.unpackZ(position);
             BlockState state = projectedTargets.get(position);
@@ -362,16 +429,19 @@ public final class ProjectorBuildActions {
                 return true;
             }
             Block block = state.block();
-            Item item = Item.getItemFromBlock(block);
+            boolean fluid = ProjectorFluids.fluidOf(block) != null;
+            Item item = fluid ? null : Item.getItemFromBlock(block);
             ItemStack drop = item == null ? null
                 : new ItemStack(item, 1, ProjectorStructure.damageOf(world, block, state.meta(), x, y, z));
-            remove(x, y, z, drop);
+            if (remove(x, y, z, drop, fluid && wasPaid(position, state))) {
+                for (var record : siteHistory) record.remove(position);
+            }
             return true;
         }
 
         private boolean nextRecorded() {
-            if (undoIndex >= undoTargets.size()) return false;
-            long position = undoTargets.getLong(undoIndex++);
+            if (targetIndex >= targets.size()) return false;
+            long position = targets.getLong(targetIndex++);
             int x = CoordinatePacker.unpackX(position), y = CoordinatePacker.unpackY(position),
                 z = CoordinatePacker.unpackZ(position);
             if (!reachableForUndo(x, y, z)) {
@@ -384,8 +454,16 @@ public final class ProjectorBuildActions {
                 build.remove(position);
                 return true;
             }
-            if (remove(x, y, z, state.expectedDrop())) build.remove(position);
+            if (remove(x, y, z, state.expectedDrop(), state.paidFluid())) build.remove(position);
             return true;
+        }
+
+        private boolean wasPaid(long position, BlockState target) {
+            for (var record : siteHistory) {
+                BlockState recorded = record.stateAt(position);
+                if (recorded != null) return recorded.paidFluid() && target.sameBlock(recorded);
+            }
+            return false;
         }
 
         private boolean reachableForUndo(int x, int y, int z) {
@@ -403,18 +481,19 @@ public final class ProjectorBuildActions {
         }
 
         private boolean canRemove(BlockState state, int x, int y, int z) {
-            return state.block()
-                .getBlockHardness(world, x, y, z) >= 0
+            return ProjectorBlockRemoval.canRemoveProjected(world, state.block(), x, y, z)
                 && ProjectorBlockRemoval.canEdit(player, x, y, z, player.getCurrentEquippedItem());
         }
 
-        private boolean remove(int x, int y, int z, ItemStack drop) {
+        private boolean remove(int x, int y, int z, ItemStack drop, boolean paidFluid) {
+            var fluid = paidFluid && !creative ? ProjectorBlockRemoval.sourceFluid(world, x, y, z) : null;
             if (ProjectorBlockRemoval
-                .remove(player, x, y, z, false, drop, stack -> ProjectorRemovedItems.save(player, stack))
+                .removeProjected(player, x, y, z, drop, stack -> ProjectorRemovedItems.save(player, stack))
                 != ProjectorBlockRemoval.Result.REMOVED) {
                 skipped++;
                 return false;
             }
+            if (fluid != null) ProjectorRemovedItems.save(player, fluid);
             removed++;
             return true;
         }
@@ -432,6 +511,7 @@ public final class ProjectorBuildActions {
             if (animation != null) animation.finish(!completed || removed == 0);
             if (chunks != null) chunks.close();
             if (build != null) build.finishUndo();
+            for (var record : siteHistory) record.finishUndo();
         }
     }
 }

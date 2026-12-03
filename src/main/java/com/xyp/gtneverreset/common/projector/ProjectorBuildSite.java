@@ -9,6 +9,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.EmptyChunk;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.Fluid;
 
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.projector.ProjectorBatch.Layout;
@@ -145,7 +146,10 @@ final class ProjectorBuildSite {
         cell.y = plan.y + placement.y() + cell.offset[1];
         cell.z = plan.z + placement.z() + cell.offset[2];
         cell.front = ForgeDirection.UNKNOWN;
-        if (local >= shape.size) return true;
+        if (local >= shape.size) {
+            cell.fluid = null;
+            return true;
+        }
         ProjectorBatchHatches.Sample edit = null;
         if (layout.hatches() != null) {
             cell.offset[0] = cell.x - plan.x;
@@ -173,6 +177,7 @@ final class ProjectorBuildSite {
             if (cell.wildcard) cell.meta = shape.world.getBlockMetadata(x, y, z);
             if (cell.machine > 0) source = shape.world.getTileEntity(x, y, z);
         }
+        cell.fluid = ProjectorFluids.fluidOf(cell.block);
         if (source instanceof IGregTechTileEntity gt && gt.getFrontFacing() != ForgeDirection.UNKNOWN)
             cell.front = ProjectorOrientation.changeBasis(gt.getFrontFacing(), shape.canonical, cell.facing);
         return true;
@@ -253,7 +258,7 @@ final class ProjectorBuildSite {
     private boolean matches(World world, Cell cell, Block actual, boolean allowChannelTiers) {
         int meta = world.getBlockMetadata(cell.x, cell.y, cell.z);
         if (cell.machine == 0) {
-            if (actual == cell.block && (meta == cell.meta || cell.wildcard)) return true;
+            if (ProjectorFluids.sameBlock(actual, cell.block) && (meta == cell.meta || cell.wildcard)) return true;
             ProjectorStructure.Choice choice = shape.choiceAt(cell.local);
             if (choice != null && (allowChannelTiers || choice.channel() == null)
                 && choice.accepts(
@@ -300,11 +305,16 @@ final class ProjectorBuildSite {
         boolean controller;
         Block block;
         ItemStack item;
+        Fluid fluid;
         ExtendedFacing facing;
         ForgeDirection front;
 
         boolean requiresBlock() {
             return block != Blocks.air;
+        }
+
+        ItemStack placementItem() {
+            return fluid == null ? item : null;
         }
     }
 }
