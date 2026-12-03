@@ -62,6 +62,16 @@ localContract('checkMEOutputAcceleration',
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
+localContract('checkVaultStorageTransfer',
+    'com.xyp.gtneverreset.common.me.vault.VaultStorageTransferContracts') {
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
+localContract('checkRadialRuntimeContracts',
+    'com.xyp.gtneverreset.client.radialmenu.script.RadialRuntimeContracts') {
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
 localContract('checkModuleArtifacts',
     'com.xyp.gtneverreset.ModuleArtifactContracts') {
     dependsOn tasks.named('reobfJar'), tasks.named('collectLibraryArtifacts')

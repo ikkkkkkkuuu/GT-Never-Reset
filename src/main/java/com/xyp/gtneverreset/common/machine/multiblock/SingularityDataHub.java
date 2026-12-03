@@ -6,8 +6,6 @@ import static com.gtnewhorizon.structurelib.structure.StructureUtility.onElement
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 
-import java.io.File;
-import java.io.IOException;
 import java.math.BigInteger;
 import java.text.MessageFormat;
 import java.text.NumberFormat;
@@ -22,14 +20,12 @@ import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
-import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -41,13 +37,14 @@ import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructa
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
-import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.api.IItemVault;
 import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.SingularityDataHubGui;
 import com.xyp.gtneverreset.common.machine.hatch.VaultPortHatch;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
+import com.xyp.gtneverreset.common.me.storage.MachineStorageTransfer;
+import com.xyp.gtneverreset.common.me.storage.PortableMachineInventory;
 import com.xyp.gtneverreset.common.me.vault.VaultStorageUsage;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.enums.BlockIcons;
@@ -81,7 +78,7 @@ import mcp.mobius.waila.api.IWailaDataAccessor;
 
 @IMetaTileEntity.SkipGenerateDescription
 public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<SingularityDataHub>
-    implements ISurvivalConstructable, IItemVault, MultiblockTooltipSource {
+    implements ISurvivalConstructable, IItemVault, MultiblockTooltipSource, PortableMachineInventory.Owner {
 
     public static long maxDistinctItems = Long.MAX_VALUE - 1;
     public static long maxDistinctFluids = Long.MAX_VALUE - 1;
@@ -131,6 +128,8 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     public int mCountCasing = 0;
     private IStructureDefinition<SingularityDataHub> structureDefinition;
     private final VaultStorageUsage storageUsage = new VaultStorageUsage(MAX_STORAGE_BYTES, BYTES_PER_TYPE);
+    private final PortableMachineInventory portableInventory = new PortableMachineInventory(
+        MachineStorageTransfer.VAULT);
 
     public SingularityDataHub(int aID, String aName, String aNameRegional) {
         super(aID, aName, aNameRegional);
@@ -158,6 +157,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     @Override
     public void onBlockDestroyed() {
         locked = true;
+        prepareStoragePickup();
         if (portHatch != null) {
             portHatch.updateCraftingIcon(null, getBaseMetaTileEntity());
             portHatch.unbind();
@@ -176,7 +176,10 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (aBaseMetaTileEntity.isServerSide()) {
-            this.locked = !aBaseMetaTileEntity.isActive();
+            boolean recovered = aTick % 20 == 0
+                && portableInventory.restore(aBaseMetaTileEntity, this::restoreContents);
+            this.locked = portableInventory.isPending() || !aBaseMetaTileEntity.isActive();
+            if (recovered && portHatch != null) portHatch.refreshCellArray();
         }
     }
 
@@ -587,11 +590,13 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
 
     @Override
     public void copyItemsTo(IItemList<IAEItemStack> out) {
+        if (portableInventory.isPending()) return;
         for (IAEItemStack item : storedItems) out.addStorage(snapshotStoredItem(item));
     }
 
     @Override
     public void copyFluidsTo(IItemList<IAEFluidStack> out) {
+        if (portableInventory.isPending()) return;
         for (IAEFluidStack fluid : storedFluids) out.addStorage(fluid.copy());
     }
 
@@ -829,41 +834,38 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         }
     }
 
+    /** Called on GT's actual player harvest before it serializes the drop. */
+    public void prepareStoragePickup() {
+        portableInventory.preparePickup(getBaseMetaTileEntity());
+    }
+
     @Override
     public void setItemNBT(NBTTagCompound tag) {
         super.setItemNBT(tag);
         writeSettings(tag);
-        NBTTagCompound contents = writeContents();
-        File worldDir = DimensionManager.getCurrentSaveRootDirectory();
-        if (worldDir == null) {
-            copyContents(contents, tag);
-            return;
-        }
-        File dataDir = new File(worldDir, "data");
-        String uuid = UUID.randomUUID()
-            .toString();
-        File storeFile = new File(dataDir, "ItemVault_" + uuid + ".dat");
-        try {
-            if (!dataDir.isDirectory() && !dataDir.mkdirs()) {
-                throw new IOException("unable to create vault data directory " + dataDir);
-            }
-            CompressedStreamTools.safeWrite(contents, storeFile);
-            tag.setString("storeUUID", uuid);
-            tag.removeTag("STORE_ITEM");
-            tag.removeTag("STORE_FLUID");
-        } catch (IOException exception) {
-            GTNeverReset.LOG.error("failed to save dropped vault contents to {}", storeFile, exception);
-            copyContents(contents, tag);
-            tag.removeTag("storeUUID");
-        }
+        writePickupStorage(tag);
+    }
+
+    /** Writes inventory only after this controller entered an actual server-side pickup path. */
+    public void writePickupStorage(NBTTagCompound tag) {
+        portableInventory.writePickup(tag, () -> {
+            NBTTagCompound contents = new NBTTagCompound();
+            writeContents(contents);
+            return contents;
+        });
+    }
+
+    @Override
+    public PortableMachineInventory getPortableMachineInventory() {
+        return portableInventory;
     }
 
     @Override
     public void saveNBTData(NBTTagCompound tag) {
         super.saveNBTData(tag);
         writeSettings(tag);
-        copyContents(writeContents(), tag);
-        tag.removeTag("storeUUID");
+        portableInventory.save(tag);
+        if (!portableInventory.isPending()) writeContents(tag);
     }
 
     @Override
@@ -879,11 +881,8 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         storagePriority = tag.getInteger("storagePriority");
         locked = true;
         wirelessMode = tag.getBoolean("wirelessMode");
-        if (tag.hasKey("STORE_ITEM", 9) || tag.hasKey("STORE_FLUID", 9)) {
-            readContents(tag);
-        } else if (tag.hasKey("storeUUID", 8)) {
-            loadDroppedContents(tag.getString("storeUUID"));
-        }
+        portableInventory.load(tag);
+        if (!portableInventory.isPending()) readContents(tag);
         rebuildStorageUsage();
     }
 
@@ -894,8 +893,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         tag.setBoolean("locked", locked);
     }
 
-    private NBTTagCompound writeContents() {
-        NBTTagCompound contents = new NBTTagCompound();
+    private void writeContents(NBTTagCompound contents) {
         NBTTagList items = new NBTTagList();
         for (IAEItemStack item : storedItems) {
             NBTTagCompound entry = new NBTTagCompound();
@@ -910,12 +908,6 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         }
         contents.setTag("STORE_ITEM", items);
         contents.setTag("STORE_FLUID", fluids);
-        return contents;
-    }
-
-    private void copyContents(NBTTagCompound contents, NBTTagCompound target) {
-        target.setTag("STORE_ITEM", contents.getTag("STORE_ITEM"));
-        target.setTag("STORE_FLUID", contents.getTag("STORE_FLUID"));
     }
 
     private void readContents(NBTTagCompound contents) {
@@ -931,22 +923,11 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         }
     }
 
-    private void loadDroppedContents(String storedUuid) {
-        try {
-            String uuid = UUID.fromString(storedUuid)
-                .toString();
-            File worldDir = DimensionManager.getCurrentSaveRootDirectory();
-            if (worldDir == null) return;
-            File storeFile = new File(new File(worldDir, "data"), "ItemVault_" + uuid + ".dat");
-            if (!storeFile.isFile()) return;
-            NBTTagCompound contents = CompressedStreamTools.read(storeFile);
-            if (contents == null) throw new IOException("empty vault contents file " + storeFile);
-            readContents(contents);
-            if (!storeFile.delete())
-                GTNeverReset.LOG.warn("failed to delete restored vault contents file {}", storeFile);
-        } catch (IOException | IllegalArgumentException exception) {
-            GTNeverReset.LOG.error("failed to restore dropped vault contents {}", storedUuid, exception);
-        }
+    private void restoreContents(NBTTagCompound contents) {
+        storedItems.resetStatus();
+        storedFluids.resetStatus();
+        readContents(contents);
+        rebuildStorageUsage();
     }
 
     @Override

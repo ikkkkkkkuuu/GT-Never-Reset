@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.function.Consumer;
@@ -10,6 +11,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.StatCollector;
+import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -22,24 +24,18 @@ import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource;
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingCpuCluster;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.QuantumComputerGui;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
+import com.xyp.gtneverreset.common.me.storage.MachineStorageTransfer;
+import com.xyp.gtneverreset.common.me.storage.PortableMachineInventory;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
-import appeng.api.AEApi;
-import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
-import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.events.MENetworkChannelsChanged;
 import appeng.api.networking.events.MENetworkCraftingCpuChange;
 import appeng.api.networking.events.MENetworkEventSubscribe;
 import appeng.api.networking.events.MENetworkPowerStatusChange;
 import appeng.api.networking.security.IActionHost;
-import appeng.api.networking.security.MachineSource;
-import appeng.api.networking.storage.IStorageGrid;
-import appeng.api.storage.IMEMonitor;
-import appeng.api.storage.data.IAEItemStack;
-import appeng.api.storage.data.IItemList;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.util.WorldCoord;
@@ -73,14 +69,16 @@ import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
  */
 @IMetaTileEntity.SkipGenerateDescription
 @IMetaTileEntity.SkipGenerateName
-public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumComputer> implements ISurvivalConstructable,
-    IActionHost, IGridProxyable, IAddGregtechLogo, ICustomNameObject, MultiblockTooltipSource {
+public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumComputer>
+    implements ISurvivalConstructable, IActionHost, IGridProxyable, IAddGregtechLogo, ICustomNameObject,
+    MultiblockTooltipSource, PortableMachineInventory.Owner {
 
     private static final String STRUCTURE_NAME = "quantum_computer";
     private static final String STRUCTURE_PIECE = "main";
     private static final int HORIZONTAL_OFFSET = 1;
     private static final int VERTICAL_OFFSET = 1;
     private static final int DEPTH_OFFSET = 0;
+    private static final String CPU_RECOVERY = "cpuRecovery";
 
     public int width = 3;
     public int height = 2;
@@ -95,6 +93,9 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
     private AENetworkProxy gridProxy;
 
     private boolean wasActive = false;
+    private boolean removingCPUs;
+    private final PortableMachineInventory portableInventory = new PortableMachineInventory(
+        MachineStorageTransfer.QUANTUM_CPU);
 
     private IStructureDefinition<QuantumComputer> structureDefinition;
 
@@ -126,6 +127,9 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (aBaseMetaTileEntity.isAllowedToWork()) aBaseMetaTileEntity.disableWorking();
         if (aBaseMetaTileEntity.isServerSide()) {
+            if (aTick % 20 == 0 && portableInventory.restore(aBaseMetaTileEntity, this::readRecoveryContents)) {
+                postCPUClusterChangeEvent();
+            }
             boolean active = isActive();
             if (active != wasActive) {
                 wasActive = active;
@@ -137,8 +141,13 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
 
     @Override
     public void onBlockDestroyed() {
+        World world = getBaseMetaTileEntity().getWorld();
+        if (!world.isRemote && !world.captureBlockSnapshots && !world.restoringBlockSnapshots) {
+            cancelCPUsForRemoval();
+            cpus.forEach(QuantumCraftingCpuCluster::markDestroyed);
+            if (virtualCPU != null) virtualCPU.markDestroyed();
+        }
         super.onBlockDestroyed();
-        clearCPUs();
         postCPUClusterChangeEvent();
     }
 
@@ -194,7 +203,7 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
     }
 
     public void forEachCPU(final Consumer<CraftingCPUCluster> consumer) {
-        if (!isActive()) return;
+        if (removingCPUs || portableInventory.isPending() || !isActive()) return;
 
         for (final CraftingCPUCluster cpu : cpus) {
             consumer.accept(cpu);
@@ -239,35 +248,20 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
         postCPUClusterChangeEvent();
     }
 
-    public void clearCPUs() {
-        IMEMonitor<IAEItemStack> itemInventory = null;
-        try {
-            var t = getBaseMetaTileEntity();
-            var te = t.getWorld()
-                .getTileEntity(t.getXCoord(), t.getYCoord() + 1, t.getZCoord());
-            if (te instanceof IGridHost igh) itemInventory = igh.getGridNode(ForgeDirection.UNKNOWN)
-                .getGrid()
-                .<IStorageGrid>getCache(IStorageGrid.class)
-                .getItemInventory();
-        } catch (Exception ignored) {}
-        final var s = new MachineSource(this);
-        for (var cpu : cpus) {
-            if (itemInventory != null) {
-                IItemList<IAEItemStack> itemList = AEApi.instance()
-                    .storage()
-                    .createItemList();
-                cpu.getInventory()
-                    .getAvailableItems(itemList);
-                for (var stack : itemList) {
-                    itemInventory.injectItems(stack, Actionable.MODULATE, s);
-                }
-            }
-            cpu.markDestroyed();
-        }
-        cpus.clear();
+    /** Called by GT's actual player harvest before it constructs the controller drop. */
+    public void prepareCPUPickup() {
+        cancelCPUsForRemoval();
+    }
+
+    private void cancelCPUsForRemoval() {
+        if (removingCPUs) return;
+        portableInventory.preparePickup(getBaseMetaTileEntity());
+        removingCPUs = true;
+        for (QuantumCraftingCpuCluster cpu : List.copyOf(cpus)) cpu.cancelForRemoval();
     }
 
     public void onCPUDestroyed(final QuantumCraftingCpuCluster cluster) {
+        if (removingCPUs) return;
         cpus.remove(cluster);
         updateCPUNames();
         createVirtualCPU();
@@ -450,6 +444,40 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
     }
 
     @Override
+    public void setItemNBT(NBTTagCompound tag) {
+        super.setItemNBT(tag);
+        writePickupStorage(tag);
+    }
+
+    /** Copies only the refused CPU resources after real server-side pickup cancelled the jobs. */
+    public void writePickupStorage(NBTTagCompound tag) {
+        portableInventory.writePickup(tag, this::writeRecoveryContents);
+    }
+
+    @Override
+    public PortableMachineInventory getPortableMachineInventory() {
+        return portableInventory;
+    }
+
+    private NBTTagCompound writeRecoveryContents() {
+        NBTTagList recovery = new NBTTagList();
+        for (QuantumCraftingCpuCluster cpu : cpus) {
+            if (cpu.getInventory()
+                .isEmpty()) continue;
+            NBTTagCompound entry = new NBTTagCompound();
+            entry.setTag(
+                "inventory",
+                cpu.getInventory()
+                    .writeInventory());
+            recovery.appendTag(entry);
+        }
+        if (recovery.tagCount() == 0) return null;
+        NBTTagCompound contents = new NBTTagCompound();
+        contents.setTag(CPU_RECOVERY, recovery);
+        return contents;
+    }
+
+    @Override
     public void saveNBTData(NBTTagCompound aNBT) {
         aNBT.setInteger("width", width);
         aNBT.setInteger("height", height);
@@ -462,6 +490,7 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
 
         getProxy().writeToNBT(aNBT);
         writeCPUNBT(aNBT);
+        portableInventory.save(aNBT);
 
         super.saveNBTData(aNBT);
     }
@@ -479,8 +508,29 @@ public class QuantumComputer extends MTEExtendedPowerMultiBlockBase<QuantumCompu
 
         getProxy().readFromNBT(aNBT);
         readCPUNBT(aNBT);
+        portableInventory.load(aNBT);
+        if (!portableInventory.isPending()) readRecoveryContents(aNBT);
 
         super.loadNBTData(aNBT);
+    }
+
+    private void readRecoveryContents(NBTTagCompound contents) {
+        NBTTagList recovery = contents.getTagList(CPU_RECOVERY, Constants.NBT.TAG_COMPOUND);
+        if (recovery.tagCount() == 0) return;
+        List<QuantumCraftingCpuCluster> recovered = new ArrayList<>();
+        for (int i = 0; i < recovery.tagCount(); i++) {
+            WorldCoord coord = getWorldCoord();
+            QuantumCraftingCpuCluster cluster = new QuantumCraftingCpuCluster(coord, coord);
+            cluster.setVirtualCPUOwner(this);
+            cluster.readRecoveryInventory(
+                recovery.getCompoundTagAt(i)
+                    .getTagList("inventory", Constants.NBT.TAG_COMPOUND));
+            if (cluster.getInventory()
+                .isEmpty()) continue;
+            recovered.add(cluster);
+        }
+        cpus.addAll(recovered);
+        updateCPUNames();
     }
 
     public void writeCPUNBT(final NBTTagCompound compound) {

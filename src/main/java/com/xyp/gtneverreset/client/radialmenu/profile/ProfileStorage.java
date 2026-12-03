@@ -2,13 +2,13 @@ package com.xyp.gtneverreset.client.radialmenu.profile;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -24,8 +24,6 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 @SideOnly(Side.CLIENT)
 public final class ProfileStorage {
-
-    private static final Charset UTF_8 = Charset.forName("UTF-8");
 
     private static final String PROFILES_DIR = "profiles";
     private static final String BACKUPS_DIR = "backups";
@@ -93,7 +91,7 @@ public final class ProfileStorage {
         }
         Reader reader = null;
         try {
-            reader = new InputStreamReader(new FileInputStream(file), UTF_8);
+            reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8);
             Profile profile = ConfigCodec.readProfile(reader);
             if (profile.name == null || profile.name.trim()
                 .isEmpty()) {
@@ -120,20 +118,12 @@ public final class ProfileStorage {
         }
         rotateBackups(profile.name);
 
-        File temp = new File(target.getParentFile(), target.getName() + ".tmp");
-        Writer writer = null;
         try {
-            mkdirs(target.getParentFile());
-            writer = new OutputStreamWriter(new FileOutputStream(temp), UTF_8);
-            writer.write(json);
-            writer.close();
-            writer = null;
-            return replace(temp, target);
+            writeAtomically(target, json);
+            return true;
         } catch (IOException e) {
             GTNeverReset.LOG.error("Failed to write profile " + target.getName(), e);
             return false;
-        } finally {
-            close(writer);
         }
     }
 
@@ -194,14 +184,10 @@ public final class ProfileStorage {
         if (content == null) {
             return;
         }
-        Writer writer = null;
         try {
-            writer = new OutputStreamWriter(new FileOutputStream(to), UTF_8);
-            writer.write(content);
+            writeAtomically(to, content);
         } catch (IOException e) {
             GTNeverReset.LOG.warn("Could not write the backup " + to.getName(), e);
-        } finally {
-            close(writer);
         }
     }
 
@@ -211,7 +197,7 @@ public final class ProfileStorage {
         }
         Reader reader = null;
         try {
-            reader = new InputStreamReader(new FileInputStream(file), UTF_8);
+            reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8);
             StringBuilder text = new StringBuilder();
             char[] buffer = new char[4096];
             int got;
@@ -274,7 +260,7 @@ public final class ProfileStorage {
         }
         Reader reader = null;
         try {
-            reader = new InputStreamReader(new FileInputStream(file), UTF_8);
+            reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8);
             return ConfigCodec.readSettings(reader);
         } catch (Exception e) {
             GTNeverReset.LOG.error("Failed to read settings, falling back to defaults", e);
@@ -286,19 +272,10 @@ public final class ProfileStorage {
 
     public static void saveSettings(RadialMenuSettings settings) {
         File target = new File(rootDir, SETTINGS_FILE);
-        File temp = new File(rootDir, SETTINGS_FILE + ".tmp");
-        Writer writer = null;
         try {
-            mkdirs(rootDir);
-            writer = new OutputStreamWriter(new FileOutputStream(temp), UTF_8);
-            writer.write(ConfigCodec.writeSettings(settings));
-            writer.close();
-            writer = null;
-            replace(temp, target);
+            writeAtomically(target, ConfigCodec.writeSettings(settings));
         } catch (IOException e) {
             GTNeverReset.LOG.error("Failed to write settings", e);
-        } finally {
-            close(writer);
         }
     }
 
@@ -311,16 +288,18 @@ public final class ProfileStorage {
         return cleaned.isEmpty() ? "default" : cleaned;
     }
 
-    private static boolean replace(File temp, File target) {
-        if (target.exists() && !target.delete()) {
-            GTNeverReset.LOG.error("Could not replace " + target.getName());
-            return false;
+    public static void writeAtomically(File target, String contents) throws IOException {
+        Path path = target.toPath()
+            .toAbsolutePath();
+        Path directory = path.getParent();
+        Files.createDirectories(directory);
+        Path temporary = Files.createTempFile(directory, ".radial-save-", ".tmp");
+        try {
+            Files.write(temporary, contents.getBytes(StandardCharsets.UTF_8));
+            Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
         }
-        if (!temp.renameTo(target)) {
-            GTNeverReset.LOG.error("Could not rename " + temp.getName() + " to " + target.getName());
-            return false;
-        }
-        return true;
     }
 
     private static void mkdirs(File dir) {

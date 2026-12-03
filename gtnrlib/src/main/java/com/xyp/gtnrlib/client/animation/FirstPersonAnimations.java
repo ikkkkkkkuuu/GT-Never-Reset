@@ -129,6 +129,10 @@ public final class FirstPersonAnimations implements IResourceManagerReloadListen
         inspectPressed();
     }
 
+    boolean inspectionKeyHeld() {
+        return inspectHeldItem.getIsKeyPressed();
+    }
+
     private void inspectPressed() {
         while (inspectHeldItem.isPressed()) {
             FirstPersonItemActions.INSTANCE.inspectHeld();

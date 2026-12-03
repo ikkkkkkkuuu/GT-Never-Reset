@@ -43,12 +43,32 @@ public final class WirelessTerminalGuiHandler implements IGuiHandler {
         WirelessTerminalGuiType type) {
         ItemStack stack = WirelessTerminalSession.getTerminalInSlot(player, slot);
         if (stack == null || !(stack.getItem() instanceof ItemWirelessDualInterfaceTerminal handler)) return null;
-        int nativeSlot = slot >= WirelessTerminalSession.BAUBLE_SLOT_OFFSET
-            ? appeng.util.Platform.baublesSlotsOffset + slot - WirelessTerminalSession.BAUBLE_SLOT_OFFSET
-            : slot;
+        int nativeSlot = nativeSlot(slot);
         return type == WirelessTerminalGuiType.WirelessDualInterfaceTerminal
             ? new DualTerminalGuiObject(handler, stack, player, world, nativeSlot)
             : new WirelessCraftingTerminalGuiObject(handler, stack, player, world, nativeSlot, 0, 0);
+    }
+
+    public static boolean canOpen(EntityPlayer player, int slot, WirelessTerminalGuiType type) {
+        ItemStack stack = WirelessTerminalSession.getTerminalInSlot(player, slot);
+        if (stack == null || !(stack.getItem() instanceof ItemWirelessDualInterfaceTerminal handler)) return false;
+        if (type == WirelessTerminalGuiType.WirelessMagnetFilter) return true;
+        // Inspect the connection without migrating any saved pattern-terminal inventory during candidate selection.
+        var host = new WirelessTerminalGuiObject(
+            handler,
+            stack.copy(),
+            player,
+            player.worldObj,
+            nativeSlot(slot),
+            0,
+            0);
+        return host.getActionableNode() != null && hasAccess(player, host, type);
+    }
+
+    private static int nativeSlot(int slot) {
+        return slot >= WirelessTerminalSession.BAUBLE_SLOT_OFFSET
+            ? appeng.util.Platform.baublesSlotsOffset + slot - WirelessTerminalSession.BAUBLE_SLOT_OFFSET
+            : slot;
     }
 
     @Override
@@ -66,11 +86,7 @@ public final class WirelessTerminalGuiHandler implements IGuiHandler {
             player.addChatMessage(PlayerMessages.OutOfRange.get());
             return null;
         }
-        ISecurityGrid security = host.getGrid()
-            .getCache(ISecurityGrid.class);
-        if (!security.hasPermission(player, SecurityPermissions.CRAFT)
-            || type == WirelessTerminalGuiType.WirelessDualInterfaceTerminal
-                && !security.hasPermission(player, SecurityPermissions.BUILD)) {
+        if (!hasAccess(player, host, type)) {
             // #tr gtnr.message.terminal_access_denied
             // # You do not have permission to use this terminal on the ME network.
             // # zh_CN 你没有在该 ME 网络上使用此终端的权限。
@@ -86,6 +102,15 @@ public final class WirelessTerminalGuiHandler implements IGuiHandler {
         context.setSide(ForgeDirection.UNKNOWN);
         container.setOpenContext(context);
         return container;
+    }
+
+    private static boolean hasAccess(EntityPlayer player, WirelessTerminalGuiObject host,
+        WirelessTerminalGuiType type) {
+        ISecurityGrid security = host.getGrid()
+            .getCache(ISecurityGrid.class);
+        return security.hasPermission(player, SecurityPermissions.CRAFT)
+            && (type != WirelessTerminalGuiType.WirelessDualInterfaceTerminal
+                || security.hasPermission(player, SecurityPermissions.BUILD));
     }
 
     @Override

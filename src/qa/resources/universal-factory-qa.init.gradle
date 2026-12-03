@@ -28,6 +28,7 @@ gradle.projectsEvaluated {
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
         args '--width', '1100', '--height', '740'
+        timeout = java.time.Duration.ofMinutes(6)
         notCompatibleWithConfigurationCache('isolated live-client verification')
         doFirst {
             def output = root.file("build/${directoryName}")

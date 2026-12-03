@@ -8,6 +8,7 @@ import java.util.List;
 
 import com.xyp.gtnrlib.client.fx.FxAngle;
 import com.xyp.gtnrlib.client.fx.FxEasing;
+import com.xyp.gtnrlib.client.fx.world.FxBlockMesh;
 import com.xyp.gtnrlib.client.fx.world.FxCamera;
 import com.xyp.gtnrlib.client.fx.world.FxMoteRenderer;
 import com.xyp.gtnrlib.client.fx.world.FxMoteRenderer.Hit;
@@ -34,6 +35,41 @@ public class FxContracts {
         fadeOut();
         frustum();
         sectors();
+        meshVisibility();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void meshVisibility() {
+        FxBlockMesh mesh = new FxBlockMesh();
+        mesh.prepare(new Object(), null, new int[] { -2, -1, 0, 16 }, new int[4], new int[4]);
+        List<FxBlockMesh.Section> sections;
+        try {
+            var field = FxBlockMesh.class.getDeclaredField("sections");
+            field.setAccessible(true);
+            sections = (List<FxBlockMesh.Section>) field.get(mesh);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError("read mesh sections", exception);
+        }
+        check(sections.size() == 3, "the fixture crosses two mesh boundaries");
+        boolean[] shown = { true, true, true, true };
+        sections.forEach(section -> section.dirty = false);
+        shown[0] = false;
+        mesh.show(shown);
+        check(sections.get(0).dirty && !sections.get(1).dirty, "an interior cell invalidates only its own section");
+
+        sections.forEach(section -> section.dirty = false);
+        shown[1] = false;
+        check(mesh.cellAt(-1, 0, 0) == 1, "the mesh owns a snapshot when the caller reuses the mask");
+        mesh.show(shown);
+        check(
+            sections.get(0).dirty && sections.get(1).dirty && !sections.get(2).dirty,
+            "hiding a boundary block invalidates the neighboring section's exposed faces");
+
+        sections.forEach(section -> section.dirty = false);
+        mesh.show(null);
+        check(
+            sections.get(0).dirty && sections.get(1).dirty && !sections.get(2).dirty,
+            "showing all blocks invalidates the faces covered again");
     }
 
     private static void sectors() {

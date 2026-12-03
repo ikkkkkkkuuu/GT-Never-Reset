@@ -5,11 +5,13 @@ import java.util.List;
 
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 
 import appeng.api.config.Actionable;
@@ -23,6 +25,9 @@ import appeng.api.networking.crafting.ICraftingRequester;
 import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.security.MachineSource;
+import appeng.api.networking.storage.IStorageGrid;
+import appeng.api.storage.IMEMonitor;
+import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
@@ -45,6 +50,7 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
     private final VariantBudgets variantBudgets = new VariantBudgets();
     private final VariantBudgets stagedVariantBudgets = new VariantBudgets();
     private long lastOperationTick = Long.MIN_VALUE;
+    private boolean removing;
 
     @Nullable
     private QuantumComputer virtualCPUOwner = null;
@@ -74,6 +80,55 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
     public void markDestroyed() {
         this.isDestroyed = true;
         this.isComplete = true;
+    }
+
+    public void readRecoveryInventory(NBTTagList inventoryTag) {
+        this.inventory.readInventory(inventoryTag);
+        this.isComplete = true;
+    }
+
+    public void cancelForRemoval() {
+        removing = true;
+        try {
+            cancel();
+        } catch (RuntimeException failure) {
+            GTNeverReset.LOG.warn("failed to notify AE of a removed quantum CPU", failure);
+        }
+        IGrid grid = getGrid();
+        if (grid == null) return;
+        IStorageGrid storage = grid.getCache(IStorageGrid.class);
+        if (storage == null) return;
+        List<IAEStack<?>> stacks = new ArrayList<>();
+        for (var channel : inventory.getInventoryMap()
+            .values()) {
+            for (IAEStack<?> stack : channel) if (stack.getStackSize() > 0) stacks.add(stack.copy());
+        }
+        for (IAEStack<?> stack : stacks) {
+            try {
+                if (stack instanceof IAEItemStack item) returnInventoryStack(storage.getItemInventory(), item);
+                else if (stack instanceof IAEFluidStack fluid) returnInventoryStack(storage.getFluidInventory(), fluid);
+            } catch (RuntimeException failure) {
+                GTNeverReset.LOG.warn("failed to return a removed quantum CPU's stack to AE storage", failure);
+                break;
+            }
+        }
+    }
+
+    @Override
+    protected void storeItems() {
+        if (!removing) super.storeItems();
+    }
+
+    private <T extends IAEStack<T>> void returnInventoryStack(IMEMonitor<T> monitor, T stack) {
+        if (monitor == null) return;
+        T extracted = inventory.extractItems(stack.copy(), Actionable.MODULATE);
+        if (extracted == null) return;
+        T remainder = extracted;
+        try {
+            remainder = monitor.injectItems(extracted.copy(), Actionable.MODULATE, machineSrc);
+        } finally {
+            if (remainder != null) inventory.injectItems(remainder, Actionable.MODULATE);
+        }
     }
 
     public void setName(String name) {

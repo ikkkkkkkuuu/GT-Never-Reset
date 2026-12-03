@@ -9,7 +9,9 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.World;
@@ -18,6 +20,10 @@ import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
+import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
+
+import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 public final class ProjectorBlockRemoval {
@@ -53,6 +59,10 @@ public final class ProjectorBlockRemoval {
 
         int meta = world.getBlockMetadata(x, y, z);
         boolean creative = player.capabilities.isCreativeMode;
+        var machine = !creative && block == GregTechAPI.sBlockMachines
+            && world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile ? tile : null;
+        var controller = machine == null ? null : machine.getMetaTileEntity();
+        int machineId = machine == null ? -1 : machine.getMetaTileID();
         List<ItemStack> harvested = creative ? List.of()
             : expectedDrop != null && !block.hasTileEntity(meta) ? List.of(expectedDrop.copy())
                 : block.getDrops(world, x, y, z, meta, 0);
@@ -61,6 +71,18 @@ public final class ProjectorBlockRemoval {
         for (Object entry : world.getEntitiesWithinAABB(EntityItem.class, area)) existing.add((EntityItem) entry);
         block.onBlockHarvested(world, x, y, z, meta, player);
         if (!block.removedByPlayer(world, player, x, y, z, false)) return Result.FAILED;
+        // GT detaches the controller during removal. Add its recovery payload to the captured machine drop.
+        if (controller instanceof QuantumComputer || controller instanceof SingularityDataHub) {
+            for (ItemStack drop : harvested) {
+                if (drop == null || drop.getItem() != Item.getItemFromBlock(block) || drop.getItemDamage() != machineId)
+                    continue;
+                NBTTagCompound tag = drop.hasTagCompound() ? drop.getTagCompound() : new NBTTagCompound();
+                if (controller instanceof QuantumComputer computer) computer.writePickupStorage(tag);
+                else if (controller instanceof SingularityDataHub vault) vault.writePickupStorage(tag);
+                if (!tag.hasNoTags()) drop.setTagCompound(tag);
+                break;
+            }
+        }
         block.onBlockDestroyedByPlayer(world, x, y, z, meta);
         for (ItemStack stack : harvested) if (stack != null && stack.stackSize > 0) drops.accept(stack);
         for (Object entry : world.getEntitiesWithinAABB(EntityItem.class, area)) {

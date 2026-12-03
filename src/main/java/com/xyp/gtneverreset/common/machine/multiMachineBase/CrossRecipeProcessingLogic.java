@@ -1,5 +1,9 @@
 package com.xyp.gtneverreset.common.machine.multiMachineBase;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import javax.annotation.Nonnull;
@@ -13,18 +17,20 @@ import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeCandidateCache;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask.OverclockSettings;
+import com.xyp.gtneverreset.common.me.CircuitPatternQuantities;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
-import gregtech.api.objects.ItemData;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTUtility.FluidId;
+import gregtech.api.util.GTUtility.ItemId;
 import gregtech.api.util.OverclockCalculator;
 import gregtech.api.util.ParallelHelper;
 import gregtech.common.tileentities.machines.IDualInputInventoryWithPattern;
@@ -120,52 +126,86 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
         if (pattern == null) return query;
         // A pattern is an explicit ingredient list, so an output-only match must not run a recipe that ignores some
         // of those ingredients and produce the output while leaving them behind.
-        return query.filter(recipe -> matchesPatternOutputs(recipe) && consumesPatternInputs(recipe))
+        return query.filter(this::matchesPatternQuantities)
             .peek(recipe -> matchedPatternRecipe = recipe);
     }
 
     /**
-     * A pattern lists the ingredients its craft is expected to consume. Every listed item and fluid must appear in
-     * the recipe's own inputs; otherwise an output-identical recipe that uses only part of the pattern could run and
-     * leave the remaining ingredients untouched. Matches are checked with GT's own oredict, alternative and
-     * non-consumed-input rules, so catalysts and tools keep working.
+     * The advertised outputs determine the recipe batch size. Validate the quantities of the declared inputs
+     * against that same batch size. Other inputs can still come from the machine's shared supplies.
      */
-    private boolean consumesPatternInputs(GTRecipe recipe) {
-        IAEStack<?>[] inputs = pattern.getAEInputs();
+    private boolean matchesPatternQuantities(GTRecipe recipe) {
+        long batches = patternBatches(recipe);
+        if (batches <= 0) return false;
+        IAEStack<?>[] inputs = pattern.getCondensedAEInputs();
         if (inputs == null || inputs.length == 0) return true;
-        GTRecipe.RecipeItemInput[] itemInputs = recipe.getCachedCombinedItemInputs();
-        for (IAEStack<?> input : inputs) {
-            if (input == null || input.getStackSize() <= 0) continue;
-            if (input instanceof IAEItemStack item) {
-                ItemStack stack = item.getItemStack();
-                ItemData association = GTOreDictUnificator.getAssociation(stack);
-                boolean matched = false;
-                for (GTRecipe.RecipeItemInput candidate : itemInputs) {
-                    if (candidate.matchesRecipe(association, stack)) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) return false;
-            } else if (input instanceof IAEFluidStack fluid && !consumesFluid(recipe, fluid.getFluidStack())) {
-                return false;
-            }
+        List<PatternInput<ItemStack>> items = new ArrayList<>();
+        List<PatternInput<FluidStack>> fluids = new ArrayList<>();
+        for (IAEStack<?> stack : inputs) {
+            if (stack == null || stack.getStackSize() <= 0) continue;
+            if (stack instanceof IAEItemStack item) items.add(new PatternInput<>(item.getItemStack(), stack, batches));
+            else if (stack instanceof IAEFluidStack fluid)
+                fluids.add(new PatternInput<>(fluid.getFluidStack(), stack, batches));
+            else return false;
         }
-        return true;
+        return matchesItemAmounts(recipe, items) && matchesFluidAmounts(recipe, fluids);
     }
 
-    private static boolean consumesFluid(GTRecipe recipe, FluidStack fluid) {
-        if (recipe.mFluidInputs == null || fluid == null) return false;
+    private static boolean matchesItemAmounts(GTRecipe recipe, List<PatternInput<ItemStack>> items) {
+        if (items.isEmpty()) return true;
+        for (GTRecipe.RecipeItemInput required : recipe.getCachedCombinedItemInputs()) {
+            long remaining = required.inputAmount;
+            boolean declared = false;
+            for (PatternInput<ItemStack> item : items) {
+                if (!required.matchesRecipe(GTOreDictUnificator.getAssociation(item.type), item.type)) continue;
+                if (required.inputAmount == 0) {
+                    item.catalyst = true;
+                    continue;
+                }
+                if (item.fractional) return false;
+                item.consumed = true;
+                declared = true;
+                long consumed = Math.min(item.amount, remaining);
+                remaining -= consumed;
+                item.amount -= consumed;
+            }
+            if (declared && remaining != 0) return false;
+        }
+        return items.stream()
+            .allMatch(PatternInput::isSatisfied);
+    }
+
+    private static boolean matchesFluidAmounts(GTRecipe recipe, List<PatternInput<FluidStack>> fluids) {
+        if (fluids.isEmpty()) return true;
+        if (recipe.mFluidInputs == null) return false;
         for (int i = 0; i < recipe.mFluidInputs.length; i++) {
             FluidStack[] alternatives = recipe.mAltFluidInputs != null && i < recipe.mAltFluidInputs.length
                 && recipe.mAltFluidInputs[i] != null ? recipe.mAltFluidInputs[i]
                     : recipe.mFluidInputs[i] == null ? null : new FluidStack[] { recipe.mFluidInputs[i] };
             if (alternatives == null) continue;
+            PatternInput<FluidStack> selected = null;
+            int requiredAmount = 0;
             for (FluidStack candidate : alternatives) {
-                if (candidate != null && candidate.isFluidEqual(fluid)) return true;
+                if (candidate == null) continue;
+                for (PatternInput<FluidStack> fluid : fluids) {
+                    if (!candidate.isFluidEqual(fluid.type)) continue;
+                    if (candidate.amount == 0) {
+                        fluid.catalyst = true;
+                    } else if (selected == null
+                        || (double) fluid.amount / candidate.amount > (double) selected.amount / requiredAmount) {
+                            selected = fluid;
+                            requiredAmount = candidate.amount;
+                        }
+                }
+            }
+            if (selected != null) {
+                if (selected.fractional || selected.amount < requiredAmount) return false;
+                selected.amount -= requiredAmount;
+                selected.consumed = true;
             }
         }
-        return false;
+        return fluids.stream()
+            .allMatch(PatternInput::isSatisfied);
     }
 
     @Override
@@ -183,36 +223,49 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
                     .getRecipeMap());
         }
         if (pattern == null || recipe == matchedPatternRecipe) return super.validateRecipe(recipe);
-        return matchesPatternOutputs(recipe) && consumesPatternInputs(recipe) ? super.validateRecipe(recipe)
-            : CheckRecipeResultRegistry.NO_RECIPE;
+        return matchesPatternQuantities(recipe) ? super.validateRecipe(recipe) : CheckRecipeResultRegistry.NO_RECIPE;
     }
 
-    private boolean matchesPatternOutputs(GTRecipe recipe) {
-        if (pattern == null) return true;
-        IAEStack<?>[] outputs = pattern.getAEOutputs();
-        if (outputs == null || outputs.length == 0) return false;
+    private long patternBatches(GTRecipe recipe) {
+        IAEStack<?>[] outputs = pattern.getCondensedAEOutputs();
+        if (outputs == null || outputs.length == 0) return 0;
+        Map<Object, Long> declared = new HashMap<>();
         for (IAEStack<?> output : outputs) {
             if (output == null || output.getStackSize() <= 0) continue;
-            boolean matched = false;
-            if (output instanceof IAEItemStack item && recipe.mOutputs != null) {
-                ItemStack expected = item.getItemStack();
-                for (ItemStack actual : recipe.mOutputs) {
-                    if (actual != null && actual.isItemEqual(expected)
-                        && ItemStack.areItemStackTagsEqual(actual, expected)) {
-                        matched = true;
-                        break;
-                    }
-                }
-            } else if (output instanceof IAEFluidStack fluid && recipe.mFluidOutputs != null) {
-                for (FluidStack actual : recipe.mFluidOutputs) {
-                    if (actual != null && actual.isFluidEqual(fluid.getFluidStack())) {
-                        matched = true;
-                        break;
-                    }
-                }
-            }
-            if (!matched) return false;
+            if (output instanceof IAEItemStack item)
+                declared.put(ItemId.createNoCopy(item.getItemStack()), output.getStackSize());
+            else if (output instanceof IAEFluidStack fluid)
+                declared.put(FluidId.create(fluid.getFluidStack()), output.getStackSize());
+            else return 0;
         }
-        return true;
+        Map<Object, Long> produced = new HashMap<>();
+        if (recipe.mOutputs != null) for (ItemStack stack : recipe.mOutputs) {
+            if (stack != null && stack.stackSize > 0)
+                produced.merge(ItemId.createNoCopy(stack), (long) stack.stackSize, Long::sum);
+        }
+        if (recipe.mFluidOutputs != null) for (FluidStack stack : recipe.mFluidOutputs) {
+            if (stack != null && stack.amount > 0)
+                produced.merge(FluidId.create(stack), (long) stack.amount, Long::sum);
+        }
+        return CircuitPatternQuantities.requestedOutputBatches(produced, declared);
+    }
+
+    private static final class PatternInput<T> {
+
+        final T type;
+        final boolean fractional;
+        long amount;
+        boolean catalyst;
+        boolean consumed;
+
+        PatternInput(T type, IAEStack<?> stack, long batches) {
+            this.type = type;
+            amount = stack.getStackSize() / batches;
+            fractional = stack.getStackSize() % batches != 0;
+        }
+
+        boolean isSatisfied() {
+            return consumed ? amount == 0 : catalyst;
+        }
     }
 }

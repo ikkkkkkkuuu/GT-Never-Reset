@@ -44,7 +44,6 @@ public class FxBlockMesh {
         public final IntArrayList cells = new IntArrayList();
         public int list = -1;
         public boolean dirty = true;
-        public long signature;
 
         public Section(int x, int y, int z) {
             this.x = x;
@@ -135,29 +134,38 @@ public class FxBlockMesh {
         section.dirty = true;
     }
 
-    /**
-     * Shows only blocks whose entry is true, or all blocks for null. When a section changes, all of its lists are
-     * compiled again because blocks can hide faces of neighbors in another list.
-     */
+    /** Shows selected blocks and rebuilds lists whose cells or neighbors changed visibility. */
     public void show(boolean[] shown) {
-        if (shown == null && view.shown == null) return;
-        view.shown = shown;
-        LongOpenHashSet changed = null;
+        boolean[] previous = view.shown;
+        if (shown == null && previous == null) return;
+        LongOpenHashSet changed = new LongOpenHashSet();
         for (Section section : sections) {
-            long signature = 0;
             for (int i = 0; i < section.cells.size(); i++) {
                 int cell = section.cells.getInt(i);
-                if (shown == null || shown[cell]) signature = signature * 31 + cell + 1;
-            }
-            if (signature != section.signature) {
-                section.signature = signature;
-                if (changed == null) changed = new LongOpenHashSet();
-                changed.add(FxVoxelOutline.pack(section.x, section.y, section.z));
+                if ((previous == null || previous[cell]) != (shown == null || shown[cell])) {
+                    markAffectedSections(changed, xs[cell], ys[cell], zs[cell]);
+                }
             }
         }
-        if (changed != null) {
+        if (shown == null) view.shown = null;
+        else if (!changed.isEmpty()) view.shown = shown.clone();
+        if (!changed.isEmpty()) {
             for (Section section : sections) {
-                if (changed.contains(FxVoxelOutline.pack(section.x, section.y, section.z))) section.dirty = true;
+                long packed = FxVoxelOutline
+                    .pack(section.x >> sectionShift, section.y >> sectionShift, section.z >> sectionShift);
+                if (changed.contains(packed)) section.dirty = true;
+            }
+        }
+    }
+
+    private void markAffectedSections(LongOpenHashSet changed, int x, int y, int z) {
+        // Block renderers can read neighboring cells, including across a section boundary.
+        int maxX = (x + 1) >> sectionShift, maxY = (y + 1) >> sectionShift, maxZ = (z + 1) >> sectionShift;
+        for (int sectionX = (x - 1) >> sectionShift; sectionX <= maxX; sectionX++) {
+            for (int sectionY = (y - 1) >> sectionShift; sectionY <= maxY; sectionY++) {
+                for (int sectionZ = (z - 1) >> sectionShift; sectionZ <= maxZ; sectionZ++) {
+                    changed.add(FxVoxelOutline.pack(sectionX, sectionY, sectionZ));
+                }
             }
         }
     }

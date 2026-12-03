@@ -27,6 +27,9 @@ public enum GTNRLibMixins implements IMixins {
     KEY_INPUT(new MixinBuilder("Key binding input access").addClientMixins("input.KeyBindingAccessor")
         .setPhase(Phase.EARLY)),
 
+    ICON_TEXTURES(new MixinBuilder("Dynamic icon texture cleanup").addClientMixins("render.TextureManagerAccessor")
+        .setPhase(Phase.EARLY)),
+
     COMMAND_TREE(new MixinBuilder("Chat command suggestions")
         .addClientMixins("command.GuiChatMixin", "command.GuiTextFieldMixin", "command.NetHandlerPlayClientMixin")
         .setPhase(Phase.EARLY)),

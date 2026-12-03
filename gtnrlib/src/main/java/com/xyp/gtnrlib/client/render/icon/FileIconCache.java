@@ -93,9 +93,7 @@ public final class FileIconCache {
 
     public void refresh() {
         for (ResourceLocation texture : textures.values()) {
-            Minecraft.getMinecraft()
-                .getTextureManager()
-                .deleteTexture(texture);
+            DynamicIconTextures.release(texture);
         }
         textures.clear();
         failed.clear();
