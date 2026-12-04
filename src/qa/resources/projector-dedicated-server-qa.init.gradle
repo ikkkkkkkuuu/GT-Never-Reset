@@ -19,6 +19,11 @@ gradle.projectsEvaluated {
         fixtureClass = 'VaultStorageServerChecks'
         fixtureDirectory = 'vault-storage-server-qa'
     }
+    def vaultMicroscopeChecks = root.providers.gradleProperty('vaultMicroscopeChecks').isPresent()
+    if (vaultMicroscopeChecks) {
+        fixtureClass = 'VaultMicroscopeServerChecks'
+        fixtureDirectory = 'vault-microscope-server-qa'
+    }
     if (root.providers.gradleProperty('quantumStorageChecks').isPresent()) {
         fixtureClass = 'QuantumStorageServerChecks'
         fixtureDirectory = 'quantum-storage-server-qa'
@@ -36,6 +41,13 @@ gradle.projectsEvaluated {
         dependsOn fixture
         classpath = classpath.filter { !it.name.toLowerCase(Locale.ROOT).startsWith('angelica-') }
         classpath += root.files(new File(output, 'classes'))
+        if (vaultMicroscopeChecks) {
+            def modpack = root.extensions.getByName('elytraModpackVersion')
+            def microscopeMod = root.configurations.detachedConfiguration(
+                root.dependencies.create(modpack.gtnhdev('ThaumicEnergistics') as String))
+            microscopeMod.transitive = false
+            classpath += microscopeMod
+        }
         systemProperty 'gtnr.projector.server.result', new File(output, 'result.txt').absolutePath
         args 'nogui'
         timeout = java.time.Duration.ofMinutes(5)
