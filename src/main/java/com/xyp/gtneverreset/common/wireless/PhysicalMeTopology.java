@@ -46,7 +46,7 @@ public class PhysicalMeTopology implements PhysicalClusterTracker.Topology<IGrid
 
     @Override
     public boolean isLive(IGridNode node) {
-        return live.computeIfAbsent(node, this::resolveLive);
+        return node.getGrid() != null && live.computeIfAbsent(node, this::resolveLive);
     }
 
     private boolean resolveLive(IGridNode node) {

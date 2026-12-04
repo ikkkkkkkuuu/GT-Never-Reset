@@ -1,10 +1,18 @@
 package com.xyp.gtneverreset.common.wireless;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridBlock;
+import appeng.api.networking.IGridNode;
 
 public final class WirelessTopologyContracts {
 
@@ -45,6 +53,8 @@ public final class WirelessTopologyContracts {
     }
 
     public static void main(String[] args) {
+        verifyDeferredNodeResolution();
+
         var schedule = new WirelessClusterManager.ScanSchedule();
         require(schedule.tick(), "initial scan");
         schedule.beginScan();
@@ -102,7 +112,38 @@ public final class WirelessTopologyContracts {
         var limited = new PhysicalClusterTracker<Node, String>(2);
         limited.refreshAround(network, List.of(start), claims, value -> value);
         require(limited.clusterOf(start).limited(), "local scan lost the per-subnet limit");
-        System.out.println("PASS: 4000 subnets, 16000 nodes, four visits for one subnet; merge, split, unload, unlink and scan cooldown");
+        System.out.println("PASS: 4000 subnets, 16000 nodes, four visits for one subnet; merge, split, unload, unlink, scan cooldown and deferred grid attachment");
+    }
+
+    private static void verifyDeferredNodeResolution() {
+        var currentGrid = new AtomicReference<IGrid>();
+        var worldLookups = new AtomicInteger();
+        IGridBlock block = proxy(IGridBlock.class, (proxy, method, args) -> {
+            require(method.getName().equals("getLocation"), "unexpected grid block call: " + method.getName());
+            return null;
+        });
+        IGridNode node = proxy(IGridNode.class, (proxy, method, args) -> switch (method.getName()) {
+            case "getGrid" -> currentGrid.get();
+            case "getWorld" -> {
+                worldLookups.incrementAndGet();
+                yield null;
+            }
+            case "getGridBlock" -> block;
+            default -> throw new AssertionError("unexpected node call: " + method.getName());
+        });
+        var topology = new PhysicalMeTopology();
+        require(!topology.isLive(node), "a node without a grid must be unready");
+        require(worldLookups.get() == 0, "a node without a grid must skip world resolution");
+
+        currentGrid.set(proxy(IGrid.class, (proxy, method, args) -> {
+            throw new AssertionError("unexpected grid call: " + method.getName());
+        }));
+        require(!topology.isLive(node), "an attached node outside a world must still be unready");
+        require(worldLookups.get() == 1, "joining a grid must allow resolution in the same scan");
+    }
+
+    private static <T> T proxy(Class<T> type, InvocationHandler handler) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, handler));
     }
 
     private static void compare(List<Node> nodes, PhysicalClusterTracker<Node, String> local,

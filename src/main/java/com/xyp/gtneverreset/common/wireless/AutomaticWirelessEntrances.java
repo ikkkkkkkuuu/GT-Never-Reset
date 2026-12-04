@@ -137,6 +137,7 @@ public class AutomaticWirelessEntrances {
                 IGridNode candidate = batch.select(
                     needs,
                     node -> accepted.test(node) && !work.occupied.contains(node)
+                        && topology.isLive(node)
                         && topology.entranceAddress(node) != null
                         && !node.hasFlag(GridFlags.CANNOT_CARRY)
                         && !hasSourceConnection(node, targets.source(node)),
@@ -163,7 +164,8 @@ public class AutomaticWirelessEntrances {
                 .iterator()
                 .next();
             IGridNode sourceNode = WirelessFrequencies.controllerNode(source);
-            if (sourceNode == null) continue;
+            IGrid grid = sourceNode == null ? null : sourceNode.getGrid();
+            if (grid == null) continue;
             List<IGridNode> occupied = new ObjectArrayList<>();
             for (Entrance entrance : entrances.forCluster(cluster)) {
                 if (WirelessFrequencies.same(entrance.frequency(), source) && entrance.isLive()) {
@@ -171,7 +173,7 @@ public class AutomaticWirelessEntrances {
                 }
             }
             if (occupied.isEmpty()) continue;
-            Work work = workByGrid.computeIfAbsent(sourceNode.getGrid(), grid -> new Work(source, sourceNode));
+            Work work = workByGrid.computeIfAbsent(grid, ignored -> new Work(source, sourceNode));
             work.clusters.add(cluster);
             work.occupied.addAll(occupied);
         }
