@@ -206,18 +206,19 @@ public class WirelessChannelManager {
         }
         IGridNode from = source.node();
         IGridNode to = target.node();
-        if (from == null || to == null) throw new IllegalArgumentException("Both ME nodes must be loaded and ready.");
+        IGrid grid = from == null ? null : from.getGrid();
+        IGrid targetGrid = to == null ? null : to.getGrid();
+        if (grid == null || targetGrid == null)
+            throw new IllegalArgumentException("Both ME nodes must be loaded and ready.");
         if (to.getMachine() instanceof AccessorTileController)
             throw new IllegalArgumentException("Cannot target a controller.");
-        IGrid grid = from.getGrid();
         IPathingGrid path = grid.getCache(IPathingGrid.class);
         if (path.isNetworkBooting() || path.getControllerState() != ControllerState.CONTROLLER_ONLINE) {
             throw new IllegalArgumentException("Wait for the source controller network to become valid and stable.");
         }
         if (capacity(grid) == 0) throw new IllegalArgumentException("Unsupported controller structure.");
-        if (to.getGrid() != grid) {
-            for (IGridNode node : to.getGrid()
-                .getNodes()) {
+        if (targetGrid != grid) {
+            for (IGridNode node : targetGrid.getNodes()) {
                 if (node.getMachine() instanceof AccessorTileController) {
                     throw new IllegalArgumentException("Cannot merge a second controller network.");
                 }

@@ -20,6 +20,7 @@ import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.github.bsideup.jabel.Desugar;
+import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.wireless.PhysicalClusterTracker.Cluster;
 import com.xyp.gtneverreset.common.wireless.WirelessChannelManager.Address;
 import com.xyp.gtneverreset.common.wireless.WirelessChannelManager.Entrance;
@@ -46,6 +47,7 @@ public class WirelessLinkPersistence {
     private static final Set<TileEntity> PLACED = new ReferenceOpenHashSet<>();
     private static final Map<IGridNode, Endpoint> IMPORTED = new Reference2ObjectOpenHashMap<>();
     private static final Map<Entrance, RememberedEntrance> REMEMBERED_ENTRANCES = new Reference2ObjectOpenHashMap<>();
+    private static final Set<Class<?>> REPORTED_GRIDLESS_MACHINES = new ReferenceOpenHashSet<>();
     private static boolean initialized;
     private static boolean pendingSeeds;
 
@@ -160,8 +162,12 @@ public class WirelessLinkPersistence {
                 }
                 Endpoint endpoint = endpoint(tile, entry.getKey(), kind);
                 IGridNode node = endpoint.node();
-                if (node != null) seeds.add(node);
-                else pendingSeeds = true;
+                if (node != null && node.getGrid() != null) {
+                    seeds.add(node);
+                } else {
+                    pendingSeeds = true;
+                    if (node != null) reportGridlessMachine(node, endpoint.address());
+                }
             }
             if (changed) save(tile, claims);
             if (claims.isEmpty()) tiles.remove();
@@ -171,6 +177,17 @@ public class WirelessLinkPersistence {
 
     static boolean hasPendingSeeds() {
         return pendingSeeds;
+    }
+
+    private static void reportGridlessMachine(IGridNode node, Address address) {
+        var machine = node.getMachine();
+        if (machine != null && REPORTED_GRIDLESS_MACHINES.add(machine.getClass())) {
+            GTNeverReset.LOG.warn(
+                "wireless ME will retry restoring the node for {} at {} after it joins a grid",
+                machine.getClass()
+                    .getName(),
+                address);
+        }
     }
 
     static Set<WirelessFrequency> restore(IGridNode node, PhysicalMeTopology topology) {
@@ -453,6 +470,7 @@ public class WirelessLinkPersistence {
         TILES.clear();
         IMPORTED.clear();
         REMEMBERED_ENTRANCES.clear();
+        REPORTED_GRIDLESS_MACHINES.clear();
         initialized = false;
         pendingSeeds = false;
     }

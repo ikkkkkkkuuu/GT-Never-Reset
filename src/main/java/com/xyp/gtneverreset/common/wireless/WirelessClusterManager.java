@@ -31,6 +31,7 @@ import com.xyp.gtnrlib.utils.ImmutableCollections;
 
 import appeng.api.exceptions.FailedConnection;
 import appeng.api.networking.GridFlags;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.pathing.ControllerState;
 import appeng.api.networking.pathing.IPathingGrid;
@@ -345,9 +346,9 @@ public class WirelessClusterManager {
                 Address target = TOPOLOGY.entranceAddress(candidate.node());
                 if (target == null || target.node() != candidate.node()) return Result.REJECTED;
                 IGridNode sourceNode = controllerNode(candidate.source());
-                if (sourceNode == null) return Result.WAITING;
-                IPathingGrid path = sourceNode.getGrid()
-                    .getCache(IPathingGrid.class);
+                IGrid grid = sourceNode == null ? null : sourceNode.getGrid();
+                if (grid == null) return Result.WAITING;
+                IPathingGrid path = grid.getCache(IPathingGrid.class);
                 if (path.isNetworkBooting() || path.getControllerState() != ControllerState.CONTROLLER_ONLINE)
                     return Result.WAITING;
                 try {
@@ -369,10 +370,9 @@ public class WirelessClusterManager {
 
     private static boolean sourceReady(WirelessFrequency source) {
         IGridNode node = controllerNode(source);
-        return node != null && !AutomaticWirelessEntrances.hasPendingTrial(node.getGrid())
-            && AutomaticWirelessEntrances.isSettled(
-                node.getGrid()
-                    .getCache(IPathingGrid.class));
+        IGrid grid = node == null ? null : node.getGrid();
+        return grid != null && !AutomaticWirelessEntrances.hasPendingTrial(grid)
+            && AutomaticWirelessEntrances.isSettled(grid.getCache(IPathingGrid.class));
     }
 
     private static void restoreEntrance(Cluster<IGridNode, WirelessFrequency> cluster,
@@ -391,13 +391,14 @@ public class WirelessClusterManager {
         if (pendingRecovery.contains(source) || building.contains(cluster)) return;
         IGridNode sourceNode = controllerNode(source);
         if (sourceNode == null) return;
-        IPathingGrid path = sourceNode.getGrid()
-            .getCache(IPathingGrid.class);
+        IGrid grid = sourceNode.getGrid();
+        if (grid == null) return;
+        IPathingGrid path = grid.getCache(IPathingGrid.class);
         if (!AutomaticWirelessEntrances.isSettled(path)) return;
         // Legacy saves or surviving children without a valid hint still need an initial entrance.
         IGridNode anchor = cluster.nodes()
             .stream()
-            .filter(node -> TOPOLOGY.entranceAddress(node) != null)
+            .filter(node -> TOPOLOGY.isLive(node) && TOPOLOGY.entranceAddress(node) != null)
             .min(
                 Comparator.comparingInt(PhysicalMeTopology::entranceRank)
                     .thenComparing(TOPOLOGY::entranceAddress, Address.POSITION_ORDER))
