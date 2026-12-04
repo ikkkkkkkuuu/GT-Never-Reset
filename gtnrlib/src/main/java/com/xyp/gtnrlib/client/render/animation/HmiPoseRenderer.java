@@ -110,6 +110,10 @@ public final class HmiPoseRenderer {
         return OFFHAND.renderHand(renderer, stack, partial, dip);
     }
 
+    public static boolean usesEmptyHand() {
+        return MAIN.pose.enabled();
+    }
+
     private boolean renderHand(ItemRenderer renderer, ItemStack stack, float partial, float dip) {
         if (!pose.enabled() || !pose.sample(stack, partial, dip)) return false;
         var actions = FirstPersonItemActions.INSTANCE;

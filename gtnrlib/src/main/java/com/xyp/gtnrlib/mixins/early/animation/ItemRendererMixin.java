@@ -138,9 +138,11 @@ public abstract class ItemRendererMixin implements FirstPersonAnimations.Equippe
             target = "Lnet/minecraft/client/renderer/entity/RenderPlayer;renderFirstPersonArm(Lnet/minecraft/entity/player/EntityPlayer;)V"),
         require = 0)
     private void gtnrlib$emptyArmArmor(RenderPlayer renderer, EntityPlayer player, Operation<Void> original) {
+        boolean main = gtnrlib$mainHand();
+        boolean posed = main && FirstPersonAnimations.INSTANCE.applies(null);
+        if (posed && FirstPersonArmRenderer.renderCustomArm(player, false, 0, 0)) return;
         original.call(renderer, player);
-        if (gtnrlib$mainHand())
-            FirstPersonArmRenderer.renderOverVanillaArm(player, renderer, FirstPersonAnimations.INSTANCE.applies(null));
+        if (main) FirstPersonArmRenderer.renderOverVanillaArm(player, renderer, posed);
     }
 
     @Unique

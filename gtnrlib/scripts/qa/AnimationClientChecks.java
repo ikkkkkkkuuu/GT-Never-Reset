@@ -61,6 +61,7 @@ public final class AnimationClientChecks {
     private int ticks, frames;
     private Runnable wrenchChecks;
     private AnimationMovementChecks movement;
+    private AnimationYsmuChecks ysmu;
     private final FirstPersonAnimations target = FirstPersonAnimations.INSTANCE;
     private final List<String> results = new ArrayList<>();
 
@@ -109,6 +110,11 @@ public final class AnimationClientChecks {
             || event.phase != TickEvent.Phase.END
             || ++frames < WORLD_WARMUP_FRAMES) return;
         try {
+            if (Boolean.getBoolean("gtnrlib.animation.qa.ysmu")) {
+                if (ysmu == null) ysmu = new AnimationYsmuChecks(this);
+                if (ysmu.verify(this, mc)) finish(mc, null);
+                return;
+            }
             if (Boolean.getBoolean("gtnrlib.animation.qa.doll")) {
                 AnimationDollInspectChecks.verify(this, mc);
                 finish(mc, null);
