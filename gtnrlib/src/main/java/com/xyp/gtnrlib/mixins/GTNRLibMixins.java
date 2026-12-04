@@ -55,6 +55,11 @@ public enum GTNRLibMixins implements IMixins {
             .setPhase(Phase.LATE)
             .addRequiredMod(ModList.NotEnoughItems)),
 
+    TEXT_EFFECTS_IN_GAME_INFO(new MixinBuilder("Optional InGame Info XML text effects")
+        .addClientMixins("ingameinfo.InGameInfoValueMixin", "ingameinfo.InGameInfoTextMixin")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(ModList.InGameInfoXML)),
+
     TINKERS_CROSSBOW(new MixinBuilder("First-person crossbow")
         .addClientMixins("tconstruct.CrossbowFireMixin", "tconstruct.CrossbowAmmoAccess")
         .setPhase(Phase.LATE)
