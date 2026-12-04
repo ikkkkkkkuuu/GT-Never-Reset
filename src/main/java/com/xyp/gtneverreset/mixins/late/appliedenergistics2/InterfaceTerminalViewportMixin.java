@@ -40,7 +40,7 @@ public abstract class InterfaceTerminalViewportMixin {
         at = @At(
             value = "FIELD",
             target = "Lappeng/client/gui/implementations/GuiInterfaceTerminal$InterfaceTerminalEntry;hasUpgrades:Z"),
-        require = 2)
+        require = 0)
     private boolean supportsInlineUpgrades(boolean hasUpgrades) {
         return hasUpgrades && !((Object) this instanceof InterfaceRowFilter);
     }
