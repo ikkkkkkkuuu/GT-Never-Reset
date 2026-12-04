@@ -41,6 +41,7 @@ public final class OreProcessingRecipes {
     private static final int DURATION_TICKS = 20;
     private static final int GUARANTEED = 10_000;
     private static final int MAX_INDEPENDENT_OUTPUTS = 18;
+    private static final int OILSANDS_DUST_PER_INPUT = 8;
     private static final RecipeMetadataKey<Outputs> OUTPUTS_WITHOUT_HOST_ROCK = SimpleRecipeMetadataKey
         .create(Outputs.class, "gtneverreset.ore_processing.without_host_rock");
 
@@ -69,6 +70,9 @@ public final class OreProcessingRecipes {
             if (batch == null && stage == Stage.ORE) {
                 batch = compiler.findHostBatch(input);
             }
+            if (batch == null && (stage == Stage.ORE || stage == Stage.RAW)) {
+                batch = findOilsandsBatch(input);
+            }
             if (batch != null && registerBatch(input, batch)) registered++;
         }
         GTNeverReset.LOG.info("Registered {} integrated ore processing recipes", registered);
@@ -78,7 +82,7 @@ public final class OreProcessingRecipes {
         Outputs outputs = recipe.getMetadata(OUTPUTS_WITHOUT_HOST_ROCK);
         if (outputs == null) return recipe;
 
-        GTRecipe filtered = recipe.copy();
+        GTRecipe filtered = recipe.copyShallow();
         filtered.mOutputs = outputs.items;
         filtered.mOutputChances = outputs.chances;
         return filtered;
@@ -175,9 +179,16 @@ public final class OreProcessingRecipes {
     }
 
     private static int findHostRockOutput(RecipeMap<?> map, GTRecipe recipe, Stage stage) {
-        if (stage == Stage.CRUSHED
-            && (map == RecipeMaps.oreWasherRecipes || map == RecipeMaps.thermalCentrifugeRecipes)) {
-            return lastByproductMatching(recipe, StoneType.Stone.getDust(true, 1), StoneType.Stone.getDust(false, 1));
+        if ((stage == Stage.CRUSHED && map == RecipeMaps.oreWasherRecipes)
+            || (map == RecipeMaps.thermalCentrifugeRecipes && (stage == Stage.CRUSHED || stage == Stage.PURIFIED))) {
+            int slot = lastByproductMatching(
+                recipe,
+                StoneType.Stone.getDust(true, 1),
+                StoneType.Stone.getDust(false, 1));
+            // GT++ purified thermal recipes put guaranteed rock waste after the material byproduct.
+            if (stage == Stage.PURIFIED
+                && (recipe.mOutputs.length != 3 || slot != 2 || recipe.getOutputChance(slot) != GUARANTEED)) return -1;
+            return slot;
         }
         if (stage == Stage.RAW) {
             return lastByproductMatching(
@@ -260,6 +271,20 @@ public final class OreProcessingRecipes {
                 return normalized == null ? null : findBatch(normalized, Stage.ORE);
             }
         }
+    }
+
+    private static Batch findOilsandsBatch(ItemStack input) {
+        ItemData association = GTOreDictUnificator.getAssociation(input);
+        if (association == null || association.mMaterial == null
+            || association.mMaterial.mMaterial != Materials.Oilsands) return null;
+
+        // Oilsands normally centrifuges into heavy oil. Keep this machine's direct dust recipe.
+        OrePrefixes prefix = association.mPrefix;
+        int amount = prefix == OrePrefixes.oreNetherrack || prefix == OrePrefixes.oreEndstone
+            ? OILSANDS_DUST_PER_INPUT * 2
+            : OILSANDS_DUST_PER_INPUT;
+        ItemStack dust = GTOreDictUnificator.get(OrePrefixes.dust, Materials.Oilsands, amount);
+        return dust == null ? null : new Batch(1, List.of(new Roll(ItemId.create(dust), amount, GUARANTEED, 1, false)));
     }
 
     private static boolean registerBatch(ItemStack input, Batch batch) {
