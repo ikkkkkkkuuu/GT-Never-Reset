@@ -53,6 +53,12 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             mixins.add("thaumcraft.MixinPackagedInfusionSource");
             mixins.add("thaumcraft.MixinPackagedInfusionPedestal");
             mixins.add("thaumcraft.MixinPackagedCrucible");
+            if (loadedMods.contains(ModList.ModIds.THAUMIC_ENERGISTICS)
+                && loadedMods.contains(ModList.ModIds.GREGTECH)) {
+                mixins.add("thaumcraft.VaultScanPrerequisitesMixin");
+                mixins.add("thaumicenergistics.CellMicroscopeScanTargetAccessor");
+                mixins.add("thaumicenergistics.CellMicroscopeVaultMixin");
+            }
         }
         if (loadedMods.contains(ModList.ModIds.GREGTECH)) {
             if (FMLLaunchHandler.side()

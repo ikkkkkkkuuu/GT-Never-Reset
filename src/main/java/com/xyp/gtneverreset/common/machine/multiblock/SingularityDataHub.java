@@ -49,6 +49,7 @@ import com.xyp.gtneverreset.common.me.vault.VaultStorageUsage;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.enums.BlockIcons;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
+import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.AEApi;
 import appeng.api.storage.data.IAEFluidStack;
@@ -56,6 +57,7 @@ import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IItemList;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
+import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -812,6 +814,16 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     @Override
     public void getWailaBody(ItemStack itemStack, List<String> currentTip, IWailaDataAccessor accessor,
         IWailaConfigHandler config) {}
+
+    @Override
+    public boolean onRightclick(IGregTechTileEntity tile, EntityPlayer player) {
+        ItemStack held = player.getHeldItem();
+        if (held != null && ModList.ThaumicEnergistics.isModLoaded()
+            && held.getItem() == GameRegistry.findItem(ModList.ModIds.THAUMIC_ENERGISTICS, "cell.microscope")) {
+            return false;
+        }
+        return super.onRightclick(tile, player);
+    }
 
     @Override
     protected @NotNull MTEMultiBlockBaseGui<?> getGui() {
