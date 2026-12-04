@@ -30,6 +30,7 @@ import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.TierEU;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.util.GTModHandler;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipeBuilder;
 import gregtech.api.util.GTUtility;
@@ -97,6 +98,7 @@ public final class AssemblerRecipes {
         registerModuleHatchRecipes();
         registerLargeFurnaceRecipes();
         registerLifeGeneratorRecipe();
+        if (GTNRItemList.Sunwell.hasBeenSet()) registerSunwellRecipe();
         registerUniversalJointFactoryRecipe();
         registerHadronCatalyticRefineryRecipe();
         registerPetrochemicalPlantRecipe();
@@ -456,6 +458,22 @@ public final class AssemblerRecipes {
             .duration(400)
             .eut(30)
             .addTo(RecipeMaps.assemblerRecipes);
+    }
+
+    private static void registerSunwellRecipe() {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                ItemList.Hull_LuV.get(1),
+                new Object[] { OrePrefixes.circuit.get(Materials.LuV), 2 },
+                Materials.Sunnarium.getDust(8),
+                GTModHandler.getModItem(ModList.Botania.ID, "manaResource", 4, 5),
+                GTModHandler.getModItem(ModList.Thaumcraft.ID, "ItemResource", 4, 1),
+                GTModHandler.getModItem(ModList.Thaumcraft.ID, "ItemResource", 2, 14))
+            .fluidInputs(Materials.Gold.getMolten(576))
+            .itemOutputs(GTNRItemList.Sunwell.get(1))
+            .duration(60 * SECONDS)
+            .eut(TierEU.RECIPE_LuV)
+            .addTo(assemblerRecipes);
     }
 
     private static void registerLifeGeneratorRecipe() {

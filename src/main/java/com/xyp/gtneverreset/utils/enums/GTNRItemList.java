@@ -86,6 +86,7 @@ public enum GTNRItemList implements IItemContainer {
     WoodChemicalPlant,
     CrossRecipeElementReplicator,
     LifeGenerator,
+    Sunwell,
 
     SuperMTEHatchCraftingInputME,
     CircuitMEPatternBuffer,
