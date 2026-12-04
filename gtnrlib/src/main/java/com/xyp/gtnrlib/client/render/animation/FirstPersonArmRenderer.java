@@ -16,6 +16,7 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
 import com.xyp.gtnrlib.compat.draconicevolution.DraconicArmorArms;
+import com.xyp.gtnrlib.compat.ysmu.YsmuArmRenderer;
 import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.relauncher.Side;
@@ -40,8 +41,11 @@ public final class FirstPersonArmRenderer {
         GL11.glPushMatrix();
         GL11.glPushAttrib(ARM_ATTRIBUTES);
         try {
-            GL11.glTranslatef((left ? 5 : -5) * MODEL_UNIT, arm.rotationPointY * MODEL_UNIT, 0);
+            float shoulderX = (left ? 5 : -5) * MODEL_UNIT;
+            float shoulderY = arm.rotationPointY * MODEL_UNIT;
+            GL11.glTranslatef(shoulderX, shoulderY, 0);
             GL11.glRotatef((float) Math.toDegrees(shoulderRoll), 0, 0, 1);
+            if (renderCustomArm(player, left, shoulderX, shoulderY)) return;
             mc.getTextureManager()
                 .bindTexture(player.getLocationSkin());
             GL11.glColor4f(1, 1, 1, 1);
@@ -53,6 +57,11 @@ public final class FirstPersonArmRenderer {
             GL11.glPopAttrib();
             GL11.glPopMatrix();
         }
+    }
+
+    public static boolean renderCustomArm(EntityPlayer player, boolean left, float shoulderX, float shoulderY) {
+        return ModList.YesSteveModelUnofficial.isModLoaded()
+            && YsmuArmRenderer.render(player, left, shoulderX, shoulderY);
     }
 
     static void armEndpoints(Matrix4f mount, boolean left, float shoulderRoll, Vector3f shoulder, Vector3f hand) {

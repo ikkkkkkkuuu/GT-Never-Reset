@@ -60,6 +60,11 @@ public enum GTNRLibMixins implements IMixins {
         .setPhase(Phase.LATE)
         .addRequiredMod(ModList.TinkersConstruct)),
 
+    YSMU_FIRST_PERSON_ARMS(
+        new MixinBuilder("First-person Yes Steve Model arms").addClientMixins("ysmu.FirstPersonHandRendererMixin")
+            .setPhase(Phase.LATE)
+            .addRequiredMod(ModList.YesSteveModelUnofficial)),
+
     THAUMCRAFT_WAND(new MixinBuilder("First-person wand handle").addClientMixins("thaumcraft.WandHandleMixin")
         .setPhase(Phase.LATE)
         .addRequiredMod(ModList.Thaumcraft));

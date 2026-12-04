@@ -61,7 +61,7 @@ public final class FirstPersonPoseRenderer {
             GL11.glRotated(rotation.y(), 0, 1, 0);
             GL11.glRotated(rotation.x(), 1, 0, 0);
         }
-        // The original renderFirstPersonArm call still draws the primary empty hand, with the player's skin.
+        // Leave the primary arm draw at the end of the empty-hand branch.
         GL11.glTranslated(-.10, .31, -.18);
         GL11.glRotatef(65 + VANILLA_HAND_YAW, 0, 1, 0);
         RIGHT.apply(partial);
