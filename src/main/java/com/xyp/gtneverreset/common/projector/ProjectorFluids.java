@@ -19,8 +19,8 @@ final class ProjectorFluids {
     }
 
     static Block placementBlock(Block block) {
-        if (block == Blocks.water) return Blocks.flowing_water;
-        if (block == Blocks.lava) return Blocks.flowing_lava;
+        if (block == Blocks.flowing_water) return Blocks.water;
+        if (block == Blocks.flowing_lava) return Blocks.lava;
         return block;
     }
 

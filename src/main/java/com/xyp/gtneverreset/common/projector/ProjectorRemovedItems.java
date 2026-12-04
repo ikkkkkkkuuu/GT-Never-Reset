@@ -9,7 +9,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.Constants;
-import net.minecraftforge.fluids.Fluid;
 
 import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
 
@@ -43,16 +42,6 @@ final class ProjectorRemovedItems {
         entry.setInteger("Amount", stack.stackSize);
         recovered.appendTag(entry);
         persisted.setTag(RECOVERED, recovered);
-        data.setTag(EntityPlayer.PERSISTED_NBT_TAG, persisted);
-    }
-
-    static void save(EntityPlayerMP player, Fluid fluid) {
-        NBTTagCompound data = player.getEntityData();
-        NBTTagCompound persisted = data.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
-        NBTTagCompound recovered = persisted.getCompoundTag(RECOVERED_FLUIDS);
-        String name = fluid.getName();
-        recovered.setLong(name, recovered.getLong(name) + ProjectorBuildMaterials.FLUID_PER_BLOCK);
-        persisted.setTag(RECOVERED_FLUIDS, recovered);
         data.setTag(EntityPlayer.PERSISTED_NBT_TAG, persisted);
     }
 

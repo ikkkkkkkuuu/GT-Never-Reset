@@ -41,7 +41,6 @@ import com.xyp.gtneverreset.common.gui.WirelessTerminalGuiHandler;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.*;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
-import com.xyp.gtnrlib.animation.StructureRemoval;
 import com.xyp.gtnrlib.client.fx.world.FxStructureRemoval;
 import com.xyp.gtnrlib.gui.widget.AE2Button;
 import com.xyp.gtnrlib.gui.widget.IconRowList;
@@ -71,6 +70,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.enums.ItemList;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 
 @Mod(
     modid = "gtnrprojectorsurvivalqa",
@@ -109,10 +109,12 @@ public class ProjectorSurvivalChecks {
 
     private volatile Stage stage = Stage.SETUP;
     private volatile String feedback = "";
-    private volatile int built, shortCount;
+    private volatile int built, shortCount, removalBreaks;
     private volatile boolean done;
     private boolean launched, waiting, selectedMaterials;
     private boolean removalPrecompiled, removalScreenshot;
+    private int removalPieces, completedRemovalPieces;
+    private MTEMultiBlockBase heldController;
     private volatile boolean stockChecked;
     private final boolean crossDimension = Boolean.getBoolean("gtnr.projector.crossDimensionQa");
     private final boolean crossDimensionBaseline = Boolean.getBoolean("gtnr.projector.crossDimensionBaseline");
@@ -285,6 +287,11 @@ public class ProjectorSurvivalChecks {
     }
 
     @SubscribeEvent
+    public void breakBlock(BlockEvent.BreakEvent event) {
+        if (stage == Stage.DISMANTLE && waiting && event.getPlayer() instanceof EntityPlayerMP) removalBreaks++;
+    }
+
+    @SubscribeEvent
     public void server(TickEvent.ServerTickEvent e) {
         if (done || e.phase != TickEvent.Phase.END) return;
         var server = FMLCommonHandler.instance()
@@ -293,6 +300,17 @@ public class ProjectorSurvivalChecks {
         EntityPlayerMP p = (EntityPlayerMP) server.getConfigurationManager().playerEntityList.get(0);
         try {
             require(++ticks < 2400, "timeout stage=" + stage + " feedback=" + feedback);
+            if (stage == Stage.DISMANTLE && waiting
+                && removalBreaks == 0
+                && heldController == null
+                && p.worldObj.getTileEntity(x, y, z) instanceof IGregTechTileEntity controller
+                && controller.getMetaTileEntity() instanceof MTEMultiBlockBase machine
+                && ProjectorBuildActions.isFormationHeld(machine)) {
+                require(
+                    !machine.mMachine && !machine.checkStructure(true, controller),
+                    "animated removal did not suspend the controller before breaking");
+                heldController = machine;
+            }
             if (waiting && feedback.isEmpty()) return;
             if (waiting) {
                 waiting = false;
@@ -879,7 +897,12 @@ public class ProjectorSurvivalChecks {
                 stage = stage == Stage.SINGLE ? Stage.PREBUILT : Stage.RETRY;
             }
             case DISMANTLE -> {
-                require(feedback.equals("removed") && built == 56, "dismantled " + built + " of 56 array blocks");
+                require(
+                    feedback.equals("removed") && built == 56 && removalBreaks == 56,
+                    "dismantled " + built + " of 56 array blocks");
+                require(
+                    heldController != null && !ProjectorBuildActions.isFormationHeld(heldController),
+                    "the dismantled controller did not release its formation hold");
                 require(
                     p.worldObj.isAirBlock(x, y, z) && p.worldObj.isAirBlock(x + 2, y, z),
                     "dismantling left a controller in the world");
@@ -907,7 +930,9 @@ public class ProjectorSurvivalChecks {
         if (active.isEmpty()) {
             if (stage == Stage.REMOVAL_EFFECT) {
                 require(removalPrecompiled, "removal mesh did not precompile before opening");
-                require(removalScreenshot, "the prepared removal effect was not rendered");
+                require(
+                    removalScreenshot && completedRemovalPieces == removalPieces,
+                    "the staged effect did not show intermediate removal and finish every segment");
                 finish(null);
             }
             return;
@@ -915,26 +940,31 @@ public class ProjectorSurvivalChecks {
         var effect = (FxStructureRemoval) active.values()
             .iterator()
             .next();
-        var removalField = FxStructureRemoval.class.getDeclaredField("removal");
-        removalField.setAccessible(true);
-        var removal = (StructureRemoval) removalField.get(effect);
         var preparedField = FxStructureRemoval.class.getDeclaredField("prepared");
         preparedField.setAccessible(true);
-        long tick = minecraft.theWorld.getTotalWorldTime();
-        if (!removalPrecompiled && tick < removal.startTick() && preparedField.getBoolean(effect)) {
+        if (!removalPrecompiled && preparedField.getBoolean(effect)) {
             var capturedField = FxStructureRemoval.class.getDeclaredField("captured");
             capturedField.setAccessible(true);
             require(capturedField.getInt(effect) == 56, "removal must capture the 56 actual world blocks");
-            require(!minecraft.theWorld.isAirBlock(x, y, z), "the controller vanished before the opening");
+            var piecesField = FxStructureRemoval.class.getDeclaredField("pieces");
+            piecesField.setAccessible(true);
+            removalPieces = java.lang.reflect.Array.getLength(piecesField.get(effect));
+            require(removalPieces >= 3 && removalPieces <= 8, "height groups must contain 3 to 8 segments");
+            require(
+                removalBreaks == 0 && !minecraft.theWorld.isAirBlock(x, y, z),
+                "the first segment started breaking before the client was ready");
             removalPrecompiled = true;
         }
+        var completedField = FxStructureRemoval.class.getDeclaredField("completedGroups");
+        completedField.setAccessible(true);
+        completedRemovalPieces = Math.max(completedRemovalPieces, completedField.getInt(effect));
 
         var player = minecraft.thePlayer;
         double dx = x + 1.5 - player.posX, dz = z + 1.5 - player.posZ;
         double dy = y + 2.5 - player.posY - player.getEyeHeight();
         player.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         player.rotationPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
-        if (!removalScreenshot && tick >= removal.removalTick() + 7 && minecraft.theWorld.isAirBlock(x, y, z)) {
+        if (!removalScreenshot && completedRemovalPieces > 0 && removalBreaks > 0 && removalBreaks < 56) {
             net.minecraft.util.ScreenShotHelper.saveScreenshot(
                 new java.io.File("."),
                 "projector-removal-effect.png",

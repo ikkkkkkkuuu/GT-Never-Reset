@@ -87,13 +87,16 @@ final class ProjectorMaterialTab {
             rows.add(Row.header(StatCollector.translateToLocal(ProjectorClient.LANG + "batch_outline")));
             return rows;
         }
+        int required = structure.materials.stream()
+            .mapToInt(Material::count)
+            .sum();
         rows.add(
             Row.header(
                 StatCollector
                     // #tr gtneverreset.projector.gui.materials_total
                     // # %s kinds · %s blocks (available/required)
                     // # zh_CN %s 种 · %s 格（可用/用量）
-                    .translateToLocalFormatted(LANG + "materials_total", structure.materials.size(), structure.size)));
+                    .translateToLocalFormatted(LANG + "materials_total", structure.materials.size(), required)));
         for (int i = 0; i < structure.materials.size(); i++) {
             Material material = structure.materials.get(i);
             ItemStack stack = material.stack();

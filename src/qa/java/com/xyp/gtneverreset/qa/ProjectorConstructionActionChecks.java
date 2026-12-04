@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -162,7 +162,7 @@ public final class ProjectorConstructionActionChecks {
                     require(blockAt(obstruction) == Blocks.air, "undo did not remove the recorded casing");
                     require(matches(casings.get(0)), "undo removed a hand-placed casing");
                     require(blockAt(casings.get(2)) == Blocks.gold_block, "undo removed a changed block");
-                    requireReverseOrder(Set.of(pack(casings.get(2))));
+                    requireTopDownOrder(Set.of(pack(casings.get(2))));
                     place(casings.get(3));
                     setMode(GameType.SURVIVAL);
                     transition(Phase.DISMANTLING);
@@ -208,7 +208,7 @@ public final class ProjectorConstructionActionChecks {
                         int z = CoordinatePacker.unpackZ(packed);
                         require(world.isAirBlock(x, y, z), "formed dismantle left a real machine block");
                     }
-                    requireReverseOrder(Set.of());
+                    requireTopDownOrder(Set.of());
                     startFallbackCheck();
                 }
                 case INCOMPLETE_DISMANTLING -> {
@@ -388,13 +388,17 @@ public final class ProjectorConstructionActionChecks {
         world.mapStorage.setData(LEDGER_NAME, reloaded);
     }
 
-    private void requireReverseOrder(Set<Long> changed) {
+    private void requireTopDownOrder(Set<Long> changed) {
         List<Long> expected = new ArrayList<>(placementOrder);
         expected.removeIf(changed::contains);
-        Collections.reverse(expected);
+        expected.sort(
+            Comparator.<Long>comparingInt(CoordinatePacker::unpackY)
+                .thenComparingInt(CoordinatePacker::unpackZ)
+                .thenComparingInt(CoordinatePacker::unpackX)
+                .reversed());
         require(
             !expected.isEmpty() && removalOrder.equals(expected),
-            phase + " did not reverse actual placement order");
+            phase + " did not remove recorded solids from top to bottom");
     }
 
     private void action(Action action) {

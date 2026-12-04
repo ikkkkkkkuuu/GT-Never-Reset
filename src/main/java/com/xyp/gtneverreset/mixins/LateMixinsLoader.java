@@ -61,6 +61,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             }
             PatternRecipeCallTransformer.register();
             mixins.add("gregtech.ProjectorItemMachinesMixin");
+            mixins.add("gregtech.ProjectorFormationPauseMixin");
             mixins.add("gregtech.UniversalWandAssemblyAccelerationMixin");
             mixins.add("gregtech.UniversalWandBasicAccelerationEnergyMixin");
             mixins.add("gregtech.UniversalWandMultiAccelerationEnergyMixin");

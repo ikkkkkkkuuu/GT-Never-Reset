@@ -108,6 +108,7 @@ public record ProjectorBatchCells(Long2IntLinkedOpenHashMap cells, long[] emptyC
         for (var it = Long2IntMaps.fastIterator(cells); it.hasNext();) {
             var entry = it.next();
             var hatch = hatches == null ? null : hatches.get(entry.getLongKey());
+            if (hatch != null && ProjectorFluids.fluidOf(hatch.block()) != null) continue;
             ItemStack item = hatch == null ? template.items[entry.getIntValue() % template.size] : hatch.item();
             if (item != null) totals.merge(item, 1, Integer::sum);
         }

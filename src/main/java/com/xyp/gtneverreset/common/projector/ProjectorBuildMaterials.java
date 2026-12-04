@@ -1,8 +1,6 @@
 package com.xyp.gtneverreset.common.projector;
 
 import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -13,9 +11,7 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.fluids.Fluid;
-import net.minecraftforge.fluids.FluidContainerRegistry;
 import net.minecraftforge.fluids.FluidRegistry;
-import net.minecraftforge.fluids.FluidStack;
 
 import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.gtnewhorizon.gtnhlib.util.map.ItemStackMap;
@@ -26,23 +22,18 @@ import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
 import appeng.api.config.SecurityPermissions;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
-import gregtech.api.enums.ItemList;
-import gregtech.api.util.GTUtility;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 public final class ProjectorBuildMaterials {
 
     private static final String ESCROW = "gtneverresetProjectorMaterials";
     private static final String FLUID_ESCROW = "gtneverresetProjectorFluidMaterials";
-    static final int FLUID_PER_BLOCK = FluidContainerRegistry.BUCKET_VOLUME;
     public static final Refunds REFUNDS = new Refunds();
 
     private final EntityPlayerMP player;
     private final LongOpenHashSet missingPositions = new LongOpenHashSet();
     private final Map<ItemStack, Integer> required = new ItemStackMap<>(true);
     private final Map<ItemStack, NBTTagCompound> balances = new ItemStackMap<>(true);
-    private final Map<Fluid, Long> requiredFluids = new LinkedHashMap<>();
-    private NBTTagCompound fluidBalances;
 
     ProjectorBuildMaterials(EntityPlayerMP player) {
         this.player = player;
@@ -52,17 +43,11 @@ public final class ProjectorBuildMaterials {
         if (missingPositions.add(CoordinatePacker.pack(x, y, z))) required.merge(item, 1, Integer::sum);
     }
 
-    void require(int x, int y, int z, Fluid fluid) {
-        if (missingPositions.add(CoordinatePacker.pack(x, y, z)))
-            requiredFluids.merge(fluid, (long) FLUID_PER_BLOCK, Long::sum);
-    }
-
     boolean reserve() {
-        if (required.isEmpty() && requiredFluids.isEmpty()) return true;
+        if (required.isEmpty()) return true;
         NBTTagCompound persisted = player.getEntityData()
             .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
         NBTTagList escrow = persisted.getTagList(ESCROW, Constants.NBT.TAG_COMPOUND);
-        fluidBalances = persisted.getCompoundTag(FLUID_ESCROW);
         for (int i = 0; i < escrow.tagCount(); i++) {
             NBTTagCompound entry = escrow.getCompoundTagAt(i);
             ItemStack item = ItemStack.loadItemStackFromNBT(entry);
@@ -76,19 +61,6 @@ public final class ProjectorBuildMaterials {
             if (shortage > 0) {
                 if (enough) reportShortage();
                 reportItem(item, shortage);
-                enough = false;
-            }
-        }
-        Collection<Link> networks = requiredFluids.isEmpty() ? List.of()
-            : ProjectorWirelessAccess.find(player, SecurityPermissions.EXTRACT)
-                .values();
-        for (var need : requiredFluids.entrySet()) {
-            Fluid fluid = need.getKey();
-            long amount = unreserved(fluid, need.getValue());
-            long shortage = amount - availableFluid(networks, fluid, amount);
-            if (shortage > 0) {
-                if (enough) reportShortage();
-                reportFluid(fluid, shortage);
                 enough = false;
             }
         }
@@ -122,33 +94,6 @@ public final class ProjectorBuildMaterials {
                 return false;
             }
         }
-        if (requiredFluids.isEmpty()) return true;
-        persisted.setTag(FLUID_ESCROW, fluidBalances);
-        return reserveFluids(networks);
-    }
-
-    private boolean reserveFluids(Collection<Link> networks) {
-        for (var need : requiredFluids.entrySet()) {
-            Fluid fluid = need.getKey();
-            String name = fluid.getName();
-            long amount = unreserved(fluid, need.getValue());
-            for (Link network : networks) {
-                if (amount == 0) break;
-                long moved = network.extractFluid(fluid, amount, false);
-                if (moved == 0) continue;
-                amount -= moved;
-                fluidBalances.setLong(name, fluidBalances.getLong(name) + moved);
-                WirelessCardInventory.sync(
-                    player,
-                    network.host()
-                        .getItemStack());
-            }
-            if (amount > 0) {
-                reportShortage();
-                reportFluid(fluid, amount);
-                return false;
-            }
-        }
         return true;
     }
 
@@ -157,36 +102,8 @@ public final class ProjectorBuildMaterials {
         return balance == null ? amount : Math.max(0, amount - balance.getInteger("Remaining"));
     }
 
-    private long unreserved(Fluid fluid, long amount) {
-        return Math.max(0, amount - fluidBalances.getLong(fluid.getName()));
-    }
-
-    static ItemStack fluidDisplay(Fluid fluid) {
-        return GTUtility.getFluidDisplayStack(new FluidStack(fluid, FLUID_PER_BLOCK), true);
-    }
-
-    static boolean isFluidDisplay(ItemStack item) {
-        return item != null && item.getItem() == ItemList.Display_Fluid.getItem();
-    }
-
     public static int available(EntityPlayerMP player, ItemStack item, int amount) {
-        if (isFluidDisplay(item)) {
-            Fluid fluid = FluidRegistry.getFluid(item.getItemDamage());
-            if (fluid == null || amount <= 0) return 0;
-            var networks = ProjectorWirelessAccess.find(player, SecurityPermissions.EXTRACT)
-                .values();
-            return (int) (availableFluid(networks, fluid, (long) amount * FLUID_PER_BLOCK) / FLUID_PER_BLOCK);
-        }
         return extract(player, item, amount, true);
-    }
-
-    private static long availableFluid(Collection<Link> networks, Fluid fluid, long amount) {
-        long remaining = amount;
-        for (Link network : networks) {
-            if (remaining == 0) break;
-            remaining -= network.extractFluid(fluid, remaining, true);
-        }
-        return amount - remaining;
     }
 
     private static int extract(EntityPlayerMP player, ItemStack item, int amount, boolean simulate) {
@@ -213,17 +130,6 @@ public final class ProjectorBuildMaterials {
             new ChatComponentTranslation("gtneverreset.projector.build.missing_item", stack.func_151000_E(), amount));
     }
 
-    private void reportFluid(Fluid fluid, long amount) {
-        // #tr gtneverreset.projector.build.missing_fluid
-        // # Missing %s: %s mB
-        // # zh_CN 缺少 %s（%s mB）
-        player.addChatMessage(
-            new ChatComponentTranslation(
-                "gtneverreset.projector.build.missing_fluid",
-                fluid.getLocalizedName(new FluidStack(fluid, FLUID_PER_BLOCK)),
-                amount));
-    }
-
     boolean canPlace(int x, int y, int z, ItemStack stack) {
         NBTTagCompound entry = balances.get(stack);
         return missingPositions.contains(CoordinatePacker.pack(x, y, z)) && entry != null
@@ -234,17 +140,6 @@ public final class ProjectorBuildMaterials {
         missingPositions.remove(CoordinatePacker.pack(x, y, z));
         NBTTagCompound entry = balances.get(stack);
         entry.setInteger("Remaining", entry.getInteger("Remaining") - 1);
-    }
-
-    boolean canPlace(int x, int y, int z, Fluid fluid) {
-        return missingPositions.contains(CoordinatePacker.pack(x, y, z))
-            && fluidBalances.getLong(fluid.getName()) >= FLUID_PER_BLOCK;
-    }
-
-    void placed(int x, int y, int z, Fluid fluid) {
-        missingPositions.remove(CoordinatePacker.pack(x, y, z));
-        String name = fluid.getName();
-        fluidBalances.setLong(name, fluidBalances.getLong(name) - FLUID_PER_BLOCK);
     }
 
     static boolean refund(EntityPlayerMP player) {
@@ -272,6 +167,7 @@ public final class ProjectorBuildMaterials {
             player.inventory.markDirty();
             player.inventoryContainer.detectAndSendChanges();
         }
+        // Return fluid escrow left by earlier versions that reserved fluid before building.
         boolean fluidBlocked = false;
         if (persisted.hasKey(FLUID_ESCROW)) {
             var networks = ProjectorWirelessAccess.find(player, SecurityPermissions.INJECT)
