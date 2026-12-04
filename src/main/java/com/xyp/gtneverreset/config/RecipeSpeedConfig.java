@@ -24,7 +24,7 @@ import com.gtnewhorizon.gtnhlib.config.Config.RequiresMcRestart;
 @Config.LangKeyPattern(pattern = "gtneverreset.gui.config.general.%cat.%field", fullyQualified = true)
 public class RecipeSpeedConfig {
 
-    @Comment("0=关闭；1=固定时长；2=原始时长乘以倍率。影响 GT 配方及熔炉等特殊处理")
+    @Comment("0=关闭；1=固定时长；2=原始时长乘以倍率。影响 GT 配方及熔炉等特殊处理。BEC 每个纳米蜂阶段至少 1 tick，束流源室至少 20 tick")
     @DefaultInt(0)
     @RangeInt(min = 0, max = 2)
     // #tr gtneverreset.gui.config.general.recipe_speed.mode
