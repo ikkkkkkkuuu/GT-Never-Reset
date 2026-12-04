@@ -6,7 +6,7 @@ import com.gtnewhorizons.postea.api.BlockReplacementManager;
 import com.xyp.gtneverreset.common.block.blocks.BlockEddingtonCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockGroupedCasings;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
-import com.xyp.gtneverreset.common.block.blocks.BlockNitrobenzeneNitrogenCasing;
+import com.xyp.gtneverreset.common.block.blocks.BlockMaterialCasings;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtnrlib.mod.ModList;
 
@@ -31,7 +31,7 @@ public final class CasingMigration {
         }
 
         registerReplacement(
-            BlockNitrobenzeneNitrogenCasing.LEGACY_REGISTRY_NAME,
+            BlockMaterialCasings.LEGACY_REGISTRY_NAME,
             0,
             GTNRItemList.NitrobenzeneNitrogenCasing.getBlock(),
             0);

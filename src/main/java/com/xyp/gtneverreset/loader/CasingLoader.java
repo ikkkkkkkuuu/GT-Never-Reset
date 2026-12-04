@@ -7,9 +7,9 @@ import com.xyp.gtneverreset.common.block.blocks.BlockEddingtonCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockGroupedCasings;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
-import com.xyp.gtneverreset.common.block.blocks.BlockNitrobenzeneNitrogenCasing;
+import com.xyp.gtneverreset.common.block.blocks.BlockMaterialCasings;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockGroupedCasings;
-import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockNitrobenzeneNitrogenCasing;
+import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockMaterialCasings;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -38,18 +38,18 @@ public final class CasingLoader {
         GameRegistry.registerBlock(casings, ItemBlockGroupedCasings.class, BlockGroupedCasings.REGISTRY_NAME);
         GTNRItemList.EddingtonWallCasing.set(new ItemStack(casings, 1, BlockEddingtonCasing.EDDINGTON_META));
 
-        BlockNitrobenzeneNitrogenCasing legacyNitrobenzene = new BlockNitrobenzeneNitrogenCasing();
+        BlockMaterialCasings legacyNitrobenzene = new BlockMaterialCasings(true);
         legacyNitrobenzene.setCreativeTab(null);
         GameRegistry.registerBlock(
             legacyNitrobenzene,
-            ItemBlockNitrobenzeneNitrogenCasing.class,
-            BlockNitrobenzeneNitrogenCasing.LEGACY_REGISTRY_NAME);
+            ItemBlockMaterialCasings.class,
+            BlockMaterialCasings.LEGACY_REGISTRY_NAME);
 
-        BlockNitrobenzeneNitrogenCasing nitrobenzeneNitrogenCasing = new BlockNitrobenzeneNitrogenCasing();
-        GameRegistry.registerBlock(
-            nitrobenzeneNitrogenCasing,
-            ItemBlockNitrobenzeneNitrogenCasing.class,
-            BlockNitrobenzeneNitrogenCasing.REGISTRY_NAME);
-        GTNRItemList.NitrobenzeneNitrogenCasing.set(new ItemStack(nitrobenzeneNitrogenCasing));
+        BlockMaterialCasings materialCasings = new BlockMaterialCasings(false);
+        GameRegistry.registerBlock(materialCasings, ItemBlockMaterialCasings.class, BlockMaterialCasings.REGISTRY_NAME);
+        GTNRItemList.NitrobenzeneNitrogenCasing
+            .set(new ItemStack(materialCasings, 1, BlockMaterialCasings.NITROBENZENE_NITROGEN_META));
+        GTNRItemList.AlkylPalladiumNitrogenCasing
+            .set(new ItemStack(materialCasings, 1, BlockMaterialCasings.ALKYL_PALLADIUM_NITROGEN_META));
     }
 }

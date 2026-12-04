@@ -55,6 +55,17 @@ public final class AssemblerRecipes {
             .eut(RECIPE_LV / 2)
             .addTo(assemblerRecipes);
 
+        Materials alkylPalladiumNitrogen = MaterialLoader.alkylPalladiumNitrogen();
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.plate, alkylPalladiumNitrogen, 6),
+                GTOreDictUnificator.get(OrePrefixes.frameGt, alkylPalladiumNitrogen, 1))
+            .circuit(1)
+            .itemOutputs(GTNRItemList.AlkylPalladiumNitrogenCasing.get(1))
+            .duration(2 * SECONDS + 10 * TICKS)
+            .eut(TierEU.RECIPE_LuV)
+            .addTo(assemblerRecipes);
+
         GTRecipeBuilder.builder()
             .itemInputs(
                 GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.Copper, 32),

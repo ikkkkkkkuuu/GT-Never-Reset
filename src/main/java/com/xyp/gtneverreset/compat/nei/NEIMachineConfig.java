@@ -7,7 +7,7 @@ import net.minecraftforge.oredict.OreDictionary;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.block.blocks.BlockEddingtonCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
-import com.xyp.gtneverreset.common.block.blocks.BlockNitrobenzeneNitrogenCasing;
+import com.xyp.gtneverreset.common.block.blocks.BlockMaterialCasings;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import codechicken.nei.api.API;
@@ -23,7 +23,7 @@ public final class NEIMachineConfig implements IConfigureNEI {
         API.addRecipeCatalyst(GTNRItemList.LargeFurnace.get(1), new FurnaceRecipeHandler());
         API.addRecipeCatalyst(GTNRItemList.UniversalJointFactory.get(1), RecipeMaps.cutterFakeRecipes.unlocalizedName);
         hideLegacyCasing(BlockEddingtonCasing.REGISTRY_NAME);
-        hideLegacyCasing(BlockNitrobenzeneNitrogenCasing.LEGACY_REGISTRY_NAME);
+        hideLegacyCasing(BlockMaterialCasings.LEGACY_REGISTRY_NAME);
         for (Variant variant : Variant.values()) {
             if (variant != Variant.FUSION_GLASS) hideLegacyCasing(variant.registryName());
         }

@@ -47,6 +47,15 @@ public final class BlastFurnaceRecipes {
             .eut(RECIPE_LuV)
             .metadata(COIL_HEAT, MaterialLoader.NITROBENZENE_NITROGEN_BLAST_HEAT)
             .addTo(blastFurnaceRecipes);
+
+        Materials alkylPalladiumNitrogen = MaterialLoader.alkylPalladiumNitrogen();
+        GTRecipeBuilder.builder()
+            .itemInputs(alkylPalladiumNitrogen.getDust(1))
+            .itemOutputs(GTOreDictUnificator.get(OrePrefixes.ingotHot, alkylPalladiumNitrogen, 1))
+            .duration(20 * SECONDS)
+            .eut(RECIPE_LuV)
+            .metadata(COIL_HEAT, MaterialLoader.ALKYL_PALLADIUM_NITROGEN_BLAST_HEAT)
+            .addTo(blastFurnaceRecipes);
     }
 
     private static void registerPhosphorusDopedSilicon(BlastFurnaceGasStat gas) {
