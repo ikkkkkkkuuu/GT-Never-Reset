@@ -47,9 +47,9 @@ public final class CasingLoader {
 
         BlockMaterialCasings materialCasings = new BlockMaterialCasings(false);
         GameRegistry.registerBlock(materialCasings, ItemBlockMaterialCasings.class, BlockMaterialCasings.REGISTRY_NAME);
-        GTNRItemList.NitrobenzeneNitrogenCasing
-            .set(new ItemStack(materialCasings, 1, BlockMaterialCasings.NITROBENZENE_NITROGEN_META));
-        GTNRItemList.AlkylPalladiumNitrogenCasing
-            .set(new ItemStack(materialCasings, 1, BlockMaterialCasings.ALKYL_PALLADIUM_NITROGEN_META));
+        for (BlockMaterialCasings.Variant variant : BlockMaterialCasings.Variant.values()) {
+            variant.item()
+                .set(new ItemStack(materialCasings, 1, variant.metadata()));
+        }
     }
 }

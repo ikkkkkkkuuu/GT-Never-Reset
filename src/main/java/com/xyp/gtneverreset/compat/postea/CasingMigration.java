@@ -32,9 +32,9 @@ public final class CasingMigration {
 
         registerReplacement(
             BlockMaterialCasings.LEGACY_REGISTRY_NAME,
-            0,
+            BlockMaterialCasings.LEGACY_NITROBENZENE_NITROGEN_META,
             GTNRItemList.NitrobenzeneNitrogenCasing.getBlock(),
-            0);
+            BlockMaterialCasings.NITROBENZENE_NITROGEN_META);
     }
 
     private static void registerReplacement(String oldName, int oldMeta, Block block, int newMeta) {

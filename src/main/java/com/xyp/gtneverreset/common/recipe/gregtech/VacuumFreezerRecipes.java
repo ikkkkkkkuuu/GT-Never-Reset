@@ -1,6 +1,5 @@
 package com.xyp.gtneverreset.common.recipe.gregtech;
 
-import static gregtech.api.enums.TierEU.RECIPE_LuV;
 import static gregtech.api.recipe.RecipeMaps.vacuumFreezerRecipes;
 import static gregtech.api.util.GTRecipeBuilder.SECONDS;
 
@@ -16,12 +15,18 @@ public final class VacuumFreezerRecipes {
     private VacuumFreezerRecipes() {}
 
     public static void register() {
-        Materials alkylPalladiumNitrogen = MaterialLoader.alkylPalladiumNitrogen();
+        registerCooling(MaterialLoader.alkylPalladiumNitrogen());
+        registerCooling(MaterialLoader.titaniumLithiumPraseodymium());
+        registerCooling(MaterialLoader.magnesiumEuropiumLead());
+        registerCooling(MaterialLoader.magnesiumAlkylNitrogen());
+    }
+
+    private static void registerCooling(Materials material) {
         GTRecipeBuilder.builder()
-            .itemInputs(GTOreDictUnificator.get(OrePrefixes.ingotHot, alkylPalladiumNitrogen, 1))
-            .itemOutputs(alkylPalladiumNitrogen.getIngots(1))
+            .itemInputs(GTOreDictUnificator.get(OrePrefixes.ingotHot, material, 1))
+            .itemOutputs(material.getIngots(1))
             .duration(20 * SECONDS)
-            .eut(RECIPE_LuV)
+            .eut(material.getProcessingMaterialTierEU())
             .addTo(vacuumFreezerRecipes);
     }
 }

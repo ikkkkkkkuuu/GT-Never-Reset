@@ -55,16 +55,12 @@ public final class AssemblerRecipes {
             .eut(RECIPE_LV / 2)
             .addTo(assemblerRecipes);
 
-        Materials alkylPalladiumNitrogen = MaterialLoader.alkylPalladiumNitrogen();
-        GTRecipeBuilder.builder()
-            .itemInputs(
-                GTOreDictUnificator.get(OrePrefixes.plate, alkylPalladiumNitrogen, 6),
-                GTOreDictUnificator.get(OrePrefixes.frameGt, alkylPalladiumNitrogen, 1))
-            .circuit(1)
-            .itemOutputs(GTNRItemList.AlkylPalladiumNitrogenCasing.get(1))
-            .duration(2 * SECONDS + 10 * TICKS)
-            .eut(TierEU.RECIPE_LuV)
-            .addTo(assemblerRecipes);
+        registerCooledMetalCasing(MaterialLoader.alkylPalladiumNitrogen(), GTNRItemList.AlkylPalladiumNitrogenCasing);
+        registerCooledMetalCasing(
+            MaterialLoader.titaniumLithiumPraseodymium(),
+            GTNRItemList.TitaniumLithiumPraseodymiumCasing);
+        registerCooledMetalCasing(MaterialLoader.magnesiumEuropiumLead(), GTNRItemList.MagnesiumEuropiumLeadCasing);
+        registerCooledMetalCasing(MaterialLoader.magnesiumAlkylNitrogen(), GTNRItemList.MagnesiumAlkylNitrogenCasing);
 
         GTRecipeBuilder.builder()
             .itemInputs(
@@ -683,6 +679,18 @@ public final class AssemblerRecipes {
             .duration(10 * SECONDS)
             .eut(TierEU.RECIPE_MV)
             .addTo(RecipeMaps.assemblerRecipes);
+    }
+
+    private static void registerCooledMetalCasing(Materials material, GTNRItemList casing) {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.plate, material, 6),
+                GTOreDictUnificator.get(OrePrefixes.frameGt, material, 1))
+            .circuit(1)
+            .itemOutputs(casing.get(1))
+            .duration(2 * SECONDS + 10 * TICKS)
+            .eut(material.getProcessingMaterialTierEU())
+            .addTo(assemblerRecipes);
     }
 
     private static void registerLightHunterCasings() {

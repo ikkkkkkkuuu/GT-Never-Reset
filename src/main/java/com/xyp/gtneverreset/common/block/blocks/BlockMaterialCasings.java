@@ -15,6 +15,7 @@ import net.minecraft.world.World;
 
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 import com.xyp.gtneverreset.loader.MaterialLoader;
+import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.relauncher.Side;
@@ -26,25 +27,37 @@ public final class BlockMaterialCasings extends Block {
 
     public static final String REGISTRY_NAME = "gtnr.blockcasings2";
     public static final String LEGACY_REGISTRY_NAME = "nitrobenzene_nitrogen_casing";
-    public static final int NITROBENZENE_NITROGEN_META = 0;
-    public static final int ALKYL_PALLADIUM_NITROGEN_META = 1;
+    public static final int LEGACY_NITROBENZENE_NITROGEN_META = 0;
+    public static final int MAGNESIUM_ALKYL_NITROGEN_META = 0;
+    public static final int NITROBENZENE_NITROGEN_META = 1;
+    public static final int TITANIUM_LITHIUM_PRASEODYMIUM_META = 2;
+    public static final int ALKYL_PALLADIUM_NITROGEN_META = 3;
+    public static final int MAGNESIUM_EUROPIUM_LEAD_META = 4;
+    private static final Variant[] VARIANTS = Variant.values();
+    private static final Variant[] VARIANTS_BY_METADATA = new Variant[16];
+    private static final int MACHINE_METADATA_MASK;
+
+    static {
+        int mask = 0;
+        for (Variant variant : VARIANTS) {
+            VARIANTS_BY_METADATA[variant.metadata] = variant;
+            mask |= 1 << variant.metadata;
+        }
+        MACHINE_METADATA_MASK = mask;
+    }
+
     private final boolean legacy;
 
     public BlockMaterialCasings(boolean legacy) {
         super(Material.iron);
         this.legacy = legacy;
-        // #tr tile.gtneverreset.nitrobenzene_nitrogen_casing.name
-        // # Nitrobenzene Nitrogen Machine Casing
-        // # zh_CN 硝笨氮机器外壳
-        setBlockName(ModList.GTNeverReset.getResourceLocation() + "." + LEGACY_REGISTRY_NAME);
+        setBlockName(Variant.NITROBENZENE_NITROGEN.blockName);
         setHardness(5.0f);
         setResistance(10.0f);
         setStepSound(soundTypeMetal);
         setHarvestLevel("wrench", 2);
         setCreativeTab(GTNRCreativeTabs.BLOCKS);
-        int machineMetadataMask = 1 << NITROBENZENE_NITROGEN_META;
-        if (!legacy) machineMetadataMask |= 1 << ALKYL_PALLADIUM_NITROGEN_META;
-        GregTechAPI.registerMachineBlock(this, machineMetadataMask);
+        GregTechAPI.registerMachineBlock(this, legacy ? 1 << LEGACY_NITROBENZENE_NITROGEN_META : MACHINE_METADATA_MASK);
     }
 
     public boolean hasMultipleVariants() {
@@ -52,19 +65,12 @@ public final class BlockMaterialCasings extends Block {
     }
 
     public String getUnlocalizedName(int metadata) {
-        if (damageDropped(metadata) == ALKYL_PALLADIUM_NITROGEN_META) {
-            // #tr tile.gtneverreset.alkyl_palladium_nitrogen_casing.name
-            // # Alkyl Palladium Nitrogen Machine Casing
-            // # zh_CN 烷基钯氮机器外壳
-            return "tile.gtneverreset.alkyl_palladium_nitrogen_casing";
-        }
-        return getUnlocalizedName();
+        return "tile." + variantForMetadata(metadata).blockName;
     }
 
     @Override
     public int damageDropped(int metadata) {
-        return !legacy && metadata == ALKYL_PALLADIUM_NITROGEN_META ? ALKYL_PALLADIUM_NITROGEN_META
-            : NITROBENZENE_NITROGEN_META;
+        return legacy ? LEGACY_NITROBENZENE_NITROGEN_META : variantForMetadata(metadata).metadata;
     }
 
     @Override
@@ -91,8 +97,13 @@ public final class BlockMaterialCasings extends Block {
     @Override
     @SideOnly(Side.CLIENT)
     public void getSubBlocks(Item item, CreativeTabs tab, List<ItemStack> stacks) {
-        super.getSubBlocks(item, tab, stacks);
-        if (!legacy) stacks.add(new ItemStack(item, 1, ALKYL_PALLADIUM_NITROGEN_META));
+        if (legacy) {
+            super.getSubBlocks(item, tab, stacks);
+            return;
+        }
+        for (Variant variant : VARIANTS) {
+            stacks.add(new ItemStack(item, 1, variant.metadata));
+        }
     }
 
     @Override
@@ -110,8 +121,7 @@ public final class BlockMaterialCasings extends Block {
     @Override
     @SideOnly(Side.CLIENT)
     public int getRenderColor(int metadata) {
-        return damageDropped(metadata) == ALKYL_PALLADIUM_NITROGEN_META ? MaterialLoader.ALKYL_PALLADIUM_NITROGEN_COLOR
-            : MaterialLoader.NITROBENZENE_NITROGEN_COLOR;
+        return variantForMetadata(metadata).color;
     }
 
     @Override
@@ -123,5 +133,62 @@ public final class BlockMaterialCasings extends Block {
     @Override
     public boolean canBeReplacedByLeaves(IBlockAccess world, int x, int y, int z) {
         return false;
+    }
+
+    private Variant variantForMetadata(int metadata) {
+        if (!legacy && metadata >= 0 && metadata < VARIANTS_BY_METADATA.length) {
+            Variant variant = VARIANTS_BY_METADATA[metadata];
+            if (variant != null) return variant;
+        }
+        return Variant.NITROBENZENE_NITROGEN;
+    }
+
+    public enum Variant {
+
+        // #tr tile.gtneverreset.magnesium_alkyl_nitrogen_casing.name
+        // # Magnesium Alkyl Nitrogen Machine Casing
+        // # zh_CN 镁烷氮机器外壳
+        MAGNESIUM_ALKYL_NITROGEN(MAGNESIUM_ALKYL_NITROGEN_META, "magnesium_alkyl_nitrogen_casing",
+            MaterialLoader.MAGNESIUM_ALKYL_NITROGEN_COLOR, GTNRItemList.MagnesiumAlkylNitrogenCasing),
+        // #tr tile.gtneverreset.nitrobenzene_nitrogen_casing.name
+        // # Nitrobenzene Nitrogen Machine Casing
+        // # zh_CN 硝笨氮机器外壳
+        NITROBENZENE_NITROGEN(NITROBENZENE_NITROGEN_META, LEGACY_REGISTRY_NAME,
+            MaterialLoader.NITROBENZENE_NITROGEN_COLOR, GTNRItemList.NitrobenzeneNitrogenCasing),
+        // #tr tile.gtneverreset.titanium_lithium_praseodymium_casing.name
+        // # Titanium Lithium Praseodymium Machine Casing
+        // # zh_CN 钛锂镨机器外壳
+        TITANIUM_LITHIUM_PRASEODYMIUM(TITANIUM_LITHIUM_PRASEODYMIUM_META, "titanium_lithium_praseodymium_casing",
+            MaterialLoader.TITANIUM_LITHIUM_PRASEODYMIUM_COLOR, GTNRItemList.TitaniumLithiumPraseodymiumCasing),
+        // #tr tile.gtneverreset.alkyl_palladium_nitrogen_casing.name
+        // # Alkyl Palladium Nitrogen Machine Casing
+        // # zh_CN 烷基钯氮机器外壳
+        ALKYL_PALLADIUM_NITROGEN(ALKYL_PALLADIUM_NITROGEN_META, "alkyl_palladium_nitrogen_casing",
+            MaterialLoader.ALKYL_PALLADIUM_NITROGEN_COLOR, GTNRItemList.AlkylPalladiumNitrogenCasing),
+        // #tr tile.gtneverreset.magnesium_europium_lead_casing.name
+        // # Magnesium Europium Lead Machine Casing
+        // # zh_CN 镁铕铅机器外壳
+        MAGNESIUM_EUROPIUM_LEAD(MAGNESIUM_EUROPIUM_LEAD_META, "magnesium_europium_lead_casing",
+            MaterialLoader.MAGNESIUM_EUROPIUM_LEAD_COLOR, GTNRItemList.MagnesiumEuropiumLeadCasing);
+
+        private final int metadata;
+        private final String blockName;
+        private final int color;
+        private final GTNRItemList item;
+
+        Variant(int metadata, String name, int color, GTNRItemList item) {
+            this.metadata = metadata;
+            this.blockName = ModList.GTNeverReset.getResourceLocation() + "." + name;
+            this.color = color;
+            this.item = item;
+        }
+
+        public int metadata() {
+            return metadata;
+        }
+
+        public GTNRItemList item() {
+            return item;
+        }
     }
 }
