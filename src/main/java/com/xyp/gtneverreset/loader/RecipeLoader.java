@@ -4,11 +4,13 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeCan
 import com.xyp.gtneverreset.common.machine.multiblock.bee.BeeBreedingTiers;
 import com.xyp.gtneverreset.common.recipe.CraftingTableRecipes;
 import com.xyp.gtneverreset.common.recipe.FurnaceRecipes;
+import com.xyp.gtneverreset.common.recipe.gregtech.AlloyBlastSmelterRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.AssemblerRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.BenderRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.BlastFurnaceRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.ExtruderRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.LargeChemicalReactorRecipes;
+import com.xyp.gtneverreset.common.recipe.gregtech.MixerRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.DisassemblerRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
@@ -66,7 +68,9 @@ public final class RecipeLoader implements IContentLoader {
         com.xyp.gtneverreset.common.recipe.gregtech.AssemblyLineRecipes.register();
         LargeChemicalReactorRecipes.register();
         BenderRecipes.register();
+        MixerRecipes.register();
         BlastFurnaceRecipes.register();
+        AlloyBlastSmelterRecipes.register();
         FurnaceRecipes.register();
         OreProcessingRecipes.register();
     }

@@ -5,6 +5,7 @@ import net.minecraft.item.ItemStack;
 
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.StructureUtility;
+import com.xyp.gtneverreset.common.block.blocks.BlockGroupedCasings;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
 
 import appeng.api.AEApi;
@@ -63,7 +64,14 @@ final class LightHunterStructure {
                     .get());
             default -> throw new IllegalArgumentException("Unknown station symbol " + symbol);
         };
-        return StructureUtility.ofBlock(Block.getBlockFromItem(stack.getItem()), stack.getItemDamage());
+        Block block = Block.getBlockFromItem(stack.getItem());
+        int metadata = stack.getItemDamage();
+        IStructureElement<T> inactive = StructureUtility.ofBlock(block, metadata);
+        if (block instanceof BlockGroupedCasings) {
+            return StructureUtility
+                .ofChain(inactive, StructureUtility.ofBlock(block, metadata + BlockGroupedCasings.ACTIVE_OFFSET));
+        }
+        return inactive;
     }
 
     static <T> IStructureElement<T> satellite(char symbol) {
