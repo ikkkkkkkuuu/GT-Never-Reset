@@ -74,14 +74,13 @@ public final class RecipeLoader implements IContentLoader {
         VacuumFreezerRecipes.register();
         AlloyBlastSmelterRecipes.register();
         FurnaceRecipes.register();
-        OreProcessingRecipes.register();
     }
 
     public static void registerLateRecipes() {
         if (GTNRItemList.CrossRecipeElementReplicator.hasBeenSet()) CrossRecipeElementReplicatorRecipes.register();
         BenderRecipes.registerImplosionRecipes();
         ExtruderRecipes.register();
-        OreProcessingRecipes.registerExternalRecipes();
+        OreProcessingRecipes.register();
         ModernNonCellRecipes.registerLateRecipes();
         PlatinumProcessingRecipes.register();
         PetrochemicalPlantRecipes.register();

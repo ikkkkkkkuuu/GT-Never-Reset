@@ -4,30 +4,34 @@ import static com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps.ORE_PROCESSING_R
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
+import java.util.Optional;
 
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 
-import com.google.common.collect.Sets;
 import com.xyp.gtneverreset.GTNeverReset;
 
-import gregtech.api.GregTechAPI;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.StoneType;
 import gregtech.api.interfaces.IOreMaterial;
+import gregtech.api.interfaces.IStoneType;
 import gregtech.api.objects.ItemData;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.recipe.RecipeMetadataKey;
+import gregtech.api.recipe.metadata.SimpleRecipeMetadataKey;
+import gregtech.api.util.GTModHandler;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipeBuilder;
 import gregtech.api.util.GTUtility;
+import gregtech.api.util.GTUtility.ItemId;
 import gregtech.common.ores.OreInfo;
 import gregtech.common.ores.OreManager;
 
@@ -35,539 +39,409 @@ public final class OreProcessingRecipes {
 
     private static final int EUT = 10;
     private static final int DURATION_TICKS = 20;
-    private static final OrePrefixes[] BYPRODUCT_STAGES = { OrePrefixes.crushed, OrePrefixes.crushedPurified,
-        OrePrefixes.crushedCentrifuged, OrePrefixes.dustImpure, OrePrefixes.dustPure };
-    private static final OrePrefixes[] INPUT_FORMS = { OrePrefixes.crushedPurified, OrePrefixes.crushedCentrifuged,
-        OrePrefixes.crushed, OrePrefixes.dustImpure, OrePrefixes.dustPure, OrePrefixes.rawOre,
-        OrePrefixes.oreNetherrack, OrePrefixes.oreEndstone, OrePrefixes.oreBasalt, OrePrefixes.oreBlackgranite,
-        OrePrefixes.oreRedgranite, OrePrefixes.oreMarble, OrePrefixes.ore };
+    private static final int GUARANTEED = 10_000;
+    private static final int MAX_INDEPENDENT_OUTPUTS = 18;
+    private static final int OILSANDS_DUST_PER_INPUT = 8;
+    private static final RecipeMetadataKey<Outputs> OUTPUTS_WITHOUT_HOST_ROCK = SimpleRecipeMetadataKey
+        .create(Outputs.class, "gtneverreset.ore_processing.without_host_rock");
 
-    private static final Set<OrePrefixes> BASIC_STONE_TYPES = Sets.newHashSet(
-        OrePrefixes.ore,
-        OrePrefixes.oreBasalt,
-        OrePrefixes.oreBlackgranite,
-        OrePrefixes.oreRedgranite,
-        OrePrefixes.oreMarble,
-        OrePrefixes.oreNetherrack,
-        OrePrefixes.oreEndstone);
-
-    private static final Set<OrePrefixes> BASIC_STONE_TYPES_EXCEPT_NORMAL = Sets.newHashSet(
-        OrePrefixes.oreBasalt,
-        OrePrefixes.oreBlackgranite,
-        OrePrefixes.oreRedgranite,
-        OrePrefixes.oreMarble,
-        OrePrefixes.oreNetherrack,
-        OrePrefixes.oreEndstone);
+    private final Map<ItemId, Optional<Batch>> batches = new HashMap<>();
+    private final FluidStack distilledWater = GTModHandler.getDistilledWater(Integer.MAX_VALUE);
+    private final FluidStack water = Materials.Water.getFluid(Integer.MAX_VALUE);
 
     public static void register() {
-        processGTMaterials();
-        processIntermediateProducts();
-        processOtherModOre(new ItemStack(Blocks.iron_ore), Materials.Iron, false);
+        Map<ItemId, ItemStack> inputs = new LinkedHashMap<>();
+        for (String oreName : OreDictionary.getOreNames()) {
+            if (getStage(oreName) == null) continue;
+            for (ItemStack stack : OreDictionary.getOres(oreName)) {
+                if (stack == null || stack.getItem() == null) continue;
+                inputs.putIfAbsent(ItemId.create(stack), stack);
+            }
+        }
+        ItemStack vanillaIron = new ItemStack(Blocks.iron_ore);
+        inputs.putIfAbsent(ItemId.create(vanillaIron), vanillaIron);
 
-        GTNeverReset.LOG.info("loaded large ore processor recipes");
+        OreProcessingRecipes compiler = new OreProcessingRecipes();
+        int registered = 0;
+        for (ItemStack input : inputs.values()) {
+            Stage stage = getStage(input);
+            if (stage == null) continue;
+            Batch batch = compiler.findBatch(input, stage);
+            if (batch == null && stage == Stage.ORE) {
+                batch = compiler.findHostBatch(input);
+            }
+            if (batch == null && (stage == Stage.ORE || stage == Stage.RAW)) {
+                batch = findOilsandsBatch(input);
+            }
+            if (batch != null && registerBatch(input, batch)) registered++;
+        }
+        GTNeverReset.LOG.info("Registered {} integrated ore processing recipes", registered);
     }
 
-    /** Registers external ores and imports native mechanical byproducts after recipe registration completes. */
-    public static void registerExternalRecipes() {
-        for (String oreName : OreDictionary.getOreNames()) {
-            int dustAmount;
-            String materialName;
-            if (oreName.startsWith("oreNetherrack")) {
-                materialName = oreName.substring("oreNetherrack".length());
-                dustAmount = 16;
-            } else if (oreName.startsWith("oreEndstone")) {
-                materialName = oreName.substring("oreEndstone".length());
-                dustAmount = 16;
-            } else if (oreName.startsWith("rawOre")) {
-                materialName = oreName.substring("rawOre".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("oreBasalt")) {
-                materialName = oreName.substring("oreBasalt".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("oreBlackgranite")) {
-                materialName = oreName.substring("oreBlackgranite".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("oreRedgranite")) {
-                materialName = oreName.substring("oreRedgranite".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("oreMarble")) {
-                materialName = oreName.substring("oreMarble".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("ore")) {
-                materialName = oreName.substring("ore".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("crushedPurified")) {
-                materialName = oreName.substring("crushedPurified".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("crushedCentrifuged")) {
-                materialName = oreName.substring("crushedCentrifuged".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("crushed")) {
-                materialName = oreName.substring("crushed".length());
-                dustAmount = 8;
-            } else if (oreName.startsWith("dustImpure")) {
-                materialName = oreName.substring("dustImpure".length());
-                dustAmount = 6;
-            } else if (oreName.startsWith("dustPure")) {
-                materialName = oreName.substring("dustPure".length());
-                dustAmount = 7;
-            } else {
+    public static GTRecipe withoutHostRock(GTRecipe recipe) {
+        Outputs outputs = recipe.getMetadata(OUTPUTS_WITHOUT_HOST_ROCK);
+        if (outputs == null) return recipe;
+
+        GTRecipe filtered = recipe.copyShallow();
+        filtered.mOutputs = outputs.items;
+        filtered.mOutputChances = outputs.chances;
+        return filtered;
+    }
+
+    private Batch findBatch(ItemStack input, Stage stage) {
+        ItemId id = ItemId.create(input);
+        Optional<Batch> cached = batches.get(id);
+        if (cached != null) return cached.orElse(null);
+
+        Batch batch;
+        switch (stage) {
+            case ORE:
+            case RAW:
+                batch = from(RecipeMaps.maceratorRecipes, input, stage, null);
+                break;
+            case CRUSHED:
+                batch = findWasherBatch(input);
+                if (batch == null) {
+                    batch = firstAvailable(
+                        input,
+                        stage,
+                        RecipeMaps.thermalCentrifugeRecipes,
+                        RecipeMaps.maceratorRecipes);
+                }
+                break;
+            case PURIFIED:
+                batch = firstAvailable(
+                    input,
+                    stage,
+                    RecipeMaps.sifterRecipes,
+                    RecipeMaps.thermalCentrifugeRecipes,
+                    RecipeMaps.maceratorRecipes);
+                break;
+            case CENTRIFUGED:
+                batch = firstAvailable(input, stage, RecipeMaps.maceratorRecipes, RecipeMaps.hammerRecipes);
+                break;
+            case DUST:
+                batch = from(RecipeMaps.centrifugeRecipes, input, stage, null);
+                break;
+            default:
+                throw new AssertionError(stage);
+        }
+        if (batch == null) {
+            ItemStack unified = GTOreDictUnificator.get(input);
+            if (unified != null && !id.matches(unified)) {
+                // Prefer the native recipe for the actual ore. Unification is a fallback for aliases only.
+                batches.put(id, Optional.empty());
+                batch = findBatch(unified, stage);
+            }
+        }
+        batches.put(id, Optional.ofNullable(batch));
+        return batch;
+    }
+
+    private Batch findWasherBatch(ItemStack input) {
+        Batch batch = distilledWater == null ? null
+            : from(RecipeMaps.oreWasherRecipes, input, Stage.CRUSHED, distilledWater);
+        return batch == null && water != null ? from(RecipeMaps.oreWasherRecipes, input, Stage.CRUSHED, water) : batch;
+    }
+
+    private Batch firstAvailable(ItemStack input, Stage stage, RecipeMap<?>... maps) {
+        for (RecipeMap<?> map : maps) {
+            Batch batch = from(map, input, stage, null);
+            if (batch != null) return batch;
+        }
+        return null;
+    }
+
+    private Batch from(RecipeMap<?> map, ItemStack input, Stage stage, FluidStack fluid) {
+        ItemStack singleInput = GTUtility.copyAmountUnsafe(1, input);
+        return map.findRecipeQuery()
+            .items(singleInput)
+            .fluids(fluid == null ? new FluidStack[0] : new FluidStack[] { fluid })
+            .dontCheckStackSizes(true)
+            .filter(recipe -> canIntegrate(recipe, fluid))
+            .findAll()
+            .map(recipe -> combine(recipe, stage, findHostRockOutput(map, recipe, stage)))
+            .filter(batch -> batch != null)
+            .findFirst()
+            .orElse(null);
+    }
+
+    private static boolean canIntegrate(GTRecipe recipe, FluidStack fluid) {
+        return recipe.mEnabled && !recipe.mFakeRecipe
+            && recipe.mSpecialItems == null
+            && recipe.mInputs.length == 1
+            && recipe.mInputs[0] != null
+            && recipe.mInputs[0].stackSize > 0
+            && recipe.getInputChance(0) == GUARANTEED
+            && recipe.mFluidOutputs.length == 0
+            && (fluid == null ? recipe.mFluidInputs.length == 0
+                : recipe.mFluidInputs.length == 1 && fluid.isFluidEqual(recipe.mFluidInputs[0]));
+    }
+
+    private static int findHostRockOutput(RecipeMap<?> map, GTRecipe recipe, Stage stage) {
+        if ((stage == Stage.CRUSHED && map == RecipeMaps.oreWasherRecipes)
+            || (map == RecipeMaps.thermalCentrifugeRecipes && (stage == Stage.CRUSHED || stage == Stage.PURIFIED))) {
+            int slot = lastByproductMatching(
+                recipe,
+                StoneType.Stone.getDust(true, 1),
+                StoneType.Stone.getDust(false, 1));
+            // GT++ purified thermal recipes put guaranteed rock waste after the material byproduct.
+            if (stage == Stage.PURIFIED
+                && (recipe.mOutputs.length != 3 || slot != 2 || recipe.getOutputChance(slot) != GUARANTEED)) return -1;
+            return slot;
+        }
+        if (stage == Stage.RAW) {
+            return lastByproductMatching(
+                recipe,
+                GTOreDictUnificator.getDust(OrePrefixes.rawOre.mSecondaryMaterial),
+                StoneType.Stone.getDust(false, 1));
+        }
+        if (stage != Stage.ORE) return -1;
+
+        ItemStack input = recipe.mInputs[0];
+        try (OreInfo<?> info = OreManager.getOreInfo(input)) {
+            if (info != null && info.stoneType != null) {
+                IStoneType host = info.stoneType;
+                int slot = lastByproductMatching(recipe, host.getDust(true, 1), host.getDust(false, 1));
+                if (slot >= 0) return slot;
+            }
+        }
+        ItemData association = GTOreDictUnificator.getAssociation(input);
+        OrePrefixes prefix = association == null ? OrePrefixes.ore : association.mPrefix;
+        return lastByproductMatching(recipe, GTOreDictUnificator.getDust(prefix.mSecondaryMaterial));
+    }
+
+    private static int lastByproductMatching(GTRecipe recipe, ItemStack... hostDusts) {
+        // GT puts host waste after the main output and the material's own byproducts.
+        for (int slot = recipe.mOutputs.length - 1; slot > 0; slot--) {
+            ItemStack output = recipe.mOutputs[slot];
+            if (output == null) continue;
+            for (ItemStack dust : hostDusts) {
+                if (dust != null && GTUtility.areStacksEqual(dust, output)) return slot;
+            }
+        }
+        return -1;
+    }
+
+    private Batch combine(GTRecipe recipe, Stage stage, int hostRockOutput) {
+        int runs = 1;
+        List<Roll> outputs = new ArrayList<>();
+        List<Continuation> continuations = new ArrayList<>();
+        for (int slot = 0; slot < recipe.mOutputs.length; slot++) {
+            ItemStack output = recipe.mOutputs[slot];
+            int chance = recipe.getOutputChance(slot);
+            if (output == null || output.stackSize <= 0 || chance <= 0) continue;
+            if (slot == hostRockOutput) {
+                outputs.add(new Roll(ItemId.create(output), output.stackSize, chance, 1, true));
                 continue;
             }
-            if (materialName.isEmpty()) continue;
-            List<ItemStack> dusts = OreDictionary.getOres("dust" + materialName);
-            if (dusts.isEmpty()) continue;
-            ItemStack dust = dusts.get(0);
-            if (dust == null || dust.getItem() == null) continue;
-
-            for (ItemStack input : OreDictionary.getOres(oreName)) {
-                if (input == null || input.getItem() == null) continue;
-                ItemStack singleInput = GTUtility.copyAmountUnsafe(1, input);
-                if (ORE_PROCESSING_RECIPES.findRecipeQuery()
-                    .items(singleInput)
-                    .notUnificated(true)
-                    .find() != null) continue;
-                addRecipe(singleInput, GTUtility.copyAmountUnsafe(dustAmount, dust));
-            }
-        }
-        addSiftingOutputs();
-        addMechanicalByproducts();
-        addOreHostAliases();
-    }
-
-    /** Preserve the former controller's Stone fallback without rescanning inputs during processing. */
-    private static void addOreHostAliases() {
-        int registered = 0;
-        for (String oreName : OreDictionary.getOreNames()) {
-            if (!oreName.startsWith("ore") && !oreName.startsWith("rawOre")) continue;
-            for (ItemStack input : OreDictionary.getOres(oreName)) {
-                if (input == null || input.getItem() == null) continue;
-                ItemStack singleInput = GTUtility.copyAmountUnsafe(1, input);
-                if (ORE_PROCESSING_RECIPES.findRecipeQuery()
-                    .items(singleInput)
-                    .notUnificated(true)
-                    .find() != null) continue;
-                try (OreInfo<?> info = OreManager.getOreInfo(singleInput)) {
-                    if (info == null || info.material == null) continue;
-                    try (OreInfo<IOreMaterial> stone = OreInfo.getNewInfo()) {
-                        stone.material = info.material;
-                        stone.stoneType = StoneType.Stone;
-                        stone.isSmall = false;
-                        stone.isNatural = false;
-                        ItemStack normalized = OreManager.getStack(stone, 1);
-                        if (normalized == null) continue;
-                        GTRecipe original = ORE_PROCESSING_RECIPES.findRecipeQuery()
-                            .items(normalized)
-                            .notUnificated(true)
-                            .find();
-                        if (original == null) continue;
-                        GTRecipe alias = original.copy()
-                            .setInputs(singleInput);
-                        ORE_PROCESSING_RECIPES.getBackend()
-                            .compileRecipe(alias);
-                        registered++;
-                    }
-                }
-            }
-        }
-        GTNeverReset.LOG.info("registered {} ore-host fallback recipes", registered);
-    }
-
-    private static void addMechanicalByproducts() {
-        Map<String, List<GTRecipe>> sources = new HashMap<>();
-        for (RecipeMap<?> map : new RecipeMap<?>[] { RecipeMaps.maceratorRecipes, RecipeMaps.thermalCentrifugeRecipes,
-            RecipeMaps.centrifugeRecipes }) {
-            for (GTRecipe source : map.getAllRecipes()) {
-                if (!source.mEnabled || source.mInputs.length != 1
-                    || source.mInputs[0] == null
-                    || source.mInputs[0].stackSize != 1
-                    || source.mOutputs.length < 2
-                    || source.mFluidInputs.length != 0
-                    || source.mFluidOutputs.length != 0
-                    || source.mSpecialItems != null) continue;
-                for (int oreId : OreDictionary.getOreIDs(source.mInputs[0])) {
-                    String name = OreDictionary.getOreName(oreId);
-                    OrePrefixes prefix = inputPrefix(name);
-                    if (prefix == null || BASIC_STONE_TYPES.contains(prefix) || prefix == OrePrefixes.rawOre) continue;
-                    if (!matchesMaterial(
-                        source.mInputs[0],
-                        name.substring(
-                            prefix.name()
-                                .length())))
-                        continue;
-                    sources.computeIfAbsent(name, ignored -> new ArrayList<>())
-                        .add(source);
-                }
-            }
-        }
-
-        int supplemented = 0;
-        for (GTRecipe recipe : ORE_PROCESSING_RECIPES.getAllRecipes()) {
-            if (recipe.mInputs.length != 1 || recipe.mInputs[0] == null) continue;
-            for (int oreId : OreDictionary.getOreIDs(recipe.mInputs[0])) {
-                String name = OreDictionary.getOreName(oreId);
-                OrePrefixes prefix = inputPrefix(name);
-                if (prefix == null) continue;
-                String material = name.substring(
-                    prefix.name()
-                        .length());
-                if (!matchesMaterial(recipe.mInputs[0], material)) continue;
-                List<ByproductGroup> selected = new ArrayList<>();
-                boolean found = false;
-                for (OrePrefixes stage : remainingStages(prefix)) {
-                    List<GTRecipe> stageRecipes = sources.get(stage.name() + material);
-                    if (stageRecipes == null) continue;
-                    found = true;
-                    for (GTRecipe source : stageRecipes) {
-                        List<ByproductGroup> groups = new ArrayList<>();
-                        for (int slot = 1; slot < source.mOutputs.length; slot++) {
-                            ItemStack output = source.mOutputs[slot];
-                            if (output == null || output.stackSize <= 0
-                                || source.getOutputChance(slot) <= 0
-                                || isGangue(output)
-                                || hasOutput(recipe.mOutputs, output)) continue;
-                            ByproductGroup group = findGroup(groups, output);
-                            if (group == null) {
-                                group = new ByproductGroup(source, output);
-                                groups.add(group);
-                            }
-                            group.slots.add(slot);
-                            group.expectedAmount += (long) output.stackSize * source.getOutputChance(slot);
-                        }
-                        for (ByproductGroup group : groups) {
-                            ByproductGroup current = findGroup(selected, group.item);
-                            if (current == null) selected.add(group);
-                            else if (group.expectedAmount > current.expectedAmount) {
-                                selected.set(selected.indexOf(current), group);
-                            }
-                        }
-                    }
-                }
-                if (!found) continue;
-                if (!selected.isEmpty()) {
-                    List<ItemStack> outputs = new ArrayList<>();
-                    List<Integer> chances = new ArrayList<>();
-                    for (int slot = 0; slot < recipe.mOutputs.length; slot++) {
-                        outputs.add(recipe.mOutputs[slot]);
-                        chances.add(recipe.getOutputChance(slot));
-                    }
-                    int multiplier = isRichOre(prefix) ? 2 : 1;
-                    for (ByproductGroup group : selected) {
-                        for (int slot : group.slots) {
-                            outputs.add(
-                                GTUtility.copyAmountUnsafe(
-                                    group.source.mOutputs[slot].stackSize * multiplier,
-                                    group.source.mOutputs[slot]));
-                            chances.add(group.source.getOutputChance(slot));
-                        }
-                    }
-                    recipe.mOutputs = outputs.toArray(new ItemStack[0]);
-                    recipe.mOutputChances = chances.stream()
-                        .mapToInt(Integer::intValue)
-                        .toArray();
-                    supplemented++;
-                }
-                break;
-            }
-        }
-        GTNeverReset.LOG
-            .info("added native grinding and centrifuging products to {} large ore processor recipes", supplemented);
-    }
-
-    /** Progressed inputs must not collect byproducts from stages they have already passed. */
-    private static OrePrefixes[] remainingStages(OrePrefixes input) {
-        if (input == OrePrefixes.crushedPurified) {
-            return new OrePrefixes[] { OrePrefixes.crushedPurified, OrePrefixes.crushedCentrifuged,
-                OrePrefixes.dustPure };
-        }
-        if (input == OrePrefixes.crushedCentrifuged || input == OrePrefixes.dustPure
-            || input == OrePrefixes.dustImpure) {
-            return new OrePrefixes[] { input };
-        }
-        return BYPRODUCT_STAGES;
-    }
-
-    private static OrePrefixes inputPrefix(String name) {
-        for (OrePrefixes prefix : INPUT_FORMS) {
-            if (name.startsWith(prefix.name())) return prefix;
-        }
-        return null;
-    }
-
-    /** Existing full dust also covers smaller dust fractions of the same registered material. */
-    private static boolean hasOutput(ItemStack[] outputs, ItemStack candidate) {
-        ItemData expected = GTOreDictUnificator.getAssociation(candidate);
-        for (ItemStack output : outputs) {
-            if (output == null) continue;
-            if (GTUtility.areStacksEqual(output, candidate)) return true;
-            ItemData existing = GTOreDictUnificator.getAssociation(output);
-            if (existing != null && expected != null
-                && isDust(existing.mPrefix)
-                && isDust(expected.mPrefix)
-                && existing.mMaterial != null
-                && expected.mMaterial != null
-                && expected.mMaterial.mMaterial != null
-                && existing.mMaterial.mMaterial == expected.mMaterial.mMaterial
-                && (long) output.stackSize * existing.mPrefix.getMaterialAmount()
-                    >= (long) candidate.stackSize * expected.mPrefix.getMaterialAmount())
-                return true;
-        }
-        return false;
-    }
-
-    private static boolean isDust(OrePrefixes prefix) {
-        return prefix == OrePrefixes.dust || prefix == OrePrefixes.dustSmall || prefix == OrePrefixes.dustTiny;
-    }
-
-    /** Host-rock waste is not a valuable ore byproduct. */
-    private static boolean isGangue(ItemStack output) {
-        for (int oreId : OreDictionary.getOreIDs(output)) {
-            String name = OreDictionary.getOreName(oreId);
-            for (String prefix : new String[] { "dustSmall", "dustTiny", "dust" }) {
-                if (!name.startsWith(prefix)) continue;
-                String material = name.substring(prefix.length());
-                if (material.equals("Stone") || material.equals("Netherrack") || material.equals("Endstone"))
-                    return true;
-                break;
-            }
-        }
-        return false;
-    }
-
-    private static ByproductGroup findGroup(List<ByproductGroup> groups, ItemStack item) {
-        for (ByproductGroup group : groups) {
-            if (GTUtility.areStacksEqual(group.item, item)) return group;
-        }
-        return null;
-    }
-
-    private static void addSiftingOutputs() {
-        Map<String, GTRecipe> siftingRecipes = new HashMap<>();
-        for (GTRecipe recipe : RecipeMaps.sifterRecipes.getAllRecipes()) {
-            if (!recipe.mEnabled || recipe.mInputs.length != 1
-                || recipe.mInputs[0] == null
-                || recipe.mInputs[0].stackSize != 1
-                || recipe.mFluidInputs.length != 0
-                || recipe.mFluidOutputs.length != 0
-                || recipe.mSpecialItems != null) continue;
-            for (int oreId : OreDictionary.getOreIDs(recipe.mInputs[0])) {
-                String oreName = OreDictionary.getOreName(oreId);
-                if (oreName.startsWith("crushedPurified")) {
-                    String materialName = oreName.substring("crushedPurified".length());
-                    if (matchesMaterial(recipe.mInputs[0], materialName)) {
-                        siftingRecipes.putIfAbsent(materialName, recipe);
-                    }
-                }
-            }
-        }
-
-        int supplemented = 0;
-        for (GTRecipe recipe : ORE_PROCESSING_RECIPES.getAllRecipes()) {
-            ItemStack input = recipe.mInputs[0];
-            for (int oreId : OreDictionary.getOreIDs(input)) {
-                String oreName = OreDictionary.getOreName(oreId);
-                String materialName = getSiftingMaterial(oreName);
-                if (!matchesMaterial(input, materialName)) continue;
-                GTRecipe sifting = siftingRecipes.get(materialName);
-                if (sifting == null) continue;
-
-                List<ItemStack> outputs = new ArrayList<>();
-                List<Integer> chances = new ArrayList<>();
-                for (int i = 0; i < recipe.mOutputs.length; i++) {
-                    outputs.add(recipe.mOutputs[i]);
-                    chances.add(recipe.getOutputChance(i));
-                }
-                int multiplier = oreName.startsWith("oreNetherrack") || oreName.startsWith("oreEndstone") ? 2 : 1;
-                for (int i = 0; i < sifting.mOutputs.length; i++) {
-                    ItemStack output = sifting.mOutputs[i];
-                    if (output == null || output.stackSize <= 0 || sifting.getOutputChance(i) <= 0) continue;
-                    boolean existing = false;
-                    for (ItemStack original : recipe.mOutputs) {
-                        if (GTUtility.areStacksEqual(original, output)) {
-                            existing = true;
-                            break;
-                        }
-                    }
-                    if (existing) continue;
-                    outputs.add(GTUtility.copyAmountUnsafe(output.stackSize * multiplier, output));
-                    chances.add(sifting.getOutputChance(i));
-                }
-                if (outputs.size() > recipe.mOutputs.length) {
-                    recipe.mOutputs = outputs.toArray(new ItemStack[0]);
-                    recipe.mOutputChances = chances.stream()
-                        .mapToInt(Integer::intValue)
-                        .toArray();
-                    supplemented++;
-                }
-                break;
-            }
-        }
-        GTNeverReset.LOG.info("added native sifting products to {} large ore processor recipes", supplemented);
-    }
-
-    /** Broad ore-dictionary groups such as AnyCarbon must not share one material's sifting products. */
-    private static boolean matchesMaterial(ItemStack input, String materialName) {
-        ItemData association = GTOreDictUnificator.getAssociation(input);
-        return association == null || association.mMaterial == null
-            || association.mMaterial.mMaterial == null
-            || association.mMaterial.mMaterial.mName.equals(materialName);
-    }
-
-    /** Only inputs before the sifting branch can receive sifting products; dusts and centrifuged ores cannot. */
-    private static String getSiftingMaterial(String oreName) {
-        if (oreName.startsWith("crushedCentrifuged")) return null;
-        for (OrePrefixes prefix : new OrePrefixes[] { OrePrefixes.crushedPurified, OrePrefixes.crushed,
-            OrePrefixes.rawOre, OrePrefixes.oreNetherrack, OrePrefixes.oreEndstone, OrePrefixes.oreBasalt,
-            OrePrefixes.oreBlackgranite, OrePrefixes.oreRedgranite, OrePrefixes.oreMarble, OrePrefixes.ore }) {
-            String name = prefix.name();
-            if (oreName.startsWith(name)) return oreName.substring(name.length());
-        }
-        return null;
-    }
-
-    private static void processGTMaterials() {
-        for (Materials material : GregTechAPI.sGeneratedMaterials) {
-            if (material == null) continue;
-            processGTMaterialOre(material);
-        }
-    }
-
-    private static void processGTMaterialOre(Materials material) {
-        if (GTOreDictUnificator.get(OrePrefixes.ore, material, 1) == null) return;
-
-        ItemStack[] normalOutputs = getOutputs(material, false);
-        ItemStack[] richOutputs = getOutputs(material, true);
-
-        addRecipe(GTOreDictUnificator.get(OrePrefixes.ore, material, 1), normalOutputs);
-        addRecipe(GTOreDictUnificator.get(OrePrefixes.rawOre, material, 1), normalOutputs);
-
-        for (OrePrefixes prefix : BASIC_STONE_TYPES_EXCEPT_NORMAL) {
-            ItemStack ore = GTOreDictUnificator.get(prefix, material, 1);
-            if (ore != null) {
-                addRecipe(ore, isRichOre(prefix) ? richOutputs : normalOutputs);
-            }
-        }
-    }
-
-    private static ItemStack[] getOutputs(Materials material, boolean isRich) {
-        List<ItemStack> outputs = new ArrayList<>();
-
-        if (material.mOreByProducts != null && !material.mOreByProducts.isEmpty()) {
-            outputs.add(getDustStack(material, 4));
-
-            if (material.mOreByProducts.size() == 1) {
-                for (Materials byproduct : material.mOreByProducts) {
-                    if (byproduct != null) {
-                        outputs.add(getDustStack(byproduct, 3));
-                    }
-                }
+            Stage next = getStage(output);
+            if (next != null && stage.ordinal() < next.ordinal()) {
+                if (chance != GUARANTEED) return null;
+                Batch downstream = findBatch(output, next);
+                if (downstream == null) return null;
+                continuations.add(new Continuation(output.stackSize, downstream));
+                int runsForOutput = downstream.inputAmount / gcd(downstream.inputAmount, output.stackSize);
+                runs = leastCommonMultiple(runs, runsForOutput);
             } else {
-                for (Materials byproduct : material.mOreByProducts) {
-                    if (byproduct == null || byproduct == Materials.Netherrack
-                        || byproduct == Materials.Endstone
-                        || byproduct == Materials.Stone) continue;
-                    outputs.add(getDustStack(byproduct, 2));
-                }
+                if (next != null) return null;
+                outputs.add(new Roll(ItemId.create(output), output.stackSize, chance, 1, false));
+            }
+        }
+        if (outputs.isEmpty() && continuations.isEmpty()) return null;
+
+        List<Roll> combined = new ArrayList<>();
+        for (Continuation continuation : continuations) {
+            int count = Math.multiplyExact(runs, continuation.amount) / continuation.batch.inputAmount;
+            for (Roll roll : continuation.batch.outputs) combined.add(roll.repeat(count));
+        }
+        for (Roll roll : outputs) combined.add(roll.repeat(runs));
+        return new Batch(Math.multiplyExact(recipe.mInputs[0].stackSize, runs), combined);
+    }
+
+    private Batch findHostBatch(ItemStack input) {
+        try (OreInfo<?> info = OreManager.getOreInfo(input)) {
+            if (info == null || info.material == null || info.isSmall || info.stoneType == StoneType.Stone) return null;
+            try (OreInfo<IOreMaterial> stone = OreInfo.getNewInfo()) {
+                stone.material = info.material;
+                stone.stoneType = StoneType.Stone;
+                stone.isSmall = false;
+                stone.isNatural = false;
+                ItemStack normalized = OreManager.getStack(stone, 1);
+                return normalized == null ? null : findBatch(normalized, Stage.ORE);
+            }
+        }
+    }
+
+    private static Batch findOilsandsBatch(ItemStack input) {
+        ItemData association = GTOreDictUnificator.getAssociation(input);
+        if (association == null || association.mMaterial == null
+            || association.mMaterial.mMaterial != Materials.Oilsands) return null;
+
+        // Oilsands normally centrifuges into heavy oil. Keep this machine's direct dust recipe.
+        OrePrefixes prefix = association.mPrefix;
+        int amount = prefix == OrePrefixes.oreNetherrack || prefix == OrePrefixes.oreEndstone
+            ? OILSANDS_DUST_PER_INPUT * 2
+            : OILSANDS_DUST_PER_INPUT;
+        ItemStack dust = GTOreDictUnificator.get(OrePrefixes.dust, Materials.Oilsands, amount);
+        return dust == null ? null : new Batch(1, List.of(new Roll(ItemId.create(dust), amount, GUARANTEED, 1, false)));
+    }
+
+    private static boolean registerBatch(ItemStack input, Batch batch) {
+        Outputs outputs = compileOutputs(batch.outputs);
+        GTRecipeBuilder builder = GTRecipeBuilder.builder()
+            .itemInputs(GTUtility.copyAmountUnsafe(batch.inputAmount, input))
+            .itemOutputs(outputs.items)
+            .outputChances(outputs.chances)
+            .eut(EUT)
+            .duration(DURATION_TICKS);
+        if (input.hasTagCompound()) builder.nbtSensitive();
+
+        List<Roll> kept = new ArrayList<>();
+        for (Roll roll : batch.outputs) {
+            if (!roll.hostRock) kept.add(roll);
+        }
+        if (kept.size() < batch.outputs.size()) builder.metadata(OUTPUTS_WITHOUT_HOST_ROCK, compileOutputs(kept));
+        return !builder.addTo(ORE_PROCESSING_RECIPES)
+            .isEmpty();
+    }
+
+    private static Outputs compileOutputs(List<Roll> rolls) {
+        List<ItemStack> items = new ArrayList<>();
+        List<Integer> chances = new ArrayList<>();
+        Map<ItemId, Long> guaranteed = new LinkedHashMap<>();
+        long randomSlots = 0;
+        for (Roll roll : rolls) {
+            if (roll.chance == GUARANTEED) guaranteed.merge(roll.item, (long) roll.amount * roll.count, Long::sum);
+            else randomSlots += roll.count;
+        }
+        // Keep each independent roll where it fits. Large native batches may need a smaller representation.
+        if (guaranteed.size() + randomSlots <= MAX_INDEPENDENT_OUTPUTS) {
+            guaranteed.forEach((item, amount) -> append(items, chances, item, Math.toIntExact(amount), GUARANTEED));
+            for (Roll roll : rolls) {
+                if (roll.chance == GUARANTEED) continue;
+                for (int i = 0; i < roll.count; i++) append(items, chances, roll.item, roll.amount, roll.chance);
             }
         } else {
-            outputs.add(getDustStack(material, 8));
-        }
-
-        addGemOutputs(outputs, material);
-
-        if (isRich) {
-            for (ItemStack stack : outputs) {
-                if (stack != null) stack.stackSize *= 2;
+            Map<ItemId, Long> weighted = new LinkedHashMap<>();
+            for (Roll roll : rolls) {
+                weighted.merge(roll.item, (long) roll.amount * roll.count * roll.chance, Long::sum);
             }
+            weighted.forEach((item, amount) -> {
+                append(items, chances, item, Math.toIntExact(amount / GUARANTEED), GUARANTEED);
+                append(items, chances, item, 1, (int) (amount % GUARANTEED));
+            });
         }
-
-        return outputs.toArray(new ItemStack[0]);
+        return new Outputs(
+            items.toArray(new ItemStack[0]),
+            chances.stream()
+                .mapToInt(Integer::intValue)
+                .toArray());
     }
 
-    private static void addGemOutputs(List<ItemStack> outputs, Materials material) {
-        ItemStack gem = GTOreDictUnificator.get(OrePrefixes.gem, material, 1);
-        if (gem == null) return;
+    private static void append(List<ItemStack> items, List<Integer> chances, ItemId item, int amount, int chance) {
+        if (amount <= 0 || chance <= 0) return;
+        items.add(item.getItemStack(amount));
+        chances.add(chance);
+    }
 
-        ItemStack gemExquisite = GTOreDictUnificator.get(OrePrefixes.gemExquisite, material, 1);
-        if (gemExquisite != null) {
-            outputs.add(gemExquisite);
-            outputs.add(GTOreDictUnificator.get(OrePrefixes.gemFlawless, material, 2));
+    private static Stage getStage(ItemStack input) {
+        ItemData association = GTOreDictUnificator.getAssociation(input);
+        if (association != null && association.mPrefix != null) {
+            Stage stage = getStage(association.mPrefix.name());
+            if (stage != null) return stage;
         }
-        outputs.add(gem);
+        for (int id : OreDictionary.getOreIDs(input)) {
+            Stage stage = getStage(OreDictionary.getOreName(id));
+            if (stage != null) return stage;
+        }
+        return null;
     }
 
-    private static ItemStack getDustStack(Materials material, int amount) {
-        ItemStack dust = GTOreDictUnificator.get(OrePrefixes.dust, material, 1);
-        if (dust == null) return null;
-        return GTUtility.copyAmountUnsafe(amount, dust);
+    private static Stage getStage(String name) {
+        if (name.startsWith(OrePrefixes.crushedCentrifuged.name())) return Stage.CENTRIFUGED;
+        if (name.startsWith(OrePrefixes.crushedPurified.name())) return Stage.PURIFIED;
+        if (name.startsWith(OrePrefixes.crushed.name())) return Stage.CRUSHED;
+        if (name.startsWith(OrePrefixes.dustImpure.name()) || name.startsWith(OrePrefixes.dustPure.name())
+            || name.startsWith(OrePrefixes.dustRefined.name())) return Stage.DUST;
+        if (name.startsWith(OrePrefixes.rawOre.name())) return Stage.RAW;
+        if (name.startsWith(OrePrefixes.ore.name())) return Stage.ORE;
+        return null;
     }
 
-    private static void processIntermediateProducts() {
-        for (Materials material : GregTechAPI.sGeneratedMaterials) {
-            if (material == null) continue;
+    private static int leastCommonMultiple(int left, int right) {
+        return Math.multiplyExact(left / gcd(left, right), right);
+    }
 
-            processIntermediateForm(material, OrePrefixes.crushed, input -> getOutputs(input, false));
-            processIntermediateForm(material, OrePrefixes.crushedPurified, input -> getOutputs(input, false));
-            processIntermediateForm(material, OrePrefixes.crushedCentrifuged, input -> getOutputs(input, false));
-            processIntermediateForm(
-                material,
-                OrePrefixes.dustImpure,
-                input -> new ItemStack[] { getDustStack(input, 6) });
-            processIntermediateForm(
-                material,
-                OrePrefixes.dustPure,
-                input -> new ItemStack[] { getDustStack(input, 7) });
+    private static int gcd(int left, int right) {
+        while (right != 0) {
+            int remainder = left % right;
+            left = right;
+            right = remainder;
+        }
+        return left;
+    }
+
+    private enum Stage {
+        ORE,
+        RAW,
+        CRUSHED,
+        PURIFIED,
+        CENTRIFUGED,
+        DUST
+    }
+
+    private static final class Batch {
+
+        private final int inputAmount;
+        private final List<Roll> outputs;
+
+        private Batch(int inputAmount, List<Roll> outputs) {
+            this.inputAmount = inputAmount;
+            this.outputs = outputs;
         }
     }
 
-    private static void processIntermediateForm(Materials material, OrePrefixes prefix,
-        Function<Materials, ItemStack[]> outputProvider) {
-        ItemStack input = GTOreDictUnificator.get(prefix, material, 1);
-        if (input != null) {
-            addRecipe(input, outputProvider.apply(material));
+    private static final class Continuation {
+
+        private final int amount;
+        private final Batch batch;
+
+        private Continuation(int amount, Batch batch) {
+            this.amount = amount;
+            this.batch = batch;
         }
     }
 
-    private static void processOtherModOre(ItemStack ore, Materials material, boolean isRich) {
-        if (ore != null) {
-            addRecipe(ore, getOutputs(material, isRich));
+    private static final class Outputs {
+
+        private final ItemStack[] items;
+        private final int[] chances;
+
+        private Outputs(ItemStack[] items, int[] chances) {
+            this.items = items;
+            this.chances = chances;
         }
     }
 
-    private static void addRecipe(ItemStack input, ItemStack... outputs) {
-        if (input == null || outputs == null) return;
+    private static final class Roll {
 
-        List<ItemStack> nonNullOutputs = new ArrayList<>();
-        for (ItemStack output : outputs) {
-            if (output != null) {
-                nonNullOutputs.add(output);
-            }
-        }
-        if (nonNullOutputs.isEmpty()) return;
+        private final ItemId item;
+        private final int amount;
+        private final int chance;
+        private final int count;
+        private final boolean hostRock;
 
-        GTRecipeBuilder.builder()
-            .itemInputs(input)
-            .itemOutputs(nonNullOutputs.toArray(new ItemStack[0]))
-            .eut(EUT)
-            .duration(DURATION_TICKS)
-            .addTo(ORE_PROCESSING_RECIPES);
-    }
-
-    private static boolean isRichOre(OrePrefixes prefix) {
-        return prefix == OrePrefixes.oreNetherrack || prefix == OrePrefixes.oreEndstone;
-    }
-
-    /** One source recipe's independent slots for a single byproduct item. */
-    private static final class ByproductGroup {
-
-        private final GTRecipe source;
-        private final ItemStack item;
-        private final List<Integer> slots = new ArrayList<>();
-        private long expectedAmount;
-
-        private ByproductGroup(GTRecipe source, ItemStack item) {
-            this.source = source;
+        private Roll(ItemId item, int amount, int chance, int count, boolean hostRock) {
             this.item = item;
+            this.amount = amount;
+            this.chance = chance;
+            this.count = count;
+            this.hostRock = hostRock;
+        }
+
+        private Roll repeat(int times) {
+            return new Roll(item, amount, chance, Math.multiplyExact(count, times), hostRock);
         }
     }
 }
