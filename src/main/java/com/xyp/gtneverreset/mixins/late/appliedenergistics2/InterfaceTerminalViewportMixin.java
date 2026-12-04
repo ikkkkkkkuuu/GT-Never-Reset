@@ -30,7 +30,7 @@ public abstract class InterfaceTerminalViewportMixin {
         at = @At(
             value = "INVOKE",
             target = "Lappeng/container/implementations/ContainerInterfaceTerminal;getToolboxSize()I"),
-        require = 2)
+        require = 0)
     private int toolboxSize(ContainerInterfaceTerminal container, Operation<Integer> original) {
         return (Object) this instanceof InterfaceRowFilter ? 0 : original.call(container);
     }
