@@ -45,7 +45,6 @@ public final class ProjectorMaterialCrafting {
         boolean[] result = new boolean[items.length];
         if (connections.isEmpty()) return result;
         for (int i = 0; i < items.length; i++) {
-            if (ProjectorBuildMaterials.isFluidDisplay(items[i])) continue;
             IAEItemStack item = AEItemStack.create(items[i]);
             if (item == null) continue;
             for (Connection connection : connections.values()) {
@@ -191,7 +190,7 @@ public final class ProjectorMaterialCrafting {
             if (simulation != null) {
                 if (!simulation.step(SIMULATION_BUDGET_NANOS)) return true;
                 for (Material material : ProjectorMaterialPlan.materials(simulation.result(), plan)) {
-                    if (!ProjectorBuildMaterials.isFluidDisplay(material.stack())) pending.addLast(new Order(material));
+                    pending.addLast(new Order(material));
                 }
                 simulation = null;
             }

@@ -12,7 +12,6 @@ import com.github.bsideup.jabel.Desugar;
 import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
 
 import appeng.api.AEApi;
-import appeng.api.config.Actionable;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionHost;
@@ -68,16 +67,6 @@ final class ProjectorWirelessAccess {
 
     @Desugar
     record Link(WirelessTerminalGuiObject host, PlayerSource source) {
-
-        long extractFluid(Fluid fluid, long amount, boolean simulate) {
-            var storage = host.getFluidInventory();
-            if (storage == null) return 0;
-            var request = AEFluidStack.create(new FluidStack(fluid, 1))
-                .setStackSize(amount);
-            var extracted = simulate ? storage.extractItems(request, Actionable.SIMULATE, source)
-                : Platform.poweredExtraction(host, storage, request, source);
-            return extracted == null ? 0 : Math.max(0, Math.min(amount, extracted.getStackSize()));
-        }
 
         long insertFluid(Fluid fluid, long amount) {
             var storage = host.getFluidInventory();

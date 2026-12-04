@@ -184,6 +184,7 @@ public final class NetWorkHandler {
             ProjectorRemovalAnimationPacket.class,
             nextPacketId++,
             Side.CLIENT);
+        registerServerbound(ProjectorRemovalReadyPacket.class);
         FMLCommonHandler.instance()
             .bus()
             .register(INSTANCE);

@@ -145,10 +145,10 @@ public final class ProjectorBuildLedger extends WorldSavedData {
             positions.defaultReturnValue(-1);
         }
 
-        void recordPlaced(World world, int x, int y, int z, ItemStack item, boolean paidFluid) {
+        void recordPlaced(World world, int x, int y, int z, ItemStack item) {
             if (ledger == null) return;
             if (positions.isEmpty()) ledger.add(this);
-            int paletteIndex = intern(BlockState.capture(world, x, y, z, item, paidFluid));
+            int paletteIndex = intern(BlockState.capture(world, x, y, z, item));
             positions.putAndMoveToLast(CoordinatePacker.pack(x, y, z), paletteIndex);
             ledger.markDirty();
         }
@@ -219,22 +219,18 @@ public final class ProjectorBuildLedger extends WorldSavedData {
     }
 
     @Desugar
-    record BlockState(Block block, int meta, int machine, Drop drop, boolean paidFluid) {
+    record BlockState(Block block, int meta, int machine, Drop drop) {
 
-        static BlockState capture(World world, int x, int y, int z, ItemStack item, boolean paidFluid) {
+        static BlockState capture(World world, int x, int y, int z, ItemStack item) {
             Block block = world.getBlock(x, y, z);
             int machine = world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile ? tile.getMetaTileID() : 0;
-            return new BlockState(block, world.getBlockMetadata(x, y, z), machine, Drop.of(item), paidFluid);
+            return new BlockState(block, world.getBlockMetadata(x, y, z), machine, Drop.of(item));
         }
 
         boolean matches(World world, int x, int y, int z) {
             if (!matchesBlock(world.getBlock(x, y, z), world.getBlockMetadata(x, y, z))) return false;
             int actual = world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile ? tile.getMetaTileID() : 0;
             return actual == machine;
-        }
-
-        boolean sameBlock(BlockState other) {
-            return matchesBlock(other.block, other.meta) && machine == other.machine;
         }
 
         private boolean matchesBlock(Block other, int otherMeta) {
@@ -250,8 +246,7 @@ public final class ProjectorBuildLedger extends WorldSavedData {
                 (Block) Block.blockRegistry.getObject(tag.getString("Block")),
                 tag.getInteger("Meta"),
                 tag.getInteger("Machine"),
-                Drop.read(tag),
-                tag.getBoolean("PaidFluid"));
+                Drop.read(tag));
         }
 
         private NBTTagCompound write() {
@@ -259,7 +254,6 @@ public final class ProjectorBuildLedger extends WorldSavedData {
             tag.setString("Block", Block.blockRegistry.getNameForObject(block));
             tag.setInteger("Meta", meta);
             tag.setInteger("Machine", machine);
-            if (paidFluid) tag.setBoolean("PaidFluid", true);
             drop.write(tag);
             return tag;
         }

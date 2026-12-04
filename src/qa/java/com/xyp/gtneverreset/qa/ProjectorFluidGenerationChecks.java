@@ -4,7 +4,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -23,7 +22,6 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.BlockEvent;
-import net.minecraftforge.fluids.FluidContainerRegistry;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -32,7 +30,6 @@ import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.ProjectorBuildActions;
-import com.xyp.gtneverreset.common.projector.ProjectorBuildMaterials;
 import com.xyp.gtneverreset.common.projector.ProjectorBuilder;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
@@ -70,7 +67,7 @@ import gregtech.api.util.GTUtility;
 public final class ProjectorFluidGenerationChecks {
 
     private static final int Y = 90;
-    private static final int BUCKET = FluidContainerRegistry.BUCKET_VOLUME;
+    private static final int UNRELATED_LAVA = 377;
     private final Set<Long> structurePositions = new HashSet<>(), lavaPositions = new HashSet<>();
     private final List<Long> placementOrder = new ArrayList<>(), removalOrder = new ArrayList<>();
     private MinecraftServer server;
@@ -81,10 +78,7 @@ public final class ProjectorFluidGenerationChecks {
     private TileWireless access;
     private IMEMonitor<IAEFluidStack> fluids;
     private MachineSource source;
-    private ItemStack fluidDisplay;
-    private int lavaCost;
-    private int probeX, probeY, probeZ, probeMeta;
-    private Block probeBlock;
+    private ItemStack controllerItem;
     private Phase phase;
     private long started;
 
@@ -145,23 +139,15 @@ public final class ProjectorFluidGenerationChecks {
                 case POWER -> {
                     if (!access.isActive() || access.getLocatableSerial() == 0) return;
                     seedNetwork();
-                    require(stock() == lavaCost - 1, "ME failed to seed the short lava supply");
-                    require(
-                        ProjectorBuildMaterials.available(player, fluidDisplay, Integer.MAX_VALUE)
-                            == lavaPositions.size() - 1,
-                        "fluid material preview did not count complete source blocks");
+                    require(stock() == 0, "fixture must start with no lava in ME");
                     ProjectorBuilder.request(player, 0, false);
                     transition(Phase.SHORT);
                 }
                 case SHORT -> {
                     if (elapsed < 80) return;
-                    require(placementOrder.isEmpty(), "fluid shortage started placing solids");
-                    require(world.isAirBlock(plan.x, Y, plan.z), "fluid shortage placed the controller");
-                    for (long position : lavaPositions) {
-                        require(blockAt(position) == Blocks.air, "fluid shortage placed a partial structure");
-                    }
-                    require(stock() == lavaCost - 1, "fluid shortage debited the network");
-                    seedLava(378);
+                    require(placementOrder.isEmpty(), "ordinary material shortage started placing the structure");
+                    require(world.isAirBlock(plan.x, Y, plan.z), "ordinary material shortage placed the controller");
+                    seedItem(controllerItem, 1);
                     ProjectorBuilder.request(player, 0, false);
                     transition(Phase.BUILD);
                 }
@@ -169,17 +155,9 @@ public final class ProjectorFluidGenerationChecks {
                     if (placementOrder.size() < structurePositions.size()) return;
                     checkPlacementOrder();
                     checkLava();
-                    require(stock() == 377, "generation did not debit one bucket per fluid source");
-                    openFlowProbe();
-                    transition(Phase.FLOW);
-                }
-                case FLOW -> {
-                    if (elapsed < 80) return;
-                    checkLava();
-                    require(isLava(world.getBlock(probeX, probeY, probeZ)), "projected lava did not flow downward");
-                    require(
-                        world.setBlock(probeX, probeY, probeZ, probeBlock, probeMeta, 3),
-                        "could not restore the floor before undo");
+                    require(stock() == 0, "generation changed the empty ME fluid inventory");
+                    if (elapsed < 42) return;
+                    seedLava(UNRELATED_LAVA);
                     ProjectorBuildActions.request(player, 0, Action.UNDO, false);
                     transition(Phase.UNDO);
                 }
@@ -195,7 +173,7 @@ public final class ProjectorFluidGenerationChecks {
                     if (placementOrder.size() < structurePositions.size()) return;
                     checkPlacementOrder();
                     checkLava();
-                    require(stock() == 377, "rebuilding did not debit the exact lava cost");
+                    require(stock() == UNRELATED_LAVA, "rebuilding spent unrelated ME lava");
                     if (elapsed < 42) return;
                     ProjectorBuildActions.request(player, 0, Action.DISMANTLE, false);
                     transition(Phase.DISMANTLE);
@@ -215,6 +193,8 @@ public final class ProjectorFluidGenerationChecks {
     public void place(BlockEvent.PlaceEvent event) {
         if (event.player != player || phase != Phase.SHORT && phase != Phase.BUILD && phase != Phase.REBUILD) return;
         long position = CoordinatePacker.pack(event.x, event.y, event.z);
+        if (lavaPositions.contains(position))
+            require((event.blockSnapshot.flag & 1) == 0, "projected fluid placement notified its neighbors");
         if (structurePositions.contains(position)) placementOrder.add(position);
     }
 
@@ -245,15 +225,13 @@ public final class ProjectorFluidGenerationChecks {
         require(
             expected > 0 && lavaPositions.size() == expected,
             "Large Furnace simulation lost required lava sources");
-        lavaCost = lavaPositions.size() * BUCKET;
         for (var material : shape.materials) {
             FluidStack fluid = GTUtility.getFluidFromDisplayStack(material.stack());
-            if (fluid != null && fluid.getFluid() == FluidRegistry.LAVA) {
-                require(material.count() == lavaPositions.size(), "material list lost or duplicated lava sources");
-                fluidDisplay = material.stack();
-            }
+            require(fluid == null, "a fluid appeared in the material list");
         }
-        require(fluidDisplay != null, "lava is missing from the material list");
+        int controllerIndex = shape.indexOf(0, 0, 0);
+        require(controllerIndex >= 0 && shape.items[controllerIndex] != null, "fixture has no controller item");
+        controllerItem = shape.items[controllerIndex];
     }
 
     private void createNetwork() {
@@ -302,23 +280,27 @@ public final class ProjectorFluidGenerationChecks {
         fluids = storage.getFluidInventory();
         source = new MachineSource(access);
         for (var material : shape.materials) {
-            if (material.stack() == fluidDisplay) continue;
-            require(
-                storage.getItemInventory()
-                    .injectItems(
-                        AEItemStack.create(material.stack())
-                            .setStackSize(material.count()),
-                        Actionable.MODULATE,
-                        source)
-                    == null,
-                "ME failed to seed " + material.stack());
+            int count = material.count() - (controllerItem.isItemEqual(material.stack()) ? 1 : 0);
+            if (count > 0) seedItem(material.stack(), count);
         }
-        seedLava(lavaCost - 1);
         ItemStack terminal = new ItemStack(GameRegistry.findItem("gtneverreset", "wireless_dual_interface_terminal"));
         ((IWirelessTermHandler) terminal.getItem())
             .setEncryptionKey(terminal, String.valueOf(access.getLocatableSerial()), "Projector fluid QA");
         ((IAEItemPowerStorage) terminal.getItem()).injectAEPower(terminal, 100_000);
         player.inventory.setInventorySlotContents(1, terminal);
+    }
+
+    private void seedItem(ItemStack stack, int amount) {
+        var storage = access.getGrid()
+            .<IStorageGrid>getCache(IStorageGrid.class)
+            .getItemInventory();
+        require(
+            storage.injectItems(
+                AEItemStack.create(stack)
+                    .setStackSize(amount),
+                Actionable.MODULATE,
+                source) == null,
+            "ME failed to seed " + stack);
     }
 
     private void seedLava(int amount) {
@@ -357,24 +339,6 @@ public final class ProjectorFluidGenerationChecks {
         }
     }
 
-    private void openFlowProbe() {
-        for (long position : lavaPositions) {
-            int x = CoordinatePacker.unpackX(position), y = CoordinatePacker.unpackY(position) - 1,
-                z = CoordinatePacker.unpackZ(position);
-            Block floor = world.getBlock(x, y, z);
-            int meta = world.getBlockMetadata(x, y, z);
-            if (floor == Blocks.air || isLava(floor) || floor.hasTileEntity(meta)) continue;
-            require(world.setBlockToAir(x, y, z), "could not open the floor below projected lava");
-            probeX = x;
-            probeY = y;
-            probeZ = z;
-            probeBlock = floor;
-            probeMeta = meta;
-            return;
-        }
-        throw new AssertionError("no floor block available below the projected lava");
-    }
-
     private void checkRemoval(String action) {
         require(
             !(world.getTileEntity(plan.x, Y, plan.z) instanceof IGregTechTileEntity),
@@ -382,10 +346,13 @@ public final class ProjectorFluidGenerationChecks {
         for (long position : lavaPositions) {
             require(!isLavaSource(position), action + " left a placed lava source");
         }
-        require(stock() == lavaCost + 377, action + " failed to return the exact lava to ME");
-        List<Long> expected = new ArrayList<>(placementOrder);
-        Collections.reverse(expected);
-        require(expected.equals(removalOrder), action + " did not reverse actual placement order");
+        require(stock() == UNRELATED_LAVA, action + " changed the ME fluid inventory");
+        require(
+            removalOrder.size() == structurePositions.size() && new HashSet<>(removalOrder).equals(structurePositions),
+            action + " did not remove the complete structure");
+        require(
+            new HashSet<>(removalOrder.subList(0, lavaPositions.size())).equals(lavaPositions),
+            action + " did not clear all projected fluid before the other blocks");
     }
 
     private boolean isLavaSource(long position) {
@@ -431,7 +398,6 @@ public final class ProjectorFluidGenerationChecks {
         POWER,
         SHORT,
         BUILD,
-        FLOW,
         UNDO,
         REBUILD,
         DISMANTLE

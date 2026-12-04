@@ -338,19 +338,21 @@ public final class ProjectorBuilder {
                         count(Outcome.DENIED);
                         return;
                     }
-                    if (materials != null) {
-                        if (cell.fluid != null) materials.require(cell.x, cell.y, cell.z, cell.fluid);
-                        else if (hasItem()) materials.require(cell.x, cell.y, cell.z, cell.item);
-                        else {
+                    if (materials != null && cell.fluid == null) {
+                        if (!hasItem()) {
                             count(Outcome.FAILED);
                             return;
                         }
+                        materials.require(cell.x, cell.y, cell.z, cell.item);
                     }
                     int[] area = site.bounds();
                     int width = area[3] - area[0] + 1;
                     int depth = area[5] - area[2] + 1;
                     long position = ((long) (cell.y - area[1]) * depth + cell.z - area[2]) * width + cell.x - area[0];
-                    candidates.add((position << CELL_INDEX_BITS) | cell.index);
+                    long layer = ProjectorPlacementOrder.of(cell.block, cell.controller)
+                        .ordinal();
+                    // Both the site volume and the number of visited cells fit in CELL_INDEX_BITS.
+                    candidates.add((layer << (2 * CELL_INDEX_BITS)) | (position << CELL_INDEX_BITS) | cell.index);
                     bounds[0] = Math.min(bounds[0], cell.x);
                     bounds[1] = Math.min(bounds[1], cell.y);
                     bounds[2] = Math.min(bounds[2], cell.z);
@@ -385,11 +387,9 @@ public final class ProjectorBuilder {
             if (state == State.TURN) return turn() ? Outcome.EXISTING : Outcome.DENIED;
             if (!ProjectorBlockRemoval.canEdit(player, cell.x, cell.y, cell.z, cell.placementItem()))
                 return Outcome.DENIED;
-            if (materials != null && !player.capabilities.isCreativeMode) {
-                boolean reserved = cell.fluid == null ? materials.canPlace(cell.x, cell.y, cell.z, cell.item)
-                    : materials.canPlace(cell.x, cell.y, cell.z, cell.fluid);
-                if (!reserved) return Outcome.FAILED;
-            }
+            if (materials != null && !player.capabilities.isCreativeMode
+                && cell.fluid == null
+                && !materials.canPlace(cell.x, cell.y, cell.z, cell.item)) return Outcome.FAILED;
             if (updates != null) updates.hold(deployment.bandAt(cell.x, cell.z, bands), cell.x, cell.y, cell.z);
             if (ProjectorBlockRemoval.protectedTile(world.getTileEntity(cell.x, cell.y, cell.z)))
                 return Outcome.OCCUPIED;
@@ -444,21 +444,19 @@ public final class ProjectorBuilder {
                 if (cancelled) return Outcome.DENIED;
                 if (cell.fluid != null && !matchesPlacedBlock()) return Outcome.OBSTRUCTED;
                 accepted = true;
-                boolean paid = materials != null && !player.capabilities.isCreativeMode;
-                if (paid) {
-                    if (cell.fluid == null) materials.placed(cell.x, cell.y, cell.z, cell.item);
-                    else materials.placed(cell.x, cell.y, cell.z, cell.fluid);
-                }
-                record.recordPlaced(world, cell.x, cell.y, cell.z, cell.placementItem(), paid && cell.fluid != null);
+                if (materials != null && !player.capabilities.isCreativeMode && cell.fluid == null)
+                    materials.placed(cell.x, cell.y, cell.z, cell.item);
+                record.recordPlaced(world, cell.x, cell.y, cell.z, cell.placementItem());
                 placed++;
                 if (clearObstacle) cleared++;
                 drops.forEach(this::give);
                 for (BlockSnapshot change : changes) {
                     Block current = world.getBlock(change.x, change.y, change.z);
                     int meta = world.getBlockMetadata(change.x, change.y, change.z);
-                    // The chunk already called onBlockAdded and scheduled the initial fluid tick.
-                    if (!current.hasTileEntity(meta) && ProjectorFluids.fluidOf(current) == null)
+                    boolean fluid = ProjectorFluids.fluidOf(current) != null;
+                    if (!current.hasTileEntity(meta) && !fluid)
                         current.onBlockAdded(world, change.x, change.y, change.z);
+                    // The retained snapshot can come from the obstacle that the fluid replaced.
                     world.markAndNotifyBlock(
                         change.x,
                         change.y,
@@ -466,7 +464,7 @@ public final class ProjectorBuilder {
                         null,
                         change.getReplacedBlock(),
                         current,
-                        change.flag);
+                        fluid ? 2 : change.flag);
                 }
                 return Outcome.PLACED;
             } finally {
@@ -503,9 +501,13 @@ public final class ProjectorBuilder {
                     .5f,
                     .5f,
                     cell.meta)) return false;
-            } else if (cell.machine != 0
-                || !world.setBlock(cell.x, cell.y, cell.z, ProjectorFluids.placementBlock(cell.block), cell.meta, 3))
-                return false;
+            } else if (cell.machine != 0 || !world.setBlock(
+                cell.x,
+                cell.y,
+                cell.z,
+                ProjectorFluids.placementBlock(cell.block),
+                cell.meta,
+                cell.fluid == null ? 3 : 2)) return false;
             if (!matchesPlacedBlock()) return false;
             if (cell.machine == 0) return true;
             TileEntity entity = world.getTileEntity(cell.x, cell.y, cell.z);

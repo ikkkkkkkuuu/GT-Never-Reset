@@ -13,7 +13,10 @@ import net.minecraft.world.World;
 import org.lwjgl.opengl.GL11;
 
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
+import com.xyp.gtneverreset.common.packet.NetWorkHandler;
 import com.xyp.gtneverreset.common.packet.ProjectorDeploymentPacket.Phase;
+import com.xyp.gtneverreset.common.packet.ProjectorRemovalAnimationPacket;
+import com.xyp.gtneverreset.common.packet.ProjectorRemovalReadyPacket;
 import com.xyp.gtneverreset.common.projector.ProjectorBatch;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
@@ -40,6 +43,7 @@ public final class ProjectorDeploymentRenderer {
     private static final int MAX_OUTLINE_BLOCKS = 32_768;
     private static final Map<Long, Presentation> ACTIVE = new LinkedHashMap<>();
     private static final Map<Long, FxStructureRemoval> REMOVALS = new LinkedHashMap<>();
+    private static final LongOpenHashSet AWAITING_REMOVAL_READY = new LongOpenHashSet();
 
     private ProjectorDeploymentRenderer() {}
 
@@ -56,13 +60,23 @@ public final class ProjectorDeploymentRenderer {
         });
     }
 
-    public static void receiveRemoval(Minecraft minecraft, long id, int dimension, long startTick, long[] positions) {
+    public static void receiveRemoval(Minecraft minecraft, long id, int dimension, long startTick, long[] positions,
+        int[] groupEnds, boolean own, int completed) {
         inWorld(minecraft, dimension, world -> {
             if (positions == null) {
-                FxStructureRemoval effect = REMOVALS.remove(id);
-                if (effect != null) effect.close();
-            } else if (!REMOVALS.containsKey(id) && world.getTotalWorldTime() < startTick) {
-                REMOVALS.put(id, new FxStructureRemoval(world, StructureRemoval.at(startTick, positions), positions));
+                FxStructureRemoval effect = REMOVALS.get(id);
+                if (effect == null) return;
+                if (completed >= 0) {
+                    effect.progress(completed);
+                } else {
+                    AWAITING_REMOVAL_READY.remove(id);
+                    effect.finish(completed == ProjectorRemovalAnimationPacket.CANCELLED);
+                }
+            } else if (!REMOVALS.containsKey(id)) {
+                REMOVALS.put(
+                    id,
+                    new FxStructureRemoval(world, StructureRemoval.at(startTick, positions), positions, groupEnds));
+                if (own) AWAITING_REMOVAL_READY.add(id);
             }
         });
     }
@@ -109,6 +123,7 @@ public final class ProjectorDeploymentRenderer {
         ACTIVE.clear();
         for (FxStructureRemoval effect : REMOVALS.values()) effect.close();
         REMOVALS.clear();
+        AWAITING_REMOVAL_READY.clear();
     }
 
     static boolean isActive() {
@@ -130,10 +145,15 @@ public final class ProjectorDeploymentRenderer {
     }
 
     static void tick(World world) {
-        REMOVALS.values()
-            .removeIf(effect -> {
-                if (!effect.expired(world)) return false;
-                effect.close();
+        REMOVALS.entrySet()
+            .removeIf(entry -> {
+                if (!entry.getValue()
+                    .expired(world)) return false;
+                entry.getValue()
+                    .close();
+                AWAITING_REMOVAL_READY.remove(
+                    entry.getKey()
+                        .longValue());
                 return true;
             });
         var iterator = ACTIVE.values()
@@ -152,8 +172,12 @@ public final class ProjectorDeploymentRenderer {
 
     static void render(Minecraft minecraft, float partial, double cameraX, double cameraY, double cameraZ) {
         long compileDeadline = System.nanoTime() + COMPILE_NANOS;
-        for (FxStructureRemoval effect : REMOVALS.values()) {
+        for (var entry : REMOVALS.entrySet()) {
+            FxStructureRemoval effect = entry.getValue();
             effect.render(minecraft, partial, cameraX, cameraY, cameraZ, compileDeadline - System.nanoTime());
+            long id = entry.getKey();
+            if (effect.canAcknowledge() && AWAITING_REMOVAL_READY.remove(id))
+                NetWorkHandler.sendToServer(new ProjectorRemovalReadyPacket(id));
         }
         for (Presentation presentation : ACTIVE.values()) {
             if (presentation.world != minecraft.theWorld) continue;

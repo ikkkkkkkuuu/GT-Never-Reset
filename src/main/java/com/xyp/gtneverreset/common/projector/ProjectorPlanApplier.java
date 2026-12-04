@@ -140,10 +140,9 @@ public class ProjectorPlanApplier {
             if (slot != null && slot >= 0) structure.hatchFront[i] = (byte) simulation.outward(x, y, z)
                 .ordinal();
             Integer choice = element == null ? null : simulation.choiceOfElement.get(element);
-            var fluid = ProjectorFluids.fluidOf(block);
+            boolean fluid = ProjectorFluids.fluidOf(block) != null;
             ItemStack item = id > 0 ? ProjectorMachines.stackOf(id)
-                : fluid != null ? ProjectorBuildMaterials.fluidDisplay(fluid)
-                    : block == Blocks.air ? null : simulation.itemOf(block, meta, x, y, z);
+                : fluid || block == Blocks.air ? null : simulation.itemOf(block, meta, x, y, z);
             if (item != null) {
                 Tally tally = totals.computeIfAbsent(item, Tally::new);
                 tally.count++;
@@ -151,7 +150,7 @@ public class ProjectorPlanApplier {
             }
             int shownMeta = id == 0 && element != null
                 && block != Blocks.air
-                && fluid == null
+                && !fluid
                 && acceptsAnyMeta(element, x, y, z) ? ProjectorStructure.ANY_META : meta;
             structure.set(
                 i,

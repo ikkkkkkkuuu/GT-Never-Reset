@@ -38,7 +38,8 @@ final class ProjectorStructureCapture {
             || !(world.getTileEntity(x, y, z) instanceof IGregTechTileEntity controller)
             || controller.getMetaTileID() != machineId
             || !(controller.getMetaTileEntity() instanceof MTEMultiBlockBase machine)) return null;
-        if (StructureLibAPI.isInstrumentEnabled()) return LongSets.EMPTY_SET;
+        if (ProjectorBuildActions.isFormationHeld(machine) || StructureLibAPI.isInstrumentEnabled())
+            return LongSets.EMPTY_SET;
         var capture = new ProjectorStructureCapture(world, machine);
         try {
             StructureLibAPI.enableInstrument(capture);
