@@ -4,6 +4,7 @@ import static gregtech.api.enums.GTValues.VP;
 import static gregtech.api.enums.TierEU.RECIPE_LV;
 import static gregtech.api.recipe.RecipeMaps.assemblerRecipes;
 import static gregtech.api.util.GTRecipeBuilder.SECONDS;
+import static gregtech.api.util.GTRecipeBuilder.TICKS;
 
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -14,6 +15,7 @@ import com.gtnewhorizon.cropsnh.api.CropsNHItemList;
 import com.gtnewhorizon.cropsnh.init.CropsNHFluids;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
 import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
+import com.xyp.gtneverreset.loader.MaterialLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtnrlib.mod.ModList;
@@ -41,6 +43,25 @@ public final class AssemblerRecipes {
 
     public static void register() {
         registerLightHunterCasings();
+
+        Materials nitrobenzeneNitrogen = MaterialLoader.nitrobenzeneNitrogen();
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.plate, nitrobenzeneNitrogen, 6),
+                GTOreDictUnificator.get(OrePrefixes.frameGt, nitrobenzeneNitrogen, 1))
+            .circuit(1)
+            .itemOutputs(GTNRItemList.NitrobenzeneNitrogenCasing.get(1))
+            .duration(2 * SECONDS + 10 * TICKS)
+            .eut(RECIPE_LV / 2)
+            .addTo(assemblerRecipes);
+
+        registerCooledMetalCasing(MaterialLoader.alkylPalladiumNitrogen(), GTNRItemList.AlkylPalladiumNitrogenCasing);
+        registerCooledMetalCasing(
+            MaterialLoader.titaniumLithiumPraseodymium(),
+            GTNRItemList.TitaniumLithiumPraseodymiumCasing);
+        registerCooledMetalCasing(MaterialLoader.magnesiumEuropiumLead(), GTNRItemList.MagnesiumEuropiumLeadCasing);
+        registerCooledMetalCasing(MaterialLoader.magnesiumAlkylNitrogen(), GTNRItemList.MagnesiumAlkylNitrogenCasing);
+
         GTRecipeBuilder.builder()
             .itemInputs(
                 GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.Copper, 32),
@@ -658,6 +679,18 @@ public final class AssemblerRecipes {
             .duration(10 * SECONDS)
             .eut(TierEU.RECIPE_MV)
             .addTo(RecipeMaps.assemblerRecipes);
+    }
+
+    private static void registerCooledMetalCasing(Materials material, GTNRItemList casing) {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.plate, material, 6),
+                GTOreDictUnificator.get(OrePrefixes.frameGt, material, 1))
+            .circuit(1)
+            .itemOutputs(casing.get(1))
+            .duration(2 * SECONDS + 10 * TICKS)
+            .eut(material.getProcessingMaterialTierEU())
+            .addTo(assemblerRecipes);
     }
 
     private static void registerLightHunterCasings() {

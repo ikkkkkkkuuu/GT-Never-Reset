@@ -76,6 +76,7 @@ dependencies {
     implementation(elytraModpackVersion.gtnhdev("GT5-Unofficial") as String)
     implementation(elytraModpackVersion.gtnhdev("NotEnoughItems") as String)
     implementation(elytraModpackVersion.gtnhdev("GTNHLib") as String)
+    implementation(elytraModpackVersion.gtnhdev("Postea") as String)
     implementation("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
     implementation("org.ow2.asm:asm-commons:9.8")
 

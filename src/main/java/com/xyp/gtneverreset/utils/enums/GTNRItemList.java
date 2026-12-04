@@ -39,6 +39,11 @@ public enum GTNRItemList implements IItemContainer {
     StockIOInterfacePart,
 
     EddingtonWallCasing,
+    NitrobenzeneNitrogenCasing,
+    AlkylPalladiumNitrogenCasing,
+    TitaniumLithiumPraseodymiumCasing,
+    MagnesiumEuropiumLeadCasing,
+    MagnesiumAlkylNitrogenCasing,
     WirelessPackagedPatternProvider,
     OverloadedWirelessPatternProvider,
     StockIOInterface,

@@ -11,7 +11,6 @@ import net.minecraft.world.World;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 
-import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
@@ -24,87 +23,111 @@ public final class BlockLightHunterCasing extends Block implements IBlockWithAct
         // #tr tile.gtneverreset.light_hunter.neutronium_pipe_casing.name
         // # Neutronium Pipe Casing
         // # zh_CN 中子素管道方块
-        NEUTRONIUM_PIPE_CASING("neutronium_pipe_casing"),
+        NEUTRONIUM_PIPE_CASING(1, "neutronium_pipe_casing"),
         // #tr tile.gtneverreset.light_hunter.hyper_mechanical_casing.name
         // # Hyper Mechanical Casing
         // # zh_CN 超能机械方块
-        HYPER_MECHANICAL("hyper_mechanical_casing", true),
+        HYPER_MECHANICAL(2, "hyper_mechanical_casing", true),
         // #tr tile.gtneverreset.light_hunter.fusion_glass.name
         // # Fusion Glass
         // # zh_CN 聚变玻璃
-        FUSION_GLASS("fusion_glass", true),
+        FUSION_GLASS(0, "fusion_glass", true),
         // #tr tile.gtneverreset.light_hunter.atomic_casing.name
         // # Atomic Casing
         // # zh_CN 原子机械方块
-        ATOMIC_CASING("atomic_casing", true),
+        ATOMIC_CASING(3, "atomic_casing", true),
         // #tr tile.gtneverreset.light_hunter.extreme_density_casing.name
         // # Extreme Density Casing
         // # zh_CN 极密机械方块
-        EXTREME_DENSITY_CASING("extreme_density_casing"),
+        EXTREME_DENSITY_CASING(4, "extreme_density_casing"),
         // #tr tile.gtneverreset.light_hunter.casings_echo_casing.name
         // # Echo Reinforced Machine Casing
         // # zh_CN 回响强化机械方块
-        ECHO_CASING("casings_echo_casing", true),
+        ECHO_CASING(5, "casings_echo_casing", true),
         // #tr tile.gtneverreset.light_hunter.casings_extreme_strength_tritanium_casing.name
         // # Dragon Strength Tritanium Machine Casing
         // # zh_CN 龙之力量三钛合金机械方块
-        DRAGON_STRENGTH_TRITANIUM_CASING("casings_extreme_strength_tritanium_casing", true),
+        DRAGON_STRENGTH_TRITANIUM_CASING(6, "casings_extreme_strength_tritanium_casing", true),
         // #tr tile.gtneverreset.light_hunter.hyper_core.name
         // # Hyper Core
         // # zh_CN 超能核心
-        HYPER_CORE("hyper_core"),
+        HYPER_CORE(7, "hyper_core"),
         // #tr tile.gtneverreset.light_hunter.restraint_device.name
         // # Restraint Device
         // # zh_CN 力场约束装置
-        RESTRAINT_DEVICE("restraint_device"),
+        RESTRAINT_DEVICE(8, "restraint_device"),
         // #tr tile.gtneverreset.light_hunter.spacetime_assembly_line_unit.name
         // # Spacetime Assembly Line Unit
         // # zh_CN 超时空装配单元
-        SPACETIME_ASSEMBLY_LINE_UNIT("spacetime_assembly_line_unit"),
+        SPACETIME_ASSEMBLY_LINE_UNIT(9, "spacetime_assembly_line_unit"),
         // #tr tile.gtneverreset.light_hunter.casings_fusion_fusion_casing_mk5.name
         // # Fusion Machine Casing MK-V
         // # zh_CN 聚变机械方块 MK-V
-        FUSION_CASING_MK_V("casings_fusion_fusion_casing_mk5", true),
+        FUSION_CASING_MK_V(10, "casings_fusion_fusion_casing_mk5", true),
         // #tr tile.gtneverreset.light_hunter.enhanced_hyper_casing.name
         // # Enhanced Hyper Mechanical Casing
         // # zh_CN 强化超能机械方块
-        ENHANCED_HYPER_CASING("enhanced_hyper_casing", true),
+        ENHANCED_HYPER_CASING(11, "enhanced_hyper_casing", true),
         // #tr tile.gtneverreset.light_hunter.improved_superconductor_coil.name
         // # Improved Superconductor Coil
         // # zh_CN 改良型超导线圈方块
-        IMPROVED_SUPERCONDUCTOR("improved_superconductor_coil", true),
+        IMPROVED_SUPERCONDUCTOR(12, "improved_superconductor_coil", true),
         // #tr tile.gtneverreset.light_hunter.gravity_stabilization_casing.name
         // # Gravity Stabilization Casing
         // # zh_CN 重力稳定机械方块
-        GRAVITY_STABILIZATION_CASING("gravity_stabilization_casing"),
+        GRAVITY_STABILIZATION_CASING(13, "gravity_stabilization_casing"),
         // #tr tile.gtneverreset.light_hunter.module_connector.name
         // # Module Connector
         // # zh_CN 太空电梯模块连接器
-        MODULE_CONNECTOR("module_connector"),
+        MODULE_CONNECTOR(14, "module_connector"),
         // #tr tile.gtneverreset.light_hunter.casings_hpca_damaged_advanced_hpca_component_side.name
         // # Super Computation Component
         // # zh_CN 超级计算机组件
-        SUPER_COMPUTATION_COMPONENT("casings_hpca_damaged_advanced_hpca_component_side"),
+        SUPER_COMPUTATION_COMPONENT(15, "casings_hpca_damaged_advanced_hpca_component_side"),
         // #tr tile.gtneverreset.light_hunter.casings_battery_uhv_ultimate_side.name
         // # UHV Ultimate Capacitor
         // # zh_CN UHV终极电池
-        UHV_ULTIMATE_BATTERY("casings_battery_uhv_ultimate_side");
+        UHV_ULTIMATE_BATTERY(16, "casings_battery_uhv_ultimate_side");
 
+        private final int baseMetadata;
         private final String texture;
-        private BlockLightHunterCasing block;
         private final boolean connected;
+        private BlockLightHunterCasing legacyBlock;
+        private BlockGroupedCasings groupedBlock;
 
-        Variant(String texture) {
-            this(texture, false);
+        Variant(int baseMetadata, String texture) {
+            this(baseMetadata, texture, false);
         }
 
-        Variant(String texture, boolean connected) {
+        Variant(int baseMetadata, String texture, boolean connected) {
+            this.baseMetadata = baseMetadata;
             this.texture = texture;
             this.connected = connected;
         }
 
+        public int baseMetadata() {
+            return baseMetadata;
+        }
+
+        public String registryName() {
+            return "light_hunter_" + texture;
+        }
+
+        public BlockLightHunterCasing createBlock() {
+            legacyBlock = new BlockLightHunterCasing(this);
+            return legacyBlock;
+        }
+
+        public BlockLightHunterCasing legacyBlock() {
+            return legacyBlock;
+        }
+
+        void bindGroupedBlock(BlockGroupedCasings block) {
+            groupedBlock = block;
+        }
+
         public ItemStack stack(int amount) {
-            return new ItemStack(block, amount);
+            return new ItemStack(this == FUSION_GLASS ? legacyBlock : groupedBlock, amount, baseMetadata);
         }
     }
 
@@ -177,21 +200,28 @@ public final class BlockLightHunterCasing extends Block implements IBlockWithAct
     @Override
     @SideOnly(Side.CLIENT)
     public IIcon getIcon(int side, int meta) {
-        if (meta == 8 && activeIcon != null) return activeIcon;
+        if (meta == getActiveOffset() && activeIcon != null) return activeIcon;
         return batteryEnd != null && side < 2 ? batteryEnd : blockIcon;
     }
 
     @Override
     @SideOnly(Side.CLIENT)
     public IIcon getIcon(IBlockAccess world, int x, int y, int z, int side) {
-        if (connectedIcons == null) return getIcon(side, world.getBlockMetadata(x, y, z));
+        return getVariantIcon(world, x, y, z, side, world.getBlockMetadata(x, y, z));
+    }
+
+    @SideOnly(Side.CLIENT)
+    IIcon getVariantIcon(IBlockAccess world, int x, int y, int z, int side, int legacyMetadata) {
+        if (connectedIcons == null) return getIcon(side, legacyMetadata);
         int mask = ConnectedCasingFaces.getMask(world, x, y, z, side, this::matchesFace);
-        return activeConnectedIcons != null && world.getBlockMetadata(x, y, z) == 8 ? activeConnectedIcons[mask]
+        return activeConnectedIcons != null && legacyMetadata == getActiveOffset() ? activeConnectedIcons[mask]
             : connectedIcons[mask];
     }
 
     private boolean matchesFace(IBlockAccess world, int x, int y, int z, int side) {
-        return world.getBlock(x, y, z) == this;
+        Block block = world.getBlock(x, y, z);
+        return block == this || (block instanceof BlockGroupedCasings
+            && BlockGroupedCasings.variantForMetadata(world.getBlockMetadata(x, y, z)) == variant);
     }
 
     @Override
@@ -207,12 +237,5 @@ public final class BlockLightHunterCasing extends Block implements IBlockWithAct
     @Override
     public int getRenderBlockPass() {
         return glass ? 1 : 0;
-    }
-
-    public static void register() {
-        for (Variant variant : Variant.values()) {
-            variant.block = new BlockLightHunterCasing(variant);
-            GameRegistry.registerBlock(variant.block, "light_hunter_" + variant.texture);
-        }
     }
 }

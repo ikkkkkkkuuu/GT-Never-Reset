@@ -13,7 +13,6 @@ import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 import com.xyp.gtneverreset.common.machine.hatch.VaultPortHatch;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
-import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.relauncher.Side;
@@ -23,14 +22,19 @@ import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
-public final class BlockEddingtonCasing extends Block {
+public class BlockEddingtonCasing extends Block {
 
     public static final String REGISTRY_NAME = "eddington_wall_casing";
+    public static final int EDDINGTON_META = 0;
     private final ITexture casingTexture;
     @SideOnly(Side.CLIENT)
     private IIcon[] connectedIcons;
 
     public BlockEddingtonCasing() {
+        this(1 << EDDINGTON_META);
+    }
+
+    protected BlockEddingtonCasing(int machineMetadataMask) {
         super(Material.iron);
         // #tr tile.gtneverreset.eddington_wall_casing.name
         // # Eddington Wall Casing
@@ -42,7 +46,7 @@ public final class BlockEddingtonCasing extends Block {
         setStepSound(soundTypeMetal);
         setHarvestLevel("wrench", 2);
         setCreativeTab(GTNRCreativeTabs.BLOCKS);
-        GregTechAPI.registerMachineBlock(this, 1);
+        GregTechAPI.registerMachineBlock(this, machineMetadataMask);
         casingTexture = GTNeverReset.proxy.createVaultCasingTexture(this);
     }
 
@@ -99,7 +103,7 @@ public final class BlockEddingtonCasing extends Block {
 
     private static boolean matchesCasing(IBlockAccess world, int x, int y, int z, int side) {
         Block block = world.getBlock(x, y, z);
-        if (block == BlockLoader.eddingtonWallCasing) return true;
+        if (block instanceof BlockEddingtonCasing) return world.getBlockMetadata(x, y, z) == EDDINGTON_META;
         if (block != GregTechAPI.sBlockMachines) return false;
         TileEntity tile = world.getTileEntity(x, y, z);
         if (!(tile instanceof IGregTechTileEntity base)) return false;

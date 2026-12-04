@@ -9,7 +9,6 @@ import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 import com.xyp.gtneverreset.common.block.blocks.BlockEddingtonCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockFluxConnector;
 import com.xyp.gtneverreset.common.block.blocks.BlockLifeGeneratorCell;
-import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockStockIOInterface;
@@ -23,6 +22,7 @@ import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityStockIOInterface;
 import com.xyp.gtneverreset.common.flux.FluxTransferScheduler;
 import com.xyp.gtneverreset.common.world.FluxChunkLoading;
+import com.xyp.gtneverreset.compat.postea.CasingMigration;
 import com.xyp.gtneverreset.utils.enums.BlockIcons;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtnrlib.mod.ModList;
@@ -37,10 +37,7 @@ public final class BlockLoader {
 
     public static void registerBlocks() {
         BlockIcons.registerIcons();
-        BlockLightHunterCasing.register();
-        eddingtonWallCasing = new BlockEddingtonCasing();
-        GameRegistry.registerBlock(eddingtonWallCasing, BlockEddingtonCasing.REGISTRY_NAME);
-        GTNRItemList.EddingtonWallCasing.set(new ItemStack(eddingtonWallCasing));
+        CasingLoader.register();
         BlockStockIOInterface stockInterface = new BlockStockIOInterface();
         GameRegistry
             .registerBlock(stockInterface, ItemBlockStockIOInterface.class, BlockStockIOInterface.REGISTRY_NAME);
@@ -97,6 +94,11 @@ public final class BlockLoader {
         @Override
         public void preInit(cpw.mods.fml.common.event.FMLPreInitializationEvent event) {
             BlockLoader.registerBlocks();
+        }
+
+        @Override
+        public void postInit() {
+            CasingMigration.register();
         }
     }
 }

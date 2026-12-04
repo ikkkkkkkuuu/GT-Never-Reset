@@ -1,10 +1,14 @@
 package com.xyp.gtneverreset.common.recipe.gregtech;
 
 import static gregtech.api.enums.TierEU.RECIPE_HV;
+import static gregtech.api.enums.TierEU.RECIPE_LuV;
 import static gregtech.api.enums.TierEU.RECIPE_MV;
 import static gregtech.api.recipe.RecipeMaps.blastFurnaceRecipes;
 import static gregtech.api.util.GTRecipeBuilder.MINUTES;
+import static gregtech.api.util.GTRecipeBuilder.SECONDS;
 import static gregtech.api.util.GTRecipeConstants.COIL_HEAT;
+
+import com.xyp.gtneverreset.loader.MaterialLoader;
 
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
@@ -31,6 +35,33 @@ public final class BlastFurnaceRecipes {
 
         registerPhosphorusDopedSilicon(BlastFurnaceGasStat.Nitrogen);
         registerPhosphorusDopedSilicon(BlastFurnaceGasStat.Helium);
+
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                MaterialLoader.nitrobenzeneNitrogen()
+                    .getDust(1))
+            .itemOutputs(
+                MaterialLoader.nitrobenzeneNitrogen()
+                    .getIngots(1))
+            .duration(20 * SECONDS)
+            .eut(RECIPE_LuV)
+            .metadata(COIL_HEAT, MaterialLoader.NITROBENZENE_NITROGEN_BLAST_HEAT)
+            .addTo(blastFurnaceRecipes);
+
+        registerHotIngot(MaterialLoader.alkylPalladiumNitrogen());
+        registerHotIngot(MaterialLoader.titaniumLithiumPraseodymium());
+        registerHotIngot(MaterialLoader.magnesiumEuropiumLead());
+        registerHotIngot(MaterialLoader.magnesiumAlkylNitrogen());
+    }
+
+    private static void registerHotIngot(Materials material) {
+        GTRecipeBuilder.builder()
+            .itemInputs(material.getDust(1))
+            .itemOutputs(GTOreDictUnificator.get(OrePrefixes.ingotHot, material, 1))
+            .duration(20 * SECONDS)
+            .eut(material.getProcessingMaterialTierEU())
+            .metadata(COIL_HEAT, (int) material.mBlastFurnaceTemp)
+            .addTo(blastFurnaceRecipes);
     }
 
     private static void registerPhosphorusDopedSilicon(BlastFurnaceGasStat gas) {
