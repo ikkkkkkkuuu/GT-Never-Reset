@@ -43,7 +43,6 @@ public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
 
     private static final int AUTO_OUTPUT_INTERVAL = 20;
     private static final int LEGACY_CHEMICAL_ITEM_SLOTS = 2;
-    private static final int TANK_CAPACITY_MULTIPLIER = 100;
 
     private final FluidStack[] inputFluids;
     private final FluidStack[] outputFluids;
@@ -147,7 +146,8 @@ public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
 
     @Override
     public int getCapacity() {
-        return GregTechConfig.enableModernFluidTankBoost ? mTankCapacity * TANK_CAPACITY_MULTIPLIER : mTankCapacity;
+        return GregTechConfig.enableModernFluidTankBoost ? mTankCapacity * GregTechConfig.getModernFluidTankMultiplier()
+            : mTankCapacity;
     }
 
     @Override
@@ -241,13 +241,19 @@ public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
 
     @Override
     public void endProcess() {
-        // A recipe reserved this space before consuming inputs, possibly before the capacity boost was disabled.
-        int reservedCapacityLimit = mTankCapacity * TANK_CAPACITY_MULTIPLIER;
+        // Keep space reserved by a running recipe even if the configured multiplier was lowered.
+        int reservedCapacityLimit = mTankCapacity * GregTechConfig.MAX_MODERN_FLUID_TANK_MULTIPLIER;
+        FluidStack[] completed = null;
         for (FluidStack fluid : pendingFluids) {
-            if (!insertOutput(outputFluids, fluid, reservedCapacityLimit))
+            if (fluid == null) continue;
+            if (completed == null) completed = copyFluids(outputFluids);
+            if (!insertOutput(completed, fluid, reservedCapacityLimit))
                 throw new IllegalStateException("reserved fluid output no longer fits");
         }
-        Arrays.fill(pendingFluids, null);
+        if (completed != null) {
+            System.arraycopy(completed, 0, outputFluids, 0, outputFluids.length);
+            Arrays.fill(pendingFluids, null);
+        }
         markDirty();
         super.endProcess();
     }
