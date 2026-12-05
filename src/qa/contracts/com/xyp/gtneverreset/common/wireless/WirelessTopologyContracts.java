@@ -10,6 +10,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.xyp.gtneverreset.common.wireless.WirelessChannelManager.Address;
+
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridBlock;
 import appeng.api.networking.IGridNode;
@@ -54,6 +58,7 @@ public final class WirelessTopologyContracts {
 
     public static void main(String[] args) {
         verifyDeferredNodeResolution();
+        verifyPhysicalEdges();
 
         var schedule = new WirelessClusterManager.ScanSchedule();
         require(schedule.tick(), "initial scan");
@@ -112,7 +117,7 @@ public final class WirelessTopologyContracts {
         var limited = new PhysicalClusterTracker<Node, String>(2);
         limited.refreshAround(network, List.of(start), claims, value -> value);
         require(limited.clusterOf(start).limited(), "local scan lost the per-subnet limit");
-        System.out.println("PASS: 4000 subnets, 16000 nodes, four visits for one subnet; merge, split, unload, unlink, scan cooldown and deferred grid attachment");
+        System.out.println("PASS: 4000 subnets, 16000 nodes, four visits for one subnet; merge, split, unload, unlink, scan cooldown, deferred grid attachment and physical edges");
     }
 
     private static void verifyDeferredNodeResolution() {
@@ -140,6 +145,30 @@ public final class WirelessTopologyContracts {
         }));
         require(!topology.isLive(node), "an attached node outside a world must still be unready");
         require(worldLookups.get() == 1, "joining a grid must allow resolution in the same scan");
+    }
+
+    private static void verifyPhysicalEdges() {
+        var inside = new Address(0, 0, 64, 0, ForgeDirection.EAST);
+        var outside = new Address(0, 0, 64, 0, ForgeDirection.EAST);
+        var host = new Address(0, 0, 64, 0, ForgeDirection.UNKNOWN);
+        var adjacent = new Address(0, 1, 64, 0, ForgeDirection.UNKNOWN);
+        var distant = new Address(0, 2, 64, 0, ForgeDirection.UNKNOWN);
+        var otherDimension = new Address(1, 0, 64, 0, ForgeDirection.UNKNOWN);
+
+        require(!PhysicalMeTopology.isPhysical(inside, false, outside, true, false),
+            "a part's inner node must not join its outer node");
+        require(!PhysicalMeTopology.isPhysical(outside, true, inside, false, false),
+            "a part's outer node must not join its inner node");
+        require(PhysicalMeTopology.isPhysical(host, false, inside, false, false),
+            "a cable and its attached part must remain physically connected");
+        require(PhysicalMeTopology.isPhysical(outside, true, adjacent, false, true),
+            "an outer node and its directly attached neighbouring block must remain physically connected");
+        require(!PhysicalMeTopology.isPhysical(outside, true, adjacent, false, false),
+            "an undirected connection between different hosts must remain a bridge");
+        require(!PhysicalMeTopology.isPhysical(outside, true, distant, false, true),
+            "a connection beyond adjacent blocks must remain a bridge");
+        require(!PhysicalMeTopology.isPhysical(host, false, otherDimension, false, true),
+            "a connection between dimensions must remain a bridge");
     }
 
     private static <T> T proxy(Class<T> type, InvocationHandler handler) {

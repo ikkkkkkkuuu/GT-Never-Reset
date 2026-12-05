@@ -68,6 +68,10 @@ public final class WirelessCardItemText {
             // # No usable ME node at the hit position. Aim at a cable or part.
             // # zh_CN 命中位置没有可用的 ME 节点。请瞄准线缆本体或部件。
             case "invalid_target" -> "item.gtneverreset.wireless_frequency_card.invalid_target";
+            // #tr item.gtneverreset.wireless_frequency_card.no_channel_target
+            // # This ME device cannot carry channels. Select a cable or a device that supports channels.
+            // # zh_CN 此 ME 部件无法传输频道。请选择线缆或支持频道的设备。
+            case "no_channel_target" -> "item.gtneverreset.wireless_frequency_card.no_channel_target";
             // #tr item.gtneverreset.wireless_frequency_card.unavailable
             // # The bound ME Controller or node is unavailable. Ensure its chunk is loaded.
             // # zh_CN 绑定的 ME 控制器或节点不可用，请确认发射端区块已加载。

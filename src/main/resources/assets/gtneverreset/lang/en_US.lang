@@ -1670,6 +1670,7 @@ item.gtneverreset.wireless_frequency_card.owner_none=None
 item.gtneverreset.wireless_frequency_card.wrong_owner=Only the bound player %s can use, rebind or clear this card.
 item.gtneverreset.wireless_frequency_card.denied=You do not have permission to modify this position or ME network.
 item.gtneverreset.wireless_frequency_card.invalid_target=No usable ME node at the hit position. Aim at a cable or part.
+item.gtneverreset.wireless_frequency_card.no_channel_target=This ME device cannot carry channels. Select a cable or a device that supports channels.
 item.gtneverreset.wireless_frequency_card.unavailable=The bound ME Controller or node is unavailable. Ensure its chunk is loaded.
 item.gtneverreset.wireless_frequency_card.unstable=The controller network is booting or invalid. Wait until it is stable.
 item.gtneverreset.wireless_frequency_card.failed=Connection failed: %s

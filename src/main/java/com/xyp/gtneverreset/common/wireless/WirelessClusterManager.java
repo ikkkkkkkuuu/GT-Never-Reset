@@ -398,7 +398,9 @@ public class WirelessClusterManager {
         // Legacy saves or surviving children without a valid hint still need an initial entrance.
         IGridNode anchor = cluster.nodes()
             .stream()
-            .filter(node -> TOPOLOGY.isLive(node) && TOPOLOGY.entranceAddress(node) != null)
+            .filter(
+                node -> !node.hasFlag(GridFlags.CANNOT_CARRY) && TOPOLOGY.isLive(node)
+                    && TOPOLOGY.entranceAddress(node) != null)
             .min(
                 Comparator.comparingInt(PhysicalMeTopology::entranceRank)
                     .thenComparing(TOPOLOGY::entranceAddress, Address.POSITION_ORDER))

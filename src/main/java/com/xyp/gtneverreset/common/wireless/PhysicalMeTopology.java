@@ -11,7 +11,6 @@ import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.github.bsideup.jabel.Desugar;
-import com.xyp.gtneverreset.common.wireless.ChannelBudget.Position;
 import com.xyp.gtneverreset.common.wireless.WirelessChannelManager.Address;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.wireless.AccessorTileController;
 
@@ -30,10 +29,6 @@ public class PhysicalMeTopology implements PhysicalClusterTracker.Topology<IGrid
 
         IGridNode resolve() {
             return WirelessChannelManager.nodeAt(address.tile(), address.side(), external);
-        }
-
-        Position position() {
-            return new Position(address.dimension(), address.x(), address.y(), address.z());
         }
     }
 
@@ -76,18 +71,18 @@ public class PhysicalMeTopology implements PhysicalClusterTracker.Topology<IGrid
     @Override
     public Iterable<IGridNode> neighbours(IGridNode node) {
         List<IGridNode> result = new ObjectArrayList<>();
+        NodeRef here = references.get(node);
         for (IGridConnection connection : node.getConnections()) {
             if (WirelessChannelManager.isOwned(connection)) continue;
             IGridNode other = connection.getOtherSide(node);
             if (!isLive(other)) continue;
+            NodeRef there = references.get(other);
             if (isPhysical(
-                false,
-                connection.hasDirection(),
-                references.get(node)
-                    .position(),
-                references.get(other)
-                    .position()))
-                result.add(other);
+                here.address(),
+                here.external(),
+                there.address(),
+                there.external(),
+                connection.hasDirection())) result.add(other);
         }
         return result;
     }
@@ -97,11 +92,14 @@ public class PhysicalMeTopology implements PhysicalClusterTracker.Topology<IGrid
         return node.getMachine() instanceof AccessorTileController;
     }
 
-    static boolean isPhysical(boolean ownedWireless, boolean directed, Position a, Position b) {
-        if (ownedWireless || a == null || b == null || a.dimension() != b.dimension()) return false;
-        long distance = Math.abs((long) a.x() - b.x()) + Math.abs((long) a.y() - b.y())
-            + Math.abs((long) a.z() - b.z());
-        // UNKNOWN connections within a host include AE cable-to-part connections. Remote UNKNOWN edges are bridges.
+    static boolean isPhysical(Address here, boolean hereExternal, Address there, boolean thereExternal,
+        boolean directed) {
+        if (here.dimension() != there.dimension()) return false;
+        // A toggle bus joins both sides of its own part only while the switch is closed.
+        if (here.equals(there)) return hereExternal == thereExternal;
+        long distance = Math.abs((long) here.x() - there.x()) + Math.abs((long) here.y() - there.y())
+            + Math.abs((long) here.z() - there.z());
+        // Cable-to-part edges within a host can be undirected. Neighbouring hosts must connect through a face.
         return distance == 0 || directed && distance == 1;
     }
 
