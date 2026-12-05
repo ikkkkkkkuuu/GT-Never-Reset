@@ -171,6 +171,7 @@ public class WirelessFrequencyCard extends Item implements IBaubleExpanded, IGui
                 case CONNECTED -> message(player, "cluster_connected");
                 case DISCONNECTED -> message(player, "cluster_disconnected");
                 case DENIED -> message(player, "denied");
+                case NO_CHANNEL_TARGET -> message(player, "no_channel_target");
                 case UNAVAILABLE -> message(player, "unavailable");
                 default -> {}
             }

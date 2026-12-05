@@ -23,6 +23,7 @@ import com.xyp.gtneverreset.mixins.late.appliedenergistics2.wireless.AccessorTil
 import appeng.api.AEApi;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.exceptions.FailedConnection;
+import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridHost;
@@ -212,6 +213,8 @@ public class WirelessChannelManager {
             throw new IllegalArgumentException("Both ME nodes must be loaded and ready.");
         if (to.getMachine() instanceof AccessorTileController)
             throw new IllegalArgumentException("Cannot target a controller.");
+        if (to.hasFlag(GridFlags.CANNOT_CARRY))
+            throw new IllegalArgumentException("The target ME node cannot carry channels.");
         IPathingGrid path = grid.getCache(IPathingGrid.class);
         if (path.isNetworkBooting() || path.getControllerState() != ControllerState.CONTROLLER_ONLINE) {
             throw new IllegalArgumentException("Wait for the source controller network to become valid and stable.");

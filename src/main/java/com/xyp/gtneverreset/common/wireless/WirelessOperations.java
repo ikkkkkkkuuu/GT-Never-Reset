@@ -17,6 +17,7 @@ import com.xyp.gtneverreset.common.wireless.WirelessChannelManager.Entrance;
 import com.xyp.gtneverreset.common.wireless.WirelessFrequencies.Structure;
 
 import appeng.api.exceptions.FailedConnection;
+import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.pathing.IPathingGrid;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -32,6 +33,7 @@ public class WirelessOperations {
         UNCHANGED,
         WAITING,
         DENIED,
+        NO_CHANNEL_TARGET,
         UNAVAILABLE,
         STALE,
         APPLIED,
@@ -71,22 +73,28 @@ public class WirelessOperations {
         // A placement task must retry initialization before evaluating permissions on a nonexistent grid.
         if (automatic && (source == null || source.getGrid() == null)) return Result.WAITING;
         if (source != null && !canBuild(source, player)) return Result.DENIED;
-        if (automatic && !AutomaticWirelessEntrances.isSettled(
-            source.getGrid()
-                .getCache(IPathingGrid.class)))
-            return Result.WAITING;
+        if (automatic) {
+            if (source.getGrid() == node.getGrid()) return Result.UNCHANGED;
+            if (!AutomaticWirelessEntrances.isSettled(
+                source.getGrid()
+                    .getCache(IPathingGrid.class)))
+                return Result.WAITING;
+        }
         if (!budget.getAsBoolean()) return Result.DEFERRED;
         try (var ignored = WirelessLinkData.readBatch()) {
             var operation = WirelessClusterManager.prepareLink(frequency, target);
             // Reconciliation can merge AE grids and change their security caches without another physical scan.
+            node = target.node();
             source = WirelessFrequencies.controllerNode(frequency);
-            if (!canBuild(target.node(), player) || source != null && !canBuild(source, player)) return Result.DENIED;
+            if (!canBuild(node, player) || source != null && !canBuild(source, player)) return Result.DENIED;
             if (operation.linked()) {
                 if (automatic) return Result.UNCHANGED;
                 operation.disconnect(); // An unavailable source must not prevent removing a suspended binding.
                 return Result.DISCONNECTED;
             }
+            if (node.hasFlag(GridFlags.CANNOT_CARRY)) return Result.NO_CHANNEL_TARGET;
             if (source == null) return Result.UNAVAILABLE;
+            if (automatic && source.getGrid() != null && source.getGrid() == node.getGrid()) return Result.UNCHANGED;
             operation.connect();
             return Result.CONNECTED;
         }
@@ -95,7 +103,9 @@ public class WirelessOperations {
     public static Result claim(EntityPlayer player, WirelessFrequency source, Address target,
         Predicate<List<Address>> clusterAgrees) {
         IGridNode node = target.node();
-        if (node == null || node.getGrid() == null) return Result.WAITING;
+        if (node == null) return Result.WAITING;
+        if (node.hasFlag(GridFlags.CANNOT_CARRY)) return Result.UNCHANGED;
+        if (node.getGrid() == null) return Result.WAITING;
         try (var ignored = WirelessLinkData.readBatch()) {
             var operation = WirelessClusterManager.prepareLink(source, target);
             // Disagreement must win over a missing source or permission, or dropping one copy decides the rest.

@@ -20,6 +20,7 @@ import com.xyp.gtneverreset.common.wireless.WirelessChannelManager.Address;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.wireless.AccessorTileController;
 
 import appeng.api.exceptions.FailedConnection;
+import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
 import appeng.api.parts.IPart;
@@ -261,6 +262,7 @@ public class WirelessAutoConnect {
             return pending.tile instanceof BaseMetaTileEntity base && base.getMetaTileEntity() != null
                 && base.getProxy() == null;
         }
+        if (node.hasFlag(GridFlags.CANNOT_CARRY)) return true;
         if (node.getGrid() == null) return false;
         if (!world.canMineBlock(player, pending.x, pending.y, pending.z) || !player.canPlayerEdit(
             pending.x,

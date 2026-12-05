@@ -1670,6 +1670,7 @@ item.gtneverreset.wireless_frequency_card.owner_none=无
 item.gtneverreset.wireless_frequency_card.wrong_owner=这张卡只能由绑定玩家 %s 使用、重绑或清除。
 item.gtneverreset.wireless_frequency_card.denied=你没有修改此位置或 ME 网络的权限。
 item.gtneverreset.wireless_frequency_card.invalid_target=命中位置没有可用的 ME 节点。请瞄准线缆本体或部件。
+item.gtneverreset.wireless_frequency_card.no_channel_target=此 ME 部件无法传输频道。请选择线缆或支持频道的设备。
 item.gtneverreset.wireless_frequency_card.unavailable=绑定的 ME 控制器或节点不可用，请确认发射端区块已加载。
 item.gtneverreset.wireless_frequency_card.unstable=控制器网络正在启动或结构无效，请待网络稳定后再操作。
 item.gtneverreset.wireless_frequency_card.failed=连接失败：%s
