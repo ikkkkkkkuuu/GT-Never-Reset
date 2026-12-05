@@ -32,7 +32,15 @@ public final class FragmentWorldCollector extends MTEBasicMachine {
     private static final String EXPANDED_SLOTS_TAG = "FragmentCollectorExpandedSlots";
 
     public FragmentWorldCollector(int id, String name, String localizedName) {
-        super(id, name, localizedName, 0, 1, description(), INPUT_SLOTS, FragmentWorldCollectorRecipes.MAX_ITEM_OUTPUTS);
+        super(
+            id,
+            name,
+            localizedName,
+            0,
+            1,
+            description(),
+            INPUT_SLOTS,
+            FragmentWorldCollectorRecipes.MAX_ITEM_OUTPUTS);
     }
 
     private FragmentWorldCollector(String name, String[] description, ITexture[][][] textures) {
@@ -61,6 +69,12 @@ public final class FragmentWorldCollector extends MTEBasicMachine {
     @Override
     public int getCapacity() {
         return Integer.MAX_VALUE;
+    }
+
+    @Override
+    public boolean isFluidInputAllowed(FluidStack fluid) {
+        return fluid != null && !FragmentWorldCollectionBackend.isCollectionBoostGas(fluid.getFluid())
+            && super.isFluidInputAllowed(fluid);
     }
 
     @Override
@@ -160,14 +174,18 @@ public final class FragmentWorldCollector extends MTEBasicMachine {
             // # The dimension block is not consumed; works in any dimension
             // # zh_CN 不消耗维度方块，可在任意维度运行
             StatCollector.translateToLocal("gtnr.tooltip.fragment_world_collector.dimension"),
-            // #tr gtnr.tooltip.fragment_world_collector.pickaxe
-            // # Ore and resource collection requires a reusable wooden pickaxe
-            // # zh_CN 矿石和其他物品采集需要木镐，木镐不会消耗
-            StatCollector.translateToLocal("gtnr.tooltip.fragment_world_collector.pickaxe"),
+            // #tr gtnr.tooltip.fragment_world_collector.item_circuits
+            // # Programmed circuits 0–%s select ores and other items
+            // # zh_CN 编程电路 0–%s 档用于采集矿石和其他物品
+            StatCollector.translateToLocalFormatted(
+                "gtnr.tooltip.fragment_world_collector.item_circuits",
+                FragmentWorldCollectorRecipes.FIRST_FLUID_CIRCUIT - 1),
             // #tr gtnr.tooltip.fragment_world_collector.drill
-            // # Fluid collection requires a drill head with a chance of consumption
-            // # zh_CN 流体采集需要钻头，钻头有概率消耗
-            StatCollector.translateToLocal("gtnr.tooltip.fragment_world_collector.drill"),
+            // # Circuits %s–24 collect fluids using a drill head that may be consumed
+            // # zh_CN 电路 %s–24 档使用钻头采集流体，钻头有概率消耗
+            StatCollector.translateToLocalFormatted(
+                "gtnr.tooltip.fragment_world_collector.drill",
+                FragmentWorldCollectorRecipes.FIRST_FLUID_CIRCUIT),
             // #tr gtnr.tooltip.fragment_world_collector.power
             // # Uses 8 EU/t; processing time follows the selected recipe
             // # zh_CN 耗电 8 EU/t，耗时取决于所选配方

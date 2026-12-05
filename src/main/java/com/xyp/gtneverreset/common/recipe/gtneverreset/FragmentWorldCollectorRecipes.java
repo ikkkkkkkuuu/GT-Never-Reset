@@ -53,6 +53,7 @@ import gtneioreplugin.util.DimensionHelper;
 public final class FragmentWorldCollectorRecipes {
 
     public static final int MAX_ITEM_OUTPUTS = 25;
+    public static final int FIRST_FLUID_CIRCUIT = 15;
     public static final int DRILL_INPUT_INDEX = 1;
     public static final int DRILL_CONSUMPTION_SCALE = 1_000_000;
     public static final RecipeMetadataKey<Integer> DRILL_CONSUMPTION_CHANCE = SimpleRecipeMetadataKey
@@ -72,7 +73,7 @@ public final class FragmentWorldCollectorRecipes {
         Materials.Neutronium, Materials.Infinity };
     private static final int[] DRILL_CONSUMPTION_CHANCES = { 100, 90, 80, 70, 60 };
     private static final int[] FLUID_MULTIPLIERS = { 1, 16, 128, 1024 };
-    private static final int CIRCUITS_PER_PAGE = 24;
+    private static final int ORE_CIRCUITS_PER_PAGE = FIRST_FLUID_CIRCUIT - 1;
     private static final int DEEP_DARK_MIN_GROUP_SIZE = 16;
     private static final int DEEP_DARK_TARGET_CIRCUITS = 9;
     private static final int MARKER_OUTPUT_CHANCE = 10;
@@ -119,8 +120,8 @@ public final class FragmentWorldCollectorRecipes {
                 output.add(ore(data.ores[vein][slot], data.oreCounts[vein][slot]), 10000);
             }
             addRock(output, dimension);
-            output.apply(collectionRecipe(dimension, dimension == 0 ? index + 2 : index + 1)
-                .duration(24000 / data.oreCounts[vein][4]))
+            output.apply(
+                veinRecipe(marker.get(0), dimension == 0 ? index + 1 : index).duration(24000 / data.oreCounts[vein][4]))
                 .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
         }
         for (int index = 0; index < data.dimensionCounts[dimension][1]; index++) {
@@ -132,7 +133,7 @@ public final class FragmentWorldCollectorRecipes {
                 if (output == null || head == null) continue;
                 // The collector rolls drill consumption separately for rates below GT's 0.01% resolution.
                 GTRecipeBuilder.builder()
-                    .itemInputs(marker.get(0), head, circuit(index + 1))
+                    .itemInputs(marker.get(0), head, circuit(FIRST_FLUID_CIRCUIT + index))
                     .inputChances(10000, 0, 10000)
                     .metadata(DRILL_CONSUMPTION_CHANCE, DRILL_CONSUMPTION_CHANCES[drill])
                     .itemOutputs(marker.get(1))
@@ -150,13 +151,12 @@ public final class FragmentWorldCollectorRecipes {
     }
 
     private static GTRecipeBuilder collectionRecipe(ItemStack marker, int circuit, int page) {
-        ItemStack pickaxe = new ItemStack(Items.wooden_pickaxe, 0, OreDictionary.WILDCARD_VALUE);
         ItemStack selection = circuit(circuit);
         GTRecipeBuilder recipe = GTRecipeBuilder.builder()
             .eut(8)
             .duration(200);
-        if (page == 0) return recipe.itemInputs(marker.copy(), pickaxe, selection);
-        return recipe.itemInputs(marker.copy(), pickaxe, new ItemStack(Blocks.stained_glass, 0, page - 1), selection);
+        if (page == 0) return recipe.itemInputs(GTUtility.copyOrNull(marker), selection);
+        return recipe.itemInputs(marker.copy(), new ItemStack(Blocks.stained_glass, 0, page - 1), selection);
     }
 
     private static ItemStack circuit(int number) {
@@ -229,9 +229,9 @@ public final class FragmentWorldCollectorRecipes {
         return null;
     }
 
-    // The ghost circuit has 24 numbered settings. Stained glass selects further pages for dimensions with more veins.
+    // Circuit 0 selects special recipes. Stained glass selects additional pages of ore circuits 1 through 14.
     private static GTRecipeBuilder veinRecipe(ItemStack marker, int index) {
-        return collectionRecipe(marker, index % CIRCUITS_PER_PAGE + 1, index / CIRCUITS_PER_PAGE);
+        return collectionRecipe(marker, index % ORE_CIRCUITS_PER_PAGE + 1, index / ORE_CIRCUITS_PER_PAGE);
     }
 
     private static void addDeepDarkDrops(ItemStack marker, int index) {
@@ -252,8 +252,8 @@ public final class FragmentWorldCollectorRecipes {
             .max()
             .orElse(1);
         int availableCircuits = Math.max(1, DEEP_DARK_TARGET_CIRCUITS - index);
-        int groupSize = Math.clamp(Math.ceilDiv(entries.size(), availableCircuits), DEEP_DARK_MIN_GROUP_SIZE,
-            MAX_ITEM_OUTPUTS);
+        int groupSize = Math
+            .clamp(Math.ceilDiv(entries.size(), availableCircuits), DEEP_DARK_MIN_GROUP_SIZE, MAX_ITEM_OUTPUTS);
         for (int start = 0; start < entries.size(); start += groupSize) {
             Outputs output = new Outputs();
             for (int i = start; i < Math.min(start + groupSize, entries.size()); i++) {

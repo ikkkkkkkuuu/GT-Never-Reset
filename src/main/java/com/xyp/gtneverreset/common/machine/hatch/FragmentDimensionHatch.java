@@ -110,11 +110,15 @@ public final class FragmentDimensionHatch extends MTEHatch implements ISmartInpu
         // # Insert one dimension marker to select its collection recipes.
         // # zh_CN 放入一个维度标记，选择该维度的采集配方。
         String marker = StatCollector.translateToLocal("gtnr.hatch.fragment_dimension.marker");
+        // #tr gtnr.hatch.fragment_dimension.circuit
+        // # Set or insert programmed circuits in a collector input bus to filter recipes by circuit setting.
+        // # zh_CN 在采集器输入总线设置或放入编程电路，可按电路档位筛选配方。
+        String circuit = StatCollector.translateToLocal("gtnr.hatch.fragment_dimension.circuit");
         // #tr gtnr.hatch.fragment_dimension.drill
-        // # A compatible drill head in a collector input bus selects fluid collection for every dimension hatch.
-        // # zh_CN 采集器的输入总线有适用钻头时，所有维度仓切换至流体采集。
+        // # Without a programmed circuit, a compatible drill head switches automatic selection to fluid collection.
+        // # zh_CN 未指定电路档位时，自动选择配方。有适用钻头时采集流体。
         String drill = StatCollector.translateToLocal("gtnr.hatch.fragment_dimension.drill");
-        return new String[] { marker, drill };
+        return new String[] { marker, circuit, drill };
     }
 
     @Override

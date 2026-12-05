@@ -55,7 +55,9 @@ import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.VoidingMode;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
+import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
+import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
@@ -73,7 +75,8 @@ public final class FragmentDimensionHatchChecks {
     private static final int STARTUP_TICKS = 140;
     private static final int TRIAL_TICKS = 30;
     private static final int CLEAR_TRIAL_TICKS = 120;
-    private static final int PICKAXE_DAMAGE = 7;
+    private static final int GAS_SUPPLY = 16_000;
+    private static final int[] GAS_MULTIPLIERS = { 4, 8, 16, 64 };
     private static final int OUTPUT_COLUMNS = 5;
     private static final int MAX_OUTPUTS = OUTPUT_COLUMNS * OUTPUT_COLUMNS;
     private static final String SCREENSHOT = "fragment-dimension-hatch.png";
@@ -85,6 +88,8 @@ public final class FragmentDimensionHatchChecks {
     private BaseMetaTileEntity energy;
     private BaseMetaTileEntity input;
     private BaseMetaTileEntity output;
+    private MTEHatchInput gasInput;
+    private MTEHatchInput alternateGasInput;
     private FragmentDimensionHatch hatch;
     private FragmentDimensionHatch secondHatch;
     private List<RecipeThreadTask> tasksBeforeClear;
@@ -121,7 +126,7 @@ public final class FragmentDimensionHatchChecks {
 
     @SubscribeEvent
     public void server(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || ready && !(stage == 14 && smallCaptured)
+        if (event.phase != TickEvent.Phase.END || ready && !(stage == 12 && smallCaptured)
             || finished
             || failure != null
             || !GregTechAPI.sFullLoadFinished) return;
@@ -137,7 +142,7 @@ public final class FragmentDimensionHatchChecks {
             energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
             int observationTicks = switch (stage) {
                 case 0 -> STARTUP_TICKS;
-                case 10 -> CLEAR_TRIAL_TICKS;
+                case 8 -> CLEAR_TRIAL_TICKS;
                 default -> TRIAL_TICKS;
             };
             if (++trialTime < observationTicks) return;
@@ -179,28 +184,20 @@ public final class FragmentDimensionHatchChecks {
                     setTrial(overworld, null);
                 }
                 case 1 -> {
-                    require(tasks.isEmpty(), "a marker alone starts no collection recipe");
-                    setTrial(overworld, woodenPickaxe());
-                }
-                case 2 -> {
                     var circuits = matchingCircuits(tasks, normalRecipes(overworld));
-                    require(circuits.size() >= 2, "Overworld tasks prove different ore circuits: " + circuits);
+                    require(circuits.size() >= 2, "Overworld marker alone starts different ore circuits: " + circuits);
                     require(
                         hatch.getDimensionMarker()
                             .isItemEqual(overworld),
                         "the Overworld marker remains installed");
-                    var pickaxe = input.getStackInSlot(0);
-                    require(
-                        pickaxe != null && pickaxe.stackSize == 1 && pickaxe.isItemEqual(woodenPickaxe()),
-                        "a worn wooden pickaxe is reusable and keeps its durability");
-                    setTrial(moon, woodenPickaxe());
+                    setTrial(moon, null);
                 }
-                case 3 -> {
+                case 2 -> {
                     var circuits = matchingCircuits(tasks, normalRecipes(moon));
                     require(circuits.size() >= 2, "changing to Moon starts different Moon ore circuits: " + circuits);
                     setTrial(overworld, drill);
                 }
-                case 4 -> {
+                case 3 -> {
                     var fluids = new ArrayList<FluidStack>();
                     List<FluidStack> expected = steelFluidRecipes.stream()
                         .flatMap(recipe -> Arrays.stream(recipe.mFluidOutputs))
@@ -230,7 +227,7 @@ public final class FragmentDimensionHatchChecks {
                     setWearChance(DRILL_CONSUMPTION_SCALE);
                     setTrial(overworld, GTUtility.copyAmount(1, drill));
                 }
-                case 5 -> {
+                case 4 -> {
                     var remaining = input.getStackInSlot(0);
                     require(
                         remaining == null || remaining.stackSize == 0,
@@ -238,20 +235,16 @@ public final class FragmentDimensionHatchChecks {
                     setWearChance(normalWearChance);
                     setTrial(overworld, null);
                 }
+                case 5 -> {
+                    var circuits = matchingCircuits(tasks, normalRecipes(overworld));
+                    require(!circuits.isEmpty(), "ore collection resumes with an empty drill supply: " + circuits);
+                    setTrial(null, null);
+                }
                 case 6 -> {
-                    require(tasks.isEmpty(), "the exhausted drill supply starts no ore or fluid recipes");
-                    setTrial(overworld, woodenPickaxe());
+                    require(tasks.isEmpty(), "emptying both dimension hatches stops new recipes");
+                    setTrial(overworld, moon, null);
                 }
                 case 7 -> {
-                    var circuits = matchingCircuits(tasks, normalRecipes(overworld));
-                    require(!circuits.isEmpty(), "adding a wooden pickaxe enables ore collection: " + circuits);
-                    setTrial(null, woodenPickaxe());
-                }
-                case 8 -> {
-                    require(tasks.isEmpty(), "emptying both dimension hatches stops new recipes");
-                    setTrial(overworld, moon, woodenPickaxe());
-                }
-                case 9 -> {
                     var overworldRecipes = normalRecipes(overworld);
                     var moonRecipes = normalRecipes(moon);
                     var overworldCircuits = matchingCircuits(tasks, overworldRecipes, moonRecipes);
@@ -270,7 +263,7 @@ public final class FragmentDimensionHatchChecks {
                     stage++;
                     trialTime = 0;
                 }
-                case 10 -> {
+                case 8 -> {
                     var startedAfterClear = tasks.stream()
                         .filter(task -> !tasksBeforeClear.contains(task))
                         .toList();
@@ -284,17 +277,18 @@ public final class FragmentDimensionHatchChecks {
                         "the cleared Moon hatch starts no new tasks");
                     setTrial(overworld, moon, drill);
                 }
-                case 11 -> {
+                case 9 -> {
                     verifyBothFluidDimensions(tasks);
+                    verifyAutomaticGasTrial();
                     prepareManualTrial(player.worldObj);
                 }
-                case 12 -> {
+                case 10 -> {
                     require(
                         !tasks.isEmpty(),
                         "a collector without dimension hatches still runs an ordinary bus recipe");
                     prepareHatchAtCasing(player);
                 }
-                case 13 -> {
+                case 11 -> {
                     require(
                         smallCollector.onRightclick(smallCollector.getBaseMetaTileEntity(), player),
                         "the native singleblock collector opens its GUI");
@@ -302,7 +296,7 @@ public final class FragmentDimensionHatchChecks {
                     trialTime = 0;
                     ready = true;
                 }
-                case 14 -> {
+                case 12 -> {
                     var hatchTile = hatch.getBaseMetaTileEntity();
                     require(hatch.onRightclick(hatchTile, player), "the real dimension hatch opens its GUI");
                     stage++;
@@ -464,6 +458,16 @@ public final class FragmentDimensionHatchChecks {
             casings.get(3),
             ItemList.Hatch_Input_Bus_LV.get(1)
                 .getItemDamage());
+        gasInput = (MTEHatchInput) place(
+            world,
+            casings.get(4),
+            ItemList.Hatch_Input_HV.get(1)
+                .getItemDamage()).getMetaTileEntity();
+        alternateGasInput = (MTEHatchInput) place(
+            world,
+            casings.get(5),
+            ItemList.Hatch_Input_HV.get(1)
+                .getItemDamage()).getMetaTileEntity();
         require(
             collector.checkStructure(true, controller),
             "dimension hatches at both the dedicated input and casing ports form together");
@@ -510,6 +514,7 @@ public final class FragmentDimensionHatchChecks {
     private void prepareManualTrial(World world) {
         controller.disableWorking();
         collector.loadNBTData((NBTTagCompound) idleCollector.copy());
+        input.setInventorySlotContents(0, null);
         for (int slot = 0; slot < output.getSizeInventory(); slot++) output.setInventorySlotContents(slot, null);
         var ordinaryInput = place(
             world,
@@ -523,20 +528,199 @@ public final class FragmentDimensionHatchChecks {
                 .getItemDamage());
         require(collector.checkStructure(true, controller), "the original input bus layout still forms");
         GTRecipe recipe = normalRecipes(overworld).stream()
-            .filter(candidate -> candidate.mInputs.length == 3 && candidate.mDuration >= 100)
+            .filter(candidate -> candidate.mInputs.length == 2 && candidate.mDuration >= 100)
             .findFirst()
             .orElseThrow();
-        var inputBus = (MTEHatchInputBus) ordinaryInput.getMetaTileEntity();
-        ItemStack circuit = Arrays.stream(recipe.mInputs)
-            .filter(stack -> stack != null && GTUtility.isAnyIntegratedCircuit(stack))
-            .findFirst()
-            .orElseThrow();
-        ordinaryInput.setInventorySlotContents(0, overworld.copy());
-        ordinaryInput.setInventorySlotContents(1, woodenPickaxe());
-        ordinaryInput.setInventorySlotContents(inputBus.getCircuitSlot(), GTUtility.copyAmount(1, circuit));
+        verifyNobleGasBoosts(ordinaryInput, recipe);
+        clearGasTrial();
+        setManualInputs(ordinaryInput, recipe, null);
         controller.enableWorking();
         stage++;
         trialTime = 0;
+    }
+
+    private void setManualInputs(BaseMetaTileEntity ordinaryInput, GTRecipe recipe, ItemStack tool) {
+        var inputBus = (MTEHatchInputBus) ordinaryInput.getMetaTileEntity();
+        ordinaryInput.setInventorySlotContents(0, overworld.copy());
+        ordinaryInput.setInventorySlotContents(1, tool == null ? null : tool.copy());
+        ordinaryInput
+            .setInventorySlotContents(inputBus.getCircuitSlot(), GTUtility.copyAmount(1, recipeCircuit(recipe)));
+    }
+
+    private void verifyNobleGasBoosts(BaseMetaTileEntity inputBus, GTRecipe oreRecipe) {
+        var gasTypes = VoidMinerUtility.NOBLE_GASSES;
+        var fluidRecipe = steelFluidRecipes.get(0);
+        verifyGasTrial(inputBus, oreRecipe, null, null, null, 1);
+        int fluidCost = requiredGas(verifyGasTrial(inputBus, fluidRecipe, drill, null, null, 1));
+        for (int i = 0; i < GAS_MULTIPLIERS.length; i++) {
+            var supply = new FluidStack(gasTypes[i].getFluid(), GAS_SUPPLY);
+            verifyGasTrial(inputBus, oreRecipe, null, supply, null, GAS_MULTIPLIERS[i]);
+            verifyGasTrial(inputBus, fluidRecipe, drill, supply, null, GAS_MULTIPLIERS[i]);
+        }
+        var insufficientSupply = new FluidStack(gasTypes[3].getFluid(), 1);
+        var lowerGrade = new FluidStack(gasTypes[0].getFluid(), GAS_SUPPLY);
+        var higherGrade = new FluidStack(gasTypes[3].getFluid(), GAS_SUPPLY);
+        verifyGasTrial(inputBus, fluidRecipe, drill, insufficientSupply, null, 1);
+        verifyGasTrial(inputBus, fluidRecipe, drill, insufficientSupply, lowerGrade, 4);
+        verifyGasTrial(inputBus, fluidRecipe, drill, lowerGrade, higherGrade, 64);
+        require(
+            gasInput.getFluidAmount() == lowerGrade.amount,
+            "the highest available gas leaves lower-grade gas intact");
+        var half = new FluidStack(gasTypes[3].getFluid(), fluidCost / 2);
+        var rest = new FluidStack(gasTypes[3].getFluid(), fluidCost - half.amount);
+        verifyGasTrial(inputBus, fluidRecipe, drill, half, rest, 64);
+        require(
+            gasInput.getFluidAmount() == 0 && alternateGasInput.getFluidAmount() == 0,
+            "the same gas is combined across two hatches to meet the exact debit");
+    }
+
+    private RecipeThreadTask verifyGasTrial(BaseMetaTileEntity inputBus, GTRecipe recipe, ItemStack tool,
+        FluidStack supply, FluidStack otherSupply, int multiplier) {
+        clearGasTrial();
+        collector.setVoidingMode(VoidingMode.VOID_ALL);
+        setManualInputs(inputBus, recipe, tool);
+        fillGasInput(gasInput, supply);
+        fillGasInput(alternateGasInput, otherSupply);
+        String trial = (recipe.mFluidOutputs.length == 0 ? "ore" : "fluid") + " ×"
+            + multiplier
+            + (supply == null ? " without gas"
+                : " with " + supply.getFluid()
+                    .getName() + " " + supply.amount + " L")
+            + (otherSupply == null ? ""
+                : " and " + otherSupply.getFluid()
+                    .getName() + " " + otherSupply.amount + " L");
+        var task = startGasTrial(trial);
+        verifyGasTrialOutput(recipe, task, trial, multiplier);
+        int debit = multiplier == 1 ? 0 : requiredGas(task);
+        int supplied = (supply == null ? 0 : supply.amount) + (otherSupply == null ? 0 : otherSupply.amount);
+        int consumed = supplied - gasInput.getFluidAmount() - alternateGasInput.getFluidAmount();
+        require(consumed == debit, trial + " consumes " + consumed + " L of gas, expected " + debit + " L");
+        return task;
+    }
+
+    private void verifyAutomaticGasTrial() {
+        controller.disableWorking();
+        clearGasTrial();
+        collector.setVoidingMode(VoidingMode.VOID_ALL);
+        setMarker(hatch, overworld);
+        setMarker(secondHatch, null);
+        var fluidRecipe = steelFluidRecipes.get(0);
+        var bus = (MTEHatchInputBus) input.getMetaTileEntity();
+        var circuit = GTUtility.getIntegratedCircuit(recipeCircuit(fluidRecipe).getItemDamage());
+        input.setInventorySlotContents(bus.getCircuitSlot(), circuit);
+        require(
+            input.getStackInSlot(bus.getCircuitSlot()).stackSize == 0,
+            "the program is a native zero-size ghost circuit");
+        input.setInventorySlotContents(0, drill.copy());
+        fillGasInput(gasInput, new FluidStack(VoidMinerUtility.NOBLE_GASSES[2].getFluid(), GAS_SUPPLY));
+        var task = startGasTrial("dimension hatch gas trial");
+        var fluid = fluidRecipe.mFluidOutputs[0];
+        var outputs = new ArrayList<FluidStack>();
+        task.getOutputs()
+            .appendDisplayFluids(outputs);
+        report.append("Programmed circuit ")
+            .append(input.getStackInSlot(bus.getCircuitSlot()))
+            .append(", live stored inputs ")
+            .append(collector.getStoredInputs())
+            .append(", parallels ")
+            .append(task.getParallels())
+            .append(", task duration ")
+            .append(task.getDuration())
+            .append(", gas remaining ")
+            .append(gasInput.getFluidAmount())
+            .append(", output ")
+            .append(
+                outputs.stream()
+                    .map(
+                        output -> output.getFluid()
+                            .getName() + " "
+                            + output.amount)
+                    .toList())
+            .append(", recipe output ")
+            .append(
+                fluid.getFluid()
+                    .getName())
+            .append(" ")
+            .append(fluid.amount)
+            .append('\n');
+        require(
+            task.getOutputs()
+                .getFluidAmount(fluid)
+                .longValueExact() == (long) fluid.amount * task.getParallels() * 16,
+            "dimension hatch starts the programmed drilling recipe with 16× fluid yield");
+        require(GAS_SUPPLY - gasInput.getFluidAmount() == requiredGas(task), "dimension hatch recipe debits xenon");
+        clearGasTrial();
+        input.setInventorySlotContents(0, null);
+        require(
+            !checkLargeRecipe().wasSuccessful() && collector.getRecipeThreadTasks()
+                .isEmpty(),
+            "a programmed drilling circuit stops when the drill is absent");
+        input.setInventorySlotContents(bus.getCircuitSlot(), null);
+    }
+
+    private void fillGasInput(MTEHatchInput hatch, FluidStack supply) {
+        if (supply != null) require(
+            hatch.fill(supply.copy(), true) == supply.amount,
+            "the fluid input hatch accepts " + supply.getFluid()
+                .getName(),
+            false);
+    }
+
+    private RecipeThreadTask startGasTrial(String trial) {
+        var result = checkLargeRecipe();
+        require(result.wasSuccessful(), "started " + trial + ": " + result.getID());
+        var tasks = collector.getRecipeThreadTasks();
+        require(tasks.size() == 1, "one processing check starts one thread", false);
+        return tasks.get(0);
+    }
+
+    private CheckRecipeResult checkLargeRecipe() {
+        collector.startRecipeProcessing();
+        try {
+            collector.setCheckRecipeResult(collector.checkProcessing());
+        } finally {
+            collector.endRecipeProcessing();
+        }
+        return collector.getCheckRecipeResult();
+    }
+
+    private void clearGasTrial() {
+        collector.loadNBTData((NBTTagCompound) idleCollector.copy());
+        gasInput.setFillableStack(null);
+        alternateGasInput.setFillableStack(null);
+    }
+
+    private static int requiredGas(RecipeThreadTask task) {
+        return (int) ((task.getDuration() + 9L) / 10);
+    }
+
+    private void verifyGasTrialOutput(GTRecipe recipe, RecipeThreadTask task, String trial, int multiplier) {
+        long scale = (long) multiplier * task.getParallels();
+        if (recipe.mFluidOutputs.length != 0) {
+            var fluid = recipe.mFluidOutputs[0];
+            long amount = task.getOutputs()
+                .getFluidAmount(fluid)
+                .longValueExact();
+            require(amount == scale * fluid.amount, trial + " produces " + amount + " L");
+            return;
+        }
+        int guaranteedSlot = IntStream.range(0, recipe.mOutputs.length)
+            .filter(slot -> recipe.getOutputChance(slot) == 10_000)
+            .findFirst()
+            .orElseThrow();
+        var ore = recipe.mOutputs[guaranteedSlot];
+        long baseAmount = Arrays.stream(recipe.mOutputs)
+            .filter(ore::isItemEqual)
+            .mapToLong(stack -> stack.stackSize)
+            .sum();
+        var outputs = new ArrayList<ItemStack>();
+        task.getOutputs()
+            .appendDisplayItems(outputs);
+        long amount = outputs.stream()
+            .filter(ore::isItemEqual)
+            .mapToLong(stack -> stack.stackSize)
+            .sum();
+        require(amount == scale * baseAmount, trial + " produces " + amount + " ore items");
     }
 
     private void prepareSmallCollector(World world, int x, int y, int z) {
@@ -576,20 +760,13 @@ public final class FragmentDimensionHatchChecks {
         smallCollector.mOutputItems[11] = null;
 
         var recipe = normalRecipes(overworld).get(0);
-        var circuit = Arrays.stream(recipe.mInputs)
-            .filter(GTUtility::isAnyIntegratedCircuit)
-            .findFirst()
-            .orElseThrow();
         int firstInput = smallCollector.getInputSlot();
         tile.setInventorySlotContents(firstInput, overworld.copy());
-        tile.setInventorySlotContents(smallCollector.getCircuitSlot(), GTUtility.copyAmount(1, circuit));
-        require(smallCollector.checkRecipe() == 0, "the singleblock collector cannot start without a catalyst");
-        var pickaxe = woodenPickaxe();
-        tile.setInventorySlotContents(firstInput + 2, pickaxe.copy());
+        tile.setInventorySlotContents(smallCollector.getCircuitSlot(), GTUtility.copyAmount(1, recipeCircuit(recipe)));
         require(
-            smallCollector.checkRecipe() == 2
-                && ItemStack.areItemStacksEqual(tile.getStackInSlot(firstInput + 2), pickaxe),
-            "the singleblock collector starts with the wooden pickaxe in the new input slot and retains it");
+            smallCollector.fill(new FluidStack(VoidMinerUtility.NOBLE_GASSES[0].getFluid(), GAS_SUPPLY), true) == 0,
+            "the singleblock collector rejects noble gas");
+        require(smallCollector.checkRecipe() == 2, "the singleblock collector starts with just the marker and circuit");
     }
 
     private void setTrial(ItemStack marker, ItemStack tool) {
@@ -726,8 +903,8 @@ public final class FragmentDimensionHatchChecks {
             "Deep Dark uses " + deepDark.size() + " circuits for " + expectedDrops.size() + " outputs");
         require(
             !deepDark.isEmpty() && deepDark.stream()
-                .allMatch(recipe -> recipe.mInputs.length == 3 && hasReusablePickaxe(recipe)),
-            "Deep Dark recipes use only the marker, circuit and wooden pickaxe");
+                .allMatch(recipe -> recipe.mInputs.length == 2),
+            "Deep Dark recipes use only the marker and circuit");
         long circuits = deepDark.stream()
             .flatMap(recipe -> Arrays.stream(recipe.mInputs))
             .filter(GTUtility::isAnyIntegratedCircuit)
@@ -739,21 +916,44 @@ public final class FragmentDimensionHatchChecks {
             deepDark.stream()
                 .allMatch(recipe -> recipe.mOutputs.length <= MAX_OUTPUTS),
             "Deep Dark drop groups fit in " + MAX_OUTPUTS + " outputs per recipe");
+        require(
+            GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getAllRecipes()
+                .stream()
+                .flatMap(recipe -> Arrays.stream(recipe.mFluidInputs))
+                .noneMatch(
+                    input -> input != null && Arrays.stream(VoidMinerUtility.NOBLE_GASSES)
+                        .anyMatch(input::isFluidEqual)),
+            "noble gas remains optional for every registered recipe");
+        verifyCircuitRanges();
+    }
+
+    private void verifyCircuitRanges() {
+        var pool = GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getAllRecipes();
+        for (var recipe : pool) {
+            boolean drilling = recipe.getMetadataOrDefault(DRILL_CONSUMPTION_CHANCE, 0) > 0;
+            for (var stack : recipe.mInputs) {
+                if (stack == null || !GTUtility.isAnyIntegratedCircuit(stack)) continue;
+                int mode = stack.getItemDamage();
+                require(
+                    drilling ? mode >= 15 && mode <= 24 : mode >= 0 && mode <= 14,
+                    "circuit " + mode + (drilling ? " is assigned to drilling" : " is assigned to collection"),
+                    false);
+            }
+        }
+        report.append("Collection uses circuits 0–14; drilling uses circuits 15–24\n");
+    }
+
+    private static ItemStack recipeCircuit(GTRecipe recipe) {
+        return Arrays.stream(recipe.mInputs)
+            .filter(stack -> stack != null && GTUtility.isAnyIntegratedCircuit(stack))
+            .findFirst()
+            .orElseThrow();
     }
 
     private static List<GTRecipe> normalRecipes(ItemStack marker) {
         return recipes(marker).stream()
-            .filter(recipe -> recipe.mFluidOutputs.length == 0 && hasReusablePickaxe(recipe))
+            .filter(recipe -> recipe.mFluidOutputs.length == 0)
             .toList();
-    }
-
-    private static boolean hasReusablePickaxe(GTRecipe recipe) {
-        return Arrays.stream(recipe.mInputs)
-            .anyMatch(stack -> stack != null && stack.getItem() == Items.wooden_pickaxe && stack.stackSize == 0);
-    }
-
-    private static ItemStack woodenPickaxe() {
-        return new ItemStack(Items.wooden_pickaxe, 1, PICKAXE_DAMAGE).setStackDisplayName("Test Pickaxe");
     }
 
     private static List<Integer> matchingCircuits(List<RecipeThreadTask> tasks, List<GTRecipe> candidates) {

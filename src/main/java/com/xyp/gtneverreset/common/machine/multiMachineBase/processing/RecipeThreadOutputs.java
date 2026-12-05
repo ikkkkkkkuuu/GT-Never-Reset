@@ -28,18 +28,25 @@ public final class RecipeThreadOutputs {
     final BigInteger[] fluidAmounts;
 
     public RecipeThreadOutputs(ItemStack[] items, FluidStack[] fluids) {
+        this(items, fluids, 1, null);
+    }
+
+    public RecipeThreadOutputs(ItemStack[] items, FluidStack[] fluids, int multiplier,
+        @Nullable ItemStack unscaledItem) {
         this.items = items == null ? new ItemStack[0] : new ItemStack[items.length];
         this.fluids = fluids == null ? new FluidStack[0] : new FluidStack[fluids.length];
         itemAmounts = new BigInteger[this.items.length];
         fluidAmounts = new BigInteger[this.fluids.length];
         for (int i = 0; i < this.items.length; i++) {
             this.items[i] = items[i] == null ? null : items[i].copy();
-            itemAmounts[i] = BigInteger.valueOf(items[i] == null ? 0 : Math.max(0, items[i].stackSize));
+            int scale = unscaledItem != null && items[i] != null && unscaledItem.isItemEqual(items[i]) ? 1 : multiplier;
+            itemAmounts[i] = BigInteger.valueOf(items[i] == null ? 0 : (long) Math.max(0, items[i].stackSize) * scale);
             if (this.items[i] != null) this.items[i].stackSize = 1;
         }
         for (int i = 0; i < this.fluids.length; i++) {
             this.fluids[i] = fluids[i] == null ? null : fluids[i].copy();
-            fluidAmounts[i] = BigInteger.valueOf(fluids[i] == null ? 0 : Math.max(0, fluids[i].amount));
+            fluidAmounts[i] = BigInteger
+                .valueOf(fluids[i] == null ? 0 : (long) Math.max(0, fluids[i].amount) * multiplier);
             if (this.fluids[i] != null) this.fluids[i].amount = 1;
         }
     }
