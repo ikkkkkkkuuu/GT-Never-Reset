@@ -15,8 +15,10 @@ import java.util.function.IntUnaryOperator;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
+import bwcrossmod.galacticgreg.VoidMinerUtility;
 import gregtech.api.recipe.RecipeMapBackend;
 import gregtech.api.recipe.RecipeMapBackendPropertiesBuilder;
 import gregtech.api.util.GTRecipe;
@@ -54,6 +56,11 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
         super.reInit();
     }
 
+    @Override
+    public boolean containsInput(Fluid fluid) {
+        return fluid != null && (super.containsInput(fluid) || isCollectionBoostGas(fluid));
+    }
+
     public List<GTRecipe> getDimensionRecipes(ItemStack marker) {
         if (marker == null) return List.of();
         return getDimensionRecipeIndex().recipes()
@@ -67,6 +74,14 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
 
     public static boolean isFluidCollection(GTRecipe recipe) {
         return recipe.getMetadataOrDefault(DRILL_CONSUMPTION_CHANCE, 0) > 0;
+    }
+
+    public static boolean isCollectionBoostGas(Fluid fluid) {
+        if (fluid == null) return false;
+        for (FluidStack gas : VoidMinerUtility.NOBLE_GASSES) {
+            if (gas != null && gas.getFluid() == fluid) return true;
+        }
+        return false;
     }
 
     public static List<ItemStack> getDimensionRecipeInputs(GTRecipe recipe, ItemStack marker,
@@ -125,7 +140,7 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
     protected boolean filterFindRecipe(GTRecipe recipe, ItemStack[] items, FluidStack[] fluids, ItemStack specialSlot,
         boolean dontCheckStackSizes) {
         if (!super.filterFindRecipe(recipe, items, fluids, specialSlot, dontCheckStackSizes)) return false;
-        // A drill must select fluid collection even when an ore recipe uses the same circuit.
+        // Reject extra selectors such as a drill or stained glass from another recipe.
         for (ItemStack supplied : items) {
             if (supplied == null) continue;
             boolean matched = false;

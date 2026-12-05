@@ -1,6 +1,5 @@
 package com.xyp.gtneverreset.common.gui.modularui.singleblock;
 
-import java.util.Arrays;
 import java.util.List;
 
 import com.cleanroommc.modularui.screen.ModularPanel;
@@ -23,23 +22,27 @@ public final class FragmentWorldCollectorGui extends MTEBasicMachineBaseGui<Frag
 
     @Override
     protected int getBasePanelWidth() {
-        return 194;
+        return 212;
     }
 
     @Override
     protected int getBasePanelHeight() {
-        return 180;
+        return 216;
     }
 
     @Override
     protected List<CharList> mapOutSlotsToMatrix() {
-        return Arrays
-            .asList(CharList.of('c', 'c', 'c', 'c'), CharList.of('c', 'c', 'c', 'c'), CharList.of('c', 'c', 'c', 'c'));
+        return List.of(
+            CharList.of('c', 'c', 'c', 'c', 'c'),
+            CharList.of('c', 'c', 'c', 'c', 'c'),
+            CharList.of('c', 'c', 'c', 'c', 'c'),
+            CharList.of('c', 'c', 'c', 'c', 'c'),
+            CharList.of('c', 'c', 'c', 'c', 'c'));
     }
 
     @Override
     protected ParentWidget<?> createItemOutputSlots(ModularPanel panel, PanelSyncManager sync) {
-        return super.createItemOutputSlots(panel, sync).width(4 * SLOT_SIZE);
+        return super.createItemOutputSlots(panel, sync).size(5 * SLOT_SIZE);
     }
 
     @Override

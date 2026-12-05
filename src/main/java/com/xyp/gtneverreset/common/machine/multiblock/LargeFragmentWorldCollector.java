@@ -13,10 +13,12 @@ import static gregtech.api.util.GTStructureUtility.ofHatchAdder;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import javax.annotation.Nonnull;
@@ -36,15 +38,18 @@ import com.xyp.gtneverreset.common.machine.hatch.FragmentDimensionHatch;
 import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultiblockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessingLogic;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadOutputs;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
+import com.xyp.gtneverreset.common.me.MERecipeFluidStack;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
+import bwcrossmod.galacticgreg.VoidMinerUtility;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.Textures;
 import gregtech.api.interfaces.IHatchElement;
@@ -76,6 +81,8 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
     private static final int RECIPE_THREADS = 64;
     private static final double SPEED_MULTIPLIER = 1.5;
     private static final int ENERGY_MULTIPLIER = 64;
+    private static final int GAS_LITERS_PER_SECOND = 2;
+    private static final int TICKS_PER_SECOND = 20;
     private static final IHatchElement<MTEMultiBlockBase> ENERGY_INPUT = Energy.or(ExoticEnergy);
     private static final String FRONT_PATH = "large_fragment_world_collector/overlay_front";
     private static final IIconContainer FRONT = Textures.BlockIcons.custom(GTNeverReset.MODID, FRONT_PATH);
@@ -225,6 +232,7 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
     private CheckRecipeResult checkDimensionRecipes(CollectionProcessingLogic logic) {
         FragmentWorldCollectionBackend backend = GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getBackend();
         List<ItemStack> available = null;
+        Set<Integer> programmedCircuits = new HashSet<>();
         ItemStack drill = null;
         CheckRecipeResult result = CheckRecipeResultRegistry.NO_RECIPE;
         int hatchCount = dimensionHatches.size();
@@ -242,10 +250,22 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
             if (available == null) {
                 available = mInputBusses.isEmpty() ? List.of() : getStoredInputs();
                 drill = selectDrill(backend, available);
+                for (ItemStack input : available) {
+                    if (GTUtility.isAnyIntegratedCircuit(input)) {
+                        programmedCircuits.add(input.getItemDamage());
+                    }
+                }
             }
             DimensionRecipeCycle cycle = dimensionRecipeCycles
                 .computeIfAbsent(hatch, ignored -> new DimensionRecipeCycle());
-            CheckRecipeResult attemptResult = checkDimensionRecipes(logic, marker, recipes, cycle, available, drill);
+            CheckRecipeResult attemptResult = checkDimensionRecipes(
+                logic,
+                marker,
+                recipes,
+                cycle,
+                available,
+                drill,
+                programmedCircuits);
             if (attemptResult.wasSuccessful()) return attemptResult;
             if (attemptResult != CheckRecipeResultRegistry.NO_RECIPE) result = attemptResult;
         }
@@ -268,7 +288,8 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
     }
 
     private CheckRecipeResult checkDimensionRecipes(CollectionProcessingLogic logic, ItemStack marker,
-        List<GTRecipe> recipes, DimensionRecipeCycle cycle, List<ItemStack> available, @Nullable ItemStack drill) {
+        List<GTRecipe> recipes, DimensionRecipeCycle cycle, List<ItemStack> available, @Nullable ItemStack drill,
+        Set<Integer> programmedCircuits) {
         if (recipes != cycle.recipes) {
             cycle.recipes = recipes;
             cycle.nextRecipe = 0;
@@ -278,10 +299,11 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
             GTRecipe recipe = recipes.get(cycle.nextRecipe);
             cycle.nextRecipe = (cycle.nextRecipe + 1) % recipes.size();
             boolean fluidCollection = FragmentWorldCollectionBackend.isFluidCollection(recipe);
-            if (fluidCollection != (drill != null)) continue;
-            if (fluidCollection
-                && !GTUtility.areStacksEqual(drill, recipe.mInputs[FragmentWorldCollectorRecipes.DRILL_INPUT_INDEX]))
-                continue;
+            if (!programmedCircuits.isEmpty() && !matchesProgrammedCircuit(recipe, programmedCircuits)) continue;
+            if (fluidCollection) {
+                if (!GTUtility.areStacksEqual(drill, recipe.mInputs[FragmentWorldCollectorRecipes.DRILL_INPUT_INDEX]))
+                    continue;
+            } else if (drill != null && programmedCircuits.isEmpty()) continue;
 
             List<ItemStack> inputs = FragmentWorldCollectionBackend.getDimensionRecipeInputs(recipe, marker, available);
             FluidStack[] fluids = recipe.mFluidInputs.length == 0 ? null : getStoredFluids().toArray(new FluidStack[0]);
@@ -290,6 +312,16 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
             if (attemptResult != CheckRecipeResultRegistry.NO_RECIPE) result = attemptResult;
         }
         return result;
+    }
+
+    private static boolean matchesProgrammedCircuit(GTRecipe recipe, Set<Integer> programmedCircuits) {
+        for (ItemStack input : recipe.mInputs) {
+            if (input != null && GTUtility.isAnyIntegratedCircuit(input)
+                && programmedCircuits.contains(input.getItemDamage())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -337,6 +369,26 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
     @Override
     public String getTooltipPath() {
         return "large-fragment-world-collector";
+    }
+
+    @Override
+    public Map<String, Object> getTooltipVars() {
+        int[] multipliers = VoidMinerUtility.NOBLE_GASSES_MULTIPLIER;
+        return Map.of(
+            "gasLitersPerSecond",
+            GAS_LITERS_PER_SECOND,
+            "neonMultiplier",
+            multipliers[0],
+            "kryptonMultiplier",
+            multipliers[1],
+            "xenonMultiplier",
+            multipliers[2],
+            "oganessonMultiplier",
+            multipliers[3],
+            "firstFluidCircuit",
+            FragmentWorldCollectorRecipes.FIRST_FLUID_CIRCUIT,
+            "lastOreCircuit",
+            FragmentWorldCollectorRecipes.FIRST_FLUID_CIRCUIT - 1);
     }
 
     @Override
@@ -388,6 +440,8 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
     private final class CollectionProcessingLogic extends CrossRecipeProcessingLogic {
 
         private GTRecipe dimensionRecipe;
+        private int outputMultiplier = 1;
+        private ItemStack dimensionMarker;
 
         private CollectionProcessingLogic() {
             super(LargeFragmentWorldCollector.this);
@@ -443,7 +497,52 @@ public final class LargeFragmentWorldCollector extends CrossRecipeMultiblockBase
         protected CheckRecipeResult onRecipeStart(@Nonnull GTRecipe recipe) {
             FragmentWorldCollectionBackend
                 .consumeDrillHeads(recipe, inputItems, getCurrentParallels(), getBaseMetaTileEntity()::getRandomNumber);
+            outputMultiplier = 1;
+            dimensionMarker = null;
+            if (recipe.mInputs.length > 1 && recipe.mInputs[0] != null
+                && recipe.mInputs[0].stackSize == 0
+                && recipe.mFluidInputs.length == 0) {
+                dimensionMarker = recipe.mInputs[0];
+                outputMultiplier = consumeBoostGas();
+            }
             return CheckRecipeResultRegistry.SUCCESSFUL;
+        }
+
+        @Override
+        protected RecipeThreadOutputs createThreadOutputs() {
+            if (outputMultiplier == 1) return super.createThreadOutputs();
+            return new RecipeThreadOutputs(getOutputItems(), getOutputFluids(), outputMultiplier, dimensionMarker);
+        }
+
+        private int consumeBoostGas() {
+            if (mInputHatches.isEmpty()) return 1;
+            long cost = Math.ceilDiv((long) Math.max(1, getDuration()) * GAS_LITERS_PER_SECOND, TICKS_PER_SECOND);
+            List<FluidStack> supplied = getStoredFluids();
+            FluidStack[] gases = VoidMinerUtility.NOBLE_GASSES;
+            for (int i = gases.length - 1; i >= 0; i--) {
+                FluidStack gas = gases[i];
+                if (gas == null) continue;
+                long needed = cost;
+                List<FluidStack> matching = new ArrayList<>();
+                for (FluidStack suppliedStack : supplied) {
+                    if (suppliedStack == null || !gas.isFluidEqual(suppliedStack)) continue;
+                    FluidStack staged = stageFluidInput(suppliedStack);
+                    if (matching.stream()
+                        .anyMatch(existing -> existing == staged)) continue;
+                    matching.add(staged);
+                    needed -= Math.min(needed, Math.max(0, MERecipeFluidStack.getAmount(staged)));
+                    if (needed == 0) break;
+                }
+                if (needed > 0) continue;
+                for (FluidStack staged : matching) {
+                    long stored = MERecipeFluidStack.getAmount(staged);
+                    long consumed = Math.min(cost, Math.max(0, stored));
+                    MERecipeFluidStack.setAmount(staged, stored - consumed);
+                    cost -= consumed;
+                }
+                return VoidMinerUtility.NOBLE_GASSES_MULTIPLIER[i];
+            }
+            return 1;
         }
     }
 }

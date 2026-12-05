@@ -52,6 +52,8 @@ import gtneioreplugin.util.DimensionHelper;
 
 public final class FragmentWorldCollectorRecipes {
 
+    public static final int MAX_ITEM_OUTPUTS = 25;
+    public static final int FIRST_FLUID_CIRCUIT = 15;
     public static final int DRILL_INPUT_INDEX = 1;
     public static final int DRILL_CONSUMPTION_SCALE = 1_000_000;
     public static final RecipeMetadataKey<Integer> DRILL_CONSUMPTION_CHANCE = SimpleRecipeMetadataKey
@@ -71,8 +73,9 @@ public final class FragmentWorldCollectorRecipes {
         Materials.Neutronium, Materials.Infinity };
     private static final int[] DRILL_CONSUMPTION_CHANCES = { 100, 90, 80, 70, 60 };
     private static final int[] FLUID_MULTIPLIERS = { 1, 16, 128, 1024 };
-    private static final int CIRCUITS_PER_PAGE = 24;
-    private static final int DEEP_DARK_GROUP_SIZE = 8;
+    private static final int ORE_CIRCUITS_PER_PAGE = FIRST_FLUID_CIRCUIT - 1;
+    private static final int DEEP_DARK_MIN_GROUP_SIZE = 16;
+    private static final int DEEP_DARK_TARGET_CIRCUITS = 9;
     private static final int MARKER_OUTPUT_CHANCE = 10;
     private static final String DIMENSION_TIER_KEY_PREFIX = "gtnop.tier.";
     private static final Set<String> unavailable = new LinkedHashSet<>();
@@ -91,14 +94,10 @@ public final class FragmentWorldCollectorRecipes {
         for (int dimension = 0; dimension < DIMENSIONS.length; dimension++) {
             ModsItemlist marker = DIMENSIONS[dimension];
             if (marker.get(1) == null) continue;
-            addLegacyDimension(data, dimension, marker);
+            addLegacyDimension(data, dimension);
             int lastOreCircuit = data.dimensionCounts[dimension][0] + (dimension == 0 ? 1 : 0);
             // Twilight circuit 10 already selects Damascus steel.
             reservedCircuits.put(marker.getBlock(), dimension == 3 ? Math.max(10, lastOreCircuit) : lastOreCircuit);
-        }
-        if (ModsItemlist.BarnardaCDirt.get(1) != null) {
-            addLegacyDimension(data, 15, ModsItemlist.BarnardaCDirt);
-            addBarnardPlants(ModsItemlist.BarnardaCDirt);
         }
         addRegisteredVeins(reservedCircuits);
         addSpecialRecipes();
@@ -110,7 +109,8 @@ public final class FragmentWorldCollectorRecipes {
             unavailable);
     }
 
-    private static void addLegacyDimension(Data data, int dimension, ModsItemlist marker) {
+    private static void addLegacyDimension(Data data, int dimension) {
+        ModsItemlist marker = DIMENSIONS[dimension];
         int ores = data.dimensionCounts[dimension][0];
         for (int index = 0; index < ores; index++) {
             int vein = data.dimensionMaps[dimension][index];
@@ -120,7 +120,8 @@ public final class FragmentWorldCollectorRecipes {
                 output.add(ore(data.ores[vein][slot], data.oreCounts[vein][slot]), 10000);
             }
             addRock(output, dimension);
-            output.apply(base(marker, dimension == 0 ? index + 2 : index + 1).duration(24000 / data.oreCounts[vein][4]))
+            output.apply(
+                veinRecipe(marker.get(0), dimension == 0 ? index + 1 : index).duration(24000 / data.oreCounts[vein][4]))
                 .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
         }
         for (int index = 0; index < data.dimensionCounts[dimension][1]; index++) {
@@ -132,7 +133,7 @@ public final class FragmentWorldCollectorRecipes {
                 if (output == null || head == null) continue;
                 // The collector rolls drill consumption separately for rates below GT's 0.01% resolution.
                 GTRecipeBuilder.builder()
-                    .itemInputs(marker.get(0), head, circuit(index + 1))
+                    .itemInputs(marker.get(0), head, circuit(FIRST_FLUID_CIRCUIT + index))
                     .inputChances(10000, 0, 10000)
                     .metadata(DRILL_CONSUMPTION_CHANCE, DRILL_CONSUMPTION_CHANCES[drill])
                     .itemOutputs(marker.get(1))
@@ -145,15 +146,17 @@ public final class FragmentWorldCollectorRecipes {
         }
     }
 
-    private static GTRecipeBuilder base(int dimension, int circuit) {
-        return base(DIMENSIONS[dimension], circuit);
+    private static GTRecipeBuilder collectionRecipe(int dimension, int circuit) {
+        return collectionRecipe(DIMENSIONS[dimension].get(0), circuit, 0);
     }
 
-    private static GTRecipeBuilder base(ModsItemlist marker, int circuit) {
-        return GTRecipeBuilder.builder()
-            .itemInputs(marker.get(0), circuit(circuit))
+    private static GTRecipeBuilder collectionRecipe(ItemStack marker, int circuit, int page) {
+        ItemStack selection = circuit(circuit);
+        GTRecipeBuilder recipe = GTRecipeBuilder.builder()
             .eut(8)
             .duration(200);
+        if (page == 0) return recipe.itemInputs(GTUtility.copyOrNull(marker), selection);
+        return recipe.itemInputs(marker.copy(), new ItemStack(Blocks.stained_glass, 0, page - 1), selection);
     }
 
     private static ItemStack circuit(int number) {
@@ -191,12 +194,7 @@ public final class FragmentWorldCollectorRecipes {
             Block display = ModBlocks.getBlock(dimension.abbr());
             if (display == null) continue;
             int index = reservedCircuits.getOrDefault(display, 0);
-            List<ItemStack> markers = new ArrayList<>();
-            markers.add(new ItemStack(display, 0));
-            if (DimNames.BARNARDC.equals(dimension.internalName())) {
-                ItemStack marker = ModsItemlist.BarnardaCDirt.get(0);
-                if (marker != null) markers.add(marker);
-            }
+            ItemStack marker = new ItemStack(display, 0);
             for (WorldgenGTOreLayer vein : veins) {
                 if (!vein.getAllowedDimensions()
                     .contains(dimension.internalName()) || vein.mWeight <= 0) continue;
@@ -205,13 +203,11 @@ public final class FragmentWorldCollectorRecipes {
                 int selector = index++;
                 if (Arrays.asList(ores)
                     .contains(null)) continue;
-                for (ItemStack marker : markers) {
-                    veinRecipe(marker, selector).itemOutputs(ores)
-                        .duration(Math.max(1, 24000 / vein.mWeight))
-                        .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
-                }
+                veinRecipe(marker, selector).itemOutputs(ores)
+                    .duration(Math.max(1, 24000 / vein.mWeight))
+                    .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
             }
-            if (DimNames.DEEPDARK.equals(dimension.internalName())) addDeepDarkDrops(markers, index);
+            if (DimNames.DEEPDARK.equals(dimension.internalName())) addDeepDarkDrops(marker, index);
         }
     }
 
@@ -233,18 +229,12 @@ public final class FragmentWorldCollectorRecipes {
         return null;
     }
 
-    // The ghost circuit has 24 numbered settings. Page selectors share the spare physical slot with fluid drills.
+    // Circuit 0 selects special recipes. Stained glass selects additional pages of ore circuits 1 through 14.
     private static GTRecipeBuilder veinRecipe(ItemStack marker, int index) {
-        int page = index / CIRCUITS_PER_PAGE;
-        ItemStack selection = circuit(index % CIRCUITS_PER_PAGE + 1);
-        GTRecipeBuilder recipe = GTRecipeBuilder.builder()
-            .eut(8)
-            .duration(200);
-        if (page == 0) return recipe.itemInputs(marker.copy(), selection);
-        return recipe.itemInputs(marker.copy(), new ItemStack(Blocks.stained_glass, 0, page - 1), selection);
+        return collectionRecipe(marker, index % ORE_CIRCUITS_PER_PAGE + 1, index / ORE_CIRCUITS_PER_PAGE);
     }
 
-    private static void addDeepDarkDrops(List<ItemStack> markers, int index) {
+    private static void addDeepDarkDrops(ItemStack marker, int index) {
         var drops = VoidMinerUtility.dropMapsByDimName.get(DimNames.DEEPDARK);
         if (drops == null) return;
         var entries = new ArrayList<>(
@@ -261,9 +251,12 @@ public final class FragmentWorldCollectorRecipes {
             .mapToDouble(Map.Entry::getValue)
             .max()
             .orElse(1);
-        for (int start = 0; start < entries.size(); start += DEEP_DARK_GROUP_SIZE) {
+        int availableCircuits = Math.max(1, DEEP_DARK_TARGET_CIRCUITS - index);
+        int groupSize = Math
+            .clamp(Math.ceilDiv(entries.size(), availableCircuits), DEEP_DARK_MIN_GROUP_SIZE, MAX_ITEM_OUTPUTS);
+        for (int start = 0; start < entries.size(); start += groupSize) {
             Outputs output = new Outputs();
-            for (int i = start; i < Math.min(start + DEEP_DARK_GROUP_SIZE, entries.size()); i++) {
+            for (int i = start; i < Math.min(start + groupSize, entries.size()); i++) {
                 var entry = entries.get(i);
                 int chance = Math.max(1, (int) Math.round(10000 * (entry.getValue() / maxWeight)));
                 output.add(
@@ -271,10 +264,8 @@ public final class FragmentWorldCollectorRecipes {
                         .getItemStack(16),
                     chance);
             }
-            for (ItemStack marker : markers) {
-                output.apply(veinRecipe(marker, index))
-                    .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
-            }
+            output.apply(veinRecipe(marker, index))
+                .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
             index++;
         }
     }
@@ -346,7 +337,7 @@ public final class FragmentWorldCollectorRecipes {
         for (int meta = 0; meta < 4; meta++) earth.add(new ItemStack(Blocks.sapling, 8, meta), 2000);
         earth.add(ModsItemlist.CherrySapling.get(8), 2000);
         earth.add(ModsItemlist.MangrovePropagule.get(8), 2000);
-        earth.apply(base(0, 0))
+        earth.apply(collectionRecipe(0, 0))
             .fluidOutputs(new FluidStack(FluidRegistry.LAVA, 1000))
             .fluidOutputChances(500)
             .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
@@ -360,7 +351,7 @@ public final class FragmentWorldCollectorRecipes {
         organic.add(ModsItemlist.Honeycomb.get(1), 2000);
         organic.add(new ItemStack(Blocks.soul_sand, 4), 5);
         organic.add(ModsItemlist.TotemOfUndying.get(1), 10);
-        organic.apply(base(0, 1))
+        organic.apply(collectionRecipe(0, 1))
             .fluidOutputs(Materials.Oil.getFluid(1000))
             .fluidOutputChances(2000)
             .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
@@ -376,7 +367,7 @@ public final class FragmentWorldCollectorRecipes {
         ancient.add(new ItemStack(Blocks.sand, 16), 6000);
         ancient.add(new ItemStack(Blocks.gravel, 16), 6000);
         ancient.add(ModsItemlist.SkyStone.get(16), 500);
-        ancient.apply(base(3, 0))
+        ancient.apply(collectionRecipe(3, 0))
             .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
 
         Outputs nether = new Outputs();
@@ -388,7 +379,7 @@ public final class FragmentWorldCollectorRecipes {
         nether.add(ModsItemlist.CrimsonFungus.get(8), 2000);
         nether.add(ModsItemlist.WarpedFungus.get(8), 2000);
         nether.add(new ItemStack(Items.blaze_rod, 8), 500);
-        nether.apply(base(1, 0))
+        nether.apply(collectionRecipe(1, 0))
             .fluidOutputs(new FluidStack(FluidRegistry.LAVA, 8000))
             .fluidOutputChances(5000)
             .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
@@ -400,35 +391,34 @@ public final class FragmentWorldCollectorRecipes {
         end.add(ModsItemlist.ShulkerShell.get(8), 2000);
         end.add(ModsItemlist.ChorusFruit.get(16), 4000);
         end.add(ModsItemlist.ChorusFlower.get(1), 500);
-        end.apply(base(2, 0))
+        end.apply(collectionRecipe(2, 0))
             .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
 
         Outputs frost = new Outputs();
         frost.add(DIMENSIONS[14].get(1), 50);
         // Ad Astra ice shards become native ice dust; the GTL-only spirit has no native processing chain.
         frost.add(Materials.Ice.getDust(1), 9500);
-        frost.apply(base(14, 0))
+        frost.apply(collectionRecipe(14, 0))
             .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
 
-        addBarnardPlants(DIMENSIONS[15]);
-
-        // Twilight now has nine ore circuits; keep the Damascus steel conversion on its own circuit.
-        base(3, 10).itemInputs(DIMENSIONS[3].get(0), Materials.Steel.getDust(1), circuit(10))
-            .fluidInputs(Materials.Lubricant.getFluid(100))
-            .itemOutputs(Materials.DamascusSteel.getDust(1))
-            .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
-    }
-
-    private static void addBarnardPlants(ModsItemlist marker) {
         Outputs barnard = new Outputs();
-        barnard.add(marker.get(1), 50);
+        barnard.add(DIMENSIONS[15].get(1), 50);
         barnard.add(ModsItemlist.BarnardaCLog.get(1), 500);
         barnard.add(ModsItemlist.BarnardaCLeaves.get(1), 9500);
-        GTRecipeBuilder plants = barnard.apply(base(marker, 0));
+        GTRecipeBuilder plants = barnard.apply(collectionRecipe(15, 0));
         FluidStack air = fluid("BarnardaAir", 16000);
         if (air != null) plants.fluidOutputs(air)
             .fluidOutputChances(2000);
         plants.addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
+
+        // Twilight now has nine ore circuits; keep the Damascus steel conversion on its own circuit.
+        GTRecipeBuilder.builder()
+            .itemInputs(DIMENSIONS[3].get(0), Materials.Steel.getDust(1), circuit(10))
+            .fluidInputs(Materials.Lubricant.getFluid(100))
+            .itemOutputs(Materials.DamascusSteel.getDust(1))
+            .duration(200)
+            .eut(8)
+            .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
     }
 
     private static void addMarkerRecipes() {

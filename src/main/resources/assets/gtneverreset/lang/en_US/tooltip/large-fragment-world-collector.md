@@ -1,4 +1,9 @@
-Install multiple Fragment Dimension Hatches with one dimension marker in each to collect from several dimensions at once. The collector takes turns starting recipes from each dimension and selects circuits and page markers automatically.
-A compatible drill head in an input bus switches the entire collector to fluid collection. It uses the available drill with the lowest wear rate.
+Install multiple Fragment Dimension Hatches with one dimension marker in each to collect from several dimensions at once. The collector takes turns starting recipes from each dimension and supplies page markers automatically.
+Programmed circuit settings 0–{var:lastOreCircuit} select ore and item collection. Settings starting at {var:firstFluidCircuit} select drill-based fluid collection.
+Set or insert programmed circuits in an input bus to filter the recipes available to the dimension hatches. Without programmed circuits, the collector selects recipes automatically and switches to fluid collection when a compatible drill head is available.
+Fluid collection uses the compatible drill with the lowest wear rate.
+Supply noble gas through a fluid input hatch to boost ore and drilled fluid yields.
+At startup, each collection thread consumes {var:gasLitersPerSecond} L/s of recipe time and uses the strongest gas available in sufficient quantity.
+Neon gives ×{var:neonMultiplier}, krypton ×{var:kryptonMultiplier}, xenon ×{var:xenonMultiplier}, and oganesson ×{var:oganessonMultiplier}. A thread with insufficient gas runs at ×1.
 With no dimension hatches installed, use separate input buses or ME patterns to run different dimension markers and circuits at the same time.
 Higher supply voltage does not shorten recipes. Additional power can run more threads.

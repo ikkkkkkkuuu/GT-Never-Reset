@@ -129,16 +129,17 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
         FluidStack[] copies = new FluidStack[fluids.length];
         for (int i = 0; i < fluids.length; i++) {
             FluidStack fluid = fluids[i];
-            if (fluid == null) continue;
-            FluidStack copy = fluidCopies.get(fluid);
-            if (copy == null) {
-                copy = fluid.copy();
-                fluidCopies.put(fluid, copy);
-                fluidAmounts.put(fluid, MERecipeFluidStack.getAmount(fluid));
-            }
-            copies[i] = copy;
+            if (fluid != null) copies[i] = stageFluidInput(fluid);
         }
         return copies;
+    }
+
+    protected final FluidStack stageFluidInput(FluidStack fluid) {
+        if (!preparing) return fluid;
+        return fluidCopies.computeIfAbsent(fluid, original -> {
+            fluidAmounts.put(original, MERecipeFluidStack.getAmount(original));
+            return original.copy();
+        });
     }
 
     public final boolean canCommitInputs() {
