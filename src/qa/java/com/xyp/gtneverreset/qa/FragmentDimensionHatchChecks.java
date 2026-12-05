@@ -10,6 +10,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -26,6 +30,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.screen.ModularScreen;
+import com.xyp.gtneverreset.common.machine.basicMachine.FragmentWorldCollector;
 import com.xyp.gtneverreset.common.machine.hatch.FragmentDimensionHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeFragmentWorldCollector;
@@ -34,11 +39,15 @@ import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
+import bwcrossmod.galacticgreg.VoidMinerUtility;
+import codechicken.nei.recipe.GuiCraftingRecipe;
+import codechicken.nei.recipe.Recipe.RecipeId;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import galacticgreg.api.enums.DimensionDef.DimNames;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
@@ -50,6 +59,8 @@ import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
+import gregtech.nei.GTNEIDefaultHandler;
+import gregtech.nei.GTNEIDefaultHandler.CachedDefaultRecipe;
 
 @Mod(
     modid = "fragmentdimensionhatchqa",
@@ -62,7 +73,12 @@ public final class FragmentDimensionHatchChecks {
     private static final int STARTUP_TICKS = 140;
     private static final int TRIAL_TICKS = 30;
     private static final int CLEAR_TRIAL_TICKS = 120;
+    private static final int PICKAXE_DAMAGE = 7;
+    private static final int OUTPUT_COLUMNS = 5;
+    private static final int MAX_OUTPUTS = OUTPUT_COLUMNS * OUTPUT_COLUMNS;
     private static final String SCREENSHOT = "fragment-dimension-hatch.png";
+    private static final String NEI_SCREENSHOT = "fragment-deep-dark-nei.png";
+    private static final String MACHINE_SCREENSHOT = "fragment-singleblock.png";
 
     private final StringBuilder report = new StringBuilder();
     private BaseMetaTileEntity controller;
@@ -75,6 +91,8 @@ public final class FragmentDimensionHatchChecks {
     private int[] dedicatedInputPosition;
     private int[] optionalPortPosition;
     private LargeFragmentWorldCollector collector;
+    private FragmentWorldCollector smallCollector;
+    private ModularScreen smallScreen;
     private NBTTagCompound idleCollector;
     private ItemStack overworld;
     private ItemStack moon;
@@ -86,6 +104,8 @@ public final class FragmentDimensionHatchChecks {
     private int menuTicks;
     private int frames;
     private boolean launched;
+    private boolean openedNei;
+    private volatile boolean smallCaptured;
     private volatile boolean ready;
     private volatile boolean finished;
     private volatile Throwable failure;
@@ -101,7 +121,7 @@ public final class FragmentDimensionHatchChecks {
 
     @SubscribeEvent
     public void server(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || ready
+        if (event.phase != TickEvent.Phase.END || ready && !(stage == 14 && smallCaptured)
             || finished
             || failure != null
             || !GregTechAPI.sFullLoadFinished) return;
@@ -117,7 +137,7 @@ public final class FragmentDimensionHatchChecks {
             energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
             int observationTicks = switch (stage) {
                 case 0 -> STARTUP_TICKS;
-                case 8 -> CLEAR_TRIAL_TICKS;
+                case 10 -> CLEAR_TRIAL_TICKS;
                 default -> TRIAL_TICKS;
             };
             if (++trialTime < observationTicks) return;
@@ -159,20 +179,28 @@ public final class FragmentDimensionHatchChecks {
                     setTrial(overworld, null);
                 }
                 case 1 -> {
+                    require(tasks.isEmpty(), "a marker alone starts no collection recipe");
+                    setTrial(overworld, woodenPickaxe());
+                }
+                case 2 -> {
                     var circuits = matchingCircuits(tasks, normalRecipes(overworld));
                     require(circuits.size() >= 2, "Overworld tasks prove different ore circuits: " + circuits);
                     require(
                         hatch.getDimensionMarker()
                             .isItemEqual(overworld),
                         "the Overworld marker remains installed");
-                    setTrial(moon, null);
+                    var pickaxe = input.getStackInSlot(0);
+                    require(
+                        pickaxe != null && pickaxe.stackSize == 1 && pickaxe.isItemEqual(woodenPickaxe()),
+                        "a worn wooden pickaxe is reusable and keeps its durability");
+                    setTrial(moon, woodenPickaxe());
                 }
-                case 2 -> {
+                case 3 -> {
                     var circuits = matchingCircuits(tasks, normalRecipes(moon));
                     require(circuits.size() >= 2, "changing to Moon starts different Moon ore circuits: " + circuits);
                     setTrial(overworld, drill);
                 }
-                case 3 -> {
+                case 4 -> {
                     var fluids = new ArrayList<FluidStack>();
                     List<FluidStack> expected = steelFluidRecipes.stream()
                         .flatMap(recipe -> Arrays.stream(recipe.mFluidOutputs))
@@ -200,26 +228,30 @@ public final class FragmentDimensionHatchChecks {
                     normalWearChance = steelFluidRecipes.get(0)
                         .getMetadataOrDefault(DRILL_CONSUMPTION_CHANCE, 0);
                     setWearChance(DRILL_CONSUMPTION_SCALE);
-                    setTrial(overworld, drill);
+                    setTrial(overworld, GTUtility.copyAmount(1, drill));
                 }
-                case 4 -> {
+                case 5 -> {
                     var remaining = input.getStackInSlot(0);
                     require(
-                        remaining == null || remaining.stackSize < drill.stackSize,
-                        "the live collector debits physical drill heads when wear is guaranteed");
+                        remaining == null || remaining.stackSize == 0,
+                        "the live collector consumes the last physical drill head when wear is guaranteed");
                     setWearChance(normalWearChance);
                     setTrial(overworld, null);
                 }
-                case 5 -> {
-                    var circuits = matchingCircuits(tasks, normalRecipes(overworld));
-                    require(!circuits.isEmpty(), "removing the drill restores ore collection: " + circuits);
-                    setTrial(null, null);
-                }
                 case 6 -> {
-                    require(tasks.isEmpty(), "emptying both dimension hatches stops new recipes");
-                    setTrial(overworld, moon, null);
+                    require(tasks.isEmpty(), "the exhausted drill supply starts no ore or fluid recipes");
+                    setTrial(overworld, woodenPickaxe());
                 }
                 case 7 -> {
+                    var circuits = matchingCircuits(tasks, normalRecipes(overworld));
+                    require(!circuits.isEmpty(), "adding a wooden pickaxe enables ore collection: " + circuits);
+                    setTrial(null, woodenPickaxe());
+                }
+                case 8 -> {
+                    require(tasks.isEmpty(), "emptying both dimension hatches stops new recipes");
+                    setTrial(overworld, moon, woodenPickaxe());
+                }
+                case 9 -> {
                     var overworldRecipes = normalRecipes(overworld);
                     var moonRecipes = normalRecipes(moon);
                     var overworldCircuits = matchingCircuits(tasks, overworldRecipes, moonRecipes);
@@ -238,7 +270,7 @@ public final class FragmentDimensionHatchChecks {
                     stage++;
                     trialTime = 0;
                 }
-                case 8 -> {
+                case 10 -> {
                     var startedAfterClear = tasks.stream()
                         .filter(task -> !tasksBeforeClear.contains(task))
                         .toList();
@@ -252,20 +284,28 @@ public final class FragmentDimensionHatchChecks {
                         "the cleared Moon hatch starts no new tasks");
                     setTrial(overworld, moon, drill);
                 }
-                case 9 -> {
+                case 11 -> {
                     verifyBothFluidDimensions(tasks);
                     prepareManualTrial(player.worldObj);
                 }
-                case 10 -> {
+                case 12 -> {
                     require(
                         !tasks.isEmpty(),
                         "a collector without dimension hatches still runs an ordinary bus recipe");
                     prepareHatchAtCasing(player);
                 }
-                case 11 -> {
+                case 13 -> {
+                    require(
+                        smallCollector.onRightclick(smallCollector.getBaseMetaTileEntity(), player),
+                        "the native singleblock collector opens its GUI");
+                    stage++;
+                    trialTime = 0;
+                    ready = true;
+                }
+                case 14 -> {
                     var hatchTile = hatch.getBaseMetaTileEntity();
                     require(hatch.onRightclick(hatchTile, player), "the real dimension hatch opens its GUI");
-                    ready = true;
+                    stage++;
                 }
                 default -> throw new AssertionError("Unexpected trial " + stage);
             }
@@ -289,6 +329,7 @@ public final class FragmentDimensionHatchChecks {
         world.setBlock(x, y - 1, z, Blocks.stone, 0, 3);
         world.markBlockForUpdate(hatchTile.getXCoord(), y, z);
         player.playerNetServerHandler.setPlayerLocation(x + 0.5, y, z + 0.5, 90, 0);
+        prepareSmallCollector(world, x - 1, y, z);
         // Give the client the block type update before opening this tile's GUI.
         stage++;
         trialTime = 0;
@@ -316,18 +357,75 @@ public final class FragmentDimensionHatchChecks {
     @SubscribeEvent
     public void render(TickEvent.RenderTickEvent event) {
         var mc = Minecraft.getMinecraft();
-        if (event.phase != TickEvent.Phase.END || !ready
-            || finished
-            || frames < 15
-            || ModularScreen.getCurrent() == null) return;
+        if (event.phase != TickEvent.Phase.END || !ready || finished || frames < 15) return;
         try {
-            ScreenShotHelper
-                .saveScreenshot(new File("."), SCREENSHOT, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
-            require(Files.isRegularFile(Path.of("screenshots", SCREENSHOT)), "the in-game hatch GUI was captured");
+            if (!smallCaptured) {
+                smallScreen = ModularScreen.getCurrent();
+                if (smallScreen == null) return;
+                screenshot(mc, MACHINE_SCREENSHOT);
+                smallCaptured = true;
+                frames = 0;
+                return;
+            }
+            if (!openedNei) {
+                if (ModularScreen.getCurrent() == null || ModularScreen.getCurrent() == smallScreen) return;
+                screenshot(mc, SCREENSHOT);
+                openDeepDarkRecipe(mc);
+                openedNei = true;
+                frames = 0;
+                return;
+            }
+            require(mc.currentScreen instanceof GuiCraftingRecipe, "NEI remains open on the Deep Dark recipe");
+            screenshot(mc, NEI_SCREENSHOT);
             finish(null);
         } catch (Throwable error) {
             finish(error);
         }
+    }
+
+    private void openDeepDarkRecipe(Minecraft mc) {
+        require(
+            GuiCraftingRecipe.openRecipeGui(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.unlocalizedName),
+            "the fragment collector NEI page opens from the dimension hatch");
+        var screen = (GuiCraftingRecipe) mc.currentScreen;
+        var handler = (GTNEIDefaultHandler) screen.getHandler();
+        var marker = ModsItemlist.DimensionDeepDark.get(1);
+        int count = recipes(marker).stream()
+            .mapToInt(recipe -> recipe.mOutputs.length)
+            .max()
+            .orElseThrow();
+        int index = IntStream.range(0, handler.arecipes.size())
+            .filter(i -> {
+                var recipe = (CachedDefaultRecipe) handler.arecipes.get(i);
+                return recipe.mOutputs.size() == count && contains(recipe.mRecipe.mInputs, marker);
+            })
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("NEI has no Deep Dark page with " + count + " outputs"));
+        screen.openTargetRecipe(RecipeId.of(handler, index));
+        require(
+            screen.getRecipeIndices()
+                .contains(index),
+            "NEI selected a " + count + "-output Deep Dark recipe");
+        var outputs = ((CachedDefaultRecipe) handler.arecipes.get(index)).mOutputs;
+        require(
+            outputs.stream()
+                .mapToInt(stack -> stack.relx)
+                .distinct()
+                .count() == Math.min(count, OUTPUT_COLUMNS)
+                && outputs.stream()
+                    .mapToInt(stack -> stack.rely)
+                    .distinct()
+                    .count() == (count + OUTPUT_COLUMNS - 1) / OUTPUT_COLUMNS
+                && outputs.stream()
+                    .map(stack -> List.of(stack.relx, stack.rely))
+                    .distinct()
+                    .count() == count,
+            "NEI positions all " + count + " Deep Dark outputs in distinct cells of a 5 by 5 grid");
+    }
+
+    private void screenshot(Minecraft mc, String name) {
+        ScreenShotHelper.saveScreenshot(new File("."), name, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        require(Files.isRegularFile(Path.of("screenshots", name)), "captured " + name);
     }
 
     private void prepare(EntityPlayerMP player) {
@@ -393,6 +491,7 @@ public final class FragmentDimensionHatchChecks {
             .filter(recipe -> recipe.mInputs[DRILL_INPUT_INDEX].isItemEqual(drill))
             .toList();
         require(!steelFluidRecipes.isEmpty(), "the Overworld has steel drill recipes");
+        verifyRegisteredRecipes();
         var backend = GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getBackend();
         report.append("Indexed recipes: Overworld ")
             .append(
@@ -424,7 +523,7 @@ public final class FragmentDimensionHatchChecks {
                 .getItemDamage());
         require(collector.checkStructure(true, controller), "the original input bus layout still forms");
         GTRecipe recipe = normalRecipes(overworld).stream()
-            .filter(candidate -> candidate.mInputs.length == 2 && candidate.mDuration >= 100)
+            .filter(candidate -> candidate.mInputs.length == 3 && candidate.mDuration >= 100)
             .findFirst()
             .orElseThrow();
         var inputBus = (MTEHatchInputBus) ordinaryInput.getMetaTileEntity();
@@ -433,24 +532,78 @@ public final class FragmentDimensionHatchChecks {
             .findFirst()
             .orElseThrow();
         ordinaryInput.setInventorySlotContents(0, overworld.copy());
+        ordinaryInput.setInventorySlotContents(1, woodenPickaxe());
         ordinaryInput.setInventorySlotContents(inputBus.getCircuitSlot(), GTUtility.copyAmount(1, circuit));
         controller.enableWorking();
         stage++;
         trialTime = 0;
     }
 
-    private void setTrial(ItemStack marker, ItemStack head) {
-        setTrial(marker, null, head);
+    private void prepareSmallCollector(World world, int x, int y, int z) {
+        var tile = place(world, new int[] { x, y - Y, z }, GTNRMachineID.FragmentWorldCollector.id);
+        tile.disableWorking();
+        smallCollector = (FragmentWorldCollector) tile.getMetaTileEntity();
+        require(
+            smallCollector.mInputSlotCount == 3 && smallCollector.mOutputItems.length == MAX_OUTPUTS,
+            "the singleblock collector exposes three input and " + MAX_OUTPUTS + " output slots");
+
+        var firstOutput = new ItemStack(Blocks.stone, 7);
+        var lastOutput = new ItemStack(Blocks.gravel, 18);
+        var pendingOutput = new ItemStack(Blocks.sand, 12);
+        tile.setInventorySlotContents(7, firstOutput);
+        tile.setInventorySlotContents(18, lastOutput);
+        smallCollector.mOutputItems[11] = pendingOutput;
+        var legacy = new NBTTagCompound();
+        tile.writeToNBT(legacy);
+        legacy.removeTag("FragmentCollectorExpandedSlots");
+        tile.readFromNBT(legacy);
+        smallCollector = (FragmentWorldCollector) tile.getMetaTileEntity();
+        require(
+            tile.getStackInSlot(7) == null && ItemStack.areItemStacksEqual(tile.getStackInSlot(8), firstOutput)
+                && ItemStack.areItemStacksEqual(tile.getStackInSlot(19), lastOutput)
+                && ItemStack.areItemStacksEqual(smallCollector.mOutputItems[11], pendingOutput),
+            "the legacy output inventory shifts once and preserves pending outputs");
+        var migrated = new NBTTagCompound();
+        tile.writeToNBT(migrated);
+        tile.readFromNBT(migrated);
+        smallCollector = (FragmentWorldCollector) tile.getMetaTileEntity();
+        require(
+            ItemStack.areItemStacksEqual(tile.getStackInSlot(8), firstOutput)
+                && ItemStack.areItemStacksEqual(tile.getStackInSlot(19), lastOutput),
+            "saving and reloading the migrated output inventory keeps its slots");
+        tile.setInventorySlotContents(8, null);
+        tile.setInventorySlotContents(19, null);
+        smallCollector.mOutputItems[11] = null;
+
+        var recipe = normalRecipes(overworld).get(0);
+        var circuit = Arrays.stream(recipe.mInputs)
+            .filter(GTUtility::isAnyIntegratedCircuit)
+            .findFirst()
+            .orElseThrow();
+        int firstInput = smallCollector.getInputSlot();
+        tile.setInventorySlotContents(firstInput, overworld.copy());
+        tile.setInventorySlotContents(smallCollector.getCircuitSlot(), GTUtility.copyAmount(1, circuit));
+        require(smallCollector.checkRecipe() == 0, "the singleblock collector cannot start without a catalyst");
+        var pickaxe = woodenPickaxe();
+        tile.setInventorySlotContents(firstInput + 2, pickaxe.copy());
+        require(
+            smallCollector.checkRecipe() == 2
+                && ItemStack.areItemStacksEqual(tile.getStackInSlot(firstInput + 2), pickaxe),
+            "the singleblock collector starts with the wooden pickaxe in the new input slot and retains it");
     }
 
-    private void setTrial(ItemStack marker, ItemStack secondMarker, ItemStack head) {
+    private void setTrial(ItemStack marker, ItemStack tool) {
+        setTrial(marker, null, tool);
+    }
+
+    private void setTrial(ItemStack marker, ItemStack secondMarker, ItemStack tool) {
         controller.disableWorking();
         // Discard jobs from the previous trial so only new recipe starts are observed.
         collector.loadNBTData((NBTTagCompound) idleCollector.copy());
         setMarker(hatch, marker);
         setMarker(secondHatch, secondMarker);
         if (secondMarker != null) collector.setVoidingMode(VoidingMode.VOID_ALL);
-        input.setInventorySlotContents(0, head == null ? null : head.copy());
+        input.setInventorySlotContents(0, tool == null ? null : tool.copy());
         controller.enableWorking();
         stage++;
         trialTime = 0;
@@ -543,10 +696,64 @@ public final class FragmentDimensionHatchChecks {
             .toList();
     }
 
+    private void verifyRegisteredRecipes() {
+        var barnardDirt = ModsItemlist.BarnardaCDirt.get(1);
+        require(barnardDirt != null, "Barnard C dirt is available in the test instance");
+        require(recipes(barnardDirt).isEmpty(), "no collector recipe takes Barnard C dirt");
+        require(
+            !recipes(ModsItemlist.DimensionBarnardC.get(1)).isEmpty(),
+            "the Barnard C marker still selects recipes");
+
+        var deepDark = recipes(ModsItemlist.DimensionDeepDark.get(1));
+        var expectedDrops = VoidMinerUtility.dropMapsByDimName.get(DimNames.DEEPDARK)
+            .getInternalMap()
+            .entrySet()
+            .stream()
+            .filter(entry -> entry.getValue() > 0)
+            .map(Map.Entry::getKey)
+            .collect(Collectors.toSet());
+        var registeredDrops = deepDark.stream()
+            .flatMap(recipe -> Arrays.stream(recipe.mOutputs))
+            .map(GTUtility.ItemId::createNoCopy)
+            .toList();
+        require(
+            registeredDrops.size() == expectedDrops.size() && Set.copyOf(registeredDrops)
+                .equals(expectedDrops),
+            "the Deep Dark recipes preserve all " + expectedDrops.size() + " registered positive-weight drops");
+        int lowestCircuitCount = (expectedDrops.size() + MAX_OUTPUTS - 1) / MAX_OUTPUTS;
+        require(
+            deepDark.size() <= Math.max(9, lowestCircuitCount),
+            "Deep Dark uses " + deepDark.size() + " circuits for " + expectedDrops.size() + " outputs");
+        require(
+            !deepDark.isEmpty() && deepDark.stream()
+                .allMatch(recipe -> recipe.mInputs.length == 3 && hasReusablePickaxe(recipe)),
+            "Deep Dark recipes use only the marker, circuit and wooden pickaxe");
+        long circuits = deepDark.stream()
+            .flatMap(recipe -> Arrays.stream(recipe.mInputs))
+            .filter(GTUtility::isAnyIntegratedCircuit)
+            .mapToInt(ItemStack::getItemDamage)
+            .distinct()
+            .count();
+        require(circuits == deepDark.size(), "one numbered circuit uniquely selects each Deep Dark recipe");
+        require(
+            deepDark.stream()
+                .allMatch(recipe -> recipe.mOutputs.length <= MAX_OUTPUTS),
+            "Deep Dark drop groups fit in " + MAX_OUTPUTS + " outputs per recipe");
+    }
+
     private static List<GTRecipe> normalRecipes(ItemStack marker) {
         return recipes(marker).stream()
-            .filter(recipe -> recipe.mFluidOutputs.length == 0)
+            .filter(recipe -> recipe.mFluidOutputs.length == 0 && hasReusablePickaxe(recipe))
             .toList();
+    }
+
+    private static boolean hasReusablePickaxe(GTRecipe recipe) {
+        return Arrays.stream(recipe.mInputs)
+            .anyMatch(stack -> stack != null && stack.getItem() == Items.wooden_pickaxe && stack.stackSize == 0);
+    }
+
+    private static ItemStack woodenPickaxe() {
+        return new ItemStack(Items.wooden_pickaxe, 1, PICKAXE_DAMAGE).setStackDisplayName("Test Pickaxe");
     }
 
     private static List<Integer> matchingCircuits(List<RecipeThreadTask> tasks, List<GTRecipe> candidates) {

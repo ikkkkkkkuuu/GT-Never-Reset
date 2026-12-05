@@ -1308,6 +1308,7 @@ gtnr.waila.gtnr.crystal_resonator.generating=正在发电
 gtnr.waila.gtnr.crystal_resonator.idle=未在发电
 gtnr.tooltip.fragment_world_collector.resources=使用维度展示方块和电路选择采集资源
 gtnr.tooltip.fragment_world_collector.dimension=不消耗维度方块，可在任意维度运行
+gtnr.tooltip.fragment_world_collector.pickaxe=矿石和其他物品采集需要木镐，木镐不会消耗
 gtnr.tooltip.fragment_world_collector.drill=流体采集需要钻头，钻头有概率消耗
 gtnr.tooltip.fragment_world_collector.power=耗电 8 EU/t，耗时取决于所选配方
 gtnr.machine.modern_fluids.description=GTM 风格单方块机器，具有独立的流体槽

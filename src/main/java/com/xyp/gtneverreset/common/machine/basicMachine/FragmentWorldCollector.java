@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.machine.basicMachine;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -11,6 +12,7 @@ import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.xyp.gtneverreset.common.gui.modularui.singleblock.FragmentWorldCollectorGui;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.utils.enums.BlockIcons;
 
 import gregtech.api.enums.Textures;
@@ -25,12 +27,16 @@ import gregtech.api.util.GTRecipe;
 
 public final class FragmentWorldCollector extends MTEBasicMachine {
 
+    private static final int INPUT_SLOTS = 3;
+    private static final int LEGACY_OUTPUT_SLOTS = 12;
+    private static final String EXPANDED_SLOTS_TAG = "FragmentCollectorExpandedSlots";
+
     public FragmentWorldCollector(int id, String name, String localizedName) {
-        super(id, name, localizedName, 0, 1, description(), 2, 12);
+        super(id, name, localizedName, 0, 1, description(), INPUT_SLOTS, FragmentWorldCollectorRecipes.MAX_ITEM_OUTPUTS);
     }
 
     private FragmentWorldCollector(String name, String[] description, ITexture[][][] textures) {
-        super(name, 0, 1, description, textures, 2, 12);
+        super(name, 0, 1, description, textures, INPUT_SLOTS, FragmentWorldCollectorRecipes.MAX_ITEM_OUTPUTS);
     }
 
     @Override
@@ -73,6 +79,23 @@ public final class FragmentWorldCollector extends MTEBasicMachine {
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {
         return new FragmentWorldCollectorGui(this, getUIProperties()).build(data, syncManager, settings);
+    }
+
+    @Override
+    public void saveNBTData(NBTTagCompound tag) {
+        super.saveNBTData(tag);
+        tag.setBoolean(EXPANDED_SLOTS_TAG, true);
+    }
+
+    @Override
+    public void loadNBTData(NBTTagCompound tag) {
+        super.loadNBTData(tag);
+        if (!tag.getBoolean(EXPANDED_SLOTS_TAG)) {
+            // GT loads the inventory before this callback. The extra input shifts the output slots by one.
+            int oldOutputSlot = getOutputSlot() - 1;
+            System.arraycopy(mInventory, oldOutputSlot, mInventory, getOutputSlot(), LEGACY_OUTPUT_SLOTS);
+            mInventory[oldOutputSlot] = null;
+        }
     }
 
     @Override
@@ -137,6 +160,10 @@ public final class FragmentWorldCollector extends MTEBasicMachine {
             // # The dimension block is not consumed; works in any dimension
             // # zh_CN 不消耗维度方块，可在任意维度运行
             StatCollector.translateToLocal("gtnr.tooltip.fragment_world_collector.dimension"),
+            // #tr gtnr.tooltip.fragment_world_collector.pickaxe
+            // # Ore and resource collection requires a reusable wooden pickaxe
+            // # zh_CN 矿石和其他物品采集需要木镐，木镐不会消耗
+            StatCollector.translateToLocal("gtnr.tooltip.fragment_world_collector.pickaxe"),
             // #tr gtnr.tooltip.fragment_world_collector.drill
             // # Fluid collection requires a drill head with a chance of consumption
             // # zh_CN 流体采集需要钻头，钻头有概率消耗

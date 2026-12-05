@@ -10,6 +10,7 @@ import com.xyp.gtneverreset.common.gui.recipe.FragmentWorldCollectionFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.PlatinumGateRecipeFrontend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.WoodChemicalPlantBackend;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
@@ -154,16 +155,16 @@ public final class GTNRRecipeMaps {
         // # Fragment World Collection
         // # zh_CN 碎片世界采集
         .of("recipe.gtneverreset.fragment_world_collection", FragmentWorldCollectionBackend::new)
-        .maxIO(3, 12, 1, 1)
+        .maxIO(4, FragmentWorldCollectorRecipes.MAX_ITEM_OUTPUTS, 1, 1)
         .minInputs(1, 0)
         .progressBar(GTUITextures.PROGRESSBAR_MACERATE)
-        .progressBarPos(62, 35)
-        .logoPos(62, 80)
-        .neiRecipeBackgroundSize(170, 108)
+        .progressBarPos(56, 35)
+        .logoPos(56, 80)
+        .neiRecipeBackgroundSize(170, 126)
         .frontend(FragmentWorldCollectionFrontend::new)
         .neiHandlerInfo(
             builder -> builder.setDisplayStack(GTNRItemList.FragmentWorldCollector.get(1))
-                .setHeight(160)
+                .setHeight(178)
                 .setMaxRecipesPerPage(1))
         .build();
 

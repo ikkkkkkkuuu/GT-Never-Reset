@@ -3,8 +3,8 @@ package com.xyp.gtneverreset.common.gui.recipe;
 import static com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes.DRILL_CONSUMPTION_CHANCE;
 import static com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes.DRILL_CONSUMPTION_SCALE;
 import static com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes.DRILL_INPUT_INDEX;
+import static gregtech.common.gui.modularui.UIHelper.getGridPositions;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -28,16 +28,12 @@ public final class FragmentWorldCollectionFrontend extends RecipeMapFrontend {
 
     @Override
     public List<Pos2d> getItemInputPositions(int count) {
-        List<Pos2d> positions = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) positions.add(new Pos2d(8 + i % 2 * 18, 26 + i / 2 * 18));
-        return positions;
+        return getGridPositions(count, 8, 26, 2);
     }
 
     @Override
     public List<Pos2d> getItemOutputPositions(int count) {
-        List<Pos2d> positions = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) positions.add(new Pos2d(106 + i % 3 * 18, 8 + i / 3 * 18));
-        return positions;
+        return getGridPositions(count, 78, 8, 5);
     }
 
     @Override
@@ -47,7 +43,7 @@ public final class FragmentWorldCollectionFrontend extends RecipeMapFrontend {
 
     @Override
     public List<Pos2d> getFluidOutputPositions(int count) {
-        return count == 0 ? Collections.emptyList() : Collections.singletonList(new Pos2d(124, 86));
+        return count == 0 ? Collections.emptyList() : Collections.singletonList(new Pos2d(114, 104));
     }
 
     @Override

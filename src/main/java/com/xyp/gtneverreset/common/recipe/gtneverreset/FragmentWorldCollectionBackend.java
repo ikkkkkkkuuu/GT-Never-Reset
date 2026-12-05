@@ -13,6 +13,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntUnaryOperator;
 
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
@@ -80,7 +81,7 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
                 inputs.add(GTUtility.copyAmount(1, required));
             } else {
                 for (ItemStack supplied : available) {
-                    if (supplied.stackSize > 0 && GTUtility.areStacksEqual(supplied, required)) inputs.add(supplied);
+                    if (supplied.stackSize > 0 && matchesInput(supplied, required)) inputs.add(supplied);
                 }
             }
         }
@@ -125,12 +126,12 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
     protected boolean filterFindRecipe(GTRecipe recipe, ItemStack[] items, FluidStack[] fluids, ItemStack specialSlot,
         boolean dontCheckStackSizes) {
         if (!super.filterFindRecipe(recipe, items, fluids, specialSlot, dontCheckStackSizes)) return false;
-        // A drill must select fluid collection even when an ore recipe uses the same circuit.
+        // A drill and a pickaxe select different recipes even when the circuit is shared.
         for (ItemStack supplied : items) {
             if (supplied == null) continue;
             boolean matched = false;
             for (ItemStack required : recipe.mInputs) {
-                if (GTUtility.areStacksEqual(supplied, required)) {
+                if (matchesInput(supplied, required)) {
                     matched = true;
                     break;
                 }
@@ -172,6 +173,10 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
     private static boolean isAutomaticSelector(ItemStack stack) {
         return stack.stackSize == 0 && (GTUtility.isAnyIntegratedCircuit(stack)
             || stack.getItem() == Item.getItemFromBlock(Blocks.stained_glass));
+    }
+
+    private static boolean matchesInput(ItemStack supplied, ItemStack required) {
+        return GTUtility.areStacksEqual(supplied, required, required != null && required.getItem() == Items.wooden_pickaxe);
     }
 
     private record DimensionRecipeIndex(Map<GTUtility.ItemId, List<GTRecipe>> recipes,
