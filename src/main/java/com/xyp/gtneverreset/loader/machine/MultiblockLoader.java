@@ -25,6 +25,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantControll
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
+import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -137,6 +138,20 @@ public final class MultiblockLoader {
                 GTNRMachineID.LifeGenerator.id,
                 "gtneverreset.life_generator",
                 StatCollector.translateToLocal("gtnr.machine.life_generator.name")));
+        if (SunwellController.isAvailable()) {
+            GTUtility.addTexturePage((byte) (SunwellController.CASING_TEXTURE_ID >> 7));
+            Textures.BlockIcons
+                .setCasingTextureForId(SunwellController.CASING_TEXTURE_ID, SunwellController.createCasingTexture());
+            // #tr gtnr.machine.sunwell.name
+            // # Sunwell
+            // # zh_CN 太阳之井
+            register(
+                GTNRItemList.Sunwell,
+                new SunwellController(
+                    GTNRMachineID.Sunwell.id,
+                    "gtneverreset.sunwell",
+                    StatCollector.translateToLocal("gtnr.machine.sunwell.name")));
+        }
         // #tr gtnr.machine.platinum_processing_plant.name
         // # Platinum Gate
         // # zh_CN 铂德之门

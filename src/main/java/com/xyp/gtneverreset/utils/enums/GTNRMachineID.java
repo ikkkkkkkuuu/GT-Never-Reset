@@ -41,7 +41,8 @@ public enum GTNRMachineID {
     WoodChemicalPlant(29435),
     CrossRecipeElementReplicator(29436),
     LifeGenerator(29437),
-    // 预留：29438–29499（62 个）。
+    Sunwell(29438),
+    // 预留：29439–29499（61 个）。
     // endregion
 
     // region 舱室

@@ -47,6 +47,9 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         if (loadedMods.contains(ModList.ModIds.BLOOD_MAGIC)) {
             mixins.add("bloodmagic.MixinPackagedBloodAltar");
         }
+        if (loadedMods.contains(ModList.ModIds.THAUMCRAFT) && loadedMods.contains(ModList.Botania.ID)) {
+            mixins.add("thaumcraft.SunwellArcaneWorkbenchMixin");
+        }
         if (loadedMods.contains(ModList.ModIds.THAUMCRAFT)
             && loadedMods.contains(ModList.ModIds.APPLIED_ENERGISTICS_2)) {
             mixins.add("thaumcraft.MixinPackagedEssentiaHandler");
