@@ -43,8 +43,10 @@ import gregtech.api.recipe.RecipeMaps;
 import gregtech.common.render.IIconTexture;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.common.Thaumcraft;
+import thaumcraft.common.config.ConfigBlocks;
 import thaumcraft.common.config.ConfigItems;
 import thaumcraft.common.items.wands.ItemWandCasting;
+import thaumcraft.common.tiles.TileArcaneWorkbench;
 import vazkii.botania.common.block.ModBlocks;
 import vazkii.botania.common.block.tile.mana.TilePool;
 
@@ -61,6 +63,8 @@ public final class SunwellChecks {
     private static final int PYLON_Z = Z + 9;
     private static final int SAMPLE_TICKS = 60;
     private static final int REQUIRED_WATER = 25_000;
+    private static final int ARCANE_WORKBENCH_META = 15;
+    private static final int WORKBENCH_WAND_SLOT = 10;
     private static final String SCREENSHOT = "sunwell.png";
 
     private final StringBuilder report = new StringBuilder();
@@ -70,6 +74,8 @@ public final class SunwellChecks {
     private TilePool nearPool;
     private TilePool farPool;
     private TilePool outsidePool;
+    private TileArcaneWorkbench nearWorkbench;
+    private TileArcaneWorkbench outsideWorkbench;
     private ItemStack wand;
     private ItemStack sceptre;
     private ItemStack backpackWand;
@@ -119,6 +125,9 @@ public final class SunwellChecks {
                     require(well.checkStructure(true, tile), "The built Sunwell forms with one real fluid hatch");
                     require(!tile.isActive() && well.getWaterStored() == 0, "A dry Sunwell does not turn on");
                     require(readVis(wand) == 0 && nearPool.getCurrentMana() == 0, "A dry Sunwell gives no Vis or Mana");
+                    require(
+                        readWorkbenchVis(nearWorkbench) == 0 && readWorkbenchVis(outsideWorkbench) == 0,
+                        "Both native Arcane Workbenches begin with an empty wand in slot 10");
                     fillWater(10_000);
                 }
                 case 1 -> {
@@ -167,6 +176,12 @@ public final class SunwellChecks {
                     require(
                         outsidePool.getCurrentMana() == 0,
                         "An independently loaded pool outside the field gains no Mana");
+                    require(
+                        readWorkbenchVis(nearWorkbench) > 0,
+                        "A wand inserted in a nearby native Arcane Workbench gains all six primal Vis");
+                    require(
+                        readWorkbenchVis(outsideWorkbench) == 0,
+                        "A wand in an independently loaded native Arcane Workbench outside the field gains no Vis");
                     require(
                         well.getWaterStored() == REQUIRED_WATER,
                         "An active Sunwell keeps the initial 25,000 L of water");
@@ -342,6 +357,8 @@ public final class SunwellChecks {
         nearPool = placePool(world, X + 7);
         farPool = placePool(world, X + FAR_DISTANCE);
         outsidePool = placePool(world, X + OUTSIDE_DISTANCE);
+        nearWorkbench = placeWorkbench(world, X - 7);
+        outsideWorkbench = placeWorkbench(world, X + OUTSIDE_DISTANCE);
         wand = newWand(false);
         sceptre = newWand(true);
         backpackWand = newWand(false);
@@ -390,6 +407,17 @@ public final class SunwellChecks {
         return (TilePool) world.getTileEntity(x, Y, Z + 5);
     }
 
+    private TileArcaneWorkbench placeWorkbench(World world, int x) {
+        int z = Z + 6;
+        world.setBlock(x, Y - 1, z, Blocks.stone, 0, 3);
+        world.setBlock(x, Y, z, ConfigBlocks.blockTable, ARCANE_WORKBENCH_META, 3);
+        if (!(world.getTileEntity(x, Y, z) instanceof TileArcaneWorkbench workbench)) {
+            throw new AssertionError("The fixture could not place a native Arcane Workbench at x=" + x);
+        }
+        workbench.setInventorySlotContents(WORKBENCH_WAND_SLOT, newWand(false));
+        return workbench;
+    }
+
     private void fillWater(int amount) {
         require(
             hatch.fill(ForgeDirection.NORTH, new FluidStack(FluidRegistry.WATER, amount), true) == amount,
@@ -424,6 +452,14 @@ public final class SunwellChecks {
             if (item.getVis(stack, aspect) != vis) throw new AssertionError("The six primal Vis amounts differ");
         }
         return vis;
+    }
+
+    private int readWorkbenchVis(TileArcaneWorkbench workbench) {
+        ItemStack installed = workbench.getStackInSlot(WORKBENCH_WAND_SLOT);
+        if (installed == null || !(installed.getItem() instanceof ItemWandCasting)) {
+            throw new AssertionError("The native Arcane Workbench lost its installed wand");
+        }
+        return readVis(installed);
     }
 
     private static void prepareWarp(EntityPlayerMP player) {

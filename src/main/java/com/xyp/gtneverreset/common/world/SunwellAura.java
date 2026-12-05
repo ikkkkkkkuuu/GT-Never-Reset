@@ -6,8 +6,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.world.WorldEvent;
@@ -65,10 +67,13 @@ public final class SunwellAura {
             int effects = SunwellThaumcraft.apply(player, strength, INTERVAL_TICKS);
             showPlayerEffects(world, player, effects);
         }
-        SunwellBotania.apply(
-            world,
-            pool -> strengthAt(centers, pool.xCoord + 0.5, pool.yCoord + 0.5, pool.zCoord + 0.5),
-            INTERVAL_TICKS);
+        ToDoubleFunction<TileEntity> tileStrength = tile -> strengthAt(
+            centers,
+            tile.xCoord + 0.5,
+            tile.yCoord + 0.5,
+            tile.zCoord + 0.5);
+        SunwellBotania.apply(world, tileStrength, INTERVAL_TICKS);
+        SunwellThaumcraft.applyWorkbenches(world, tileStrength, INTERVAL_TICKS);
     }
 
     @SubscribeEvent

@@ -1,12 +1,17 @@
 package com.xyp.gtneverreset.compat.thaumcraft;
 
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.ToDoubleFunction;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.WorldServer;
 
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.common.Thaumcraft;
@@ -14,6 +19,7 @@ import thaumcraft.common.items.wands.ItemWandCasting;
 import thaumcraft.common.lib.network.PacketHandler;
 import thaumcraft.common.lib.network.playerdata.PacketSyncWarp;
 import thaumcraft.common.lib.research.PlayerKnowledge;
+import thaumcraft.common.tiles.TileArcaneWorkbench;
 
 public final class SunwellThaumcraft {
 
@@ -23,6 +29,7 @@ public final class SunwellThaumcraft {
 
     private static final int TICKS_PER_SECOND = 20;
     private static final int RAW_VIS_PER_TICK = 4 * 100 / TICKS_PER_SECOND;
+    private static final int WAND_SLOT = 10;
     private static final int NORMAL_WARP_TICKS = 90 * TICKS_PER_SECOND;
     private static final int PERMANENT_WARP_TICKS = 270 * TICKS_PER_SECOND;
     private static final byte PERMANENT_WARP_PACKET = 0;
@@ -32,6 +39,8 @@ public final class SunwellThaumcraft {
     private static final String NORMAL_WARP_PROGRESS = "normalWarp";
     private static final String PERMANENT_WARP_PROGRESS = "permanentWarp";
     private static final List<Aspect> PRIMAL_ASPECTS = Aspect.getPrimalAspects();
+    // Weak keys avoid keeping unloaded worlds or workbenches alive. Values only store fractional raw Vis.
+    private static final Map<WorldServer, Map<TileArcaneWorkbench, Double>> WORKBENCHES = new WeakHashMap<>();
 
     private SunwellThaumcraft() {}
 
@@ -57,24 +66,66 @@ public final class SunwellThaumcraft {
         return result;
     }
 
+    public static void trackWorkbench(WorldServer world, TileArcaneWorkbench workbench) {
+        WORKBENCHES.computeIfAbsent(world, ignored -> new WeakHashMap<>())
+            .putIfAbsent(workbench, 0.0D);
+    }
+
+    public static void applyWorkbenches(WorldServer world, ToDoubleFunction<TileEntity> strengthAt, int elapsedTicks) {
+        Map<TileArcaneWorkbench, Double> workbenches = WORKBENCHES.get(world);
+        if (workbenches == null || elapsedTicks <= 0) return;
+
+        for (var entry : workbenches.entrySet()) {
+            TileArcaneWorkbench workbench = entry.getKey();
+            if (workbench == null || workbench.isInvalid()) continue;
+            ItemStack stack = workbench.getStackInSlot(WAND_SLOT);
+            if (stack == null || !workbench.isItemValidForSlot(WAND_SLOT, stack)) {
+                if (entry.getValue() != 0.0D) entry.setValue(0.0D);
+                continue;
+            }
+
+            double strength = strengthAt.applyAsDouble(workbench);
+            if (!(strength > 0.0D) || !isLoadedWorkbench(world, workbench)) continue;
+
+            double vis = entry.getValue() + Math.min(1.0D, strength) * elapsedTicks * RAW_VIS_PER_TICK;
+            double wholeVis = Math.floor(vis);
+            boolean charged = wholeVis > 0.0D && chargeWand(stack, (int) wholeVis);
+            double remainder = wholeVis == 0.0D || charged ? vis - wholeVis : 0.0D;
+            if (entry.getValue() != remainder) entry.setValue(remainder);
+            if (charged) workbench.setInventorySlotContents(WAND_SLOT, stack);
+        }
+    }
+
+    private static boolean isLoadedWorkbench(WorldServer world, TileArcaneWorkbench workbench) {
+        int x = workbench.xCoord;
+        int z = workbench.zCoord;
+        return world.theChunkProviderServer.chunkExists(x >> 4, z >> 4)
+            && world.getTileEntity(x, workbench.yCoord, z) == workbench;
+    }
+
     private static boolean chargeWands(InventoryPlayer inventory, int amount) {
         if (amount <= 0) return false;
 
         boolean charged = false;
         for (int slot = 0; slot < InventoryPlayer.getHotbarSize(); slot++) {
-            ItemStack stack = inventory.getStackInSlot(slot);
-            if (stack == null || !(stack.getItem() instanceof ItemWandCasting wand)) continue;
-
-            int capacity = wand.getMaxVis(stack);
-            for (Aspect aspect : PRIMAL_ASPECTS) {
-                int stored = wand.getVis(stack, aspect);
-                if (stored >= capacity) continue;
-
-                wand.addRealVis(stack, aspect, Math.min(amount, capacity - stored), true);
-                charged = true;
-            }
+            charged |= chargeWand(inventory.getStackInSlot(slot), amount);
         }
         if (charged) inventory.markDirty();
+        return charged;
+    }
+
+    private static boolean chargeWand(ItemStack stack, int amount) {
+        if (stack == null || !(stack.getItem() instanceof ItemWandCasting wand)) return false;
+
+        boolean charged = false;
+        int capacity = wand.getMaxVis(stack);
+        for (Aspect aspect : PRIMAL_ASPECTS) {
+            int stored = wand.getVis(stack, aspect);
+            if (stored >= capacity) continue;
+
+            int offered = Math.min(amount, capacity - stored);
+            charged |= wand.addRealVis(stack, aspect, offered, true) < offered;
+        }
         return charged;
     }
 
