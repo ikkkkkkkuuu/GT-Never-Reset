@@ -9,6 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +21,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
@@ -74,13 +77,14 @@ public final class FragmentDimensionHatchChecks {
     private static final int Y = 82;
     private static final int STARTUP_TICKS = 140;
     private static final int TRIAL_TICKS = 30;
-    private static final int CLEAR_TRIAL_TICKS = 120;
     private static final int GAS_SUPPLY = 16_000;
     private static final int[] GAS_MULTIPLIERS = { 4, 8, 16, 64 };
     private static final int OUTPUT_COLUMNS = 5;
     private static final int MAX_OUTPUTS = OUTPUT_COLUMNS * OUTPUT_COLUMNS;
+    private static final int LEGACY_OVERWORLD_VEIN_OUTPUTS = 9;
     private static final String SCREENSHOT = "fragment-dimension-hatch.png";
     private static final String NEI_SCREENSHOT = "fragment-deep-dark-nei.png";
+    private static final String GROUPED_NEI_SCREENSHOT = "fragment-overworld-group-nei.png";
     private static final String MACHINE_SCREENSHOT = "fragment-singleblock.png";
 
     private final StringBuilder report = new StringBuilder();
@@ -106,10 +110,12 @@ public final class FragmentDimensionHatchChecks {
     private int normalWearChance;
     private int stage;
     private int trialTime;
+    private int ticksAfterRemovingMarker;
     private int menuTicks;
     private int frames;
     private boolean launched;
     private boolean openedNei;
+    private boolean capturedDeepDark;
     private volatile boolean smallCaptured;
     private volatile boolean ready;
     private volatile boolean finished;
@@ -142,7 +148,7 @@ public final class FragmentDimensionHatchChecks {
             energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
             int observationTicks = switch (stage) {
                 case 0 -> STARTUP_TICKS;
-                case 8 -> CLEAR_TRIAL_TICKS;
+                case 8 -> ticksAfterRemovingMarker;
                 default -> TRIAL_TICKS;
             };
             if (++trialTime < observationTicks) return;
@@ -260,6 +266,10 @@ public final class FragmentDimensionHatchChecks {
                         collector.getRecipeThreadTasks()
                             .containsAll(tasksBeforeClear),
                         "clearing one live hatch leaves its running tasks in progress");
+                    ticksAfterRemovingMarker = TRIAL_TICKS + tasks.stream()
+                        .mapToInt(task -> task.getDuration() - task.getProgress())
+                        .min()
+                        .orElseThrow();
                     stage++;
                     trialTime = 0;
                 }
@@ -364,42 +374,51 @@ public final class FragmentDimensionHatchChecks {
             if (!openedNei) {
                 if (ModularScreen.getCurrent() == null || ModularScreen.getCurrent() == smallScreen) return;
                 screenshot(mc, SCREENSHOT);
-                openDeepDarkRecipe(mc);
+                require(
+                    GuiCraftingRecipe.openRecipeGui(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.unlocalizedName),
+                    "the fragment collector NEI page opens from the dimension hatch");
+                selectLargestOreRecipe(
+                    (GuiCraftingRecipe) mc.currentScreen,
+                    ModsItemlist.DimensionDeepDark.get(1),
+                    "Deep Dark");
                 openedNei = true;
                 frames = 0;
                 return;
             }
-            require(mc.currentScreen instanceof GuiCraftingRecipe, "NEI remains open on the Deep Dark recipe");
-            screenshot(mc, NEI_SCREENSHOT);
+            require(mc.currentScreen instanceof GuiCraftingRecipe, "NEI remains open on the collection recipes");
+            if (!capturedDeepDark) {
+                screenshot(mc, NEI_SCREENSHOT);
+                selectLargestOreRecipe((GuiCraftingRecipe) mc.currentScreen, overworld, "Overworld");
+                capturedDeepDark = true;
+                frames = 0;
+                return;
+            }
+            screenshot(mc, GROUPED_NEI_SCREENSHOT);
             finish(null);
         } catch (Throwable error) {
             finish(error);
         }
     }
 
-    private void openDeepDarkRecipe(Minecraft mc) {
-        require(
-            GuiCraftingRecipe.openRecipeGui(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.unlocalizedName),
-            "the fragment collector NEI page opens from the dimension hatch");
-        var screen = (GuiCraftingRecipe) mc.currentScreen;
+    private void selectLargestOreRecipe(GuiCraftingRecipe screen, ItemStack marker, String dimension) {
         var handler = (GTNEIDefaultHandler) screen.getHandler();
-        var marker = ModsItemlist.DimensionDeepDark.get(1);
-        int count = recipes(marker).stream()
+        int count = normalRecipes(marker).stream()
             .mapToInt(recipe -> recipe.mOutputs.length)
             .max()
             .orElseThrow();
         int index = IntStream.range(0, handler.arecipes.size())
             .filter(i -> {
                 var recipe = (CachedDefaultRecipe) handler.arecipes.get(i);
-                return recipe.mOutputs.size() == count && contains(recipe.mRecipe.mInputs, marker);
+                return recipe.mOutputs.size() == count && recipe.mRecipe.mFluidOutputs.length == 0
+                    && contains(recipe.mRecipe.mInputs, marker);
             })
             .findFirst()
-            .orElseThrow(() -> new AssertionError("NEI has no Deep Dark page with " + count + " outputs"));
+            .orElseThrow(() -> new AssertionError("NEI has no " + dimension + " page with " + count + " outputs"));
         screen.openTargetRecipe(RecipeId.of(handler, index));
         require(
             screen.getRecipeIndices()
                 .contains(index),
-            "NEI selected a " + count + "-output Deep Dark recipe");
+            "NEI selected a " + count + "-output " + dimension + " recipe");
         var outputs = ((CachedDefaultRecipe) handler.arecipes.get(index)).mOutputs;
         require(
             outputs.stream()
@@ -414,7 +433,7 @@ public final class FragmentDimensionHatchChecks {
                     .map(stack -> List.of(stack.relx, stack.rely))
                     .distinct()
                     .count() == count,
-            "NEI positions all " + count + " Deep Dark outputs in distinct cells of a 5 by 5 grid");
+            "NEI positions all " + count + " " + dimension + " outputs in distinct cells of a 5 by 5 grid");
     }
 
     private void screenshot(Minecraft mc, String name) {
@@ -449,7 +468,7 @@ public final class FragmentDimensionHatchChecks {
         output = place(
             world,
             ports('O').get(0),
-            ItemList.Hatch_Output_Bus_HV.get(1)
+            ItemList.Hatch_Output_Bus_LuV.get(1)
                 .getItemDamage());
         var secondDimensionTile = place(world, optionalPortPosition, GTNRMachineID.FragmentDimensionHatch.id);
         secondHatch = (FragmentDimensionHatch) secondDimensionTile.getMetaTileEntity();
@@ -528,7 +547,7 @@ public final class FragmentDimensionHatchChecks {
                 .getItemDamage());
         require(collector.checkStructure(true, controller), "the original input bus layout still forms");
         GTRecipe recipe = normalRecipes(overworld).stream()
-            .filter(candidate -> candidate.mInputs.length == 2 && candidate.mDuration >= 100)
+            .filter(candidate -> candidate.mOutputs.length > LEGACY_OVERWORLD_VEIN_OUTPUTS)
             .findFirst()
             .orElseThrow();
         verifyNobleGasBoosts(ordinaryInput, recipe);
@@ -929,18 +948,37 @@ public final class FragmentDimensionHatchChecks {
 
     private void verifyCircuitRanges() {
         var pool = GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getAllRecipes();
+        Map<GTUtility.ItemId, Set<Integer>> oreCircuits = new HashMap<>();
+        Item glass = Item.getItemFromBlock(Blocks.stained_glass);
         for (var recipe : pool) {
             boolean drilling = recipe.getMetadataOrDefault(DRILL_CONSUMPTION_CHANCE, 0) > 0;
+            require(recipe.mOutputs.length <= MAX_OUTPUTS, "every recipe fits the native output slots", false);
             for (var stack : recipe.mInputs) {
-                if (stack == null || !GTUtility.isAnyIntegratedCircuit(stack)) continue;
+                if (stack == null) continue;
+                require(stack.getItem() != glass, "no collection recipe uses colored glass", false);
+                if (!GTUtility.isAnyIntegratedCircuit(stack)) continue;
                 int mode = stack.getItemDamage();
                 require(
                     drilling ? mode >= 15 && mode <= 24 : mode >= 0 && mode <= 14,
                     "circuit " + mode + (drilling ? " is assigned to drilling" : " is assigned to collection"),
                     false);
+                if (!drilling) {
+                    var marker = GTUtility.ItemId.createNoCopy(recipe.mInputs[0]);
+                    require(
+                        oreCircuits.computeIfAbsent(marker, ignored -> new HashSet<>())
+                            .add(mode),
+                        "the dimension marker and circuit " + mode + " select a unique collection recipe",
+                        false);
+                }
             }
         }
-        report.append("Collection uses circuits 0–14; drilling uses circuits 15–24\n");
+        report.append("Collection uses circuits 0–14 across ")
+            .append(oreCircuits.size())
+            .append(" dimensions without colored glass; drilling uses circuits 15–24\n");
+        require(
+            normalRecipes(overworld).stream()
+                .anyMatch(recipe -> recipe.mOutputs.length > LEGACY_OVERWORLD_VEIN_OUTPUTS),
+            "the Overworld exposes a grouped vein recipe in the test instance");
     }
 
     private static ItemStack recipeCircuit(GTRecipe recipe) {

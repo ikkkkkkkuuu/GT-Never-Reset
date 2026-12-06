@@ -1,5 +1,6 @@
-Install multiple Fragment Dimension Hatches with one dimension marker in each to collect from several dimensions at once. The collector takes turns starting recipes from each dimension and supplies page markers automatically.
-Programmed circuit settings 0–{var:lastOreCircuit} select ore and item collection. Settings starting at {var:firstFluidCircuit} select drill-based fluid collection.
+Install multiple Fragment Dimension Hatches with one dimension marker in each to collect from several dimensions at once. The collector takes turns starting recipes from each dimension.
+Programmed circuit settings 1–{var:lastOreCircuit} select ore groups. Setting 0 selects special recipes. Settings starting at {var:firstFluidCircuit} select drill-based fluid collection.
+An ore group can contain several veins from the same dimension. Its recipe duration is the sum of their individual durations.
 Set or insert programmed circuits in an input bus to filter the recipes available to the dimension hatches. Without programmed circuits, the collector selects recipes automatically and switches to fluid collection when a compatible drill head is available.
 Fluid collection uses the compatible drill with the lowest wear rate.
 Supply noble gas through a fluid input hatch to boost ore and drilled fluid yields.

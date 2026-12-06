@@ -12,8 +12,6 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntUnaryOperator;
 
-import net.minecraft.init.Blocks;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
@@ -91,7 +89,7 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
         for (int index = 1; index < recipe.mInputs.length; index++) {
             ItemStack required = recipe.mInputs[index];
             if (required == null) continue;
-            if (isAutomaticSelector(required)) {
+            if (required.stackSize == 0 && GTUtility.isAnyIntegratedCircuit(required)) {
                 inputs.add(GTUtility.copyAmount(1, required));
             } else {
                 for (ItemStack supplied : available) {
@@ -140,7 +138,7 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
     protected boolean filterFindRecipe(GTRecipe recipe, ItemStack[] items, FluidStack[] fluids, ItemStack specialSlot,
         boolean dontCheckStackSizes) {
         if (!super.filterFindRecipe(recipe, items, fluids, specialSlot, dontCheckStackSizes)) return false;
-        // Reject extra selectors such as a drill or stained glass from another recipe.
+        // Extra inputs must belong to the selected recipe.
         for (ItemStack supplied : items) {
             if (supplied == null) continue;
             boolean matched = false;
@@ -182,11 +180,6 @@ public final class FragmentWorldCollectionBackend extends RecipeMapBackend {
         recipesByDimension.replaceAll((dimension, recipes) -> List.copyOf(recipes));
         dimensionRecipeIndex = new DimensionRecipeIndex(recipesByDimension, drillWear);
         return dimensionRecipeIndex;
-    }
-
-    private static boolean isAutomaticSelector(ItemStack stack) {
-        return stack.stackSize == 0 && (GTUtility.isAnyIntegratedCircuit(stack)
-            || stack.getItem() == Item.getItemFromBlock(Blocks.stained_glass));
     }
 
     private record DimensionRecipeIndex(Map<GTUtility.ItemId, List<GTRecipe>> recipes,
