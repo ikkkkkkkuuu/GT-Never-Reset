@@ -198,6 +198,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 mixins.add("gregtech.BasicMachineStockIOMixin");
                 mixins.add("gregtech.BasicGeneratorStockIOMixin");
                 mixins.add("appliedenergistics2.MTEHatchCraftingInputMEMixin");
+                mixins.add("gregtech.PatternAssemblyDispatchMixin");
             }
         }
         if (!FMLLaunchHandler.side()

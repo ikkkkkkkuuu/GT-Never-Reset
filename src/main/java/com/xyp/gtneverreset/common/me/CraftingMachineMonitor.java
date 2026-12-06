@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.me;
 
 import java.lang.ref.WeakReference;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -217,40 +218,68 @@ public final class CraftingMachineMonitor {
     }
 
     private static Target snapshot(Route route, IAEStack<?> stack) {
-        if (!(route.machine instanceof IGregTechTileEntity gt)) return route.snapshot(0, 0, 0, "", false);
+        if (!(route.machine instanceof IGregTechTileEntity gt))
+            return route.snapshot(null, 0, 0, 0, BigInteger.ZERO, 0, 0, false);
+
         IMetaTileEntity machine = gt.getMetaTileEntity();
         if (machine instanceof GTNRMultiBlockBase<?>gtnr) {
-            RecipeThreadTask next = null;
-            long parallel = 0;
-            int usableThreads = gtnr.getTotalRecipeThreads();
-            for (RecipeThreadTask task : gtnr.getRecipeThreadTasks()) {
-                if (task.isFinished() || task.getThread() >= usableThreads || !hasOutput(task, stack)) continue;
-                parallel += task.getParallels();
-                if (next == null || task.getDuration() - task.getProgress() < next.getDuration() - next.getProgress()) {
-                    next = task;
-                }
-            }
-            if (next != null) {
-                return route.snapshot(next.getProgress(), next.getDuration(), parallel, shutdown(gt), gt.isActive());
-            }
+            Target snapshot = snapshotThreaded(route, gt, gtnr, stack);
+            if (snapshot != null) return snapshot;
         }
 
         int duration = gt.getMaxProgress();
-        if (duration > 0 && hasOutput(machine, stack)) {
-            long parallel = 0;
-            if (machine instanceof MultiblockProcessingAccessor accessor) {
-                var logic = accessor.gtnr$getProcessingLogic();
-                if (logic != null) parallel = logic.getCurrentParallels();
+        if (duration > 0) {
+            BigInteger amount = outputAmount(machine, stack);
+            if (amount.signum() > 0) {
+                long parallel = 0;
+                if (machine instanceof MultiblockProcessingAccessor accessor) {
+                    var logic = accessor.gtnr$getProcessingLogic();
+                    if (logic != null) parallel = logic.getCurrentParallels();
+                }
+                int progress = Math.max(0, Math.min(gt.getProgress(), duration));
+                return route.snapshot(gt, progress, duration, parallel, amount, parallel, 0, false);
             }
-            return route.snapshot(
-                Math.max(0, Math.min(gt.getProgress(), duration)),
-                duration,
-                parallel,
-                shutdown(gt),
-                gt.isActive());
         }
 
-        return route.snapshot(0, 0, 0, gt.isActive() ? "" : shutdown(gt), false);
+        return route.snapshot(gt, 0, 0, 0, BigInteger.ZERO, 0, 0, false);
+    }
+
+    private static Target snapshotThreaded(Route route, IGregTechTileEntity gt, GTNRMultiBlockBase<?> machine,
+        IAEStack<?> stack) {
+        RecipeThreadTask next = null;
+        long parallel = 0;
+        int matchingThreads = 0;
+        boolean waitingForOutput = false;
+        int usableThreads = machine.getTotalRecipeThreads();
+        for (RecipeThreadTask task : machine.getRecipeThreadTasks()) {
+            if (task.isFinished()) {
+                if (!waitingForOutput) waitingForOutput = hasOutput(task, stack);
+                continue;
+            }
+            if (task.getThread() >= usableThreads || !hasOutput(task, stack)) continue;
+            parallel += task.getParallels();
+            matchingThreads++;
+            if (next == null || task.getDuration() - task.getProgress() < next.getDuration() - next.getProgress()) {
+                next = task;
+            }
+        }
+
+        if (next == null) {
+            return waitingForOutput ? route.snapshot(gt, 0, 0, 0, BigInteger.ZERO, 0, 0, true) : null;
+        }
+
+        var outputs = next.getOutputs();
+        BigInteger amount = stack instanceof IAEItemStack item ? outputs.getItemAmount(item.getItemStack())
+            : outputs.getFluidAmount(((IAEFluidStack) stack).getFluidStack());
+        return route.snapshot(
+            gt,
+            next.getProgress(),
+            next.getDuration(),
+            parallel,
+            amount,
+            next.getParallels(),
+            matchingThreads,
+            waitingForOutput);
     }
 
     private static boolean hasOutput(RecipeThreadTask task, IAEStack<?> stack) {
@@ -261,29 +290,35 @@ public final class CraftingMachineMonitor {
         return false;
     }
 
-    private static boolean hasOutput(IMetaTileEntity machine, IAEStack<?> stack) {
+    private static BigInteger outputAmount(IMetaTileEntity machine, IAEStack<?> stack) {
         if (machine instanceof MTEMultiBlockBase multi) {
-            return stack instanceof IAEItemStack item && contains(multi.mOutputItems, item)
-                || stack instanceof IAEFluidStack fluid && contains(multi.mOutputFluids, fluid);
+            if (stack instanceof IAEItemStack item) return BigInteger.valueOf(sumItems(multi.mOutputItems, item));
+            if (stack instanceof IAEFluidStack fluid) return BigInteger.valueOf(sumFluids(multi.mOutputFluids, fluid));
         }
         if (machine instanceof MTEBasicMachine basic) {
-            return stack instanceof IAEItemStack item && contains(basic.mOutputItems, item)
-                || stack instanceof IAEFluidStack fluid && basic.mOutputFluid != null
-                    && fluid.equals(basic.mOutputFluid);
+            if (stack instanceof IAEItemStack item) return BigInteger.valueOf(sumItems(basic.mOutputItems, item));
+            if (stack instanceof IAEFluidStack fluid && basic.mOutputFluid != null && fluid.equals(basic.mOutputFluid))
+                return BigInteger.valueOf(Math.max(0, basic.mOutputFluid.amount));
         }
-        return false;
+        return BigInteger.ZERO;
     }
 
-    private static boolean contains(ItemStack[] outputs, IAEItemStack stack) {
-        if (outputs == null) return false;
-        for (ItemStack output : outputs) if (output != null && stack.equals(output)) return true;
-        return false;
+    private static long sumItems(ItemStack[] outputs, IAEItemStack stack) {
+        if (outputs == null) return 0;
+        long amount = 0;
+        for (ItemStack output : outputs) {
+            if (output != null && output.stackSize > 0 && stack.equals(output)) amount += output.stackSize;
+        }
+        return amount;
     }
 
-    private static boolean contains(FluidStack[] outputs, IAEFluidStack stack) {
-        if (outputs == null) return false;
-        for (FluidStack output : outputs) if (output != null && stack.equals(output)) return true;
-        return false;
+    private static long sumFluids(FluidStack[] outputs, IAEFluidStack stack) {
+        if (outputs == null) return 0;
+        long amount = 0;
+        for (FluidStack output : outputs) {
+            if (output != null && output.amount > 0 && stack.equals(output)) amount += output.amount;
+        }
+        return amount;
     }
 
     private static String shutdown(IGregTechTileEntity gt) {
@@ -306,7 +341,15 @@ public final class CraftingMachineMonitor {
     }
 
     public record Target(TileEntity machine, TileEntity provider, ForgeDirection providerSide,
-        ForgeDirection machineSide, int progress, int duration, long parallel, String shutdown, boolean active) {}
+        ForgeDirection machineSide, int progress, int duration, long parallel, String shutdown, boolean active,
+        BigInteger cycleOutput, long cycleParallel, int activeThreads, boolean workDisabled, boolean waitingForOutput) {
+
+        public BigInteger outputPerParallel() {
+            if (cycleParallel <= 0 || cycleOutput.signum() <= 0) return BigInteger.ZERO;
+            BigInteger[] quotientAndRemainder = cycleOutput.divideAndRemainder(BigInteger.valueOf(cycleParallel));
+            return quotientAndRemainder[1].signum() == 0 ? quotientAndRemainder[0] : BigInteger.ZERO;
+        }
+    }
 
     public static final class Dispatch {
 
@@ -323,7 +366,10 @@ public final class CraftingMachineMonitor {
     private record Route(TileEntity provider, ForgeDirection providerSide, TileEntity machine,
         ForgeDirection machineSide) {
 
-        private Target snapshot(int progress, int duration, long parallel, String shutdown, boolean active) {
+        private Target snapshot(IGregTechTileEntity gt, int progress, int duration, long parallel,
+            BigInteger cycleOutput, long cycleParallel, int matchingThreads, boolean waitingForOutput) {
+            boolean workDisabled = gt != null && !gt.isAllowedToWork();
+            boolean active = gt != null && duration > 0 && gt.isActive() && !workDisabled;
             return new Target(
                 machine,
                 provider,
@@ -332,8 +378,13 @@ public final class CraftingMachineMonitor {
                 progress,
                 duration,
                 parallel,
-                shutdown,
-                active);
+                gt == null ? "" : shutdown(gt),
+                active,
+                cycleOutput,
+                cycleParallel,
+                active ? matchingThreads : 0,
+                workDisabled,
+                waitingForOutput);
         }
     }
 

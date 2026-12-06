@@ -28,6 +28,8 @@ import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.xyp.gtneverreset.common.gui.modularui.hatch.CircuitMEPatternBufferGui;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.CircuitSharedSupplies;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.me.LongCircuitBuffer;
 import com.xyp.gtneverreset.common.me.PatternMEOutput;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternCache;
@@ -99,11 +101,15 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
 
     @Override
     public boolean pushPattern(ICraftingPatternDetails details, InventoryCrafting table) {
-        if (!isActive() || !getBaseMetaTileEntity().isAllowedToWork()
-            || !(table instanceof MEInventoryCrafting meTable)) return false;
+        if (!isActive()) return CraftingDispatchDiagnostics.reject(this, Reason.PROVIDER_OFFLINE);
+        if (!getBaseMetaTileEntity().isAllowedToWork())
+            return CraftingDispatchDiagnostics.reject(this, Reason.PROVIDER_DISABLED);
+        if (!(table instanceof MEInventoryCrafting meTable))
+            return CraftingDispatchDiagnostics.reject(this, Reason.UNSUPPORTED_INPUT);
         if (craftingSlotsDirty) rebuildCraftingSlots();
         CircuitRecipe recipe = craftingSlots.get(details);
-        if (recipe == null || !recipe.slot.insert(recipe, meTable)) return false;
+        if (recipe == null) return CraftingDispatchDiagnostics.reject(this, Reason.PATTERN_UNAVAILABLE);
+        if (!recipe.slot.insert(recipe, meTable)) return false;
         inputsChanged = true;
         return true;
     }
@@ -418,8 +424,9 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
 
         private boolean insert(CircuitRecipe recipe, MEInventoryCrafting table) {
             if (!isEmpty() && (activeRecipe == null || !Objects.equals(activeRecipe.details, recipe.details)))
-                return false;
-            if (!buffer.insert(table, recipe.molds)) return false;
+                return CraftingDispatchDiagnostics.reject(parentMTE, Reason.PATTERN_SLOT_OCCUPIED);
+            if (!buffer.insert(table, recipe.molds))
+                return CraftingDispatchDiagnostics.reject(parentMTE, Reason.INPUT_BUFFER_REJECTED);
             activeRecipe = recipe;
             inputsInserted();
             return true;

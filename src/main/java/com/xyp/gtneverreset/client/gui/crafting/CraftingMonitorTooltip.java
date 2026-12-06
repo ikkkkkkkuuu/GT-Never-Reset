@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.client.gui.crafting;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +18,7 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import com.xyp.gtneverreset.api.mixinHelper.CraftingMonitorScreen;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorCellProgressPacket;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorRequestPacket;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorRequestPacket.Action;
@@ -24,10 +26,12 @@ import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.Machine;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.Position;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.Result;
+import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.StatusDetails;
 import com.xyp.gtneverreset.common.packet.NetWorkHandler;
 import com.xyp.gtnrlib.gui.theme.AE2Theme.Variant;
 import com.xyp.gtnrlib.gui.theme.ae2.AE2Look;
 
+import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.util.NamedDimensionalCoord;
 import appeng.client.gui.implementations.GuiCraftingCPU;
@@ -58,6 +62,7 @@ public final class CraftingMonitorTooltip {
     private IAEStack<?> observed;
     private List<Machine> machines = List.of();
     private List<ProgressSample> progressSamples = List.of();
+    private StatusDetails statusDetails;
     private Card card;
     private long nextRefresh;
     private long replyDeadline;
@@ -110,13 +115,16 @@ public final class CraftingMonitorTooltip {
             statusRequest = 0;
             machines = List.of();
             progressSamples = List.of();
+            statusDetails = null;
         }
         if (statusRequest == 0 && now >= nextRefresh) {
-            statusRequest = send(windowId, stack, Action.STATUS, 0);
+            statusRequest = send(windowId, stack, Action.STATUS, CraftingMonitorRequestPacket.STATUS_WITH_DETAILS);
             replyDeadline = now + REPLY_TIMEOUT_MS;
             nextRefresh = now + REFRESH_INTERVAL_MS;
         }
-        if (machines.isEmpty()) return nativeTooltip;
+        if (machines.isEmpty()
+            && (statusDetails == null || statusDetails.jobPercent() < 0 && statusDetails.dispatchReason() == null))
+            return nativeTooltip;
         int titleEnd = nativeTooltip.indexOf('\n');
         String title = titleEnd < 0 ? nativeTooltip : nativeTooltip.substring(0, titleEnd);
         card = Card.create(
@@ -126,6 +134,8 @@ public final class CraftingMonitorTooltip {
             width,
             height,
             font,
+            statusDetails,
+            stack instanceof IAEFluidStack,
             machines,
             progressSamples);
         return card == null ? nativeTooltip : "";
@@ -199,6 +209,7 @@ public final class CraftingMonitorTooltip {
         if (packet.result() == Result.STATUS && packet.requestId() == statusRequest) {
             statusRequest = 0;
             applyMachines(packet.machines(), Minecraft.getSystemTime());
+            statusDetails = packet.details();
             snapshotId = packet.requestId();
             return;
         }
@@ -270,6 +281,7 @@ public final class CraftingMonitorTooltip {
         observed = null;
         machines = List.of();
         progressSamples = List.of();
+        statusDetails = null;
         statusRequest = 0;
         snapshotId = 0;
     }
@@ -300,6 +312,71 @@ public final class CraftingMonitorTooltip {
         return I18n.format("gtnr.gui.crafting_monitor.position", pos.dimension(), pos.x(), pos.y(), pos.z());
     }
 
+    private static String dispatchText(Reason reason) {
+        String key = switch (reason) {
+            // #tr gtnr.gui.crafting_monitor.dispatch.provider_offline
+            // # Provider offline
+            // # zh_CN 供应器离线
+            case PROVIDER_OFFLINE -> "gtnr.gui.crafting_monitor.dispatch.provider_offline";
+            // #tr gtnr.gui.crafting_monitor.dispatch.no_targets
+            // # No processing target connected
+            // # zh_CN 未连接加工目标
+            case NO_TARGETS -> "gtnr.gui.crafting_monitor.dispatch.no_targets";
+            // #tr gtnr.gui.crafting_monitor.dispatch.crafting_locked
+            // # Crafting lock engaged
+            // # zh_CN 合成锁尚未解除
+            case CRAFTING_LOCKED -> "gtnr.gui.crafting_monitor.dispatch.crafting_locked";
+            // #tr gtnr.gui.crafting_monitor.dispatch.no_core
+            // # Dispatch core missing
+            // # zh_CN 缺少派发核心
+            case NO_CORE -> "gtnr.gui.crafting_monitor.dispatch.no_core";
+            // #tr gtnr.gui.crafting_monitor.dispatch.work_queue_full
+            // # Provider queue full
+            // # zh_CN 供应器队列已满
+            case WORK_QUEUE_FULL -> "gtnr.gui.crafting_monitor.dispatch.work_queue_full";
+            // #tr gtnr.gui.crafting_monitor.dispatch.retry_cooldown
+            // # Waiting to retry dispatch
+            // # zh_CN 正等待重试派发
+            case RETRY_COOLDOWN -> "gtnr.gui.crafting_monitor.dispatch.retry_cooldown";
+            // #tr gtnr.gui.crafting_monitor.dispatch.pattern_unavailable
+            // # Pattern unavailable at provider
+            // # zh_CN 样板在供应器上已不可用
+            case PATTERN_UNAVAILABLE -> "gtnr.gui.crafting_monitor.dispatch.pattern_unavailable";
+            // #tr gtnr.gui.crafting_monitor.dispatch.unsupported_batch
+            // # Provider cannot dispatch this batch
+            // # zh_CN 此批次无法由该供应器派发
+            case UNSUPPORTED_BATCH -> "gtnr.gui.crafting_monitor.dispatch.unsupported_batch";
+            // #tr gtnr.gui.crafting_monitor.dispatch.no_ready_target
+            // # No target ready to accept the batch
+            // # zh_CN 暂无可接收该批次的目标
+            case NO_READY_TARGET -> "gtnr.gui.crafting_monitor.dispatch.no_ready_target";
+            // #tr gtnr.gui.crafting_monitor.dispatch.target_rejected
+            // # Target did not accept the batch
+            // # zh_CN 加工目标未接收该批次
+            case TARGET_REJECTED -> "gtnr.gui.crafting_monitor.dispatch.target_rejected";
+            // #tr gtnr.gui.crafting_monitor.dispatch.provider_disabled
+            // # Pattern input assembly disabled
+            // # zh_CN 样板总成已关闭
+            case PROVIDER_DISABLED -> "gtnr.gui.crafting_monitor.dispatch.provider_disabled";
+            // #tr gtnr.gui.crafting_monitor.dispatch.unsupported_input
+            // # Input type unsupported by the pattern assembly
+            // # zh_CN 样板总成不支持这类输入
+            case UNSUPPORTED_INPUT -> "gtnr.gui.crafting_monitor.dispatch.unsupported_input";
+            // #tr gtnr.gui.crafting_monitor.dispatch.pattern_slot_occupied
+            // # Pattern slot still holds inputs and cannot switch to this pattern
+            // # zh_CN 样板槽仍有未清空的原料，无法切换到当前样板
+            case PATTERN_SLOT_OCCUPIED -> "gtnr.gui.crafting_monitor.dispatch.pattern_slot_occupied";
+            // #tr gtnr.gui.crafting_monitor.dispatch.input_buffer_rejected
+            // # Pattern assembly input buffer rejected the batch
+            // # zh_CN 样板总成的输入缓存未接收该批次
+            case INPUT_BUFFER_REJECTED -> "gtnr.gui.crafting_monitor.dispatch.input_buffer_rejected";
+        };
+        // #tr gtnr.gui.crafting_monitor.dispatch
+        // # Latest GTNR dispatch blockage: %s
+        // # zh_CN 最近一次 GTNR 派发受阻：%s
+        return I18n.format("gtnr.gui.crafting_monitor.dispatch", I18n.format(key));
+    }
+
     record ProgressSample(double from, double to, long receivedAt) {
 
         double valueAt(long now) {
@@ -319,7 +396,8 @@ public final class CraftingMonitorTooltip {
         private static final int BAR_HEIGHT = 12;
 
         private static Card create(String title, List<String> amounts, List<String> details, int screenWidth,
-            int screenHeight, FontRenderer font, List<Machine> machines, List<ProgressSample> samples) {
+            int screenHeight, FontRenderer font, StatusDetails status, boolean fluid, List<Machine> machines,
+            List<ProgressSample> samples) {
             int width = Math.min(MAX_WIDTH, screenWidth - 2 * EDGE);
             int contentWidth = width - 2 * PADDING;
             int maxRows = (screenHeight - 2 * (EDGE + PADDING)) / LINE_HEIGHT;
@@ -328,6 +406,18 @@ public final class CraftingMonitorTooltip {
             List<Line> lines = new ArrayList<>();
             lines.add(new Text(title, SKIN.colors.fieldText()));
             for (String amount : amounts) lines.add(new Text(amount, LOOK.listText()));
+            if (status != null && status.jobPercent() >= 0) {
+                // #tr gtnr.gui.crafting_monitor.job_progress
+                // # CPU job progress: %s%%
+                // # zh_CN CPU 整单进度：%s%%
+                lines.add(
+                    new Bar(
+                        I18n.format("gtnr.gui.crafting_monitor.job_progress", status.jobPercent()),
+                        status.jobPercent() / 100.0));
+            }
+            if (status != null && status.dispatchReason() != null) {
+                appendWrapped(lines, dispatchText(status.dispatchReason()), LOOK.bad(), contentWidth, font);
+            }
             long linked = machines.stream()
                 .map(Machine::machine)
                 .filter(Objects::nonNull)
@@ -347,6 +437,7 @@ public final class CraftingMonitorTooltip {
                     machines.get(index),
                     samples.get(index)
                         .valueAt(now),
+                    fluid,
                     contentWidth,
                     font);
             }
@@ -371,10 +462,12 @@ public final class CraftingMonitorTooltip {
                 lines.subList(maxRows - 1, lines.size())
                     .clear();
             }
-            // #tr gtnr.gui.crafting_monitor.actions
-            // # Right-click for machine and pattern actions
-            // # zh_CN 右键查看机器与样板操作
-            lines.add(new Text(I18n.format("gtnr.gui.crafting_monitor.actions"), LOOK.listDetail()));
+            if (!machines.isEmpty()) {
+                // #tr gtnr.gui.crafting_monitor.actions
+                // # Right-click for machine and pattern actions
+                // # zh_CN 右键查看机器与样板操作
+                lines.add(new Text(I18n.format("gtnr.gui.crafting_monitor.actions"), LOOK.listDetail()));
+            }
             return new Card(title, width, 2 * PADDING + lines.size() * LINE_HEIGHT, lines);
         }
 
@@ -391,29 +484,43 @@ public final class CraftingMonitorTooltip {
             }
         }
 
-        private static void appendMachine(List<Line> lines, Machine machine, double fraction, int contentWidth,
-            FontRenderer font) {
+        private static void appendMachine(List<Line> lines, Machine machine, double fraction, boolean fluid,
+            int contentWidth, FontRenderer font) {
             if (machine.machine() == null) {
                 lines.add(new Text(displayName(machine), LOOK.listText()));
+                if (machine.details()
+                    .hatchControllerUnavailable()) {
+                    // #tr gtnr.gui.crafting_monitor.hatch_controller_unavailable
+                    // # Pattern assembly accepted the batch. The controller has not been detected.
+                    // # zh_CN 样板总成已接单，暂未检测到关联控制器
+                    appendWrapped(
+                        lines,
+                        I18n.format("gtnr.gui.crafting_monitor.hatch_controller_unavailable"),
+                        LOOK.listMuted(),
+                        contentWidth,
+                        font);
+                }
                 if (machine.provider() != null) {
                     lines.add(new Text(formatPosition(machine.provider()), LOOK.listMuted()));
                 }
                 return;
             }
+            boolean running = machine.active() && !machine.details()
+                .workDisabled();
             lines.add(
                 new Text(
                     displayName(machine),
                     SKIN.colors.fieldText(),
                     stateText(machine),
-                    machine.active() ? LOOK.good() : LOOK.listMuted()));
+                    running ? LOOK.good() : LOOK.listMuted()));
             String parallel = "";
-            if (machine.active() && machine.parallel() > 0) {
+            if (running && machine.parallel() > 0) {
                 // #tr gtnr.gui.crafting_monitor.parallel
                 // # Actual parallel: %s
                 // # zh_CN 实际并行：%s
                 parallel = I18n.format("gtnr.gui.crafting_monitor.parallel", machine.parallel());
             }
-            if (machine.active() && machine.duration() > 0) {
+            if (running && machine.duration() > 0) {
                 int progress = progressTicks(machine);
                 int percent = (int) ((long) progress * 100 / machine.duration());
                 // #tr gtnr.gui.crafting_monitor.percent
@@ -426,37 +533,139 @@ public final class CraftingMonitorTooltip {
                         I18n.format("gtnr.gui.crafting_monitor.percent", percent),
                         LOOK.listText()));
                 lines.add(new Bar(formatMachineTime(progress, machine.duration()), fraction));
+                appendOutput(lines, machine, fluid, contentWidth, font);
             } else if (!parallel.isEmpty()) {
                 lines.add(new Text(parallel, LOOK.listText()));
             }
-            if (!machine.active() && !machine.shutdown()
+            if (!running && !machine.shutdown()
                 .isEmpty()) {
                 // #tr gtnr.gui.crafting_monitor.shutdown
                 // # Stop reason: %s
                 // # zh_CN 停机原因：%s
                 String reason = I18n.format("gtnr.gui.crafting_monitor.shutdown", machine.shutdown());
-                for (String line : font.listFormattedStringToWidth(reason, contentWidth)) {
-                    lines.add(new Text(line, LOOK.bad()));
-                }
+                appendWrapped(lines, reason, LOOK.bad(), contentWidth, font);
+            }
+            if (machine.details()
+                .waitingForOutput()
+                && (running || machine.details()
+                    .workDisabled())) {
+                appendWrapped(lines, waitingForOutputText(), LOOK.bad(), contentWidth, font);
             }
             lines.add(new Text(formatPosition(machine.machine()), LOOK.listMuted()));
         }
 
         private static String formatMachineTime(int progress, int duration) {
-            if (duration < 20) return I18n.format("GT5U.waila.machine.progress_tick", progress, duration);
+            // #tr gtnr.gui.crafting_monitor.cycle_time
+            // # %s / %s (left: %s)
+            // # zh_CN %s / %s（剩余 %s）
             return I18n.format(
-                "GT5U.waila.machine.progress_second",
-                String.format(Locale.ROOT, "%.2f", progress / 20.0),
-                String.format(Locale.ROOT, "%.2f", duration / 20.0));
+                "gtnr.gui.crafting_monitor.cycle_time",
+                formatDuration(progress),
+                formatDuration(duration),
+                formatDuration(duration - progress));
+        }
+
+        private static String formatDuration(int ticks) {
+            if (ticks < 20) {
+                // #tr gtnr.gui.crafting_monitor.duration_ticks
+                // # %s t
+                // # zh_CN %s t
+                return I18n.format("gtnr.gui.crafting_monitor.duration_ticks", ticks);
+            }
+            int seconds = ticks / 20;
+            if (seconds >= 3600) {
+                // #tr gtnr.gui.crafting_monitor.duration_hours
+                // # %s h %s min %s s
+                // # zh_CN %s 小时 %s 分 %s 秒
+                return I18n.format(
+                    "gtnr.gui.crafting_monitor.duration_hours",
+                    seconds / 3600,
+                    seconds / 60 % 60,
+                    seconds % 60);
+            }
+            if (seconds >= 60) {
+                // #tr gtnr.gui.crafting_monitor.duration_minutes
+                // # %s min %s s
+                // # zh_CN %s 分 %s 秒
+                return I18n.format("gtnr.gui.crafting_monitor.duration_minutes", seconds / 60, seconds % 60);
+            }
+            // #tr gtnr.gui.crafting_monitor.duration_seconds
+            // # %s s
+            // # zh_CN %s 秒
+            return I18n
+                .format("gtnr.gui.crafting_monitor.duration_seconds", String.format(Locale.ROOT, "%.2f", ticks / 20.0));
+        }
+
+        private static void appendOutput(List<Line> lines, Machine machine, boolean fluid, int width,
+            FontRenderer font) {
+            var output = machine.details();
+            if (output.cycleOutput()
+                .signum() > 0) {
+                String amount = formatOutput(output.cycleOutput(), fluid);
+                String label;
+                if (output.activeThreads() > 1) {
+                    // #tr gtnr.gui.crafting_monitor.thread_output
+                    // # Next thread to finish: %s (parallel: %s)
+                    // # zh_CN 最先完成的一轮产出：%s（并行 %s）
+                    label = I18n.format("gtnr.gui.crafting_monitor.thread_output", amount, output.cycleParallel());
+                } else {
+                    // #tr gtnr.gui.crafting_monitor.cycle_output
+                    // # Cycle output: %s
+                    // # zh_CN 本轮产出：%s
+                    label = I18n.format("gtnr.gui.crafting_monitor.cycle_output", amount);
+                }
+                appendWrapped(lines, label, LOOK.listText(), width, font);
+            }
+            if (output.outputPerParallel()
+                .signum() > 0) {
+                // #tr gtnr.gui.crafting_monitor.parallel_output
+                // # Average output per parallel: %s
+                // # zh_CN 每并行平均产出：%s
+                String label = I18n.format(
+                    "gtnr.gui.crafting_monitor.parallel_output",
+                    formatOutput(output.outputPerParallel(), fluid));
+                appendWrapped(lines, label, LOOK.listText(), width, font);
+            }
+        }
+
+        private static String formatOutput(BigInteger amount, boolean fluid) {
+            String value = String.format(Locale.ROOT, "%,d", amount);
+            if (fluid) {
+                // #tr gtnr.gui.crafting_monitor.fluid_output
+                // # %s L
+                // # zh_CN %s L
+                return I18n.format("gtnr.gui.crafting_monitor.fluid_output", value);
+            }
+            return value;
+        }
+
+        private static void appendWrapped(List<Line> lines, String text, int color, int width, FontRenderer font) {
+            for (String line : font.listFormattedStringToWidth(text, width)) lines.add(new Text(line, color));
+        }
+
+        private static String waitingForOutputText() {
+            // #tr gtnr.gui.crafting_monitor.output_wait
+            // # Finished output waiting to be exported
+            // # zh_CN 已加工完成，等待产物输出
+            return I18n.format("gtnr.gui.crafting_monitor.output_wait");
         }
 
         private static String stateText(Machine machine) {
+            if (machine.details()
+                .workDisabled()) {
+                // #tr gtnr.gui.crafting_monitor.work_disabled
+                // # Processing disabled
+                // # zh_CN 加工已关闭
+                return I18n.format("gtnr.gui.crafting_monitor.work_disabled");
+            }
             if (machine.active()) {
                 // #tr gtnr.gui.crafting_monitor.running
                 // # Processing
                 // # zh_CN 加工中
                 return I18n.format("gtnr.gui.crafting_monitor.running");
             }
+            if (machine.details()
+                .waitingForOutput()) return waitingForOutputText();
             if (machine.duration() > 0 || !machine.shutdown()
                 .isEmpty()) {
                 // #tr gtnr.gui.crafting_monitor.waiting

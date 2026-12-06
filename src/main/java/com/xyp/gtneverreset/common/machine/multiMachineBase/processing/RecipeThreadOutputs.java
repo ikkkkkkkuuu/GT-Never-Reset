@@ -53,12 +53,17 @@ public final class RecipeThreadOutputs {
 
     public boolean hasItemOutput(ItemStack stack) {
         for (int i = 0; i < items.length; i++) {
-            ItemStack item = items[i];
-            if (item != null && itemAmounts[i].signum() > 0
-                && item.isItemEqual(stack)
-                && ItemStack.areItemStackTagsEqual(item, stack)) return true;
+            if (itemAmounts[i].signum() > 0 && matchesItem(items[i], stack)) return true;
         }
         return false;
+    }
+
+    public BigInteger getItemAmount(ItemStack stack) {
+        BigInteger amount = BigInteger.ZERO;
+        for (int i = 0; i < items.length; i++) {
+            if (matchesItem(items[i], stack)) amount = amount.add(itemAmounts[i]);
+        }
+        return amount;
     }
 
     public static RecipeThreadOutputs scaled(ItemStack[] items, long[] itemAmounts, FluidStack[] fluids,
@@ -89,6 +94,10 @@ public final class RecipeThreadOutputs {
             if (fluids[i] != null && fluids[i].isFluidEqual(stack)) amount = amount.add(fluidAmounts[i]);
         }
         return amount;
+    }
+
+    private static boolean matchesItem(ItemStack output, ItemStack stack) {
+        return output != null && output.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(output, stack);
     }
 
     private BigInteger largest() {

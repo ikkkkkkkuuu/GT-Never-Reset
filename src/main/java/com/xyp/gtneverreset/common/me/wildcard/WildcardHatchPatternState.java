@@ -12,6 +12,9 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants.NBT;
 
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
+
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.networking.crafting.ICraftingProviderHelper;
 import appeng.api.storage.data.IAEFluidStack;
@@ -80,7 +83,7 @@ public final class WildcardHatchPatternState {
 
     public Boolean pushPattern(ICraftingPatternDetails patternDetails, InventoryCrafting table) {
         if (patternDetails == null) {
-            return false;
+            return CraftingDispatchDiagnostics.reject(owner, Reason.PATTERN_UNAVAILABLE);
         }
 
         boolean hasWildcardPattern = hasWildcardPattern();
@@ -101,33 +104,31 @@ public final class WildcardHatchPatternState {
             }
         }
         if (slot == null) {
-            return false;
+            return CraftingDispatchDiagnostics.reject(owner, Reason.PATTERN_UNAVAILABLE);
         }
         if (!hasWildcardPattern && !isWildcardRequest) {
             return null;
         }
         if (slot instanceof WildcardPatternSlotGT wildcardSlot) {
             if (!wildcardSlot.canAcceptPattern(patternDetails)) {
-                return false;
+                return CraftingDispatchDiagnostics.reject(owner, Reason.PATTERN_SLOT_OCCUPIED);
             }
             wildcardSlot.setActivePatternDetails(patternDetails);
         }
 
-        MTEHatchCraftingInputME hatch = owner;
-        if (!hatch.isActive() || !hatch.getBaseMetaTileEntity()
+        if (!owner.isActive()) {
+            return CraftingDispatchDiagnostics.reject(owner, Reason.PROVIDER_OFFLINE);
+        }
+        if (!owner.getBaseMetaTileEntity()
             .isAllowedToWork()) {
-            return false;
+            return CraftingDispatchDiagnostics.reject(owner, Reason.PROVIDER_DISABLED);
         }
-        if (hasUnsupportedFluidPacket(table)) {
-            return false;
-        }
-
-        if (!(table instanceof MEInventoryCrafting meTable)) {
-            return false;
+        if (!(table instanceof MEInventoryCrafting meTable) || hasUnsupportedInput(meTable)) {
+            return CraftingDispatchDiagnostics.reject(owner, Reason.UNSUPPORTED_INPUT);
         }
 
         if (!slot.insertItemsAndFluids(meTable)) {
-            return false;
+            return CraftingDispatchDiagnostics.reject(owner, Reason.INPUT_BUFFER_REJECTED);
         }
 
         return true;
@@ -156,10 +157,9 @@ public final class WildcardHatchPatternState {
             || WildcardPatternGenerator.isGeneratedPattern(pattern);
     }
 
-    private boolean hasUnsupportedFluidPacket(InventoryCrafting table) {
-        if (!(table instanceof MEInventoryCrafting meTable)) return true;
+    private boolean hasUnsupportedInput(MEInventoryCrafting table) {
         for (int index = 0; index < table.getSizeInventory(); index++) {
-            IAEStack<?> input = meTable.getAEStackInSlot(index);
+            IAEStack<?> input = table.getAEStackInSlot(index);
             if (input == null || input instanceof IAEItemStack || supportFluids && input instanceof IAEFluidStack)
                 continue;
             return true;
