@@ -2,6 +2,8 @@ package com.xyp.gtneverreset.mixins.late.appliedenergistics2.compact;
 
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +39,9 @@ import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingCpuCluste
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Attempt;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.me.CraftingMachineMonitor;
 import com.xyp.gtneverreset.common.me.CraftingMachineMonitor.Dispatch;
 import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
@@ -61,6 +66,9 @@ public abstract class MixinCraftingCPUCluster {
 
     @Unique
     private static final CraftingBatchPlanner GTNR$BATCH_PLANNER = new CraftingBatchPlannerImpl();
+
+    @Unique
+    private static final int GTNR$MAX_BUSY_REASONS = 128;
 
     @Shadow
     private int remainingOperations;
@@ -115,6 +123,46 @@ public abstract class MixinCraftingCPUCluster {
         }
         contextRef.set(new BatchDispatchState(details, taskProgress::getValue, taskProgress::setValue, strategy));
         return media;
+    }
+
+    @WrapOperation(
+        method = "executeCrafting",
+        at = @At(value = "INVOKE", target = "Ljava/util/HashSet;contains(Ljava/lang/Object;)Z"),
+        require = 1)
+    private boolean gtnr$observeCachedBusyProvider(HashSet<?> knownBusy, Object medium, Operation<Boolean> original,
+        @Local(name = "details") ICraftingPatternDetails details,
+        @Share("gtnr$busyReasons") LocalRef<Map<ICraftingMedium, Reason>> busyReasons) {
+        boolean busy = original.call(knownBusy, medium);
+        Map<ICraftingMedium, Reason> reasons = busyReasons.get();
+        if (busy && reasons != null) {
+            Reason reason = reasons.get(medium);
+            if (reason != null)
+                CraftingDispatchDiagnostics.recordRejection((CraftingCPUCluster) (Object) this, details, reason);
+        }
+        return busy;
+    }
+
+    @WrapOperation(
+        method = "executeCrafting",
+        at = @At(value = "INVOKE", target = "Lappeng/api/networking/crafting/ICraftingMedium;isBusy()Z"),
+        require = 1)
+    private boolean gtnr$observeBusyProvider(ICraftingMedium medium, Operation<Boolean> original,
+        @Local(name = "details") ICraftingPatternDetails details,
+        @Share("gtnr$busyReasons") LocalRef<Map<ICraftingMedium, Reason>> busyReasons) {
+        try (Attempt attempt = CraftingDispatchDiagnostics.begin(medium)) {
+            boolean busy = original.call(medium);
+            Reason reason = attempt == null ? null : attempt.reason();
+            if (busy && reason != null) {
+                Map<ICraftingMedium, Reason> reasons = busyReasons.get();
+                if (reasons == null) {
+                    reasons = new HashMap<>();
+                    busyReasons.set(reasons);
+                }
+                if (reasons.size() < GTNR$MAX_BUSY_REASONS) reasons.put(medium, reason);
+                CraftingDispatchDiagnostics.recordRejection((CraftingCPUCluster) (Object) this, details, reason);
+            }
+            return busy;
+        }
     }
 
     /**
@@ -357,7 +405,9 @@ public abstract class MixinCraftingCPUCluster {
                     .getCrafts());
         }
         Dispatch dispatch = dispatchRef.get();
-        if (dispatch != null) CraftingMachineMonitor.record((CraftingCPUCluster) (Object) this, dispatch, outputs);
+        CraftingCPUCluster cpu = (CraftingCPUCluster) (Object) this;
+        if (dispatch != null) CraftingMachineMonitor.record(cpu, dispatch, outputs);
+        CraftingDispatchDiagnostics.recordAcceptance(cpu, outputs);
         return outputs;
     }
 
@@ -406,22 +456,33 @@ public abstract class MixinCraftingCPUCluster {
 
     @Inject(method = { "cancel", "destroy" }, at = @At("RETURN"), require = 1)
     private void gtnr$forgetCraftingMachines(CallbackInfo ci) {
-        CraftingMachineMonitor.clear((CraftingCPUCluster) (Object) this);
+        CraftingCPUCluster cpu = (CraftingCPUCluster) (Object) this;
+        CraftingMachineMonitor.clear(cpu);
+        CraftingDispatchDiagnostics.clear(cpu);
     }
 
     @Inject(method = "completeJob", at = @At("RETURN"), require = 1)
     private void gtnr$forgetCompletedCraftingMachines(CallbackInfo ci) {
         CraftingCPUCluster cpu = (CraftingCPUCluster) (Object) this;
-        if (cpu.getLastCraftingLink() == null) CraftingMachineMonitor.clear(cpu);
+        if (cpu.getLastCraftingLink() == null) {
+            CraftingMachineMonitor.clear(cpu);
+            CraftingDispatchDiagnostics.clear(cpu);
+        }
     }
 
     @Unique
-    private static boolean gtnr$pushAndObserve(ICraftingMedium medium, ICraftingPatternDetails details,
+    private boolean gtnr$pushAndObserve(ICraftingMedium medium, ICraftingPatternDetails details,
         InventoryCrafting craftingInventory, Operation<Boolean> original, LocalRef<Dispatch> dispatchRef) {
         Dispatch dispatch = CraftingMachineMonitor.begin(medium);
-        try {
+        try (Attempt attempt = CraftingDispatchDiagnostics.begin(medium)) {
             boolean accepted = original.call(medium, details, craftingInventory);
-            if (accepted) dispatchRef.set(dispatch);
+            if (accepted) {
+                dispatchRef.set(dispatch);
+            } else {
+                Reason reason = attempt == null ? null : attempt.reason();
+                if (reason != null)
+                    CraftingDispatchDiagnostics.recordRejection((CraftingCPUCluster) (Object) this, details, reason);
+            }
             return accepted;
         } finally {
             CraftingMachineMonitor.end(dispatch);

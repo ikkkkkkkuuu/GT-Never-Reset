@@ -58,6 +58,8 @@ import com.google.common.collect.AbstractIterator;
 import com.xyp.gtneverreset.api.mixinHelper.ITerminalVisibilityToggle;
 import com.xyp.gtneverreset.common.gui.modularui.hatch.SuperMTEHatchCraftingInputMEGui;
 import com.xyp.gtneverreset.common.me.ChatComponentInterfaceNameSuffix;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.me.MEOutputAcceleration;
 import com.xyp.gtneverreset.common.me.MoldDataManager;
 import com.xyp.gtneverreset.common.me.PatternMEOutput;
@@ -356,9 +358,11 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
 
     @Override
     public boolean pushPattern(ICraftingPatternDetails patternDetails, InventoryCrafting table) {
-        if (!isActive()) return false;
-        if (!getBaseMetaTileEntity().isAllowedToWork()) return false;
-        if (!(table instanceof MEInventoryCrafting meic)) return false;
+        if (!isActive()) return CraftingDispatchDiagnostics.reject(this, Reason.PROVIDER_OFFLINE);
+        if (!getBaseMetaTileEntity().isAllowedToWork())
+            return CraftingDispatchDiagnostics.reject(this, Reason.PROVIDER_DISABLED);
+        if (!(table instanceof MEInventoryCrafting meic))
+            return CraftingDispatchDiagnostics.reject(this, Reason.UNSUPPORTED_INPUT);
 
         for (int i = 0; i < table.getSizeInventory(); ++i) {
             IAEStack<?> stackInSlot = meic.getAEStackInSlot(i);
@@ -368,7 +372,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
             }
 
             scheduledReason = ScheduledReason.UNSUPPORTED_STACK;
-            return false;
+            return CraftingDispatchDiagnostics.reject(this, Reason.UNSUPPORTED_INPUT);
         }
 
         PatternSlot<SuperMTEHatchCraftingInputME> slot = patternDetailsPatternSlotMap.get(patternDetails);
@@ -388,12 +392,17 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
             }
         }
         if (slot instanceof WildcardPatternSlotSuper wildcardSlot) {
-            if (!wildcardSlot.canAcceptPattern(patternDetails)) return false;
+            if (!wildcardSlot.canAcceptPattern(patternDetails))
+                return CraftingDispatchDiagnostics.reject(this, Reason.PATTERN_SLOT_OCCUPIED);
             wildcardSlot.setActivePatternDetails(patternDetails);
         }
-        if (slot == null || !slot.insertItemsAndFluids(meic)) {
+        if (slot == null) {
             scheduledReason = ScheduledReason.SOMETHING_STUCK;
-            return false;
+            return CraftingDispatchDiagnostics.reject(this, Reason.PATTERN_UNAVAILABLE);
+        }
+        if (!slot.insertItemsAndFluids(meic)) {
+            scheduledReason = ScheduledReason.SOMETHING_STUCK;
+            return CraftingDispatchDiagnostics.reject(this, Reason.INPUT_BUFFER_REJECTED);
         }
         justHadNewItems = true;
         markDirty();

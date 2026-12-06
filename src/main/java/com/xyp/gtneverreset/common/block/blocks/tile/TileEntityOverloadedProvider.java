@@ -38,6 +38,8 @@ import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.common.gui.OverloadedProviderGui;
 import com.xyp.gtneverreset.common.machine.basicMachine.ModernFluidMachine;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.me.CraftingMachineMonitor;
 import com.xyp.gtneverreset.common.me.overloaded.OverloadedMachineBuffer;
 import com.xyp.gtneverreset.common.me.overloaded.OverloadedMachineInput;
@@ -473,11 +475,18 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
 
     @Override
     public boolean isBusy() {
-        if (!isServerSide() || !getProxy().isActive() || lanes.isEmpty()) return true;
+        Reason reason = dispatchBlockReason();
+        CraftingDispatchDiagnostics.report(this, reason);
+        return reason != null;
+    }
+
+    private Reason dispatchBlockReason() {
+        if (!isServerSide() || !getProxy().isActive()) return Reason.PROVIDER_OFFLINE;
+        if (lanes.isEmpty()) return Reason.NO_TARGETS;
         for (int offset = 0; offset < lanes.size(); offset++) {
-            if (acceptsDelivery(lanes.get(Math.floorMod(dispatchCursor + offset, lanes.size())))) return false;
+            if (acceptsDelivery(lanes.get(Math.floorMod(dispatchCursor + offset, lanes.size())))) return null;
         }
-        return true;
+        return Reason.NO_READY_TARGET;
     }
 
     /** A lane can take new work only after its previous delivery reached an idle, empty target. */
@@ -491,9 +500,12 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
 
     @Override
     public boolean pushPattern(ICraftingPatternDetails details, InventoryCrafting table) {
-        if (isBusy() || !patterns.contains(details)) return false;
+        if (isBusy()) return false;
+        if (!patterns.contains(details)) return CraftingDispatchDiagnostics.reject(this, Reason.PATTERN_UNAVAILABLE);
         long crafts = table instanceof LargeInventoryCrafting large ? large.gtnr$getAssemblerSize() : 1;
-        if (crafts <= 0 || crafts > 1 && !supportsBatchCrafting(details)) return false;
+        if (crafts <= 0) return false;
+        if (crafts > 1 && !supportsBatchCrafting(details))
+            return CraftingDispatchDiagnostics.reject(this, Reason.UNSUPPORTED_BATCH);
         if (roundRobin && crafts > 1) return pushRoundRobinBatch(details, table, crafts);
         List<ItemStack> inputs = new ArrayList<>();
         for (int i = 0; i < table.getSizeInventory(); i++) {
@@ -532,7 +544,7 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
             return true;
         }
         dispatchCursor = Math.floorMod(dispatchCursor + 16, lanes.size());
-        return false;
+        return CraftingDispatchDiagnostics.reject(this, Reason.TARGET_REJECTED);
     }
 
     private boolean pushRoundRobinBatch(ICraftingPatternDetails details, InventoryCrafting table, long crafts) {
@@ -570,7 +582,8 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
                 prepared.add(input);
             }
             if (retry) continue;
-            if (!OverloadedMachineInput.commit(prepared)) return false;
+            if (!OverloadedMachineInput.commit(prepared))
+                return CraftingDispatchDiagnostics.reject(this, Reason.TARGET_REJECTED);
             for (int i = 0; i < prepared.size(); i++) {
                 Lane lane = lanes.get(candidates.get(i));
                 BaseMetaTileEntity gt = (BaseMetaTileEntity) lane.target.resolve(worldObj);
@@ -584,7 +597,7 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
             markDirty();
             return true;
         }
-        return false;
+        return CraftingDispatchDiagnostics.reject(this, Reason.TARGET_REJECTED);
     }
 
     private static MEInventoryCrafting splitBatch(MEInventoryCrafting source, long total, long crafts) {

@@ -34,6 +34,8 @@ import com.xyp.gtneverreset.api.packaged.PackagedCoreRegistry;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.common.gui.PackagedProviderGui;
 import com.xyp.gtneverreset.common.item.items.ItemPackagedCore;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
+import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.me.CraftingMachineMonitor;
 import com.xyp.gtneverreset.utils.enums.AltarStatus;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -405,18 +407,25 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
 
     @Override
     public boolean isBusy() {
-        return !isServerSide() || !getProxy().isActive()
-            || craftingLocked()
-            || targets.isEmpty()
-            || PackagedCoreRegistry.get(inventory[CORE]) == null
-            || jobs.size() >= targets.size() * PackagedCoreRegistry.get(inventory[CORE])
-                .maxInFlight()
-            || worldObj.getTotalWorldTime() < nextDispatch;
+        Reason reason = dispatchBlockReason();
+        CraftingDispatchDiagnostics.report(this, reason);
+        return reason != null;
+    }
+
+    private Reason dispatchBlockReason() {
+        if (!isServerSide() || !getProxy().isActive()) return Reason.PROVIDER_OFFLINE;
+        if (craftingLocked()) return Reason.CRAFTING_LOCKED;
+        if (targets.isEmpty()) return Reason.NO_TARGETS;
+        var adapter = PackagedCoreRegistry.get(inventory[CORE]);
+        if (adapter == null) return Reason.NO_CORE;
+        if (jobs.size() >= targets.size() * adapter.maxInFlight()) return Reason.WORK_QUEUE_FULL;
+        return worldObj.getTotalWorldTime() < nextDispatch ? Reason.RETRY_COOLDOWN : null;
     }
 
     @Override
     public boolean pushPattern(ICraftingPatternDetails details, InventoryCrafting table) {
-        if (isBusy() || !patterns.contains(details)) return false;
+        if (isBusy()) return false;
+        if (!patterns.contains(details)) return CraftingDispatchDiagnostics.reject(this, Reason.PATTERN_UNAVAILABLE);
         PackagedCoreRegistry.Adapter adapter = PackagedCoreRegistry.get(inventory[CORE]);
         int count = targets.size();
         boolean throttled = false;
@@ -456,7 +465,7 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         nextDispatch = worldObj.getTotalWorldTime()
             + (throttled || adapter.maxInFlight() > 1 && !jobs.isEmpty() ? 1 : RETRY[failures]);
         failures = throttled ? 0 : Math.min(failures + 1, RETRY.length - 1);
-        return false;
+        return CraftingDispatchDiagnostics.reject(this, Reason.TARGET_REJECTED);
     }
 
     /** Plans all synchronous results, including container items, without mutating the return buffer. */

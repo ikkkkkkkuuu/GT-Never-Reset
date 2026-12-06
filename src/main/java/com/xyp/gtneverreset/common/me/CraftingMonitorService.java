@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.me;
 
 import java.lang.ref.WeakReference;
+import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -21,11 +22,14 @@ import com.xyp.gtneverreset.common.me.CraftingMachineMonitor.Target;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorCellProgressPacket;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorCellProgressPacket.Cell;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorCellRequestPacket;
+import com.xyp.gtneverreset.common.packet.CraftingMonitorRequestPacket;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorRequestPacket.Action;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.Machine;
+import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.MachineDetails;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.Position;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.Result;
+import com.xyp.gtneverreset.common.packet.CraftingMonitorSnapshotPacket.StatusDetails;
 import com.xyp.gtneverreset.common.packet.NetWorkHandler;
 
 import appeng.api.config.SecurityPermissions;
@@ -101,15 +105,16 @@ public final class CraftingMonitorService {
                     stack,
                     rows));
             if (session.views.size() > MAX_RECENT_VIEWS) session.views.removeLast();
-            reply(
-                player,
-                windowId,
-                requestId,
-                rows.stream()
-                    .map(Row::display)
-                    .toList(),
-                Result.STATUS,
-                null);
+            List<Machine> machines = rows.stream()
+                .map(Row::display)
+                .toList();
+            if (row == CraftingMonitorRequestPacket.STATUS_WITH_DETAILS) {
+                var details = new StatusDetails(jobPercent(cpu), CraftingDispatchDiagnostics.find(cpu, stack));
+                NetWorkHandler
+                    .sendTo(new CraftingMonitorSnapshotPacket(windowId, requestId, machines, details), player);
+            } else {
+                reply(player, windowId, requestId, machines, Result.STATUS, null);
+            }
             return;
         }
 
@@ -188,6 +193,16 @@ public final class CraftingMonitorService {
         return terminalNode != null && terminalNode.getGrid() == grid ? grid.getCache(ISecurityGrid.class) : null;
     }
 
+    private static int jobPercent(CraftingCPUCluster cpu) {
+        long total = cpu.getStartItemCount();
+        long remaining = cpu.getRemainingItemCount();
+        if (total <= 0 || remaining < 0 || remaining > total) return -1;
+        return BigInteger.valueOf(total - remaining)
+            .multiply(BigInteger.valueOf(100))
+            .divide(BigInteger.valueOf(total))
+            .intValue();
+    }
+
     private static List<Row> collectRows(EntityPlayerMP player, CraftingCPUCluster cpu, IGrid grid, IAEStack<?> stack,
         boolean mayConfigure) {
         var rows = new ArrayList<Row>();
@@ -195,6 +210,9 @@ public final class CraftingMonitorService {
             TileEntity machine = target.machine();
             Position provider = positionOf(target.provider());
             boolean canConfigure = mayConfigure && providerOnGrid(grid, target.provider(), target.providerSide());
+            boolean hatchControllerUnavailable = machine == null && target.provider() instanceof IGregTechTileEntity gt
+                && gt.getMetaTileEntity() instanceof ICraftingMedium medium
+                && CraftingDispatchDiagnostics.isPatternInputAssembly(medium);
             Machine display = new Machine(
                 machineName(machine),
                 positionOf(machine),
@@ -205,7 +223,15 @@ public final class CraftingMonitorService {
                 target.shutdown(),
                 target.active(),
                 canConfigure && CraftingMonitorGuiAccess.canOpen(player, machine, target.machineSide()),
-                canConfigure && CraftingMonitorGuiAccess.canOpen(player, target.provider(), target.providerSide()));
+                canConfigure && CraftingMonitorGuiAccess.canOpen(player, target.provider(), target.providerSide()),
+                new MachineDetails(
+                    target.cycleOutput(),
+                    target.outputPerParallel(),
+                    target.cycleParallel(),
+                    target.activeThreads(),
+                    target.workDisabled(),
+                    target.waitingForOutput(),
+                    hatchControllerUnavailable));
             rows.add(
                 new Row(
                     display,
