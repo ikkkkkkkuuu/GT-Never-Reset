@@ -45,7 +45,8 @@ gradle.projectsEvaluated {
                 'screenshots/arcane-star-chart-milestone-detail.png', 'screenshots/arcane-star-chart-upgrades.png',
                 'screenshots/arcane-star-chart-upgrade-start.png', 'screenshots/arcane-star-chart-upgrade-detail.png',
                 'screenshots/arcane-star-chart-ability-detail.png', 'screenshots/arcane-star-chart-enrichment-detail.png',
-                'screenshots/arcane-star-chart-upgrades-lower.png'].each {
+                'screenshots/arcane-star-chart-upgrades-lower.png', 'screenshots/arcane-star-chart-recipe-dimensions.png',
+                'screenshots/arcane-star-chart-recipe-dimensions-lower.png'].each {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
             }
             new File(workingDir, 'options.txt').setText(

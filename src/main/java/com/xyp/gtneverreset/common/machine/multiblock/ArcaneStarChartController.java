@@ -1,9 +1,7 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
 import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
-import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksTiered;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
-import static com.gtnewhorizon.structurelib.structure.StructureUtility.withDescription;
 import static com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.ENRICHMENT_PERCENT;
 import static com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.FUEL_RECOVERY_PERCENT;
 import static gregtech.api.enums.HatchElement.InputBus;
@@ -25,6 +23,7 @@ import java.util.UUID;
 
 import javax.annotation.Nonnull;
 
+import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -33,8 +32,6 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
@@ -81,10 +78,10 @@ import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.shutdown.ShutDownReason;
-import gregtech.common.misc.GTStructureChannels;
 import gregtech.common.misc.WirelessNetworkManager;
 import gregtech.common.render.IMTERenderer;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
+import gtneioreplugin.plugin.block.BlockDimensionDisplay;
 import tectech.TecTech;
 import tectech.recipe.EyeOfHarmonyRecipe;
 import tectech.recipe.TecTechRecipeMaps;
@@ -115,21 +112,6 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         .custom(Mods.GregTech.resourceDomain, "iconsets/EM_BHG_ACTIVE");
 
     private static IStructureDefinition<ArcaneStarChartController> createStructure() {
-        var compressionBlock = Casings.CrudeSpacetimeCompressionFieldGenerator.getBlock();
-        var compressionTiers = List
-            .of(
-                Casings.CrudeSpacetimeCompressionFieldGenerator,
-                Casings.PrimitiveSpacetimeCompressionFieldGenerator,
-                Casings.StableSpacetimeCompressionFieldGenerator,
-                Casings.AdvancedSpacetimeCompressionFieldGenerator,
-                Casings.SuperbSpacetimeCompressionFieldGenerator,
-                Casings.ExoticSpacetimeCompressionFieldGenerator,
-                Casings.PerfectSpacetimeCompressionFieldGenerator,
-                Casings.TiplerSpacetimeCompressionFieldGenerator,
-                Casings.GallifreyanSpacetimeCompressionFieldGenerator)
-            .stream()
-            .map(casing -> Pair.of(casing.getBlock(), casing.getBlockMeta()))
-            .toList();
         return StructureDefinition.<ArcaneStarChartController>builder()
             .addShape(PIECE, transpose(MultiblockStructureLoader.load("arcanic_astrograph")))
             .addElement('A', Casings.ReinforcedSpatialStructureCasing.asElement())
@@ -140,24 +122,9 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
                     .hint(1)
                     .buildAndChain(CASING.asElement()))
             .addElement('D', Casings.ReinforcedTemporalStructureCasing.asElement())
-            .addElement('E', Casings.GallifreyanTimeDilationFieldGenerator.asElement())
-            .addElement(
-                'F',
-                withDescription(
-                    // #tr gtnr.arcane_star_chart.compression_field
-                    // # Spacetime Compression Field Generator
-                    // # zh_CN 时空压缩场发生器
-                    List.of("gtnr.arcane_star_chart.compression_field"),
-                    GTStructureChannels.EOH_COMPRESSION
-                        .use(
-                            ofBlocksTiered(
-                                (block, meta) -> block == compressionBlock && meta >= 0
-                                    && meta < compressionTiers.size() ? meta : null,
-                                compressionTiers,
-                                -1,
-                                (machine, tier) -> machine.spacetimeCompressionTier = tier,
-                                machine -> machine.spacetimeCompressionTier))))
-            .addElement('G', Casings.GallifreyanStabilisationFieldGenerator.asElement())
+            .addElement('E', Casings.CrudeTimeDilationFieldGenerator.asElement())
+            .addElement('F', Casings.CrudeSpacetimeCompressionFieldGenerator.asElement())
+            .addElement('G', Casings.CrudeStabilisationFieldGenerator.asElement())
             .build();
     }
 
@@ -166,7 +133,6 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
     private int nextRecipeIndex;
     private final byte[] threadStarTiers = new byte[RECIPE_THREADS];
     private final ArcaneStarChartMilestones milestones = new ArcaneStarChartMilestones();
-    private int spacetimeCompressionTier = -1;
     private byte clientStarTier;
     @SideOnly(Side.CLIENT)
     private ArcaneStarChartRenderer starRenderer;
@@ -223,8 +189,7 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
 
     @Override
     protected void checkMachineStructure(IGregTechTileEntity tile, ItemStack stack, List<StructureError> errors) {
-        spacetimeCompressionTier = -1;
-        if (!checkPiece(PIECE, OFFSET_X, OFFSET_Y, OFFSET_Z, errors)) spacetimeCompressionTier = -1;
+        checkPiece(PIECE, OFFSET_X, OFFSET_Y, OFFSET_Z, errors);
     }
 
     @Override
@@ -287,6 +252,14 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         // Stable ordering preserves the round robin within each survey priority.
         ordered.sort(Comparator.comparingInt(RecipeOrder::priority));
         return ordered;
+    }
+
+    private static long requiredRecipeDimensionTier(EyeOfHarmonyRecipe recipe) {
+        Block block = Block.getBlockFromItem(
+            recipe.getRecipeTriggerItem()
+                .getItem());
+        return block instanceof BlockDimensionDisplay display ? display.getDimensionRocketTier()
+            : recipe.getRocketTier();
     }
 
     private static String dimensionKey(EyeOfHarmonyRecipe recipe) {
@@ -528,6 +501,20 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         return true;
     }
 
+    public int getRecipeDimensionTier() {
+        return milestones.recipeDimensionTier();
+    }
+
+    public boolean canUnlockRecipeDimensionTier(int tier) {
+        return milestones.canUnlockRecipeDimensionTier(tier, recipesDone);
+    }
+
+    public boolean unlockRecipeDimensionTier(EntityPlayer player, int tier) {
+        if (!canEditMilestoneTree(player) || !milestones.unlockRecipeDimensionTier(tier, recipesDone)) return false;
+        markDirty();
+        return true;
+    }
+
     public int getMilestoneUpgradeRank(Upgrade upgrade) {
         return milestones.rank(upgrade);
     }
@@ -730,10 +717,13 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
                     : ordered.get(offset)
                         .index();
                 EyeOfHarmonyRecipe candidate = recipes.get(index);
-                int requiredTier = (int) candidate.getSpacetimeCasingTierRequired();
-                if (spacetimeCompressionTier < requiredTier) {
-                    if (firstFailure == null)
-                        firstFailure = CheckRecipeResultRegistry.insufficientMachineTier(requiredTier);
+                if (requiredRecipeDimensionTier(candidate) > milestones.recipeDimensionTier()) {
+                    if (firstFailure == null) {
+                        // #tr GT5U.gui.text.recipe_result.arcane_star_chart_dimension_locked
+                        // # This recipe's dimension tier is locked. Unlock it in the upgrade tree.
+                        // # zh_CN 该配方的维度档位尚未解锁，请在升级树中解锁。
+                        firstFailure = SimpleCheckRecipeResult.ofFailure("arcane_star_chart_dimension_locked");
+                    }
                     continue;
                 }
                 if (balance == null)

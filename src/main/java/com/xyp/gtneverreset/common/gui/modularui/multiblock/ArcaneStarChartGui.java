@@ -51,6 +51,8 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
     private static final String UPGRADES_PANEL = "arcaneUpgrades";
     private static final String MILESTONE_DETAIL = "arcaneMilestoneDetail_";
     private static final String UPGRADE_DETAIL = "arcaneUpgradeDetail_";
+    private static final String RECIPE_DIMENSIONS_PANEL = "arcaneRecipeDimensions";
+    private static final String RECIPE_DIMENSION_DETAIL = "arcaneRecipeDimensionDetail_";
     private static final int CARD_WIDTH = 130;
     private static final int CARD_HEIGHT = 100;
     private static final int TREE_WIDTH = 400;
@@ -62,6 +64,7 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
     private static final int CONNECTOR_WIDTH = 6;
     private static final TreeNodeBounds START_NODE = new TreeNodeBounds(194, 24, 78);
     private static final TreeNodeBounds FOUNDATION_NODE = new TreeNodeBounds(194, 117, 88);
+    private static final TreeNodeBounds RECIPE_DIMENSION_BRANCH = new TreeNodeBounds(318, 24, 112);
 
     private static final List<MilestoneCard> MILESTONE_CARDS = List.of(
         new MilestoneCard(Milestone.ENERGY, Milestones.CHARGE, 27, 37),
@@ -269,6 +272,9 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
         var activation = registerActivation(sync);
         var startDetail = sync
             .syncedPanel("arcaneUpgradeStartDetail", true, (manager, handler) -> createStartDetail(panel, manager));
+        var recipeTier = registerRecipeDimensionTier(sync);
+        var recipeDimensions = sync
+            .syncedPanel(RECIPE_DIMENSIONS_PANEL, true, (manager, handler) -> createRecipeDimensions(panel, manager));
         var ranks = new EnumMap<Upgrade, IntSyncValue>(Upgrade.class);
         for (UpgradeBranch branch : UPGRADE_BRANCHES) {
             ranks.put(branch.upgrade(), registerRank(sync, branch.upgrade()));
@@ -293,6 +299,7 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
             .size(TREE_WIDTH - 12, TREE_HEIGHT - 36);
         addUpgradeConnections(tree, ranks);
         addAbilityConnections(tree, abilities);
+        tree.child(connector(START_NODE, RECIPE_DIMENSION_BRANCH, UpgradeColor.PURPLE, activation::getBoolValue));
         tree.child(
             treeButton(
                 "arcaneUpgradeStart",
@@ -301,6 +308,20 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
                     .style(EnumChatFormatting.GOLD),
                 activation::getBoolValue,
                 startDetail));
+        tree.child(
+            treeButton(
+                "arcaneDimensionBranchButton",
+                RECIPE_DIMENSION_BRANCH,
+                IKey.dynamic(
+                    () -> activation.getBoolValue() ? StatCollector.translateToLocalFormatted(
+                        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.branch
+                        // # Recipe dimensions T%s
+                        // # zh_CN 配方维度 T%s
+                        "gtnr.gui.arcane_star_chart.recipe_dimensions.branch",
+                        recipeTier.getIntValue()) : StatCollector.translateToLocal(recipeDimensionsTitle()))
+                    .style(EnumChatFormatting.GOLD),
+                activation::getBoolValue,
+                recipeDimensions));
         tree.child(foundationNode(ranks));
 
         for (UpgradeBranch branch : UPGRADE_BRANCHES) {
@@ -477,6 +498,206 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
             .size(CONNECTOR_WIDTH, length);
     }
 
+    private ModularPanel createRecipeDimensions(ModularPanel parent, PanelSyncManager sync) {
+        int width = 238;
+        int height = 256;
+        int maxTier = ArcaneStarChartMilestones.MAX_RECIPE_DIMENSION_TIER;
+        var panel = window(
+            parent,
+            RECIPE_DIMENSIONS_PANEL,
+            width,
+            height,
+            GTGuiTextures.BACKGROUND_STAR,
+            "arcaneRecipeDimensionsClose");
+        var active = registerActivation(sync);
+        var currentTier = registerRecipeDimensionTier(sync);
+        panel.child(
+            line(
+                IKey.lang(recipeDimensionsTitle())
+                    .style(EnumChatFormatting.GOLD),
+                12,
+                10,
+                width - 24));
+        panel.child(
+            line(
+                IKey.dynamic(
+                    () -> active.getBoolValue() ? StatCollector.translateToLocalFormatted(
+                        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.current
+                        // # Available through T%s
+                        // # zh_CN 已开放至 T%s
+                        "gtnr.gui.arcane_star_chart.recipe_dimensions.current",
+                        currentTier.getIntValue())
+                        : StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_locked")),
+                8,
+                27,
+                width - 16));
+
+        var scrollData = new VerticalScrollData();
+        scrollData.setScrollSize(recipeDimensionNodeBounds(maxTier).y() + 21);
+        var tree = new ScrollWidget<>(scrollData).name("arcaneRecipeDimensionsScroll")
+            .pos(6, 45)
+            .size(width - 12, height - 52);
+        for (int tier = 1; tier <= maxTier; tier++) {
+            int target = tier;
+            tree.child(
+                connector(
+                    recipeDimensionNodeBounds(target - 1),
+                    recipeDimensionNodeBounds(target),
+                    UpgradeColor.PURPLE,
+                    () -> active.getBoolValue() && currentTier.getIntValue() >= target));
+        }
+        for (int tier = 0; tier <= maxTier; tier++) {
+            int target = tier;
+            var bounds = recipeDimensionNodeBounds(target);
+            var detail = sync.syncedPanel(
+                RECIPE_DIMENSION_DETAIL + target,
+                true,
+                (manager, handler) -> createRecipeDimensionDetail(panel, manager, target));
+            BooleanSupplier unlocked = () -> active.getBoolValue() && currentTier.getIntValue() >= target;
+            tree.child(
+                treeButton(
+                    "arcaneRecipeDimension_" + target,
+                    bounds,
+                    IKey.str("T" + target)
+                        .color(() -> unlocked.getAsBoolean() ? 0xFFFFCF66 : 0xFFC6B7D0),
+                    unlocked,
+                    detail));
+            tree.child(
+                line(
+                    IKey.dynamic(
+                        () -> StatCollector.translateToLocal(
+                            // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.locked
+                            // # Locked
+                            // # zh_CN 未解锁
+                            unlocked.getAsBoolean() ? "gtnr.gui.arcane_star_chart.milestones.unlocked"
+                                : "gtnr.gui.arcane_star_chart.recipe_dimensions.locked")),
+                    150,
+                    bounds.top() + 3,
+                    63));
+        }
+        panel.child(tree);
+        return panel;
+    }
+
+    private ModularPanel createRecipeDimensionDetail(ModularPanel parent, PanelSyncManager sync, int tier) {
+        var active = registerActivation(sync);
+        var currentTier = registerRecipeDimensionTier(sync);
+        var owner = registerOwner(sync);
+        var completed = registerProgress(sync, Milestone.PARALLELS).amount();
+        var available = new BooleanSyncValue(() -> multiblock.canUnlockRecipeDimensionTier(tier));
+        sync.syncValue("available", available);
+        var panel = window(
+            parent,
+            RECIPE_DIMENSION_DETAIL + tier,
+            218,
+            133,
+            UpgradeColor.PURPLE.getBackground(),
+            "arcaneRecipeDimensionDetailClose");
+        panel.child(
+            line(
+                IKey.lang(
+                    // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.detail
+                    // # Tier T%s recipes
+                    // # zh_CN T%s 维度配方
+                    "gtnr.gui.arcane_star_chart.recipe_dimensions.detail",
+                    tier)
+                    .style(EnumChatFormatting.GOLD),
+                10,
+                14,
+                198));
+        if (tier == 0) {
+            panel.child(
+                line(
+                    IKey.lang(
+                        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.base
+                        // # Activating the chart opens T0
+                        // # zh_CN 启用星图后开放 T0
+                        "gtnr.gui.arcane_star_chart.recipe_dimensions.base"),
+                    10,
+                    54,
+                    198));
+        } else {
+            panel.child(
+                line(
+                    IKey.lang(
+                        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.previous
+                        // # Prerequisite T%s
+                        // # zh_CN 前置等级 T%s
+                        "gtnr.gui.arcane_star_chart.recipe_dimensions.previous",
+                        tier - 1),
+                    10,
+                    41,
+                    198));
+            panel.child(
+                line(
+                    IKey.dynamic(
+                        () -> StatCollector.translateToLocalFormatted(
+                            // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.simulations
+                            // # Completed simulations %s / %s
+                            // # zh_CN 完成模拟 %s / %s
+                            "gtnr.gui.arcane_star_chart.recipe_dimensions.simulations",
+                            completed.getValue(),
+                            ArcaneStarChartMilestones.minimumSimulationsForDimensionTier(tier)))
+                        .scale(0.85f),
+                    8,
+                    64,
+                    202));
+        }
+        panel.child(
+            confirmButton(
+                "arcaneRecipeDimensionUnlock_" + tier,
+                50,
+                95,
+                () -> recipeDimensionUnlockLabel(
+                    tier,
+                    currentTier.getIntValue(),
+                    active.getBoolValue(),
+                    owner.getBoolValue(),
+                    available.getBoolValue()),
+                () -> owner.getBoolValue() && available.getBoolValue(),
+                () -> multiblock.unlockRecipeDimensionTier(sync.getPlayer(), tier)));
+        return panel;
+    }
+
+    private static TreeNodeBounds recipeDimensionNodeBounds(int tier) {
+        return new TreeNodeBounds(113, 24 + tier * RANK_SPACING, NODE_WIDTH);
+    }
+
+    private static String recipeDimensionUnlockLabel(int tier, int currentTier, boolean active, boolean owner,
+        boolean available) {
+        if (!active) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_locked");
+        if (currentTier >= tier)
+            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.unlocked");
+        if (!owner) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.owner_only");
+        if (tier > currentTier + 1) {
+            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.previous_rank");
+        }
+        if (!available) {
+            // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.insufficient_simulations
+            // # More simulations required
+            // # zh_CN 需要完成更多模拟
+            return StatCollector
+                .translateToLocal("gtnr.gui.arcane_star_chart.recipe_dimensions.insufficient_simulations");
+        }
+        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.unlock
+        // # Unlock for free
+        // # zh_CN 免费解锁
+        return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.recipe_dimensions.unlock");
+    }
+
+    private IntSyncValue registerRecipeDimensionTier(PanelSyncManager sync) {
+        var tier = new IntSyncValue(multiblock::getRecipeDimensionTier);
+        sync.syncValue("recipeDimensionTier", tier);
+        return tier;
+    }
+
+    private static String recipeDimensionsTitle() {
+        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.title
+        // # Recipe dimensions
+        // # zh_CN 配方维度
+        return "gtnr.gui.arcane_star_chart.recipe_dimensions.title";
+    }
+
     private ModularPanel createStartDetail(ModularPanel parent, PanelSyncManager sync) {
         var active = registerActivation(sync);
         var owner = registerOwner(sync);
@@ -499,8 +720,8 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
         panel.child(
             line(
                 // #tr gtnr.gui.arcane_star_chart.milestones.start_description
-                // # Opens the thread and parallel branches.
-                // # zh_CN 启用后可解锁线程与并行分支。
+                // # Opens T0 recipes and upgrades.
+                // # zh_CN 开放 T0 配方、线程和并行。
                 IKey.lang("gtnr.gui.arcane_star_chart.milestones.start_description"),
                 10,
                 42,

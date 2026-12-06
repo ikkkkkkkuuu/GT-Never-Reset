@@ -6,20 +6,27 @@ import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import net.minecraft.block.Block;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagString;
 import net.minecraftforge.common.util.Constants.NBT;
+
+import gtneioreplugin.plugin.block.BlockDimensionDisplay;
 
 public final class ArcaneStarChartMilestones {
 
     public static final int FORMATION_POINTS = 2;
     public static final int FUEL_RECOVERY_PERCENT = 20;
     public static final int ENRICHMENT_PERCENT = 10;
+    public static final int MAX_RECIPE_DIMENSION_TIER = 10;
 
     private static final int THREAD_SLOTS = 8;
     private static final int LEGACY_PARALLEL_RANK = 6;
     private static final String NBT_TREE_ACTIVATED = "treeActivated";
+    private static final String NBT_RECIPE_DIMENSION_TIER = "recipeDimensionTier";
+    private static final long[] RECIPE_DIMENSION_THRESHOLDS = { 0, 1, 16, 64, 256, 512, 4_096, 32_768, 262_144,
+        1_048_576, 4_194_304 };
     private static final Milestone[] MILESTONES = Milestone.values();
     private static final Upgrade[] UPGRADES = Upgrade.values();
     private static final Ability[] ABILITIES = Ability.values();
@@ -29,9 +36,14 @@ public final class ArcaneStarChartMilestones {
     private final int[] ranks = new int[UPGRADES.length];
     private final String[] pendingDimensions = new String[THREAD_SLOTS];
     private BigInteger energySpent = BigInteger.ZERO;
+    private int recipeDimensionTier;
     private boolean formationReward;
     private boolean treeActivated;
     private boolean legacy;
+
+    public static long minimumSimulationsForDimensionTier(int tier) {
+        return RECIPE_DIMENSION_THRESHOLDS[tier];
+    }
 
     public boolean hasFormationReward() {
         return formationReward;
@@ -48,6 +60,22 @@ public final class ArcaneStarChartMilestones {
     boolean activateTree() {
         if (!canActivateTree()) return false;
         treeActivated = true;
+        return true;
+    }
+
+    int recipeDimensionTier() {
+        return recipeDimensionTier;
+    }
+
+    boolean canUnlockRecipeDimensionTier(int tier, long completedParallels) {
+        return treeActivated && tier == recipeDimensionTier + 1
+            && tier <= MAX_RECIPE_DIMENSION_TIER
+            && completedParallels >= minimumSimulationsForDimensionTier(tier);
+    }
+
+    boolean unlockRecipeDimensionTier(int tier, long completedParallels) {
+        if (!canUnlockRecipeDimensionTier(tier, completedParallels)) return false;
+        recipeDimensionTier = tier;
         return true;
     }
 
@@ -169,6 +197,7 @@ public final class ArcaneStarChartMilestones {
         tag.setByteArray("energy", energySpent.toByteArray());
         tag.setBoolean("formationReward", formationReward);
         tag.setBoolean(NBT_TREE_ACTIVATED, treeActivated);
+        tag.setInteger(NBT_RECIPE_DIMENSION_TIER, recipeDimensionTier);
         tag.setBoolean("legacy", legacy);
 
         NBTTagList dimensionsTag = new NBTTagList();
@@ -203,11 +232,20 @@ public final class ArcaneStarChartMilestones {
         byte[] savedEnergy = tag.getByteArray("energy");
         energySpent = savedEnergy.length == 0 ? BigInteger.ZERO : new BigInteger(savedEnergy).max(BigInteger.ZERO);
 
+        boolean hasSavedRecipeTier = tag.hasKey(NBT_RECIPE_DIMENSION_TIER, NBT.TAG_ANY_NUMERIC);
+        recipeDimensionTier = Math
+            .max(0, Math.min(MAX_RECIPE_DIMENSION_TIER, tag.getInteger(NBT_RECIPE_DIMENSION_TIER)));
         surveyedDimensions.clear();
         NBTTagList dimensionsTag = tag.getTagList("dimensions", NBT.TAG_STRING);
         for (int i = 0; i < dimensionsTag.tagCount(); i++) {
             String dimension = dimensionsTag.getStringTagAt(i);
-            if (!dimension.isEmpty()) surveyedDimensions.add(dimension);
+            if (dimension.isEmpty()) continue;
+            surveyedDimensions.add(dimension);
+            if (!hasSavedRecipeTier && Block.getBlockFromName(dimension) instanceof BlockDimensionDisplay display) {
+                // Completed dimensions from an older save establish previously available tiers.
+                recipeDimensionTier = (int) Math
+                    .max(recipeDimensionTier, Math.min(MAX_RECIPE_DIMENSION_TIER, display.getDimensionRocketTier()));
+            }
         }
 
         NBTTagCompound ranksTag = tag.getCompoundTag("ranks");

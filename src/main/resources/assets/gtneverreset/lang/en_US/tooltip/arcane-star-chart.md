@@ -6,8 +6,8 @@ All threads share one parallel level, reaching up to {var:maxParallels} parallel
 {gold:{hr}}
 Place a {blue:dimensional display block} in the controller or an input bus to select its Eye of Harmony recipe.
 With multiple blocks present, free threads take turns trying their recipes.
-All {blue:spacetime compression fields} must match in tier. Their tier determines which dimensional recipes can run.
-{blue:Time dilation} and {blue:stabilisation} fields must use the highest tier and only serve as structural components.
+Formation requires crude tier-one {blue:spacetime compression}, {blue:time dilation} and {blue:stabilisation} fields.
+Activation opens T0 recipes. Complete simulations to unlock T1 through T10 in the upgrade tree for free.
 Success is guaranteed at {green:100%}. Each parallel produces all the items and fluids shown in NEI.
 {gold:{hr}}
 Mark {blue:hydrogen} and {blue:helium} in an {blue:ME input hatch} to draw them from ME storage when a thread starts.

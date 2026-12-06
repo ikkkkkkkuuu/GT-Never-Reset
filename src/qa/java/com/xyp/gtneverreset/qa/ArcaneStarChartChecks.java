@@ -40,6 +40,7 @@ import com.cleanroommc.modularui.widgets.TextWidget;
 import com.glodblock.github.loader.ItemAndBlockHolder;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
+import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.Ability;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.Milestone;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.Upgrade;
@@ -72,13 +73,13 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputDebug;
 import gregtech.api.metatileentity.implementations.MTEHatchOutput;
-import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.util.AssemblyLineUtils;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.misc.WirelessNetworkManager;
 import gregtech.common.misc.spaceprojects.SpaceProjectManager;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
+import gtneioreplugin.plugin.block.BlockDimensionDisplay;
 import tectech.TecTech;
 import tectech.recipe.EyeOfHarmonyRecipe;
 import tectech.recipe.TecTechRecipeMaps;
@@ -92,7 +93,6 @@ public final class ArcaneStarChartChecks {
     private static final int CENTER_Z = Z + 16;
     private static final int PARALLELS = 1024, THREADS = 8;
     private static final int EXTENDED_PARALLELS = 16_384;
-    private static final int HIGHEST_FIELD_META = 8;
     private static final String HYDROGEN = "arcaneHydrogen", HELIUM = "arcaneHelium", TASKS = "gtnrRecipeThreads";
     private static final String MILESTONES = "arcaneMilestones";
     private static final String TREE_ACTIVATED = "treeActivated";
@@ -106,6 +106,8 @@ public final class ArcaneStarChartChecks {
     private static final String UPGRADE_DETAIL_SCREENSHOT = "arcane-star-chart-upgrade-detail.png";
     private static final String ABILITY_DETAIL_SCREENSHOT = "arcane-star-chart-ability-detail.png";
     private static final String ENRICHMENT_DETAIL_SCREENSHOT = "arcane-star-chart-enrichment-detail.png";
+    private static final String DIMENSION_TREE_SCREENSHOT = "arcane-star-chart-recipe-dimensions.png";
+    private static final String DIMENSION_BOTTOM_SCREENSHOT = "arcane-star-chart-recipe-dimensions-lower.png";
 
     private final StringBuilder report = new StringBuilder();
     private final UUID owner = UUID.randomUUID();
@@ -481,32 +483,18 @@ public final class ArcaneStarChartChecks {
 
     private void verifyEnrichment(UUID account) {
         var baseline = snapshot();
-        int minimum = Math.toIntExact(recipe.getSpacetimeCasingTierRequired());
-        int originalTier = Math.toIntExact(alternateRecipe.getSpacetimeCasingTierRequired());
-        try {
-            configureCompressionTier(minimum);
-            setFuelReserves(recipe.getHydrogenRequirement() * 4, recipe.getHeliumRequirement() * 4);
-            setBalance(account, efficientStartupCost(recipe, 4));
-            require(
-                chart.checkProcessing()
-                    .wasSuccessful(),
-                "The enrichment fixture starts processing at the recipe's minimum compression tier");
-            var task = chart.getRecipeThreadTasks()
-                .get(0);
-            require(task.getParallels() == 4, "Enrichment is measured after scaling four parallels");
-            verifyOutputs(task, recipe, true);
-            chart.loadNBTData(baseline);
-        } finally {
-            configureCompressionTier(originalTier);
-        }
-    }
-
-    private void configureCompressionTier(int tier) {
-        World world = chartTile.getWorld();
-        for (int[] position : fieldPositions.get('F')) {
-            setBlock(world, position, TTCasingsContainer.SpacetimeCompressionFieldGenerators, tier);
-        }
-        require(chart.checkStructure(true, chartTile), "The fixture forms using uniform compression tier " + tier);
+        require(chart.checkStructure(true, chartTile), "The enrichment fixture uses its fixed tier-one structure");
+        setFuelReserves(recipe.getHydrogenRequirement() * 4, recipe.getHeliumRequirement() * 4);
+        setBalance(account, efficientStartupCost(recipe, 4));
+        require(
+            chart.checkProcessing()
+                .wasSuccessful(),
+            "The enrichment fixture starts processing at T0");
+        var task = chart.getRecipeThreadTasks()
+            .get(0);
+        require(task.getParallels() == 4, "Enrichment is measured after scaling four parallels");
+        verifyOutputs(task, recipe, true);
+        chart.loadNBTData(baseline);
     }
 
     private static BigInteger efficientStartupCost(EyeOfHarmonyRecipe selected, int parallels) {
@@ -696,11 +684,11 @@ public final class ArcaneStarChartChecks {
             AssemblyLineUtils.findALRecipeByOutput(GTNRItemList.ArcaneStarChart.get(1))
                 .stream()
                 .anyMatch(
-                    assembly -> assembly.mEUt == TierEU.RECIPE_UMV && Arrays.stream(assembly.mInputs)
-                        .filter(stack -> stack != null && eye.isItemEqual(stack))
-                        .mapToInt(stack -> stack.stackSize)
-                        .sum() == 64),
-            "The registered UMV assembly-line recipe consumes 64 Eye of Harmony controllers");
+                    assembly -> assembly.mEUt == TierEU.RECIPE_UEV && ItemList.Field_Generator_UHV.get(1)
+                        .isItemEqual(assembly.mResearchItem)
+                        && Arrays.stream(assembly.mInputs)
+                            .noneMatch(stack -> stack != null && eye.isItemEqual(stack))),
+            "The controller assembles at UEV after UHV field generator research without an Eye controller");
         require(
             chart.getRecipeMap() == eyeMap && chart.getAvailableRecipeMaps()
                 .size() == 1,
@@ -709,7 +697,7 @@ public final class ArcaneStarChartChecks {
             .stream()
             .filter(
                 candidate -> candidate.mSpecialItems instanceof EyeOfHarmonyRecipe eyeRecipe
-                    && eyeRecipe.getSpacetimeCasingTierRequired() <= 0)
+                    && nativeDimensionTier(eyeRecipe) == 0)
             .min(Comparator.comparingInt(candidate -> candidate.mDuration))
             .orElseThrow();
         selector = GTUtility.copyAmount(1, entry.mInputs[0]);
@@ -719,7 +707,7 @@ public final class ArcaneStarChartChecks {
             .stream()
             .filter(
                 candidate -> candidate.mSpecialItems instanceof EyeOfHarmonyRecipe eyeRecipe
-                    && eyeRecipe.getSpacetimeCasingTierRequired() > 0
+                    && nativeDimensionTier(eyeRecipe) > 0
                     && candidate.mDuration > entry.mDuration)
             .min(Comparator.comparingInt(candidate -> candidate.mDuration))
             .orElseThrow();
@@ -733,8 +721,7 @@ public final class ArcaneStarChartChecks {
         verifyStarterCapacity();
         verifyDebugParallelUpgrade(player);
         loadLegacyMilestones(player);
-        var baseline = snapshot();
-        verifyCompressionGate(baseline);
+        var baseline = verifyDimensionGate(player, snapshot());
         var unitCost = startupCost(recipe, 1);
         setBalance(startupCost(recipe, 2));
         setFuelReserves(recipe.getHydrogenRequirement() - 127, recipe.getHeliumRequirement() - 191);
@@ -874,8 +861,7 @@ public final class ArcaneStarChartChecks {
         ItemStack overworldSelector = ModsItemlist.DimensionOverworld.get(1);
         EyeOfHarmonyRecipe overworld = TecTech.eyeOfHarmonyRecipeStorage.recipeLookUp(overworldSelector);
         require(
-            overworld.getSpacetimeCasingTierRequired() == 0
-                && overworld.getHydrogenRequirement() * 4 > Integer.MAX_VALUE
+            nativeDimensionTier(overworld) == 0 && overworld.getHydrogenRequirement() * 4 > Integer.MAX_VALUE
                 && overworld.getHeliumRequirement() * 4 > Integer.MAX_VALUE,
             "Overworld T0 needs more than one int-sized H/He draw per four-parallel thread");
 
@@ -1021,47 +1007,94 @@ public final class ArcaneStarChartChecks {
                     10),
             "Construction uses native reinforced spatial, boundary and reinforced temporal casings");
 
-        int[] time = fieldPositions.get('E')
-            .get(0);
-        int[] compression = fieldPositions.get('F')
-            .get(0);
-        int[] stability = fieldPositions.get('G')
-            .get(0);
-        require(
-            blockMatches(world, time, TTCasingsContainer.TimeAccelerationFieldGenerator, HIGHEST_FIELD_META)
-                && blockMatches(world, compression, TTCasingsContainer.SpacetimeCompressionFieldGenerators, 0)
-                && blockMatches(world, stability, TTCasingsContainer.StabilisationFieldGenerators, HIGHEST_FIELD_META)
-                && chart.checkStructure(true, chartTile),
-            "Tier-zero compression forms with the highest time dilation and stabilisation fields");
-
-        var dilationBlock = TTCasingsContainer.TimeAccelerationFieldGenerator;
-        setBlock(world, time, dilationBlock, HIGHEST_FIELD_META - 1);
-        require(!chart.checkStructure(true, chartTile), "Lower time dilation field tier prevents formation");
-        setBlock(world, time, dilationBlock, HIGHEST_FIELD_META);
-        var stabilityBlock = TTCasingsContainer.StabilisationFieldGenerators;
-        setBlock(world, stability, stabilityBlock, HIGHEST_FIELD_META - 1);
-        require(!chart.checkStructure(true, chartTile), "Lower stabilisation field tier prevents formation");
-        setBlock(world, stability, stabilityBlock, HIGHEST_FIELD_META);
-        var compressionBlock = TTCasingsContainer.SpacetimeCompressionFieldGenerators;
-        setBlock(world, compression, compressionBlock, 1);
-        require(!chart.checkStructure(true, chartTile), "Mixing two compression field tiers prevents formation");
-        setBlock(world, compression, compressionBlock, 0);
+        require(chart.checkStructure(true, chartTile), "The structure forms with all three field families at tier one");
+        verifyFixedField(world, 'E', Casings.CrudeTimeDilationFieldGenerator);
+        verifyFixedField(world, 'F', Casings.CrudeSpacetimeCompressionFieldGenerator);
+        verifyFixedField(world, 'G', Casings.CrudeStabilisationFieldGenerator);
     }
 
-    private void verifyCompressionGate(NBTTagCompound baseline) {
-        int requiredTier = Math.toIntExact(alternateRecipe.getSpacetimeCasingTierRequired());
-        long hydrogen = alternateRecipe.getHydrogenRequirement() - 127;
-        long helium = alternateRecipe.getHeliumRequirement() - 191;
-        var funded = startupCost(alternateRecipe, 1).add(BigInteger.ONE);
+    private void verifyFixedField(World world, char symbol, Casings casing) {
+        var positions = fieldPositions.get(symbol);
+        var block = casing.getBlock();
+        require(
+            casing.getBlockMeta() == 0 && positions.stream()
+                .allMatch(position -> blockMatches(world, position, block, 0)),
+            "Construction uses the first native tier at every " + symbol + " field position");
+
+        var position = positions.get(0);
+        setBlock(world, position, block, 1);
+        try {
+            require(!chart.checkStructure(true, chartTile), "Tier two is rejected at " + symbol + " field positions");
+        } finally {
+            setBlock(world, position, block, 0);
+        }
+        require(chart.checkStructure(true, chartTile), "Restoring the first tier repairs the " + symbol + " field");
+    }
+
+    private NBTTagCompound verifyDimensionGate(EntityPlayerMP player, NBTTagCompound baseline) {
+        require(
+            chart.getRecipeDimensionTier() == 0 && !chart.canUnlockRecipeDimensionTier(1),
+            "An activated chart starts at T0 and must complete a simulation before unlocking T1");
+        verifyLockedDimension(alternateRecipe, alternateSelector);
+
+        var fundedState = (NBTTagCompound) baseline.copy();
+        fundedState.setLong("recipesDone", ArcaneStarChartMilestones.minimumSimulationsForDimensionTier(10));
+        chart.loadNBTData(fundedState);
+        require(
+            chart.canUnlockRecipeDimensionTier(1) && !chart.unlockRecipeDimensionTier(player, 1),
+            "An eligible first dimension tier remains locked for a non-owner");
+
+        unlockDimensionThrough(player, 9);
+        var deepDarkSelector = ModsItemlist.DimensionDeepDark.get(1);
+        var deepDark = TecTech.eyeOfHarmonyRecipeStorage.recipeLookUp(deepDarkSelector);
+        require(
+            deepDark != null && nativeDimensionTier(deepDark) == 10,
+            "The native Deep Dark display block requires T10 even if its recipe reports a lower rocket tier");
+        verifyLockedDimension(deepDark, deepDarkSelector);
+        unlockDimensionThrough(player, 10);
+
+        var unlockedBaseline = (NBTTagCompound) baseline.copy();
+        unlockedBaseline.setTag(
+            MILESTONES,
+            snapshot().getCompoundTag(MILESTONES)
+                .copy());
+        require(chart.checkStructure(true, chartTile), "The fixed tier-one structure still forms at T10 progression");
+        require(
+            chart.checkProcessing()
+                .wasSuccessful(),
+            "The previously blocked Deep Dark recipe starts at T10");
+        var task = chart.getRecipeThreadTasks()
+            .get(0);
+        require(
+            task.getParallels() == 1 && tankAmount(hydrogenInput) == 373
+                && tankAmount(heliumInput) == 309
+                && WirelessNetworkManager.getUserEU(owner)
+                    .equals(BigInteger.ONE),
+            "The dimension unlock leaves the Deep Dark's gas use and startup EU unchanged");
+        verifyOutputs(task, deepDark);
+
+        chart.loadNBTData(unlockedBaseline);
+        require(
+            chart.getRecipeDimensionTier() == 10 && chart.recipesDone == baseline.getLong("recipesDone")
+                && chart.getRecipeThreadTasks()
+                    .isEmpty()
+                && chart.checkStructure(true, chartTile),
+            "Dimension progression persists across reload alongside the fixed structure, without the scratch tasks");
+        return unlockedBaseline;
+    }
+
+    private void verifyLockedDimension(EyeOfHarmonyRecipe selected, ItemStack display) {
+        long hydrogen = selected.getHydrogenRequirement() - 127;
+        long helium = selected.getHeliumRequirement() - 191;
+        var funded = startupCost(selected, 1).add(BigInteger.ONE);
         setBalance(funded);
-        chartTile.setInventorySlotContents(chart.getControllerSlotIndex(), alternateSelector.copy());
+        chartTile.setInventorySlotContents(chart.getControllerSlotIndex(), display.copy());
         setFuelReserves(hydrogen, helium);
         hydrogenInput.setFillableStack(Materials.Hydrogen.getGas(500));
         heliumInput.setFillableStack(Materials.Helium.getGas(500));
         require(
-            chart.checkProcessing()
-                .equals(CheckRecipeResultRegistry.insufficientMachineTier(requiredTier))
-                && chart.getRecipeThreadTasks()
+            !chart.checkProcessing()
+                .wasSuccessful() && chart.getRecipeThreadTasks()
                     .isEmpty()
                 && tankAmount(hydrogenInput) == 500
                 && tankAmount(heliumInput) == 500
@@ -1069,31 +1102,33 @@ public final class ArcaneStarChartChecks {
                 && snapshot().getLong(HELIUM) == helium
                 && WirelessNetworkManager.getUserEU(owner)
                     .equals(funded),
-            "A recipe above the installed compression tier leaves fuel, wireless EU and the thread queue untouched");
+            "Locked T" + nativeDimensionTier(selected) + " leaves fuel, wireless EU and the thread queue untouched");
+    }
 
-        World world = chartTile.getWorld();
-        for (int[] position : fieldPositions.get('F')) {
-            setBlock(world, position, TTCasingsContainer.SpacetimeCompressionFieldGenerators, requiredTier);
+    private void unlockDimensionThrough(EntityPlayerMP player, int target) {
+        int points = chart.getMilestonePoints();
+        chartTile.setOwnerUuid(player.getUniqueID());
+        try {
+            for (int tier = chart.getRecipeDimensionTier() + 1; tier <= target; tier++) {
+                require(
+                    !chart.canUnlockRecipeDimensionTier(tier + 1) && !chart.unlockRecipeDimensionTier(player, tier + 1)
+                        && chart.canUnlockRecipeDimensionTier(tier)
+                        && chart.unlockRecipeDimensionTier(player, tier)
+                        && chart.getRecipeDimensionTier() == tier
+                        && !chart.unlockRecipeDimensionTier(player, tier),
+                    "The owner unlocks T" + tier + " once, in order");
+            }
+            require(chart.getMilestonePoints() == points, "Dimension upgrades consume no milestone points");
+        } finally {
+            chartTile.setOwnerUuid(owner);
         }
-        require(chart.checkStructure(true, chartTile), "Uniform compression upgrade forms at the required recipe tier");
-        require(
-            chart.checkProcessing()
-                .wasSuccessful(),
-            "The previously blocked recipe starts after upgrading compression");
-        var task = chart.getRecipeThreadTasks()
-            .get(0);
-        require(
-            task.getParallels() == 1 && task.getDuration() == alternateRecipe.getRecipeTimeInTicks()
-                && tankAmount(hydrogenInput) == 373
-                && tankAmount(heliumInput) == 309
-                && WirelessNetworkManager.getUserEU(owner)
-                    .equals(BigInteger.ONE),
-            "The native fields gate recipes without changing time, gas use or startup EU");
-        verifyOutputs(task, alternateRecipe);
-        chart.loadNBTData(baseline);
-        require(
-            chart.checkStructure(true, chartTile),
-            "The upgraded compression remains available after restoring tasks");
+    }
+
+    private static int nativeDimensionTier(EyeOfHarmonyRecipe selected) {
+        var display = (BlockDimensionDisplay) Block.getBlockFromItem(
+            selected.getRecipeTriggerItem()
+                .getItem());
+        return Math.toIntExact(display.getDimensionRocketTier());
     }
 
     private static boolean blockMatches(World world, int[] position, Block block, int meta) {
@@ -1690,6 +1725,40 @@ public final class ArcaneStarChartChecks {
                 var panel = waitForMilestonePanel(screen, "arcaneAbilityDetail_item_enrichment");
                 if (panel == null) return;
                 captureMilestonePanel(ENRICHMENT_DETAIL_SCREENSHOT, "Captured the updated item enrichment detail");
+                pressMilestoneButton(panel, "arcaneAbilityDetailClose");
+                advanceMilestoneGui(MilestoneGuiStage.DIMENSION_BRANCH);
+            }
+            case DIMENSION_BRANCH -> {
+                if (findMilestonePanel(screen, "arcaneAbilityDetail_item_enrichment") != null) return;
+                var panel = waitForMilestonePanel(screen, "arcaneUpgrades");
+                if (panel == null) return;
+                pressMilestoneButton(panel, "arcaneDimensionBranchButton");
+                advanceMilestoneGui(MilestoneGuiStage.DIMENSION_TREE);
+            }
+            case DIMENSION_TREE -> {
+                var panel = waitForMilestonePanel(screen, "arcaneRecipeDimensions");
+                if (panel == null) return;
+                captureMilestonePanel(DIMENSION_TREE_SCREENSHOT, "Captured the dimension branch starting at T0");
+                var tree = WidgetTree.findFirstWithName(panel, "arcaneRecipeDimensionsScroll", ScrollWidget.class);
+                require(tree != null, "The dimension branch can scroll");
+                var viewport = tree.getScrollArea();
+                var scroll = viewport.getScrollY();
+                scroll.scrollTo(viewport, scroll.getScrollSize());
+                advanceMilestoneGui(MilestoneGuiStage.DIMENSION_TREE_BOTTOM);
+            }
+            case DIMENSION_TREE_BOTTOM -> {
+                var panel = waitForMilestonePanel(screen, "arcaneRecipeDimensions");
+                if (panel == null) return;
+                captureMilestonePanel(DIMENSION_BOTTOM_SCREENSHOT, "Captured the dimension branch ending at T10");
+                pressMilestoneButton(panel, "arcaneRecipeDimension_10");
+                advanceMilestoneGui(MilestoneGuiStage.DIMENSION_DETAIL);
+            }
+            case DIMENSION_DETAIL -> {
+                var panel = waitForMilestonePanel(screen, "arcaneRecipeDimensionDetail_10");
+                if (panel == null) return;
+                require(
+                    WidgetTree.findFirstWithName(panel, "arcaneRecipeDimensionUnlock_10", ButtonWidget.class) != null,
+                    "The dimension branch opens the T10 node's detail and unlock control");
                 finish(null);
             }
         }
@@ -1818,7 +1887,11 @@ public final class ArcaneStarChartChecks {
         ABILITY_DETAIL,
         CONFIRM_ABILITY,
         ENRICHMENT_NODE,
-        ENRICHMENT_DETAIL
+        ENRICHMENT_DETAIL,
+        DIMENSION_BRANCH,
+        DIMENSION_TREE,
+        DIMENSION_TREE_BOTTOM,
+        DIMENSION_DETAIL
     }
 
     private enum MilestoneRootScenario {
