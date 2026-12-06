@@ -40,7 +40,8 @@ gradle.projectsEvaluated {
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
             ['result.txt', 'report.txt', 'screenshots/fragment-dimension-hatch.png',
-                'screenshots/fragment-deep-dark-nei.png', 'screenshots/fragment-singleblock.png'].each {
+                'screenshots/fragment-deep-dark-nei.png', 'screenshots/fragment-overworld-group-nei.png',
+                'screenshots/fragment-singleblock.png'].each {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
             }
             new File(workingDir, 'options.txt').setText(

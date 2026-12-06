@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -73,7 +74,8 @@ public final class FragmentWorldCollectorRecipes {
         Materials.Neutronium, Materials.Infinity };
     private static final int[] DRILL_CONSUMPTION_CHANCES = { 100, 90, 80, 70, 60 };
     private static final int[] FLUID_MULTIPLIERS = { 1, 16, 128, 1024 };
-    private static final int ORE_CIRCUITS_PER_PAGE = FIRST_FLUID_CIRCUIT - 1;
+    private static final int OVERWORLD_ORGANIC_CIRCUIT = 1;
+    private static final int TWILIGHT_DAMASCUS_CIRCUIT = 10;
     private static final int DEEP_DARK_MIN_GROUP_SIZE = 16;
     private static final int DEEP_DARK_TARGET_CIRCUITS = 9;
     private static final int MARKER_OUTPUT_CHANCE = 10;
@@ -90,16 +92,20 @@ public final class FragmentWorldCollectorRecipes {
         if (loaded || !Mods.NEIOrePlugin.isModLoaded()) return;
         loaded = true;
         Data data = readData();
-        Map<Block, Integer> reservedCircuits = new HashMap<>();
+        Map<Block, List<OreRecipe>> oresByDimension = new LinkedHashMap<>();
         for (int dimension = 0; dimension < DIMENSIONS.length; dimension++) {
             ModsItemlist marker = DIMENSIONS[dimension];
             if (marker.get(1) == null) continue;
-            addLegacyDimension(data, dimension);
-            int lastOreCircuit = data.dimensionCounts[dimension][0] + (dimension == 0 ? 1 : 0);
-            // Twilight circuit 10 already selects Damascus steel.
-            reservedCircuits.put(marker.getBlock(), dimension == 3 ? Math.max(10, lastOreCircuit) : lastOreCircuit);
+            List<OreRecipe> recipes = oresByDimension.computeIfAbsent(marker.getBlock(), ignored -> new ArrayList<>());
+            collectLegacyOres(data, dimension, recipes);
         }
-        addRegisteredVeins(reservedCircuits);
+        collectRegisteredOres(oresByDimension);
+        for (GTRecipeBuilder recipe : groupOreRecipes(oresByDimension)) {
+            recipe.addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
+        }
+        for (int dimension = 0; dimension < DIMENSIONS.length; dimension++) {
+            if (DIMENSIONS[dimension].get(1) != null) addFluidRecipes(data, dimension);
+        }
         addSpecialRecipes();
         addMarkerRecipes();
         GTNeverReset.LOG.info(
@@ -109,7 +115,7 @@ public final class FragmentWorldCollectorRecipes {
             unavailable);
     }
 
-    private static void addLegacyDimension(Data data, int dimension) {
+    private static void collectLegacyOres(Data data, int dimension, List<OreRecipe> recipes) {
         ModsItemlist marker = DIMENSIONS[dimension];
         int ores = data.dimensionCounts[dimension][0];
         for (int index = 0; index < ores; index++) {
@@ -120,10 +126,13 @@ public final class FragmentWorldCollectorRecipes {
                 output.add(ore(data.ores[vein][slot], data.oreCounts[vein][slot]), 10000);
             }
             addRock(output, dimension);
-            output.apply(
-                veinRecipe(marker.get(0), dimension == 0 ? index + 1 : index).duration(24000 / data.oreCounts[vein][4]))
-                .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
+            recipes.add(new OreRecipe(output, 24000 / data.oreCounts[vein][4]));
         }
+    }
+
+    private static void addFluidRecipes(Data data, int dimension) {
+        ModsItemlist marker = DIMENSIONS[dimension];
+        int ores = data.dimensionCounts[dimension][0];
         for (int index = 0; index < data.dimensionCounts[dimension][1]; index++) {
             int fluid = data.dimensionMaps[dimension][ores + index];
             for (int drill = 0; drill < DRILLS.length; drill++) {
@@ -147,16 +156,14 @@ public final class FragmentWorldCollectorRecipes {
     }
 
     private static GTRecipeBuilder collectionRecipe(int dimension, int circuit) {
-        return collectionRecipe(DIMENSIONS[dimension].get(0), circuit, 0);
+        return collectionRecipe(DIMENSIONS[dimension].get(0), circuit);
     }
 
-    private static GTRecipeBuilder collectionRecipe(ItemStack marker, int circuit, int page) {
-        ItemStack selection = circuit(circuit);
-        GTRecipeBuilder recipe = GTRecipeBuilder.builder()
+    private static GTRecipeBuilder collectionRecipe(ItemStack marker, int circuit) {
+        return GTRecipeBuilder.builder()
+            .itemInputs(GTUtility.copyOrNull(marker), circuit(circuit))
             .eut(8)
             .duration(200);
-        if (page == 0) return recipe.itemInputs(GTUtility.copyOrNull(marker), selection);
-        return recipe.itemInputs(marker.copy(), new ItemStack(Blocks.stained_glass, 0, page - 1), selection);
     }
 
     private static ItemStack circuit(int number) {
@@ -187,27 +194,27 @@ public final class FragmentWorldCollectorRecipes {
         } else output.add(new ItemStack(Blocks.stone, 64), 10000);
     }
 
-    private static void addRegisteredVeins(Map<Block, Integer> reservedCircuits) {
+    private static void collectRegisteredOres(Map<Block, List<OreRecipe>> oresByDimension) {
         List<WorldgenGTOreLayer> veins = new ArrayList<>(WorldgenGTOreLayer.sList);
         veins.sort(Comparator.comparing(vein -> vein.mWorldGenName));
         for (DimensionHelper.Dimension dimension : DimensionHelper.getAllDim()) {
             Block display = ModBlocks.getBlock(dimension.abbr());
             if (display == null) continue;
-            int index = reservedCircuits.getOrDefault(display, 0);
-            ItemStack marker = new ItemStack(display, 0);
+            List<OreRecipe> recipes = oresByDimension.computeIfAbsent(display, ignored -> new ArrayList<>());
+            int veinCount = 0;
             for (WorldgenGTOreLayer vein : veins) {
                 if (!vein.getAllowedDimensions()
                     .contains(dimension.internalName()) || vein.mWeight <= 0) continue;
                 ItemStack[] ores = { veinOre(vein.mPrimary, 48), veinOre(vein.mSecondary, 32),
                     veinOre(vein.mBetween, 32), veinOre(vein.mSporadic, 16) };
-                int selector = index++;
+                veinCount++;
                 if (Arrays.asList(ores)
                     .contains(null)) continue;
-                veinRecipe(marker, selector).itemOutputs(ores)
-                    .duration(Math.max(1, 24000 / vein.mWeight))
-                    .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
+                Outputs output = new Outputs();
+                for (ItemStack ore : ores) output.add(ore, 10000);
+                recipes.add(new OreRecipe(output, Math.max(1, 24000 / vein.mWeight)));
             }
-            if (DimNames.DEEPDARK.equals(dimension.internalName())) addDeepDarkDrops(marker, index);
+            if (DimNames.DEEPDARK.equals(dimension.internalName())) collectDeepDarkDrops(recipes, veinCount);
         }
     }
 
@@ -229,12 +236,7 @@ public final class FragmentWorldCollectorRecipes {
         return null;
     }
 
-    // Circuit 0 selects special recipes. Stained glass selects additional pages of ore circuits 1 through 14.
-    private static GTRecipeBuilder veinRecipe(ItemStack marker, int index) {
-        return collectionRecipe(marker, index % ORE_CIRCUITS_PER_PAGE + 1, index / ORE_CIRCUITS_PER_PAGE);
-    }
-
-    private static void addDeepDarkDrops(ItemStack marker, int index) {
+    private static void collectDeepDarkDrops(List<OreRecipe> recipes, int veinCount) {
         var drops = VoidMinerUtility.dropMapsByDimName.get(DimNames.DEEPDARK);
         if (drops == null) return;
         var entries = new ArrayList<>(
@@ -251,7 +253,7 @@ public final class FragmentWorldCollectorRecipes {
             .mapToDouble(Map.Entry::getValue)
             .max()
             .orElse(1);
-        int availableCircuits = Math.max(1, DEEP_DARK_TARGET_CIRCUITS - index);
+        int availableCircuits = Math.max(1, DEEP_DARK_TARGET_CIRCUITS - veinCount);
         int groupSize = Math
             .clamp(Math.ceilDiv(entries.size(), availableCircuits), DEEP_DARK_MIN_GROUP_SIZE, MAX_ITEM_OUTPUTS);
         for (int start = 0; start < entries.size(); start += groupSize) {
@@ -264,10 +266,61 @@ public final class FragmentWorldCollectorRecipes {
                         .getItemStack(16),
                     chance);
             }
-            output.apply(veinRecipe(marker, index))
-                .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
-            index++;
+            recipes.add(new OreRecipe(output, 200));
         }
+    }
+
+    private static List<GTRecipeBuilder> groupOreRecipes(Map<Block, List<OreRecipe>> oresByDimension) {
+        List<GTRecipeBuilder> groupedRecipes = new ArrayList<>();
+        Block overworld = ModsItemlist.DimensionOverworld.getBlock();
+        Block twilight = ModsItemlist.DimensionTwilight.getBlock();
+        for (var entry : oresByDimension.entrySet()) {
+            Block marker = entry.getKey();
+            List<OreRecipe> veins = entry.getValue();
+            // Stable sorting keeps the original registration order for equally sized veins.
+            veins.sort(
+                Comparator.comparingInt((OreRecipe vein) -> vein.outputs.items.size())
+                    .reversed());
+            List<OreGroup> groups = new ArrayList<>();
+            for (OreRecipe vein : veins) {
+                OreGroup group = null;
+                for (OreGroup candidate : groups) {
+                    if (candidate.outputs.items.size() + vein.outputs.items.size() <= MAX_ITEM_OUTPUTS) {
+                        group = candidate;
+                        break;
+                    }
+                }
+                if (group == null) {
+                    group = new OreGroup();
+                    groups.add(group);
+                }
+                group.outputs.items.addAll(vein.outputs.items);
+                group.outputs.chances.addAll(vein.outputs.chances);
+                group.duration += vein.duration;
+            }
+            int reservedCircuit = marker == overworld ? OVERWORLD_ORGANIC_CIRCUIT
+                : marker == twilight ? TWILIGHT_DAMASCUS_CIRCUIT : 0;
+            int availableCircuits = FIRST_FLUID_CIRCUIT - (reservedCircuit == 0 ? 1 : 2);
+            if (groups.size() > availableCircuits) {
+                throw new IllegalStateException(
+                    "Fragment collector dimension " + Block.blockRegistry.getNameForObject(marker)
+                        + " requires "
+                        + groups.size()
+                        + " ore groups with current packing, but has only "
+                        + availableCircuits
+                        + " ore circuits");
+            }
+            ItemStack markerStack = new ItemStack(marker, 0);
+            int circuit = 1;
+            for (OreGroup group : groups) {
+                if (circuit == reservedCircuit) circuit++;
+                groupedRecipes.add(
+                    group.outputs.apply(collectionRecipe(markerStack, circuit))
+                        .duration(group.duration));
+                circuit++;
+            }
+        }
+        return groupedRecipes;
     }
 
     private static ItemStack ore(String name, int amount) {
@@ -351,7 +404,7 @@ public final class FragmentWorldCollectorRecipes {
         organic.add(ModsItemlist.Honeycomb.get(1), 2000);
         organic.add(new ItemStack(Blocks.soul_sand, 4), 5);
         organic.add(ModsItemlist.TotemOfUndying.get(1), 10);
-        organic.apply(collectionRecipe(0, 1))
+        organic.apply(collectionRecipe(0, OVERWORLD_ORGANIC_CIRCUIT))
             .fluidOutputs(Materials.Oil.getFluid(1000))
             .fluidOutputChances(2000)
             .addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
@@ -411,9 +464,8 @@ public final class FragmentWorldCollectorRecipes {
             .fluidOutputChances(2000);
         plants.addTo(GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES);
 
-        // Twilight now has nine ore circuits; keep the Damascus steel conversion on its own circuit.
         GTRecipeBuilder.builder()
-            .itemInputs(DIMENSIONS[3].get(0), Materials.Steel.getDust(1), circuit(10))
+            .itemInputs(DIMENSIONS[3].get(0), Materials.Steel.getDust(1), circuit(TWILIGHT_DAMASCUS_CIRCUIT))
             .fluidInputs(Materials.Lubricant.getFluid(100))
             .itemOutputs(Materials.DamascusSteel.getDust(1))
             .duration(200)
@@ -487,6 +539,14 @@ public final class FragmentWorldCollectorRecipes {
         int[] fluidAmounts;
         int[][] dimensionCounts;
         int[][] dimensionMaps;
+    }
+
+    private record OreRecipe(Outputs outputs, int duration) {}
+
+    private static final class OreGroup {
+
+        private final Outputs outputs = new Outputs();
+        private int duration;
     }
 
     private static final class Outputs {
