@@ -99,6 +99,7 @@ public final class AssemblerRecipes {
         registerLargeFurnaceRecipes();
         registerLifeGeneratorRecipe();
         if (GTNRItemList.Sunwell.hasBeenSet()) registerSunwellRecipe();
+        if (GTNRItemList.BloodMeteorHarvester.hasBeenSet()) registerBloodMeteorHarvesterRecipe();
         registerUniversalJointFactoryRecipe();
         registerHadronCatalyticRefineryRecipe();
         registerPetrochemicalPlantRecipe();
@@ -473,6 +474,27 @@ public final class AssemblerRecipes {
             .itemOutputs(GTNRItemList.Sunwell.get(1))
             .duration(60 * SECONDS)
             .eut(TierEU.RECIPE_LuV)
+            .addTo(assemblerRecipes);
+    }
+
+    private static void registerBloodMeteorHarvesterRecipe() {
+        ItemStack activationCrystal = ModsItemlist.AwakenedActivationCrystal.get(1);
+        ItemStack ritualStone = ModsItemlist.MasterRitualStone.get(1);
+        if (activationCrystal == null || ritualStone == null) return;
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTUtility.copyAmount(0, activationCrystal),
+                ritualStone,
+                ItemList.Hull_IV.get(1),
+                ItemList.Sensor_IV.get(2),
+                ItemList.Emitter_IV.get(2),
+                ItemList.Robot_Arm_IV.get(2),
+                ItemList.Casing_RobustTungstenSteel.get(4),
+                new Object[] { OrePrefixes.circuit.get(Materials.IV), 4 })
+            .fluidInputs(Materials.SolderingAlloy.getMolten(576))
+            .itemOutputs(GTNRItemList.BloodMeteorHarvester.get(1))
+            .duration(60 * SECONDS)
+            .eut(TierEU.RECIPE_IV)
             .addTo(assemblerRecipes);
     }
 

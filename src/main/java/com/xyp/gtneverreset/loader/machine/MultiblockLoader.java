@@ -8,6 +8,7 @@ import net.minecraft.util.StatCollector;
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
+import com.xyp.gtneverreset.common.machine.multiblock.BloodMeteorHarvester;
 import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicatorController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
@@ -151,6 +152,17 @@ public final class MultiblockLoader {
                     GTNRMachineID.Sunwell.id,
                     "gtneverreset.sunwell",
                     StatCollector.translateToLocal("gtnr.machine.sunwell.name")));
+        }
+        if (ModList.BloodMagic.isModLoaded()) {
+            // #tr gtnr.machine.blood_meteor_harvester.name
+            // # Blood Meteor Harvester
+            // # zh_CN 血魔法坠星采掘机
+            register(
+                GTNRItemList.BloodMeteorHarvester,
+                new BloodMeteorHarvester(
+                    GTNRMachineID.BloodMeteorHarvester.id,
+                    "gtneverreset.blood_meteor_harvester",
+                    StatCollector.translateToLocal("gtnr.machine.blood_meteor_harvester.name")));
         }
         // #tr gtnr.machine.platinum_processing_plant.name
         // # Platinum Gate

@@ -22,6 +22,9 @@ public final class NEIMachineConfig implements IConfigureNEI {
     public void loadConfig() {
         API.addRecipeCatalyst(GTNRItemList.LargeFurnace.get(1), new FurnaceRecipeHandler());
         API.addRecipeCatalyst(GTNRItemList.UniversalJointFactory.get(1), RecipeMaps.cutterFakeRecipes.unlocalizedName);
+        if (GTNRItemList.BloodMeteorHarvester.hasBeenSet()) {
+            API.addRecipeCatalyst(GTNRItemList.BloodMeteorHarvester.get(1), "alchemicalwizardry.meteor");
+        }
         hideLegacyCasing(BlockEddingtonCasing.REGISTRY_NAME);
         hideLegacyCasing(BlockMaterialCasings.LEGACY_REGISTRY_NAME);
         for (Variant variant : Variant.values()) {

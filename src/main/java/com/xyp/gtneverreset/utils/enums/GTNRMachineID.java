@@ -42,7 +42,8 @@ public enum GTNRMachineID {
     CrossRecipeElementReplicator(29436),
     LifeGenerator(29437),
     Sunwell(29438),
-    // 预留：29439–29499（61 个）。
+    BloodMeteorHarvester(29439),
+    // 预留：29440–29499（60 个）。
     // endregion
 
     // region 舱室
