@@ -41,7 +41,12 @@ gradle.projectsEvaluated {
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
             ['result.txt', 'report.txt', 'screenshots/arcane-star-chart-active.png',
-                'screenshots/arcane-star-chart-inactive.png'].each {
+                'screenshots/arcane-star-chart-inactive.png', 'screenshots/arcane-star-chart-milestones.png',
+                'screenshots/arcane-star-chart-milestone-detail.png', 'screenshots/arcane-star-chart-upgrades.png',
+                'screenshots/arcane-star-chart-upgrade-start.png', 'screenshots/arcane-star-chart-upgrade-detail.png',
+                'screenshots/arcane-star-chart-ability-detail.png', 'screenshots/arcane-star-chart-enrichment-detail.png',
+                'screenshots/arcane-star-chart-upgrades-lower.png', 'screenshots/arcane-star-chart-recipe-dimensions.png',
+                'screenshots/arcane-star-chart-recipe-dimensions-lower.png'].each {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
             }
             new File(workingDir, 'options.txt').setText(

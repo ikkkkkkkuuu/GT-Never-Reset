@@ -50,7 +50,6 @@ public final class AssemblyLineRecipes {
             .metadata(RESEARCH_ITEM, ItemList.Field_Generator_UHV.get(1))
             .metadata(SCANNING, new Scanning(20 * 60, TierEU.RECIPE_UHV))
             .itemInputs(
-                CustomItemList.Machine_Multi_EyeOfHarmony.get(64),
                 ItemList.Hull_UEV.get(4),
                 ItemList.Field_Generator_UEV.get(8),
                 ItemList.Sensor_UEV.get(16),
@@ -63,7 +62,7 @@ public final class AssemblyLineRecipes {
             .fluidInputs(MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(18_432))
             .itemOutputs(GTNRItemList.ArcaneStarChart.get(1))
             .duration(20 * 60 * 4)
-            .eut(TierEU.RECIPE_UMV)
+            .eut(TierEU.RECIPE_UEV)
             .addTo(GTRecipeConstants.AssemblyLine);
     }
 
