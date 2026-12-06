@@ -890,9 +890,15 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         return true;
     }
 
+    /** Machines with unlockable processing may start without a thread or parallel capacity. */
+    protected int getMinimumRecipeCapacity() {
+        return 1;
+    }
+
     public final int getTotalRecipeThreads() {
-        return (int) Math
-            .min(Integer.MAX_VALUE, Math.max(1L, getMaxRecipeThreads()) + Math.max(0L, getThreadModuleBonus()));
+        return (int) Math.min(
+            Integer.MAX_VALUE,
+            Math.max(getMinimumRecipeCapacity(), getMaxRecipeThreads()) + Math.max(0L, getThreadModuleBonus()));
     }
 
     /** Machines may override aggregation independently of their installation limit. */
@@ -940,7 +946,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     public final int getMaxParallelRecipes() {
         ParameterModuleHatch module = parameterModule(MachineModuleType.Parallel);
         long multiplier = module == null ? 1 : 1L + module.getParameter();
-        return (int) Math.min(Integer.MAX_VALUE, Math.max(1, getBaseParallelRecipes()) * multiplier);
+        return (int) Math
+            .min(Integer.MAX_VALUE, Math.max(getMinimumRecipeCapacity(), getBaseParallelRecipes()) * multiplier);
     }
 
     public final double getSpeedMultiplier() {

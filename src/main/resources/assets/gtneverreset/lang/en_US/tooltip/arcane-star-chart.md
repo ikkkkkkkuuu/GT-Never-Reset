@@ -1,5 +1,9 @@
 Simulates other dimensions to extract their materials.
 {gold:{hr}}
+First formation grants {var:formationPoints} milestone points. Activate the chart in the upgrade tree for free, then unlock the first thread and parallel level to begin.
+Completed simulations, distinct dimensions and wireless energy spent award points for thread, parallel, speed, efficiency and overclock upgrades.
+All threads share one parallel level, reaching up to {var:maxParallels} parallels per thread. Optional branches improve survey scheduling, recover hydrogen and helium, or enrich their outputs.
+{gold:{hr}}
 Place a {blue:dimensional display block} in the controller or an input bus to select its Eye of Harmony recipe.
 With multiple blocks present, free threads take turns trying their recipes.
 All {blue:spacetime compression fields} must match in tier. Their tier determines which dimensional recipes can run.
@@ -11,7 +15,8 @@ Each thread starts as many parallels as the available fuel and startup energy al
 {green:Hydrogen or helium per thread}{color_formula: = single recipe amount × running parallels}
 {gold:{hr}}
 {yellow:Startup energy is paid upfront from the owner's wireless network}
-Set the {color_name:programmed circuit} in the input bus to overclock level {green:OC} (0–{var:maxOverclocks}).
-{green:Recipe time}{color_formula: = max(1 tick, floor(base time / {var:overclockFactor}^OC))}
-{green:Startup {EU} per thread}{color_formula: = base {EU} per recipe × {var:overclockFactor}^OC × running parallels}
+Set the {color_name:programmed circuit} in the input bus to an unlocked overclock level {green:OC} (up to {var:maxOverclocks}).
+{green:Overclocked time}{color_formula: = max(1 tick, floor(base time / {var:overclockFactor}^OC))}
+{green:Overclocked startup {EU} per thread}{color_formula: = base {EU} per recipe × {var:overclockFactor}^OC × running parallels}
+Speed and efficiency upgrades apply after overclocking.
 {green:This machine does not output {EU}.}

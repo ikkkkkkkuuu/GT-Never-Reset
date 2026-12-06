@@ -7,12 +7,21 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
+import com.cleanroommc.modularui.value.sync.DynamicSyncHandler;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.GTNRMultiBlockBaseGui;
 
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 
 @Mixin(value = MTEMultiBlockBaseGui.class, remap = false)
 public abstract class MultiblockRecipeOutputDisplayMixin {
+
+    @Redirect(
+        method = "createRecipeInfoWidget",
+        at = @At(value = "NEW", target = "com/cleanroommc/modularui/value/sync/DynamicSyncHandler"))
+    private DynamicSyncHandler gtnr$createRecipeOutputSyncHandler() {
+        if ((Object) this instanceof GTNRMultiBlockBaseGui<?>gui) return gui.createRecipeOutputSyncHandler();
+        return new DynamicSyncHandler();
+    }
 
     @Redirect(
         method = "lambda$notifyRecipeHandler$0",

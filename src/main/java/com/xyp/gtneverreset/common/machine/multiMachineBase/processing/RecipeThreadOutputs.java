@@ -63,17 +63,29 @@ public final class RecipeThreadOutputs {
 
     public static RecipeThreadOutputs scaled(ItemStack[] items, long[] itemAmounts, FluidStack[] fluids,
         long[] fluidAmounts, int multiplier) {
+        return scaled(items, itemAmounts, fluids, fluidAmounts, multiplier, 0, 0);
+    }
+
+    public static RecipeThreadOutputs scaled(ItemStack[] items, long[] itemAmounts, FluidStack[] fluids,
+        long[] fluidAmounts, int multiplier, int itemBonusPercent, int fluidBonusPercent) {
         RecipeThreadOutputs outputs = new RecipeThreadOutputs(items, fluids);
         BigInteger scale = BigInteger.valueOf(multiplier);
         for (int i = 0; i < items.length; i++) {
-            if (items[i] != null) outputs.itemAmounts[i] = BigInteger.valueOf(itemAmounts[i])
-                .multiply(scale);
+            if (items[i] != null) outputs.itemAmounts[i] = scaledAmount(itemAmounts[i], scale, itemBonusPercent);
         }
         for (int i = 0; i < fluids.length; i++) {
-            if (fluids[i] != null) outputs.fluidAmounts[i] = BigInteger.valueOf(fluidAmounts[i])
-                .multiply(scale);
+            if (fluids[i] != null) outputs.fluidAmounts[i] = scaledAmount(fluidAmounts[i], scale, fluidBonusPercent);
         }
         return outputs;
+    }
+
+    private static BigInteger scaledAmount(long amount, BigInteger scale, int bonusPercent) {
+        BigInteger total = BigInteger.valueOf(amount)
+            .multiply(scale);
+        if (bonusPercent <= 0 || total.signum() <= 0) return total;
+        return total.add(
+            total.multiply(BigInteger.valueOf(bonusPercent))
+                .divide(BigInteger.valueOf(100)));
     }
 
     public boolean hasFluidOutput(FluidStack stack) {

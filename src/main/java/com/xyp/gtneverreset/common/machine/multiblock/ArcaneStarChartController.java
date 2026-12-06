@@ -4,6 +4,8 @@ import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.fo
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksTiered;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.withDescription;
+import static com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.ENRICHMENT_PERCENT;
+import static com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.FUEL_RECOVERY_PERCENT;
 import static gregtech.api.enums.HatchElement.InputBus;
 import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.OutputBus;
@@ -14,6 +16,7 @@ import static gregtech.api.util.GTUtility.validMTEList;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,6 +25,8 @@ import java.util.UUID;
 
 import javax.annotation.Nonnull;
 
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -36,11 +41,15 @@ import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.client.render.ArcaneStarChartRenderer;
+import com.xyp.gtneverreset.common.gui.modularui.multiblock.ArcaneStarChartGui;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadOutputs;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
+import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.Ability;
+import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.Milestone;
+import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartMilestones.Upgrade;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
@@ -63,6 +72,7 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechDeviceInformation;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
+import gregtech.api.metatileentity.implementations.MTEHatchInputDebug;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
@@ -70,6 +80,7 @@ import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.GTUtility;
+import gregtech.api.util.shutdown.ShutDownReason;
 import gregtech.common.misc.GTStructureChannels;
 import gregtech.common.misc.WirelessNetworkManager;
 import gregtech.common.render.IMTERenderer;
@@ -86,9 +97,8 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
 
     private static final String PIECE = "main";
     private static final int OFFSET_X = 16, OFFSET_Y = 16, OFFSET_Z = 0;
-    private static final int PARALLELS_PER_THREAD = 1024;
-    private static final int RECIPE_THREADS = 8;
-    private static final int MAX_CIRCUIT_OVERCLOCK = 24;
+    private static final int RECIPE_THREADS = Upgrade.THREADS.value(Upgrade.THREADS.maxRank());
+    private static final int MAX_CIRCUIT_OVERCLOCK = Upgrade.OVERCLOCK.value(Upgrade.OVERCLOCK.maxRank());
     private static final int BITS_PER_OVERCLOCK = 2;
     private static final int STAR_CENTER_DISTANCE = 16;
     private static final int STAR_RENDER_RADIUS = 13;
@@ -97,6 +107,7 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
     private static final String NBT_HELIUM = "arcaneHelium";
     private static final String NBT_RECIPE_CURSOR = "arcaneRecipeCursor";
     private static final String NBT_THREAD_STAR_TIERS = "arcaneThreadStarTiers";
+    private static final String NBT_MILESTONES = "arcaneMilestones";
     private static final Casings CASING = Casings.InfiniteSpacetimeEnergyBoundaryCasing;
     private static final IIconContainer FRONT = Textures.BlockIcons
         .custom(Mods.GregTech.resourceDomain, "iconsets/EM_BHG");
@@ -154,6 +165,7 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
     private long heliumStored;
     private int nextRecipeIndex;
     private final byte[] threadStarTiers = new byte[RECIPE_THREADS];
+    private final ArcaneStarChartMilestones milestones = new ArcaneStarChartMilestones();
     private int spacetimeCompressionTier = -1;
     private byte clientStarTier;
     @SideOnly(Side.CLIENT)
@@ -189,6 +201,27 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
     }
 
     @Override
+    public void onPostTick(IGregTechTileEntity tile, long tick) {
+        super.onPostTick(tile, tick);
+        if (tile.isServerSide() && mMachine && milestones.recordFormation()) markDirty();
+    }
+
+    @Override
+    public void stopMachine(@Nonnull ShutDownReason reason) {
+        super.stopMachine(reason);
+        retainPendingRecipeDimensions();
+    }
+
+    private void retainPendingRecipeDimensions() {
+        int activeSlots = 0;
+        for (RecipeThreadTask task : getRecipeThreadTasks()) {
+            int slot = task.getThread();
+            if (slot >= 0 && slot < RECIPE_THREADS) activeSlots |= 1 << slot;
+        }
+        milestones.retainPendingDimensions(activeSlots);
+    }
+
+    @Override
     protected void checkMachineStructure(IGregTechTileEntity tile, ItemStack stack, List<StructureError> errors) {
         spacetimeCompressionTier = -1;
         if (!checkPiece(PIECE, OFFSET_X, OFFSET_Y, OFFSET_Z, errors)) spacetimeCompressionTier = -1;
@@ -217,6 +250,13 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         return processingLogic.process();
     }
 
+    @Override
+    protected boolean flushRecipeThreadOutputs(RecipeThreadTask task) {
+        if (!super.flushRecipeThreadOutputs(task)) return false;
+        milestones.recordDelivery(task.getThread());
+        return true;
+    }
+
     private List<EyeOfHarmonyRecipe> getSelectedRecipes(List<ItemStack> inputs) {
         var recipes = TecTech.eyeOfHarmonyRecipeStorage;
         if (recipes == null) return List.of();
@@ -230,6 +270,31 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         return List.copyOf(selected);
     }
 
+    private List<RecipeOrder> rankSelectedRecipes(List<EyeOfHarmonyRecipe> recipes, int first) {
+        if (recipes.size() < 2) return List.of();
+        boolean prioritizeSurveys = milestones.hasAbility(Ability.SURVEY_PRIORITY);
+        boolean distribute = milestones.hasAbility(Ability.SURVEY_DISTRIBUTION);
+        if (!prioritizeSurveys && !distribute) return List.of();
+
+        List<RecipeOrder> ordered = new ArrayList<>(recipes.size());
+        for (int offset = 0; offset < recipes.size(); offset++) {
+            int index = (first + offset) % recipes.size();
+            String dimension = dimensionKey(recipes.get(index));
+            int priority = distribute && milestones.hasPendingDimension(dimension) ? 2 : 0;
+            if (prioritizeSurveys && milestones.hasSurveyedDimension(dimension)) priority++;
+            ordered.add(new RecipeOrder(index, priority));
+        }
+        // Stable ordering preserves the round robin within each survey priority.
+        ordered.sort(Comparator.comparingInt(RecipeOrder::priority));
+        return ordered;
+    }
+
+    private static String dimensionKey(EyeOfHarmonyRecipe recipe) {
+        return Item.itemRegistry.getNameForObject(
+            recipe.getRecipeTriggerItem()
+                .getItem());
+    }
+
     private static int getCircuitOverclockLevel(List<ItemStack> inputs) {
         for (ItemStack stack : inputs) {
             if (GTUtility.isAnyIntegratedCircuit(stack)) {
@@ -239,27 +304,49 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         return 0;
     }
 
-    private FuelPlan planFuel(EyeOfHarmonyRecipe recipe, int parallels) {
-        FuelPlan plan = new FuelPlan(parallels);
-        plan.hydrogenReady = plan
-            .reserve(Materials.Hydrogen.getGas(1), recipe.getHydrogenRequirement() * parallels - hydrogenStored);
+    private FuelPlan planFuel(EyeOfHarmonyRecipe recipe, int parallels, boolean recoverHydrogen,
+        boolean recoverHelium) {
+        long hydrogen = fuelNeeded(recipe.getHydrogenRequirement(), parallels, recoverHydrogen);
+        long helium = fuelNeeded(recipe.getHeliumRequirement(), parallels, recoverHelium);
+        FuelPlan plan = new FuelPlan(parallels, hydrogen, helium);
+        plan.hydrogenReady = hydrogen >= 0 && plan.reserve(Materials.Hydrogen.getGas(1), hydrogen - hydrogenStored);
         if (plan.hydrogenReady) {
-            plan.heliumReady = plan
-                .reserve(Materials.Helium.getGas(1), recipe.getHeliumRequirement() * parallels - heliumStored);
+            plan.heliumReady = helium >= 0 && plan.reserve(Materials.Helium.getGas(1), helium - heliumStored);
         }
         return plan;
     }
 
+    private static long fuelNeeded(long perParallel, int parallels, boolean recovery) {
+        if (perParallel < 0) return -1;
+        if (perParallel <= Long.MAX_VALUE / parallels) {
+            long total = perParallel * parallels;
+            if (!recovery) return total;
+            long recovered = total / 100 * FUEL_RECOVERY_PERCENT + total % 100 * FUEL_RECOVERY_PERCENT / 100;
+            return total - recovered;
+        }
+        // A high parallel batch may exceed the controller buffer before applying recovery.
+        BigInteger total = BigInteger.valueOf(perParallel)
+            .multiply(BigInteger.valueOf(parallels));
+        if (recovery) {
+            total = total.subtract(
+                total.multiply(BigInteger.valueOf(FUEL_RECOVERY_PERCENT))
+                    .divide(BigInteger.valueOf(100)));
+        }
+        return total.bitLength() <= Long.SIZE - 1 ? total.longValue() : -1L;
+    }
+
     private FuelPlan planLargestFuelBatch(EyeOfHarmonyRecipe recipe, int upperLimit) {
-        FuelPlan plan = planFuel(recipe, upperLimit);
+        boolean recoverHydrogen = milestones.hasAbility(Ability.HYDROGEN_RECOVERY);
+        boolean recoverHelium = milestones.hasAbility(Ability.HELIUM_RECOVERY);
+        FuelPlan plan = planFuel(recipe, upperLimit, recoverHydrogen, recoverHelium);
         if (plan.isReady() || upperLimit == 1) return plan;
-        FuelPlan best = planFuel(recipe, 1);
+        FuelPlan best = planFuel(recipe, 1, recoverHydrogen, recoverHelium);
         if (!best.isReady()) return best;
         int low = 1;
         int high = upperLimit - 1;
         while (low < high) {
             int middle = (low + high + 1) / 2;
-            plan = planFuel(recipe, middle);
+            plan = planFuel(recipe, middle, recoverHydrogen, recoverHelium);
             if (plan.isReady()) {
                 best = plan;
                 low = middle;
@@ -277,7 +364,17 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         if (hatch.getClass() == MTEHatchInputME.class) {
             return drainStockingHatch((MTEHatchInputME) hatch, fuel, limit);
         }
-        FluidStack drained = hatch.drain(ForgeDirection.UNKNOWN, fuel, (int) Math.min(limit, Integer.MAX_VALUE), true);
+        return drainLocalFuel(hatch, fuel, limit, true);
+    }
+
+    private static long drainLocalFuel(MTEHatchInput hatch, FluidStack fuel, long limit, boolean doDrain) {
+        if (hatch.getClass() == MTEHatchInputDebug.class) {
+            // This creative hatch is inexhaustible. Its Forge drain only represents one int-sized request.
+            FluidStack probe = hatch.drain(ForgeDirection.UNKNOWN, fuel, 1, doDrain);
+            return probe != null && probe.amount == 1 && GTUtility.areFluidsEqual(probe, fuel) ? limit : 0;
+        }
+        FluidStack drained = hatch
+            .drain(ForgeDirection.UNKNOWN, fuel, (int) Math.min(limit, Integer.MAX_VALUE), doDrain);
         return drained == null ? 0 : drained.amount;
     }
 
@@ -384,7 +481,103 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
 
     @Override
     public Map<String, Object> getTooltipVars() {
-        return Map.of("maxOverclocks", MAX_CIRCUIT_OVERCLOCK, "overclockFactor", 1 << BITS_PER_OVERCLOCK);
+        return Map.of(
+            "maxOverclocks",
+            MAX_CIRCUIT_OVERCLOCK,
+            "overclockFactor",
+            1 << BITS_PER_OVERCLOCK,
+            "maxParallels",
+            Upgrade.PARALLEL.value(Upgrade.PARALLEL.maxRank()),
+            "formationPoints",
+            ArcaneStarChartMilestones.FORMATION_POINTS);
+    }
+
+    @Override
+    public int getTooltipRecipeThreads() {
+        return RECIPE_THREADS;
+    }
+
+    @Override
+    protected ArcaneStarChartGui getGui() {
+        return new ArcaneStarChartGui(this);
+    }
+
+    public BigInteger getMilestoneProgress(Milestone milestone) {
+        return milestones.progress(milestone, recipesDone);
+    }
+
+    public int getMilestonePoints() {
+        return milestones.points(recipesDone);
+    }
+
+    public boolean hasMilestoneFormationReward() {
+        return milestones.hasFormationReward();
+    }
+
+    public boolean isMilestoneTreeActivated() {
+        return milestones.isTreeActivated();
+    }
+
+    public boolean canActivateMilestoneTree() {
+        return milestones.canActivateTree();
+    }
+
+    public boolean activateMilestoneTree(EntityPlayer player) {
+        if (!canEditMilestoneTree(player) || !milestones.activateTree()) return false;
+        markDirty();
+        return true;
+    }
+
+    public int getMilestoneUpgradeRank(Upgrade upgrade) {
+        return milestones.rank(upgrade);
+    }
+
+    public boolean canPurchaseMilestoneUpgrade(Upgrade upgrade) {
+        return canPurchaseMilestoneUpgrade(upgrade, milestones.rank(upgrade) + 1);
+    }
+
+    public boolean canPurchaseMilestoneUpgrade(Upgrade upgrade, int rank) {
+        return milestones.canPurchase(upgrade, rank, recipesDone);
+    }
+
+    public boolean purchaseMilestoneUpgrade(EntityPlayer player, Upgrade upgrade) {
+        return purchaseMilestoneUpgrade(player, upgrade, milestones.rank(upgrade) + 1);
+    }
+
+    public boolean purchaseMilestoneUpgrade(EntityPlayer player, Upgrade upgrade, int rank) {
+        if (!canEditMilestoneTree(player) || !milestones.purchase(upgrade, rank, recipesDone)) return false;
+        markDirty();
+        return true;
+    }
+
+    public boolean hasMilestoneAbility(Ability ability) {
+        return milestones.hasAbility(ability);
+    }
+
+    public boolean canPurchaseMilestoneAbility(Ability ability) {
+        return milestones.canPurchaseAbility(ability, recipesDone);
+    }
+
+    public boolean purchaseMilestoneAbility(EntityPlayer player, Ability ability) {
+        if (!canEditMilestoneTree(player) || !milestones.purchaseAbility(ability, recipesDone)) return false;
+        markDirty();
+        return true;
+    }
+
+    private boolean canEditMilestoneTree(EntityPlayer player) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        return tile != null && tile.isServerSide()
+            && player != null
+            && player.worldObj == tile.getWorld()
+            && player.getUniqueID()
+                .equals(tile.getOwnerUuid());
+    }
+
+    @Override
+    public void setItemNBT(NBTTagCompound tag) {
+        super.setItemNBT(tag);
+        tag.setLong("recipesDone", recipesDone);
+        tag.setTag(NBT_MILESTONES, milestones.save(false));
     }
 
     @Override
@@ -394,16 +587,23 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         tag.setLong(NBT_HELIUM, heliumStored);
         tag.setInteger(NBT_RECIPE_CURSOR, nextRecipeIndex);
         tag.setByteArray(NBT_THREAD_STAR_TIERS, threadStarTiers.clone());
+        tag.setTag(NBT_MILESTONES, milestones.save(true));
     }
 
     @Override
     public void loadNBTData(NBTTagCompound tag) {
-        if (!tag.hasKey(NBT_HYDROGEN)) {
+        boolean hasMilestones = tag.hasKey(NBT_MILESTONES, 10);
+        boolean legacyChart = !hasMilestones && tag.hasKey(NBT_HYDROGEN);
+        milestones.load(tag.getCompoundTag(NBT_MILESTONES));
+        if (legacyChart) milestones.migrateLegacy();
+        if (!hasMilestones && !legacyChart) {
             // The retired Star Core Stripper used the same controller ID but had unrelated recipes.
             tag = (NBTTagCompound) tag.copy();
             tag.setTag("gtnrRecipeThreads", new NBTTagList());
+            tag.removeTag("recipesDone");
         }
         super.loadNBTData(tag);
+        retainPendingRecipeDimensions();
         hydrogenStored = Math.max(0, tag.getLong(NBT_HYDROGEN));
         heliumStored = Math.max(0, tag.getLong(NBT_HELIUM));
         nextRecipeIndex = Math.max(0, tag.getInteger(NBT_RECIPE_CURSOR));
@@ -427,12 +627,31 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
 
     @Override
     public int getMaxRecipeThreads() {
-        return RECIPE_THREADS;
+        return getUpgradeValue(Upgrade.THREADS);
+    }
+
+    @Override
+    protected int getMinimumRecipeCapacity() {
+        return 0;
     }
 
     @Override
     protected int getBaseParallelRecipes() {
-        return PARALLELS_PER_THREAD;
+        return getUpgradeValue(Upgrade.PARALLEL);
+    }
+
+    @Override
+    protected double getBaseSpeedMultiplier() {
+        return 100.0 / (100 + getUpgradeValue(Upgrade.SPEED));
+    }
+
+    @Override
+    protected double getBaseEUtMultiplier() {
+        return (100 - getUpgradeValue(Upgrade.EFFICIENCY)) / 100.0;
+    }
+
+    private int getUpgradeValue(Upgrade upgrade) {
+        return upgrade.value(milestones.rank(upgrade));
     }
 
     @Override
@@ -481,16 +700,35 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         @Override
         @Nonnull
         protected CheckRecipeResult processRecipe() {
+            int parallelLimit = getBaseParallelRecipes();
+            if (parallelLimit == 0) {
+                // #tr GT5U.gui.text.recipe_result.arcane_star_chart_parallel_locked
+                // # Unlock parallel capacity in Milestones to begin processing.
+                // # zh_CN 在里程碑页面解锁并行容量后即可开始处理。
+                return SimpleCheckRecipeResult.ofFailure("arcane_star_chart_parallel_locked");
+            }
             List<ItemStack> inputs = getStoredInputs();
             List<EyeOfHarmonyRecipe> recipes = getSelectedRecipes(inputs);
             if (recipes.isEmpty()) return SimpleCheckRecipeResult.ofFailure("no_planet_block");
-            int overclockShift = BITS_PER_OVERCLOCK * getCircuitOverclockLevel(inputs);
+            int overclock = getCircuitOverclockLevel(inputs);
+            if (overclock > getUpgradeValue(Upgrade.OVERCLOCK)) {
+                // #tr GT5U.gui.text.recipe_result.arcane_star_chart_overclock_locked
+                // # The programmed overclock level is locked. Select a lower circuit or upgrade Overclock.
+                // # zh_CN 电路设定的超频档位尚未解锁。请降低电路档位或购买超频升级。
+                return SimpleCheckRecipeResult.ofFailure("arcane_star_chart_overclock_locked");
+            }
+            int overclockShift = BITS_PER_OVERCLOCK * overclock;
+            int efficiencyDiscount = getUpgradeValue(Upgrade.EFFICIENCY);
+            int speedBonus = getUpgradeValue(Upgrade.SPEED);
             owner = getBaseMetaTileEntity().getOwnerUuid();
             BigInteger balance = null;
             CheckRecipeResult firstFailure = null;
             int first = nextRecipeIndex % recipes.size();
+            List<RecipeOrder> ordered = rankSelectedRecipes(recipes, first);
             for (int offset = 0; offset < recipes.size(); offset++) {
-                int index = (first + offset) % recipes.size();
+                int index = ordered.isEmpty() ? (first + offset) % recipes.size()
+                    : ordered.get(offset)
+                        .index();
                 EyeOfHarmonyRecipe candidate = recipes.get(index);
                 int requiredTier = (int) candidate.getSpacetimeCasingTierRequired();
                 if (spacetimeCompressionTier < requiredTier) {
@@ -502,8 +740,14 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
                     balance = owner == null ? BigInteger.ZERO : WirelessNetworkManager.getUserEU(owner);
                 BigInteger unitCost = BigInteger.valueOf(candidate.getEUStartCost())
                     .shiftLeft(overclockShift);
+                if (efficiencyDiscount > 0) {
+                    // Round the discounted per-parallel charge up to a whole EU.
+                    unitCost = unitCost.multiply(BigInteger.valueOf(100L - efficiencyDiscount))
+                        .add(BigInteger.valueOf(99))
+                        .divide(BigInteger.valueOf(100));
+                }
                 int affordable = balance.divide(unitCost)
-                    .min(BigInteger.valueOf(PARALLELS_PER_THREAD))
+                    .min(BigInteger.valueOf(parallelLimit))
                     .intValueExact();
                 if (affordable <= 0) {
                     if (firstFailure == null)
@@ -520,7 +764,8 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
                 fuelPlan = plan;
                 calculatedParallels = plan.parallels;
                 calculatedEut = 0;
-                duration = Math.toIntExact(Math.max(1L, candidate.getRecipeTimeInTicks() >> overclockShift));
+                long circuitTicks = candidate.getRecipeTimeInTicks() >> overclockShift;
+                duration = Math.toIntExact(Math.max(1L, circuitTicks * 100 / (100 + speedBonus)));
                 startupCostPerParallel = unitCost;
                 return CheckRecipeResultRegistry.SUCCESSFUL;
             }
@@ -530,19 +775,20 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         @Override
         public CheckRecipeResult commitInternalInputs(RecipeThreadTask task) {
             int parallels = task.getParallels();
-            long hydrogenNeeded = recipe.getHydrogenRequirement() * parallels;
-            long heliumNeeded = recipe.getHeliumRequirement() * parallels;
+            String dimension = dimensionKey(recipe);
             if (!fuelPlan.withdraw()) {
-                return SimpleCheckRecipeResult.ofFailure(hydrogenStored < hydrogenNeeded ? "no_hydrogen" : "no_helium");
+                return SimpleCheckRecipeResult
+                    .ofFailure(hydrogenStored < fuelPlan.hydrogen ? "no_hydrogen" : "no_helium");
             }
             BigInteger cost = startupCostPerParallel.multiply(BigInteger.valueOf(parallels));
             if (!WirelessNetworkManager.addEUToGlobalEnergyMap(owner, cost.negate())) {
                 return CheckRecipeResultRegistry.insufficientStartupPower(cost);
             }
-            hydrogenStored -= hydrogenNeeded;
-            heliumStored -= heliumNeeded;
+            hydrogenStored -= fuelPlan.hydrogen;
+            heliumStored -= fuelPlan.helium;
             nextRecipeIndex = recipeIndex + 1;
             threadStarTiers[task.getThread()] = (byte) (Math.min(MAX_STAR_ROCKET_TIER, recipe.getRocketTier()) + 1);
+            milestones.recordStart(task.getThread(), cost, dimension);
             return CheckRecipeResultRegistry.SUCCESSFUL;
         }
 
@@ -550,6 +796,8 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
         protected RecipeThreadOutputs createThreadOutputs() {
             List<ItemStackLong> items = recipe.getOutputItems();
             List<FluidStackLong> fluids = recipe.getOutputFluids();
+            int itemBonus = milestones.hasAbility(Ability.ITEM_ENRICHMENT) ? ENRICHMENT_PERCENT : 0;
+            int fluidBonus = milestones.hasAbility(Ability.FLUID_ENRICHMENT) ? ENRICHMENT_PERCENT : 0;
             return RecipeThreadOutputs.scaled(
                 items.stream()
                     .map(item -> item.itemStack)
@@ -563,19 +811,25 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
                 fluids.stream()
                     .mapToLong(FluidStackLong::getFluidAmount)
                     .toArray(),
-                calculatedParallels);
+                calculatedParallels,
+                itemBonus,
+                fluidBonus);
         }
     }
 
     private final class FuelPlan {
 
         private final int parallels;
+        private final long hydrogen;
+        private final long helium;
         private final List<FuelWithdrawal> withdrawals = new ArrayList<>();
         private boolean hydrogenReady;
         private boolean heliumReady;
 
-        private FuelPlan(int parallels) {
+        private FuelPlan(int parallels, long hydrogen, long helium) {
             this.parallels = parallels;
+            this.hydrogen = hydrogen;
+            this.helium = helium;
         }
 
         private boolean isReady() {
@@ -590,11 +844,10 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
             if (amount <= 0) return true;
             for (MTEHatchInput hatch : validMTEList(mInputHatches)) {
                 if (isStockingHatch(hatch)) continue;
-                FluidStack simulated = hatch
-                    .drain(ForgeDirection.UNKNOWN, fluid, (int) Math.min(amount, Integer.MAX_VALUE), false);
-                if (simulated == null || simulated.amount <= 0) continue;
-                withdrawals.add(new FuelWithdrawal(hatch, fluid, simulated.amount));
-                amount -= simulated.amount;
+                long offered = drainLocalFuel(hatch, fluid, amount, false);
+                if (offered <= 0) continue;
+                withdrawals.add(new FuelWithdrawal(hatch, fluid, offered));
+                amount -= offered;
                 if (amount == 0) return true;
             }
             Map<IMEMonitor<IAEFluidStack>, Long> reservedStock = new IdentityHashMap<>();
@@ -654,6 +907,8 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
             return complete;
         }
     }
+
+    private record RecipeOrder(int index, int priority) {}
 
     private record FuelWithdrawal(MTEHatchInput hatch, FluidStack fluid, long amount) {}
 
