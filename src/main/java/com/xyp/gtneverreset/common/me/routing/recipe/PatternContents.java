@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -124,6 +125,20 @@ public final class PatternContents {
 
     public boolean hasFluidInputs() {
         return !fluids.isEmpty();
+    }
+
+    public boolean matchesVanillaSmelting() {
+        if (craftingPattern || items.size() != 1
+            || itemOutputs.size() != 1
+            || !fluids.isEmpty()
+            || !fluidOutputs.isEmpty()
+            || !virtualSetup.isEmpty()) return false;
+        ItemStack input = items.get(0);
+        ItemStack output = itemOutputs.get(0);
+        ItemStack smelted = FurnaceRecipes.smelting()
+            .getSmeltingResult(input);
+        return RoutingItems.sameItem(smelted, output) && input.stackSize > 0
+            && (long) input.stackSize * smelted.stackSize == output.stackSize;
     }
 
     /** Nothing to look a recipe up with: no inputs or no output. */

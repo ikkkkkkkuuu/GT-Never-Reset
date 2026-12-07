@@ -26,9 +26,11 @@ import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
@@ -47,6 +49,7 @@ import net.minecraftforge.fluids.FluidStack;
 import org.lwjgl.input.Keyboard;
 
 import com.glodblock.github.loader.ItemAndBlockHolder;
+import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
@@ -136,6 +139,7 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
+import gregtech.api.enums.Materials;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
@@ -161,6 +165,7 @@ public final class QuickTerminalRenderChecks {
     private static final int FLUID_PROVIDER_MODE = 10;
     private static final int PANEL_LAYOUT_MODE = 11;
     private static final int NEI_RECIPE_BADGE_MODE = 12;
+    private static final int FURNACE_PROVIDER_MODE = 13;
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -189,6 +194,7 @@ public final class QuickTerminalRenderChecks {
     private PanelLayout savedPatternLayout;
     private final List<TileEntityPackagedProvider> fluidRoutingProviders = new ArrayList<>();
     private TileEntityOverloadedProvider overloadedProvider;
+    private TileEntityOverloadedProvider unboundProvider;
     private final List<TileInterface> matchingInterfaces = new ArrayList<>();
     private TileInterface otherPoolInterface;
     private TileDrive capacityCardDrive;
@@ -257,6 +263,10 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == FLUID_PROVIDER_MODE) {
                 checkFluidProviderServer(player);
+                return;
+            }
+            if (mode == FURNACE_PROVIDER_MODE) {
+                checkFurnaceProviderServer(player);
                 return;
             }
             if (mode == PANEL_LAYOUT_MODE) {
@@ -443,6 +453,10 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == FLUID_PROVIDER_MODE) {
                 checkFluidProviderClient(mc);
+                return;
+            }
+            if (mode == FURNACE_PROVIDER_MODE) {
+                checkFurnaceProviderClient(mc);
                 return;
             }
             if (mode == PANEL_LAYOUT_MODE) {
@@ -931,6 +945,145 @@ public final class QuickTerminalRenderChecks {
             .get(index);
         if (row.available() != acceptsFluid || ((row.flags() & ProviderScore.NO_FLUIDS) == 0) != acceptsFluid) {
             throw new AssertionError("incorrect fluid routing eligibility for " + row);
+        }
+    }
+
+    private void checkFurnaceProviderServer(EntityPlayerMP player) throws Exception {
+        World world = player.worldObj;
+        if (recipePoolAccess == null) {
+            int x = (int) Math.floor(player.posX) + 2;
+            int y = (int) Math.floor(player.posY) + 1;
+            int z = (int) Math.floor(player.posZ);
+            var blocks = AEApi.instance()
+                .definitions()
+                .blocks();
+            placeFixtureBlock(
+                world,
+                x,
+                y,
+                z,
+                blocks.energyCellCreative()
+                    .maybeStack(1)
+                    .get());
+            placeFixtureBlock(
+                world,
+                x - 1,
+                y,
+                z,
+                blocks.wireless()
+                    .maybeStack(1)
+                    .get());
+            recipePoolAccess = (TileWireless) world.getTileEntity(x - 1, y, z);
+            recipePoolAccess.setOrientation(ForgeDirection.WEST, ForgeDirection.UP);
+            placeFixtureBlock(world, x, y + 1, z, GTNRItemList.OverloadedWirelessPatternProvider.get(1));
+            overloadedProvider = (TileEntityOverloadedProvider) world.getTileEntity(x, y + 1, z);
+            overloadedProvider.setCustomName("QA 烧制");
+            placeFixtureBlock(world, x + 1, y, z, GTNRItemList.OverloadedWirelessPatternProvider.get(1));
+            unboundProvider = (TileEntityOverloadedProvider) world.getTileEntity(x + 1, y, z);
+            unboundProvider.setCustomName("QA Spare");
+            world.setBlock(x + 2, y, z, Blocks.furnace);
+            for (int offset = 0; offset < 2; offset++) {
+                world.setBlock(x + 4, y, z + offset, Blocks.furnace);
+                var target = new PackagedTarget(
+                    world.provider.dimensionId,
+                    x + 4,
+                    y,
+                    z + offset,
+                    ForgeDirection.UP.ordinal());
+                if (!overloadedProvider.bind(target)) throw new AssertionError("could not bind vanilla furnace");
+            }
+            return;
+        }
+        if (recipePoolFixtureStep == 0) {
+            if (++networkTicks > 240) throw new AssertionError("furnace fixture network did not activate");
+            if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
+                || !overloadedProvider.getProxy()
+                    .isActive()
+                || !unboundProvider.getProxy()
+                    .isActive())
+                return;
+            var grid = recipePoolAccess.getGrid();
+            ItemStack copperDust = Materials.Copper.getDust(2);
+            ItemStack smelted = FurnaceRecipes.smelting()
+                .getSmeltingResult(copperDust);
+            if (smelted == null || !smelted.isItemEqual(Materials.Copper.getIngots(1))) {
+                throw new AssertionError("the live furnace recipe for copper dust did not produce copper ingots");
+            }
+            ItemStack output = smelted.copy();
+            output.stackSize *= copperDust.stackSize;
+            var input = AEItemStack.create(copperDust);
+            ItemStack untagged = processingPattern(output, input);
+            expectedUploadedPattern = untagged.copy();
+            PatternRecipeMap.write(expectedUploadedPattern, RecipeMaps.furnaceRecipes.unlocalizedName);
+            RecipeRoutingSearch.Row verified = null;
+            for (ItemStack pattern : List.of(untagged, expectedUploadedPattern)) {
+                var rows = RecipeRoutingSearch.find(player, grid, pattern, "")
+                    .rows();
+                if (rows.size() != 1) throw new AssertionError("expected one bound furnace provider: " + rows);
+                verified = rows.get(0);
+                if (verified.provider() != overloadedProvider || !verified.available()
+                    || (verified.flags() & ProviderScore.SETUP_FITS) == 0
+                    || !RecipeRoutingSearch.canPlace(player, grid, pattern, verified)) {
+                    throw new AssertionError("bound vanilla furnaces were not a verified upload target: " + rows);
+                }
+            }
+            for (ItemStack invalidOutput : List.of(smelted, new ItemStack(Blocks.dirt, output.stackSize))) {
+                ItemStack invalid = processingPattern(invalidOutput, input);
+                PatternRecipeMap.write(invalid, RecipeMaps.furnaceRecipes.unlocalizedName);
+                if (RecipeRoutingSearch.find(player, grid, invalid, "")
+                    .rows()
+                    .stream()
+                    .anyMatch(RecipeRoutingSearch.Row::available)
+                    || RecipeRoutingSearch.canPlace(player, grid, invalid, verified)) {
+                    throw new AssertionError("vanilla furnace accepted an invalid output: " + invalidOutput);
+                }
+            }
+            var container = openFixtureTerminal(player, "Furnace provider QA");
+            encodedPatterns(container).setInventorySlotContents(1, expectedUploadedPattern.copy());
+            container.detectAndSendChanges();
+            recipePoolFixtureStep = 1;
+            return;
+        }
+        if (recipePoolFixtureStep == 1 && player.openContainer instanceof QuickEncodingTerminalContainer container
+            && container.getEncodedPatternOutput() == null) {
+            assertPatternInventory(
+                overloadedProvider.getPatterns(),
+                expectedUploadedPattern,
+                overloadedProvider.getName());
+            assertPatternInventory(unboundProvider.getPatterns(), null, unboundProvider.getName());
+            recipePoolFixtureStep = 2;
+        }
+    }
+
+    private void checkFurnaceProviderClient(Minecraft minecraft) throws Exception {
+        ClientConfig.wirelessTerminal.autoOpenPatternRouting = true;
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+        var results = container.getRecipePoolMatches();
+        if (results == null) return;
+        PatternRoutingPanel panel = PatternRoutingPanel.INSTANCE;
+        if (step == 0) {
+            if (++frames < 8 || !field(PatternRoutingPanel.class, "visible").getBoolean(panel)) return;
+            assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+            int row = machineIndexAt(
+                results,
+                overloadedProvider.xCoord,
+                overloadedProvider.yCoord,
+                overloadedProvider.zCoord);
+            if (!results.machines()
+                .get(row)
+                .available()) throw new AssertionError("the furnace provider row is unavailable");
+            screenshot("furnace-provider-routing");
+            Method click = method(QuickEncodingTerminalGui.class, "mouseClicked", int.class, int.class, int.class);
+            clickPanelRow(terminal, panel, click, row);
+            step++;
+        } else if (recipePoolFixtureStep == 2) {
+            assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+            if (container.getEncodedPatternOutput() != null
+                || field(PatternRoutingPanel.class, "observedResult").get(panel) != results) return;
+            screenshot("furnace-provider-uploaded");
+            System.out.println("[quick-terminal-render-qa] PASS bound vanilla furnace routing and pattern upload");
+            finish(null);
         }
     }
 

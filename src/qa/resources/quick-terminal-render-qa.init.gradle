@@ -3,6 +3,7 @@
 // Add -Dgtnr.quick.terminal.render.mode=10 to check fluid pattern uploads to wireless providers.
 // Add -Dgtnr.quick.terminal.render.mode=11 to check wireless terminal panel movement, zoom and saved layout.
 // Add -Dgtnr.quick.terminal.render.mode=12 to check craftable ingredients on the NEI recipe page.
+// Add -Dgtnr.quick.terminal.render.mode=13 to check uploads to a wireless provider bound to vanilla furnaces.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.15-dev.jar to check the real addon's upload buttons.
 gradle.projectsEvaluated {
@@ -20,7 +21,8 @@ gradle.projectsEvaluated {
         : renderMode == '9' ? 'quick-terminal-recipe-pool-qa'
         : renderMode == '10' ? 'quick-terminal-fluid-provider-qa'
         : renderMode == '11' ? 'quick-terminal-panel-layout-qa'
-        : renderMode == '12' ? 'quick-terminal-nei-recipe-badge-qa' : 'quick-terminal-render-qa'
+        : renderMode == '12' ? 'quick-terminal-nei-recipe-badge-qa'
+        : renderMode == '13' ? 'quick-terminal-furnace-provider-qa' : 'quick-terminal-render-qa'
     def marker = neoEcoJar != null ? 'gtnr.quick.terminal.neoeco.qa'
         : sorting ? 'gtnr.quick.terminal.sorting.qa' : 'gtnr.quick.terminal.render.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
@@ -55,6 +57,16 @@ gradle.projectsEvaluated {
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
+            if (renderMode == '13') {
+                def config = new File(workingDir, 'config')
+                config.mkdirs()
+                new File(config, 'splash.properties').text = 'enabled=false\n'
+                new File(config, 'DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+                ['furnace-provider-routing', 'furnace-provider-uploaded'].each { name ->
+                    def image = new File(workingDir, 'screenshots/quick-terminal-render-' + name + '.png')
+                    java.nio.file.Files.deleteIfExists(image.toPath())
+                }
+            }
             if (renderMode == '12') {
                 ['nei-crafting-patterns', 'nei-crafting-no-network'].each { name ->
                     def image = new File(workingDir, 'screenshots/quick-terminal-render-' + name + '.png')
@@ -75,9 +87,19 @@ gradle.projectsEvaluated {
             }
             new File(workingDir, 'options.txt').setText(
                 'lang:zh_CN\nguiScale:3\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n'
-                    + (renderMode == '11' ? 'showInventoryAchievementHint:false\n' : ''),
+                    + (renderMode in ['11', '13'] ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
-            if (System.getProperty('os.name').startsWith('Windows')) {
+            if (System.getProperty('os.name').startsWith('Windows') && renderMode == '13') {
+                def ready = new File(output, 'window-helper.ready')
+                java.nio.file.Files.deleteIfExists(ready.toPath())
+                def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+                    '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
+                    '-Workspace', root.projectDir.absolutePath, '-Marker', "-D${marker}=true".toString(),
+                    '-ReadyFile', "build/${directoryName}/window-helper.ready".toString())
+                    .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
+                for (int i = 0; i < 100 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
+                if (!ready.exists()) throw new GradleException('Background window guard did not start')
+            } else if (System.getProperty('os.name').startsWith('Windows')) {
                 def helper = new File(output, 'HideQuickTerminalRenderClient.ps1')
                 helper.setText('''param([Parameter(Mandatory = $true)][string]$Workspace)
 Add-Type @'

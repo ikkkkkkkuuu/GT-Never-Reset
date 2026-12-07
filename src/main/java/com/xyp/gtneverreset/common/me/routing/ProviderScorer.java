@@ -127,6 +127,17 @@ public final class ProviderScorer {
             }
             return;
         }
+        var furnaceMap = gregtech.api.recipe.RecipeMaps.furnaceRecipes;
+        if ((wanted == null || wanted == furnaceMap) && MachineLocator.feedsVanillaFurnace(view)) {
+            s.machineSeen = true;
+            if (contents.matchesVanillaSmelting()) {
+                s.flags |= ProviderScore.RECIPE_MATCH | ProviderScore.SETUP_FITS;
+                s.matchedMap = furnaceMap;
+            } else {
+                s.flags |= ProviderScore.SETUP_CONFLICTS;
+            }
+            return;
+        }
         MachineModes modes = MachineLocator.recipeMapsFed(view);
         RecipeMap<?> chamberMap = assignedChamberPool(view, modes);
         s.chamberPoolRestricted = chamberMap != null;
