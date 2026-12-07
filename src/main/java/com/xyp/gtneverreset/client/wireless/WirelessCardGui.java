@@ -28,7 +28,6 @@ import static net.minecraft.client.gui.Gui.drawRect;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -84,6 +83,7 @@ import com.xyp.gtneverreset.common.gui.container.WirelessCardContainer;
 import com.xyp.gtneverreset.common.me.InterfaceNameLocalization;
 import com.xyp.gtneverreset.common.wireless.WirelessCardText;
 import com.xyp.gtneverreset.common.wireless.WirelessCardVisualisation;
+import com.xyp.gtneverreset.compat.nech.ReworkSearch;
 import com.xyp.gtnrlib.gui.theme.AE2Theme;
 import com.xyp.gtnrlib.gui.theme.AE2Theme.Icon;
 import com.xyp.gtnrlib.gui.widget.CloseButton;
@@ -91,7 +91,6 @@ import com.xyp.gtnrlib.gui.widget.CycleDropdown;
 import com.xyp.gtnrlib.gui.widget.ThemedButton;
 
 import appeng.core.localization.GuiText;
-import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gtneioreplugin.util.DimensionHelper;
@@ -1144,7 +1143,7 @@ public class WirelessCardGui extends WirelessCardPanel {
     public static class WirelessCardClientView {
 
         private final WirelessCardContainer container;
-        private final SearchMatcher matcher = new SearchMatcher();
+        private final ReworkSearch matcher = new ReworkSearch();
         private final Map<SortView, List<RowOrder>> orders = new LinkedHashMap<>(16, 0.75f, true);
         private NBTTagCompound source = new NBTTagCompound();
         private List<Row> roots = Collections.emptyList();
@@ -1707,35 +1706,6 @@ public class WirelessCardGui extends WirelessCardPanel {
 
         @Desugar
         private record SortView(String parent, boolean collapse, String query, Integer dimension, int state) {}
-
-        private static class SearchMatcher {
-
-            private Object api;
-            private Method contains;
-
-            SearchMatcher() {
-                if (!Loader.isModLoaded("nech")) return;
-                try {
-                    Class<?> type = Class.forName("com.asdflj.nech.API");
-                    api = type.getField("INSTANCE")
-                        .get(null);
-                    contains = type.getMethod("contains", String.class, String.class);
-                } catch (ReflectiveOperationException | LinkageError failure) {
-                    GTNeverReset.LOG.warn("Cannot initialize optional Rework search", failure);
-                }
-            }
-
-            boolean contains(String text, String query) {
-                if (contains == null) return false;
-                try {
-                    return (boolean) contains.invoke(api, text, query);
-                } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                    contains = null;
-                    GTNeverReset.LOG.warn("Rework search failed; using literal matching", failure);
-                    return false;
-                }
-            }
-        }
     }
 
     @Desugar
