@@ -45,6 +45,10 @@ The upstream module's GPL version 3 license is reproduced in `GPL-3.0.txt`.
 Its bundled AnvilLib MIT notice is reproduced in `ANVILLIB-MIT.txt`.
 These notices accompany the binary and source distributions in `META-INF/licenses/gtnrlib`.
 
+GTNRLib credits GT-Not-Leisure in its mod information for the host material.
+The host project's additional terms and GPLv3 copy are included in
+`META-INF/gt-not-leisure` and `META-INF/GTNL-LICENSE.txt` in both distributions.
+
 Modifications: renamed packages, resource namespaces, language keys, Mixin members
 and commands for GTNRLib; separated configuration paths; retained the existing
 GTNR text protocol, wheel APIs, mod IDs, singleton world listener and bounded MBS1

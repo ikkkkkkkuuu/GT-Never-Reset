@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.loader.machine;
 
+import java.util.function.Supplier;
+
 import net.minecraft.block.Block;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -181,7 +183,8 @@ public final class MultiblockLoader {
             new QuantumComputer(
                 GTNRMachineID.QuantumComputer.id,
                 "gtneverreset.quantum_computer",
-                StatCollector.translateToLocal("gtnr.machine.quantum_computer.name")));
+                StatCollector.translateToLocal("gtnr.machine.quantum_computer.name")),
+            AnimatedText.ORIGINAL_GT_NOT_LEISURE);
         // #tr gtnr.machine.gtl_quantum_computer.name
         // # Quantum Research Computer
         // # zh_CN 量子研究计算机
@@ -199,7 +202,8 @@ public final class MultiblockLoader {
             new AssemblerMatrix(
                 GTNRMachineID.AssemblerMatrix.id,
                 "gtneverreset.assembler_matrix",
-                StatCollector.translateToLocal("gtnr.machine.assembler_matrix.name")));
+                StatCollector.translateToLocal("gtnr.machine.assembler_matrix.name")),
+            AnimatedText.ORIGINAL_GT_NOT_LEISURE);
 
         // #tr gtnr.machine.singularity_data_hub.name
         // # Vault
@@ -209,7 +213,8 @@ public final class MultiblockLoader {
             new SingularityDataHub(
                 GTNRMachineID.SingularityDataHub.id,
                 "gtneverreset.singularity_data_hub",
-                StatCollector.translateToLocal("gtnr.machine.singularity_data_hub.name")));
+                StatCollector.translateToLocal("gtnr.machine.singularity_data_hub.name")),
+            AnimatedText.ORIGINAL_GT_NOT_LEISURE);
         boolean registerBreeders = !ModList.GTNotLeisure.isModLoaded();
         if (registerBreeders && ModList.CropsNH.isModLoaded()) {
             // #tr gtnr.machine.large_crop_breeder.name
@@ -220,7 +225,8 @@ public final class MultiblockLoader {
                 new LargeCropBreeder(
                     GTNRMachineID.LargeCropBreeder.id,
                     "gtneverreset.large_crop_breeder",
-                    StatCollector.translateToLocal("gtnr.machine.large_crop_breeder.name")));
+                    StatCollector.translateToLocal("gtnr.machine.large_crop_breeder.name")),
+                AnimatedText.ORIGINAL_GT_NOT_LEISURE);
         }
         if (registerBreeders && ModList.Forestry.isModLoaded()) {
             ItemStack beeCasing = LargeBeeBreeder.getCasingMaterial()
@@ -239,7 +245,8 @@ public final class MultiblockLoader {
                 new LargeBeeBreeder(
                     GTNRMachineID.LargeBeeBreeder.id,
                     "gtneverreset.large_bee_breeder",
-                    StatCollector.translateToLocal("gtnr.machine.large_bee_breeder.name")));
+                    StatCollector.translateToLocal("gtnr.machine.large_bee_breeder.name")),
+                AnimatedText.ORIGINAL_GT_NOT_LEISURE);
         }
         // #tr gtnr.machine.mega_electric_blast_furnace.name
         // # Entrodynamically Phase Changer
@@ -258,7 +265,11 @@ public final class MultiblockLoader {
             new CrossRecipeElementReplicatorController(
                 GTNRMachineID.CrossRecipeElementReplicator.id,
                 "gtneverreset.cross_recipe_element_replicator",
-                StatCollector.translateToLocal("gtnr.machine.cross_recipe_element_replicator.name")));
+                StatCollector.translateToLocal("gtnr.machine.cross_recipe_element_replicator.name")),
+            // #tr gtnr.tooltip.element_replicator_structure_credit
+            // # Original structure from GT Not Leisure: 犰狳重工 GT-Odyssey
+            // # zh_CN 原结构来自 GT Not Leisure：犰狳重工 GT-Odyssey
+            AnimatedTooltipHandler.translatedText("gtnr.tooltip.element_replicator_structure_credit"));
     }
 
     private static void registerSatellites() {
@@ -424,5 +435,11 @@ public final class MultiblockLoader {
     private static void register(GTNRItemList item, MTEEnhancedMultiBlockBase<?> machine) {
         item.set(machine);
         AnimatedTooltipHandler.addItemTooltip(item.get(1), AnimatedText.GT_NEVER_RESET);
+    }
+
+    private static void register(GTNRItemList item, MTEEnhancedMultiBlockBase<?> machine,
+        Supplier<String> originalCredit) {
+        register(item, machine);
+        AnimatedTooltipHandler.addItemTooltip(item.get(1), originalCredit);
     }
 }

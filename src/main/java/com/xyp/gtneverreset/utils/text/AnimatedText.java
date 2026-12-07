@@ -17,4 +17,11 @@ public final class AnimatedText {
         return StatCollector.translateToLocal("gtnr.tooltip.adder") + " " + MOD_NAME + AnimatedTooltipHandler.RESET;
     };
 
+    public static final Supplier<String> ORIGINAL_GT_NOT_LEISURE = () -> {
+        // #tr gtnr.tooltip.gtnl_original_adder
+        // # Originally added by: GT Not Leisure
+        // # zh_CN 原添加者：GT Not Leisure
+        return StatCollector.translateToLocal("gtnr.tooltip.gtnl_original_adder");
+    };
+
 }

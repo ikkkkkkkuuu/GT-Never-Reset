@@ -3,11 +3,11 @@
   "modList": [{
     "modid": "${modId}",
     "name": "${modName}",
-    "description": "Shared text rendering, GUI primitives, world listeners and utilities for Minecraft 1.7.10.",
+    "description": "Shared text rendering, GUI primitives, world listeners and utilities for Minecraft 1.7.10. Includes material from GTNLLib and GT-Not-Leisure. Upstream project authors include HFstudio, LineBroke and other contributors. The adapted material is distributed under GPLv3 with additional terms and without warranty. See the notices under META-INF in the JAR.",
     "version": "${modVersion}",
     "mcversion": "${minecraftVersion}",
     "authorList": ["xyp"],
-    "credits": "Contains code from GTNLLib. Project authors include HFstudio, LineBroke and other contributors. The adapted material is distributed under GPLv3 with additional terms and without warranty. See META-INF/licenses/gtnrlib in the JAR.",
+    "credits": "GTNLLib, GT-Not-Leisure",
     "useDependencyInformation": false
   }]
 }
