@@ -83,6 +83,11 @@ tasks.named('shadowJar') {
 ['jar', 'shadowJar', 'sourcesJar'].each { archive ->
     tasks.named(archive, Jar) {
         from(rootProject.file('licenses/gtnrlib')) { into 'META-INF/licenses/gtnrlib' }
+        from(rootProject.file('licenses/ports')) {
+            include 'GTNL-LICENSE.txt', 'gt-not-leisure/LICENSE-ADDITIONAL-TERMS.md',
+                'gt-not-leisure/ADDITIONAL_TERMS.zh_CN.md'
+            into 'META-INF'
+        }
         from(rootProject.file('licenses/ports/cosmiccore-projector')) { into 'META-INF/cosmiccore-projector' }
     }
 }

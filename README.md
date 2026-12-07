@@ -205,7 +205,7 @@ NEI 中可查看输入物品、电路编号、产物概率、耗电与处理时�
 | 项目 | 作者 / 贡献者 |
 | --- | --- |
 | [GT-Not-Good](https://github.com/ikkkkkkkuuu/GT-Not-Good) | GT-Not-Good 贡献者 |
-| [GT-Not-Leisure](https://github.com/ABKQPO/GT-Not-Leisure) | GT-Not-Leisure 贡献者；自动提示相关贡献者 LineBroke |
+| [GT-Not-Leisure](https://github.com/GTNotLeisure/GT-Not-Leisure)（[附加条款](licenses/ports/gt-not-leisure/ADDITIONAL_TERMS.zh_CN.md)） | HFstudio、LineBroke（含自动提示贡献）及其他贡献者 |
 | [GregTech / GT5-Unofficial](https://github.com/GTNewHorizons/GT5-Unofficial) | GTNewHorizons、GregTech / GT++ 贡献者 |
 | [Twist Space Technology](https://github.com/Nxer/Twist-Space-Technology-Mod) | Nxer 及贡献者 |
 | [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) / [GTNH 分支](https://github.com/GTNewHorizons/Applied-Energistics-2-Unofficial) | AlgorithmX2、TeamAppliedEnergistics、Ridanisaurus Rid 及贡献者 |

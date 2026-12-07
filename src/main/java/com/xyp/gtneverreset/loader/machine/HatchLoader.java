@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.loader.machine;
 
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
@@ -556,7 +557,9 @@ public final class HatchLoader {
                 // # Vault Port Hatch
                 // # zh_CN 保险库接口
                 StatCollector.translateToLocal("gtnr.hatch.vault_port.name")));
-        AnimatedTooltipHandler.addItemTooltip(GTNRItemList.VaultPortHatch.get(1), AnimatedText.GT_NEVER_RESET);
+        ItemStack vaultPort = GTNRItemList.VaultPortHatch.get(1);
+        AnimatedTooltipHandler.addItemTooltip(vaultPort, AnimatedText.GT_NEVER_RESET);
+        AnimatedTooltipHandler.addItemTooltip(vaultPort, AnimatedText.ORIGINAL_GT_NOT_LEISURE);
     }
 
 }
