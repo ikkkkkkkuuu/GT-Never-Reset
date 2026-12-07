@@ -69,7 +69,7 @@ public final class BloodMeteorHarvester extends MTEExtendedPowerMultiBlockBase<B
     private static final int OFFSET_X = 10, OFFSET_Y = 5, OFFSET_Z = 1;
     private static final int RITUAL_DEPTH = 9;
     private static final Casings CASING = Casings.RobustTungstenSteelMachineCasing;
-    private static final int MAX_RADIUS = 24;
+    private static final int MAX_RADIUS = 32;
     private static final int FLIGHT_TIMEOUT = 650;
     private static final int WORK_TICKS = 20;
     private static final int EXTERNAL_RECHECK_TICKS = 20;
