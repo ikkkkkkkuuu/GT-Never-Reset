@@ -43,7 +43,7 @@ import gregtech.api.util.GTUtility;
 public class LargeOreProcessor extends GTNRMultiBlockBase<LargeOreProcessor> implements ISurvivalConstructable {
 
     private static final int BASE_PARALLELS = 64;
-    private static final int RECIPE_THREADS = 10;
+    private static final int RECIPE_THREADS = 64;
     private static final String STRUCTURE_NAME = "large_ore_processor";
     private static final String STRUCTURE_PIECE = "main";
     private static final int HORIZONTAL_OFFSET = 1;
@@ -169,6 +169,16 @@ public class LargeOreProcessor extends GTNRMultiBlockBase<LargeOreProcessor> imp
     @Override
     protected int getBaseParallelRecipes() {
         return scaleForTier(BASE_PARALLELS, GTUtility.getTier(getMaxInputVoltage()));
+    }
+
+    @Override
+    protected double getBaseSpeedMultiplier() {
+        return 16;
+    }
+
+    @Override
+    protected double getBaseEUtMultiplier() {
+        return 0.7;
     }
 
     @Override
