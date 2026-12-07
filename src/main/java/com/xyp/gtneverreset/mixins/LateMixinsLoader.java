@@ -192,6 +192,8 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                         "appliedenergistics2.compact.AccessorTaskProgress",
                         "appliedenergistics2.compact.AccessorSessionCraftCount",
                         "appliedenergistics2.compact.CompactCraftingEnergyMixin",
+                        "appliedenergistics2.compact.MatrixCraftingContextMixin",
+                        "appliedenergistics2.compact.MatrixCraftingResolverMixin",
                         "appliedenergistics2.compact.MatrixInterfaceTerminalVisibilityMixin",
                         "appliedenergistics2.compact.MatrixPatternPersistenceMixin"));
                 mixins.add("appliedenergistics2.LargeInterfaceTerminalRowsMixin");
