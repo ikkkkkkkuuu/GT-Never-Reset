@@ -11,6 +11,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.ae2.GridAccess;
 import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
@@ -70,7 +71,8 @@ public final class RecipeRoutingSearch {
                 var cooled = ProviderScorer.score(provider, inventory, null, setup, pattern, output, shortcut);
                 if (cooled.has(ProviderScore.SETUP_FITS)) return true;
             }
-            if (provider instanceof PartP2PInterface && (row.flags() & ProviderScore.SETUP_FITS) != 0) return false;
+            if ((provider instanceof PartP2PInterface || provider instanceof TileEntityOverloadedProvider)
+                && (row.flags() & ProviderScore.SETUP_FITS) != 0) return false;
             return !checked.has(ProviderScore.SETUP_CONFLICTS) && (checked.has(ProviderScore.RECIPE_MATCH)
                 || !checked.machineSeen && (row.flags() & (ProviderScore.REMEMBERED | ProviderScore.BY_NAME)) != 0);
         } catch (RuntimeException | LinkageError failure) {

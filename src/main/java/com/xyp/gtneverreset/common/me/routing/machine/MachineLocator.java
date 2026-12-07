@@ -9,10 +9,12 @@ import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.IFluidHandler;
 
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultiblockBase;
@@ -71,6 +73,15 @@ public final class MachineLocator {
         TileEntity self = view.getTileEntity();
         if (unformedInput(self)) return true;
         for (TileEntity destination : deliveryTargets(view)) if (unformedInput(destination)) return true;
+        return false;
+    }
+
+    public static boolean feedsVanillaFurnace(IInterfaceViewable view) {
+        if (!(view instanceof TileEntityOverloadedProvider provider) || !Worlds.isLoaded(provider)) return false;
+        for (var lane : provider.connections()) {
+            if (lane.target.resolve(provider.getWorldObj()) instanceof TileEntityFurnace furnace
+                && !furnace.isInvalid()) return true;
+        }
         return false;
     }
 
