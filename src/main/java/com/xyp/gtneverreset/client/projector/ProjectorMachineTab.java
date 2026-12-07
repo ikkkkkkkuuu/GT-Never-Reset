@@ -23,6 +23,7 @@ import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.github.bsideup.jabel.Desugar;
 import com.gtnewhorizon.gtnhlib.util.data.ItemId;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
+import com.xyp.gtneverreset.compat.nech.ReworkSearch;
 import com.xyp.gtnrlib.gui.theme.AE2Theme;
 import com.xyp.gtnrlib.gui.widget.GhostItemSlot;
 import com.xyp.gtnrlib.gui.widget.IconRowList;
@@ -40,6 +41,7 @@ public class ProjectorMachineTab {
     private static String machineLanguage;
 
     private final ProjectorGui gui;
+    private final ReworkSearch pinyin = new ReworkSearch();
     private final GhostItemSlot machineSlot = new GhostItemSlot();
     private final IconRowList machineList = new IconRowList(this::machineRows);
     private final Int2IntLinkedOpenHashMap carried = new Int2IntLinkedOpenHashMap();
@@ -52,7 +54,7 @@ public class ProjectorMachineTab {
     private record Machine(int id, ItemStack stack, String name, String searchName) {}
 
     @Desugar
-    private record MachineRowsKey(String search, int machine, int inventory) {}
+    private record MachineRowsKey(String search, int machine, int inventory, String language) {}
 
     public ProjectorMachineTab(ProjectorGui gui) {
         this.gui = gui;
@@ -139,11 +141,7 @@ public class ProjectorMachineTab {
         return stack.getDisplayName();
     }
 
-    private static List<Machine> machineOrder() {
-        String language = Minecraft.getMinecraft()
-            .getLanguageManager()
-            .getCurrentLanguage()
-            .getLanguageCode();
+    private static List<Machine> machineOrder(String language) {
         if (machineOrder == null || !language.equals(machineLanguage)) {
             List<Machine> order = new ArrayList<>();
             for (int id : ProjectorMachines.supported()) {
@@ -159,7 +157,11 @@ public class ProjectorMachineTab {
     }
 
     private List<Row> machineRows() {
-        MachineRowsKey key = new MachineRowsKey(search, gui.working.machine, inventoryVersion);
+        String language = Minecraft.getMinecraft()
+            .getLanguageManager()
+            .getCurrentLanguage()
+            .getLanguageCode();
+        MachineRowsKey key = new MachineRowsKey(search, gui.working.machine, inventoryVersion, language);
         if (key.equals(machineRowsKey)) return machineRows;
         machineRowsKey = key;
         List<Row> rows = new ArrayList<>();
@@ -172,19 +174,25 @@ public class ProjectorMachineTab {
             for (Int2IntLinkedOpenHashMap.Entry entry : carried.int2IntEntrySet()) {
                 ItemStack stack = ProjectorMachines.stackOf(entry.getIntKey());
                 String name = stack.getDisplayName();
-                if (name.toLowerCase(Locale.ROOT)
-                    .contains(wanted)) rows.add(machineRow(entry.getIntKey(), stack, name, "x" + entry.getIntValue()));
+                if (matchesName(name.toLowerCase(Locale.ROOT), wanted)) {
+                    rows.add(machineRow(entry.getIntKey(), stack, name, "x" + entry.getIntValue()));
+                }
             }
         }
         // #tr gtneverreset.projector.gui.all_machines
         // # All machines
         // # zh_CN 全部机器
         rows.add(Row.header(StatCollector.translateToLocal(LANG + "all_machines")));
-        for (Machine machine : machineOrder()) {
-            if (machine.searchName()
-                .contains(wanted)) rows.add(machineRow(machine.id(), machine.stack(), machine.name(), ""));
+        for (Machine machine : machineOrder(language)) {
+            if (matchesName(machine.searchName(), wanted)) {
+                rows.add(machineRow(machine.id(), machine.stack(), machine.name(), ""));
+            }
         }
         return machineRows = rows;
+    }
+
+    private boolean matchesName(String name, String wanted) {
+        return name.contains(wanted) || !wanted.isBlank() && pinyin.contains(name, wanted);
     }
 
     private Row machineRow(int id, ItemStack stack, String name, String detail) {
