@@ -187,8 +187,8 @@ public final class WirelessMonitorSettingsGui extends GuiScreen {
                 .drawString(StatCollector.translateToLocal(PREFIX + "effect"), width / 2 - 155, 147, 0xFFFFFF);
             effect.drawTextBox();
             // #tr gtnr.gui.gtneverreset.wireless_settings.effect_hint
-            // # Prefix only; no text, typing or number rolling. Red = not saved.
-            // # zh_CN 仅填特效前缀，不填正文、打字或滚动；红色表示未保存。
+            // # Format codes only (e.g. &{ba;shake=1}&l), no body text or typing/rolling effects. Red = unsaved.
+            // # zh_CN 仅填写特效代码（如 &{ba;shake=1}&l），勿填正文；不支持打字机/数字滚动。红色表示未保存。
             drawCenteredString(
                 fontRendererObj,
                 StatCollector.translateToLocal("gtnr.gui.gtneverreset.wireless_settings.effect_hint"),

@@ -118,10 +118,20 @@ public class RadialIconPickerGui extends RadialUiScreen {
         colorButton.enabled = tab == Tab.Sprites || (tab == Tab.Files && !originalColors);
         this.buttonList.add(colorButton);
         // #tr gtnr.radialmenu.icons.color.tooltip
-        // # Tint sprite icons and custom PNGs. Item icons keep their original colors
-        // # zh_CN 为精灵图标和自定义 PNG 着色；物品图标保持原色
+        // # Tint built-in icons and custom PNGs. Item icons keep their original colors
+        // # zh_CN 为内置图标和自定义 PNG 着色；物品图标保持原色
         tooltip(ID_COLOR, I18n.format("gtnr.radialmenu.icons.color.tooltip"));
-        this.buttonList.add(new GuiButton(ID_REFRESH, refreshLeft, y, RadialUi.ROW, RadialUi.ROW, "R"));
+        // #tr gtnr.radialmenu.icons.refresh
+        // # R
+        // # zh_CN 刷
+        this.buttonList.add(
+            new GuiButton(
+                ID_REFRESH,
+                refreshLeft,
+                y,
+                RadialUi.ROW,
+                RadialUi.ROW,
+                I18n.format("gtnr.radialmenu.icons.refresh")));
         // #tr gtnr.radialmenu.icons.refresh.tooltip
         // # Reload PNG files from the icons folder
         // # zh_CN 重新读取图标文件夹中的 PNG 文件

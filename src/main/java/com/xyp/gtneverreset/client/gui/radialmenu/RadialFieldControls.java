@@ -202,13 +202,25 @@ final class RadialFieldControls {
     /** The setting that has to be on for this colour to be drawn, or null when it is always drawn. */
     private static String switchFor(String key) {
         if (ActionTypes.PARAM_BORDER_COLOR.equals(key)) {
-            return ClientConfig.radialMenu.wheel.drawOutline ? null : "drawOutline";
+            // #tr gtnr.radialmenu.editor.switch.draw_outline
+            // # Draw outline
+            // # zh_CN 绘制外框
+            return ClientConfig.radialMenu.wheel.drawOutline ? null
+                : I18n.format("gtnr.radialmenu.editor.switch.draw_outline");
         }
         if (ActionTypes.PARAM_HIGHLIGHT_BORDER_COLOR.equals(key)) {
-            return ClientConfig.radialMenu.wheel.drawHighlightOutline ? null : "drawHighlightOutline";
+            // #tr gtnr.radialmenu.editor.switch.draw_highlight_outline
+            // # Draw highlight outline
+            // # zh_CN 绘制高亮外框
+            return ClientConfig.radialMenu.wheel.drawHighlightOutline ? null
+                : I18n.format("gtnr.radialmenu.editor.switch.draw_highlight_outline");
         }
         if (ActionTypes.PARAM_BACKGROUND_COLOR.equals(key)) {
-            return ClientConfig.radialMenu.wheel.dimBackground ? null : "dimBackground";
+            // #tr gtnr.radialmenu.editor.switch.dim_background
+            // # Dim background
+            // # zh_CN 背景压暗
+            return ClientConfig.radialMenu.wheel.dimBackground ? null
+                : I18n.format("gtnr.radialmenu.editor.switch.dim_background");
         }
         return null;
     }

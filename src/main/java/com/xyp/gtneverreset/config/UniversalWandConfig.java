@@ -116,50 +116,90 @@ public final class UniversalWandConfig {
     @Config.DefaultBoolean(true)
     public static boolean enableFlight = true;
 
-    @Config.Comment("Automatic crop harvest attempts per player and tick.")
+    // #tr gtneverreset.config.universalwand.blocks_per_tick
+    // # Auto-Harvest Attempts Per Tick
+    // # zh_CN 自动收获每刻尝试次数
+    @Config.LangKey("gtneverreset.config.universalwand.blocks_per_tick")
+    @Config.Comment("每名玩家每刻尝试自动收获作物的次数。")
     @Config.DefaultInt(16)
     @Config.RangeInt(min = 1)
     public static int universalWandBlocksPerTick = 16;
 
-    @Config.Comment("Exhaustion per mined block.")
+    // #tr gtneverreset.config.universalwand.mining_exhaustion
+    // # Mining Exhaustion Per Block
+    // # zh_CN 连锁挖掘单格饱食消耗
+    @Config.LangKey("gtneverreset.config.universalwand.mining_exhaustion")
+    @Config.Comment("每挖掘一个方块消耗的饱食度（疲劳值）。")
     @Config.DefaultDouble(0.025)
     @Config.RangeDouble(min = 0, max = 40)
     public static double universalWandMiningExhaustion = 0.025;
 
-    @Config.Comment("Deliver collected drops to the player.")
+    // #tr gtneverreset.config.universalwand.drop_to_player
+    // # Deliver Drops To Player
+    // # zh_CN 掉落物直接送给玩家
+    @Config.LangKey("gtneverreset.config.universalwand.drop_to_player")
+    @Config.Comment("将收集到的掉落物直接送入玩家背包。")
     @Config.DefaultBoolean(true)
     public static boolean universalWandDropToPlayer = true;
 
-    @Config.Comment("Give a wand on first login.")
+    // #tr gtneverreset.config.universalwand.grant_on_first_join
+    // # Grant Wand On First Join
+    // # zh_CN 首次进入世界赠送无用之杖
+    @Config.LangKey("gtneverreset.config.universalwand.grant_on_first_join")
+    @Config.Comment("玩家首次进入存档时自动发放一把无用之杖。")
     @Config.DefaultBoolean(true)
     public static boolean universalWandGrantOnFirstJoin = true;
 
-    @Config.Comment("Automatic crop search positions per player and tick.")
+    // #tr gtneverreset.config.universalwand.search_positions_per_tick
+    // # Auto-Harvest Search Limit Per Tick
+    // # zh_CN 自动收获每刻搜索格数
+    @Config.LangKey("gtneverreset.config.universalwand.search_positions_per_tick")
+    @Config.Comment("每名玩家每刻最多搜索的作物位置数。")
     @Config.DefaultInt(4096)
     @Config.RangeInt(min = 1, max = 65536)
     public static int universalWandSearchPositionsPerTick = 4096;
 
-    @Config.Comment("Shared automatic crop search budget per tick.")
+    // #tr gtneverreset.config.universalwand.global_search_positions_per_tick
+    // # Global Auto-Harvest Search Limit
+    // # zh_CN 全局自动收获每刻搜索上限
+    @Config.LangKey("gtneverreset.config.universalwand.global_search_positions_per_tick")
+    @Config.Comment("所有玩家共享的每刻作物搜索总上限。")
     @Config.DefaultInt(16384)
     @Config.RangeInt(min = 1, max = 65536)
     public static int universalWandGlobalSearchPositionsPerTick = 16384;
 
-    @Config.Comment("Shared automatic crop harvest budget per tick.")
+    // #tr gtneverreset.config.universalwand.global_blocks_per_tick
+    // # Global Auto-Harvest Block Limit
+    // # zh_CN 全局自动收获每刻收获上限
+    @Config.LangKey("gtneverreset.config.universalwand.global_blocks_per_tick")
+    @Config.Comment("所有玩家共享的每刻自动收获总上限。")
     @Config.DefaultInt(128)
     @Config.RangeInt(min = 1, max = 65536)
     public static int universalWandGlobalBlocksPerTick = 128;
 
-    @Config.Comment("Maximum targets per area attack.")
+    // #tr gtneverreset.config.universalwand.aoe_max_targets
+    // # Area Attack Max Targets
+    // # zh_CN 范围攻击最大目标数
+    @Config.LangKey("gtneverreset.config.universalwand.aoe_max_targets")
+    @Config.Comment("单次范围攻击最多命中的生物数量。")
     @Config.DefaultInt(64)
     @Config.RangeInt(min = 1)
     public static int universalWandAoeMaxTargets = 64;
 
+    // #tr gtneverreset.config.universalwand.acceleration_rates
+    // # Selectable Acceleration Rates
+    // # zh_CN 可选加速倍率列表
+    @Config.LangKey("gtneverreset.config.universalwand.acceleration_rates")
     @Config.Sync
-    @Config.Comment("Selectable positive acceleration rates. Up to 32 unique values are used.")
+    @Config.Comment("可选的正整数加速倍率，最多生效 32 个不重复数值。")
     @Config.DefaultIntList({ 2, 4, 16, 32, 64, 128, 256, 512, 1024 })
     public static int[] universalWandAccelerationRates = { 2, 4, 16, 32, 64, 128, 256, 512, 1024 };
 
-    @Config.Comment("Effects applied while carrying the wand. Use a potion ID or potion name key, followed by a comma and a level starting at 1.")
+    // #tr gtneverreset.config.universalwand.effects
+    // # Carried Potion Effects
+    // # zh_CN 携带时赋予的药水效果
+    @Config.LangKey("gtneverreset.config.universalwand.effects")
+    @Config.Comment("携带无用之杖时赋予的药水效果；格式为“药水 ID 或名称键,等级”（等级从 1 开始）。")
     @Config.DefaultStringList({ "23,1", "10,6", "16,1", "12,1", "13,1", "11,6", "6,1", "21,1", "22,1", "5,1", "1,1",
         "botania.potion.soulCross,1", "botania.potion.allure,1", "bm.buff.whirlwind,1" })
     public static String[] universalWandEffects = { "23,1", "10,6", "16,1", "12,1", "13,1", "11,6", "6,1", "21,1",

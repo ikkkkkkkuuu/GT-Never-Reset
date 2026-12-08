@@ -62,7 +62,7 @@ public class CircuitMEPatternBufferGui extends SuperMTEHatchCraftingInputMEGui {
         var popup = sync.syncedPanel(PANEL, true, (manager, handler) -> supplyPanel(parent, manager));
         // #tr gtnr.gui.circuit_supplies.title
         // # Shared consumable supplies
-        // # zh_CN 共享可消耗补货
+        // # zh_CN 共享耗材补货
         return super.createBottomLeftCornerFlow(parent, sync).child(
             new ButtonWidget<>().name(PANEL)
                 .overlay(GTGuiTextures.OVERLAY_BUTTON_IMPORT)

@@ -72,7 +72,7 @@ public class ActionField {
             case "gtnr.radialmenu.action.keybind.mode":
                 // #tr gtnr.radialmenu.action.keybind.mode.tooltip
                 // # Tap: press once. Toggle: hold or release. Hold: press for the selected duration
-                // # zh_CN 单击：按一次；切换：按住或松开；按住：持续指定时间
+                // # zh_CN 点击：按一次；切换：按住或松开；按住：持续指定时间
                 return "gtnr.radialmenu.action.keybind.mode.tooltip";
             // #tr gtnr.radialmenu.action.keybind.hold_ticks
             // # Hold (ticks)
@@ -112,7 +112,7 @@ public class ActionField {
             case "gtnr.radialmenu.action.submenu.opening":
                 // #tr gtnr.radialmenu.action.submenu.opening.tooltip
                 // # Replace: right-click to return. Inline: hover to expand one submenu per ring
-                // # zh_CN 替换：右键返回；内联：悬停展开，同级同时展开一个子菜单
+                // # zh_CN 替换：右键返回；内嵌：悬停展开，同级同时展开一个子菜单
                 return "gtnr.radialmenu.action.submenu.opening.tooltip";
             // #tr gtnr.radialmenu.action.submenu.mode
             // # Slot layout
@@ -183,8 +183,8 @@ public class ActionField {
             // # zh_CN Lua
             case "gtnr.radialmenu.action.script.source":
                 // #tr gtnr.radialmenu.action.script.source.tooltip
-                // # Lua script source, one line per field
-                // # zh_CN Lua 脚本内容，每个输入框对应一行
+                // # Open the Lua script editor for this action
+                // # zh_CN 打开脚本编辑器，编写此动作要运行的 Lua 脚本
                 return "gtnr.radialmenu.action.script.source.tooltip";
             // #tr gtnr.radialmenu.action.script.timeout_ticks
             // # Timeout (ticks)

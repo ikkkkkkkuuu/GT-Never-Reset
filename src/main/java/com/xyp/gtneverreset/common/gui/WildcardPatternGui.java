@@ -141,11 +141,17 @@ public class WildcardPatternGui {
             // #tr gtnr.gui.wildcardpattern.inputs
             // # Inputs
             // # zh_CN 输入
-            .child(tabButton(1, IKey.str("IN"), "gtnr.gui.wildcardpattern.inputs"))
+            // #tr gtnr.gui.wildcardpattern.tab.in
+            // # IN
+            // # zh_CN 入
+            .child(tabButton(1, IKey.lang("gtnr.gui.wildcardpattern.tab.in"), "gtnr.gui.wildcardpattern.inputs"))
             // #tr gtnr.gui.wildcardpattern.outputs
             // # Outputs
             // # zh_CN 输出
-            .child(tabButton(2, IKey.str("OUT"), "gtnr.gui.wildcardpattern.outputs"))
+            // #tr gtnr.gui.wildcardpattern.tab.out
+            // # OUT
+            // # zh_CN 出
+            .child(tabButton(2, IKey.lang("gtnr.gui.wildcardpattern.tab.out"), "gtnr.gui.wildcardpattern.outputs"))
             // #tr gtnr.gui.wildcardpattern.filters
             // # Filters
             // # zh_CN 筛选
@@ -417,11 +423,11 @@ public class WildcardPatternGui {
     private Flow fluidEditor(FluidIOComponent component) {
         ButtonWidget<?> stateButton = new ButtonWidget<>().size(58, 16)
             .marginLeft(2)
-            .overlay(
-                IKey.dynamic(
-                    () -> component.getState() == null ? "?"
-                        : component.getState()
-                            .name()))
+            .overlay(IKey.dynamic(() -> fluidStateLabel(component.getState())))
+            // #tr gtnr.gui.wildcardpattern.fluid_state.tooltip
+            // # Click to cycle fluid state
+            // # zh_CN 点击切换流体形态
+            .addTooltipLine(IKey.lang("gtnr.gui.wildcardpattern.fluid_state.tooltip"))
             .onMousePressed(button -> {
                 component.setState(nextFluidState(component.getState()));
                 return true;
@@ -429,12 +435,41 @@ public class WildcardPatternGui {
         TextFieldWidget amountField = new TextFieldWidget().size(40, 16)
             .marginLeft(3)
             .value(new LongValue.Dynamic(() -> component.getAmount(), component::setAmount))
-            .numbersLong(1, Integer.MAX_VALUE);
+            .numbersLong(1, Integer.MAX_VALUE)
+            // #tr gtnr.gui.wildcardpattern.fluid_amount.tooltip
+            // # Fluid amount (L / mB)
+            // # zh_CN 流体数量（L / mB）
+            .addTooltipLine(IKey.lang("gtnr.gui.wildcardpattern.fluid_amount.tooltip"));
         return Flow.row()
             .coverChildren()
             .crossAxisAlignment(Alignment.CrossAxis.CENTER)
             .child(stateButton)
             .child(amountField);
+    }
+
+    private static String fluidStateLabel(FluidState state) {
+        if (state == null) {
+            return "?";
+        }
+        return switch (state) {
+            // #tr gtnr.gui.wildcardpattern.fluid_state.molten
+            // # Molten
+            // # zh_CN 熔融
+            case MOLTEN -> StatCollector.translateToLocal("gtnr.gui.wildcardpattern.fluid_state.molten");
+            // #tr gtnr.gui.wildcardpattern.fluid_state.liquid
+            // # Liquid
+            // # zh_CN 液态
+            case LIQUID -> StatCollector.translateToLocal("gtnr.gui.wildcardpattern.fluid_state.liquid");
+            // #tr gtnr.gui.wildcardpattern.fluid_state.gas
+            // # Gas
+            // # zh_CN 气态
+            case GAS -> StatCollector.translateToLocal("gtnr.gui.wildcardpattern.fluid_state.gas");
+            // #tr gtnr.gui.wildcardpattern.fluid_state.plasma
+            // # Plasma
+            // # zh_CN 等离子体
+            case PLASMA -> StatCollector.translateToLocal("gtnr.gui.wildcardpattern.fluid_state.plasma");
+            default -> state.name();
+        };
     }
 
     private static FluidState nextFluidState(FluidState current) {
@@ -647,7 +682,18 @@ public class WildcardPatternGui {
         // # Blacklist
         // # zh_CN 黑名单
         IKey blacklist = IKey.lang("gtnr.gui.wildcardpattern.blacklist");
-        return new ButtonWidget<>().overlay(IKey.dynamic(() -> component.isWhitelist() ? "W" : "B"))
+        // #tr gtnr.gui.wildcardpattern.whitelist.short
+        // # W
+        // # zh_CN 白
+        // #tr gtnr.gui.wildcardpattern.blacklist.short
+        // # B
+        // # zh_CN 黑
+        return new ButtonWidget<>()
+            .overlay(
+                IKey.dynamic(
+                    () -> StatCollector.translateToLocal(
+                        component.isWhitelist() ? "gtnr.gui.wildcardpattern.whitelist.short"
+                            : "gtnr.gui.wildcardpattern.blacklist.short")))
             .tooltipBuilder(
                 tooltip -> tooltip.setAutoUpdate(true)
                     .addLine(component.isWhitelist() ? whitelist : blacklist))

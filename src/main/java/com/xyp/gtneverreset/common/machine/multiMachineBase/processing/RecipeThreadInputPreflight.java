@@ -115,8 +115,8 @@ public final class RecipeThreadInputPreflight {
             return SimpleCheckRecipeResult.ofFailure("gtnr_thread_me_network_unavailable");
         } catch (ArithmeticException failure) {
             // #tr GT5U.gui.text.recipe_result.gtnr_thread_me_request_overflow
-            // # ME input request exceeds the supported amount
-            // # zh_CN ME 输入请求数量溢出
+            // # Single ME input request is too large
+            // # zh_CN 单次请求的原料数量过大
             return SimpleCheckRecipeResult.ofFailure("gtnr_thread_me_request_overflow");
         }
     }
@@ -131,20 +131,20 @@ public final class RecipeThreadInputPreflight {
     private static CheckRecipeResult stockUnavailable(boolean fluid) {
         if (fluid) {
             // #tr GT5U.gui.text.recipe_result.gtnr_thread_me_fluid_unavailable
-            // # ME fluid extraction simulation returned less than the planned amount
-            // # zh_CN ME 流体模拟抽取量不足本次计划用量
+            // # Not enough fluid in the ME network to start this recipe
+            // # zh_CN ME 网络中的流体不足以启动本次配方
             return SimpleCheckRecipeResult.ofFailure("gtnr_thread_me_fluid_unavailable");
         }
         // #tr GT5U.gui.text.recipe_result.gtnr_thread_me_item_unavailable
-        // # ME item extraction simulation returned less than the planned amount
-        // # zh_CN ME 物品模拟抽取量不足本次计划用量
+        // # Not enough items in the ME network to start this recipe
+        // # zh_CN ME 网络中的物品不足以启动本次配方
         return SimpleCheckRecipeResult.ofFailure("gtnr_thread_me_item_unavailable");
     }
 
     private static CheckRecipeResult energyUnavailable() {
         // #tr GT5U.gui.text.recipe_result.gtnr_thread_me_energy_unavailable
-        // # ME extraction energy simulation returned less than the planned amount
-        // # zh_CN ME 抽取能量模拟返回值不足本次计划用量
+        // # Not enough ME network power to extract ingredients for this recipe
+        // # zh_CN ME 网络电量不足，无法提取本次配方原料
         return SimpleCheckRecipeResult.ofFailure("gtnr_thread_me_energy_unavailable");
     }
 

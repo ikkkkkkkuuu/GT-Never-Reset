@@ -105,11 +105,11 @@ public class ClientConfig {
         @LangKey("nei.options.gtneverreset.dual_interface_terminal_append_circuit_damage")
         public boolean appendNonConsumableItemNumbers = true;
 
-        @Comment("接口名称只显示样板总成自身的电路和不消耗物品编号，忽略其他关联接口的编号")
+        @Comment("接口名称只显示本样板总成自身的电路和模具编号，忽略其他关联接口的编号")
         @DefaultBoolean(false)
         // #tr gtneverreset.gui.config.general.client.wireless_terminal.prefer_own_interface_names
-        // # Prefer assembly's own circuit and non-consumed item numbers
-        // # zh_CN 接口名称优先使用样板总成自身的电路和不消耗物品编号
+        // # Use only this assembly's circuit/mold numbers in interface names
+        // # zh_CN 接口名仅显示本总成的电路/模具编号
         @LangKey("gtneverreset.gui.config.general.client.wireless_terminal.prefer_own_interface_names")
         public boolean preferOwnInterfaceNames = false;
 
@@ -231,10 +231,10 @@ public class ClientConfig {
         }
     }
 
-    @Config.Comment("Projector preview: outline connected hatch spots as one shape instead of one box per block")
+    @Config.Comment("投影仪预览里，相连的仓位合并描外轮廓，不再每格各画一个框")
     // #tr gtneverreset.gui.config.client.projector_merge_outlines
-    // # Projector: Join Hatch Outlines
-    // # zh_CN 投影仪：仓位描边连接内边
+    // # Projector: Merge Adjacent Hatch Outlines
+    // # zh_CN 投影仪：合并相邻仓位描边
     // #tr gtneverreset.gui.config.client.projector_merge_outlines.tooltip
     // # In the projector preview, outline touching hatch spots as one shape instead of one box per block.
     // # zh_CN 投影仪预览里相连的仓位只描外轮廓，不再每格各描一个框。

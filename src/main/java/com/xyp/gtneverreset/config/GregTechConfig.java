@@ -55,18 +55,18 @@ public final class GregTechConfig {
     public static boolean requireCleanroom = false;
 
     // #tr gtneverreset.gui.config.general.gregtech.patternMEOutputFastFlush
-    // # Quickly export pattern assembly and maximum-capacity ME outputs
-    // # zh_CN 总成及最大容量 ME 输出快速回网
+    // # Fast ME output during crafting jobs
+    // # zh_CN 合成期间 ME 输出实时回网
     @Sync
-    @Comment("三种样板输入总成、最大容量 ME 输出总线和输出仓（含输出总成）关联的机器工作期间，仅当同一 ME 网络有玩家提交的合成任务时，每 tick 尝试输出产物。自动补货任务不触发；其他情况沿用 GT 原生周期。")
+    @Comment("当 ME 网络存在玩家发起的合成任务时，使用本模组样板总成或大容量 ME 输出仓的机器在运行期间每刻立即将产物送回网络（自动补货不触发；其余情况沿用原版间隔）。")
     @DefaultBoolean(true)
     public static boolean patternMEOutputFastFlush = true;
 
     // #tr gtneverreset.gui.config.general.gregtech.patternMEOutputFastFlushHoldTicks
-    // # ME output fast export hold ticks
-    // # zh_CN ME 输出快速回网停机延续时间
+    // # Post-run fast ME output hold time (ticks)
+    // # zh_CN 停机后继续实时回网时长（刻）
     @Sync
-    @Comment("机器最后工作后继续允许快速回网的 tick 数，仍要求 ME 网络存在玩家合成任务。100 tick = 5 秒；0 表示仅工作当 tick。")
+    @Comment("机器停机后继续实时回网的时长（仍需 ME 网络存在玩家合成任务）。100 刻 = 5 秒；0 表示仅在运行期间立即输出。")
     @DefaultInt(100)
     @RangeInt(min = 0, max = 24000)
     public static int patternMEOutputFastFlushHoldTicks = 100;

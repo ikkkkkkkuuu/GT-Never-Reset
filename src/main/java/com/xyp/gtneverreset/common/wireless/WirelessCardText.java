@@ -335,16 +335,16 @@ public final class WirelessCardText {
             // # zh_CN 已关闭频道限制
             case "usage_disabled" -> "gtnr.wireless.gui.usage_disabled";
             // #tr gtnr.wireless.gui.no_runtime
-            // # No runtime entrance
-            // # zh_CN 当前无运行时入口
+            // # No active access point
+            // # zh_CN 当前没有生效的无线接入点
             case "no_runtime" -> "gtnr.wireless.gui.no_runtime";
             // #tr gtnr.wireless.gui.denied
             // # Cannot change: target changed, AE permission denied, or source unloaded.
             // # zh_CN 无法修改：目标已变化、AE 权限不足或发射源未加载。
             case "denied" -> "gtnr.wireless.gui.denied";
             // #tr gtnr.wireless.gui.stale
-            // # Physical cluster changed. Retry after refreshing.
-            // # zh_CN 物理簇已变化，请在刷新后重新操作。
+            // # Device group changed. Refresh and try again.
+            // # zh_CN 相连的 ME 设备组已变化，请刷新后再试。
             case "stale" -> "gtnr.wireless.gui.stale";
             // #tr gtnr.wireless.gui.filter.5
             // # No channel

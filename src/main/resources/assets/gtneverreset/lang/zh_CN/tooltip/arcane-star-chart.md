@@ -16,7 +16,7 @@
 {gold:{hr}}
 {yellow:启动电量由机器所有者的无线电网一次性支付}
 用输入总线的{color_name:编程电路}选择已解锁的超频档位 {green:OC}（最高 {var:maxOverclocks} 档）。
-{green:超频后耗时}{color_formula: = max(1 tick, floor(基础耗时 / {var:overclockFactor}^OC))}
-{green:超频后启动电量}{color_formula: = 单份基础启动电量 × {var:overclockFactor}^OC × 实际并行数}
+{green:超频后耗时}{color_formula: = 每超频 1 档，基础耗时除以 {var:overclockFactor}（向下取整，最低 1 刻）}
+{green:超频后启动电量}{color_formula: = 每超频 1 档，单份启动电量乘以 {var:overclockFactor}，再乘以实际并行数}
 速度和节能升级应用于超频后的数值。
 {green:这台机器不输出 {EU}}

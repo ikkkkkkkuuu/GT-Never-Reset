@@ -13,16 +13,16 @@ public final class WirelessCardItemText {
             // # zh_CN Shift 右键 ME 控制器，保存并选中发射源。
             case "tooltip.0" -> "item.gtneverreset.wireless_frequency_card.tooltip.0";
             // #tr item.gtneverreset.wireless_frequency_card.tooltip.1
-            // # Right-click an ME device to connect or disconnect its whole cluster.
-            // # zh_CN 右键 ME 设备，连接或断开其整个物理簇。
+            // # Right-click an ME device to connect or disconnect its whole device group.
+            // # zh_CN 右键 ME 设备，连接或断开整组相连的 ME 设备。
             case "tooltip.1" -> "item.gtneverreset.wireless_frequency_card.tooltip.1";
             // #tr item.gtneverreset.wireless_frequency_card.tooltip.2
             // # Shift-right-click air to remove the selected source.
             // # zh_CN Shift 右键空气，移除当前选中的发射源。
             case "tooltip.2" -> "item.gtneverreset.wireless_frequency_card.tooltip.2";
             // #tr item.gtneverreset.wireless_frequency_card.tooltip.3
-            // # Use dense cable among ME interfaces: up to 32 channels per dense entrance, 8 per ordinary entrance.
-            // # zh_CN 在 ME 接口簇中铺设致密线缆：致密入口最多 32 个频道，普通入口最多 8 个。
+            // # Use dense cable among ME interfaces: up to 32 channels per dense access point, 8 per ordinary one.
+            // # zh_CN 在 ME 接口组中铺设致密线缆：致密接入点最多 32 个频道，普通接入点最多 8 个。
             case "tooltip.3" -> "item.gtneverreset.wireless_frequency_card.tooltip.3";
             // #tr item.gtneverreset.wireless_frequency_card.manage_hint
             // # Right-click air to open the manager.
@@ -93,36 +93,37 @@ public final class WirelessCardItemText {
             // # zh_CN 最多保存 %s 个发射源；请先移除一个再添加。
             case "source_limit" -> "item.gtneverreset.wireless_frequency_card.source_limit";
             // #tr item.gtneverreset.wireless_frequency_card.status
-            // # Source network geometric budget: %s channels; active wireless entrances: %s.
-            // # zh_CN 源网络几何预算：%s 频道；当前无线入口：%s 个。
+            // # Controller theoretical capacity: %s channels; active wireless access points: %s.
+            // # zh_CN 控制器理论总频道数：%s 频道；当前无线接入点：%s 个。
             case "status" -> "item.gtneverreset.wireless_frequency_card.status";
             // #tr item.gtneverreset.wireless_frequency_card.allocation
-            // # Last pathing allocation (including wired devices): %s / %s channels.
-            // # zh_CN 最近一次寻路分配（含有线）：%s / %s 频道。
+            // # Current usage (including wired devices): %s / %s channels.
+            // # zh_CN 当前实际占用（含有线）：%s / %s 频道。
             case "allocation" -> "item.gtneverreset.wireless_frequency_card.allocation";
             // #tr item.gtneverreset.wireless_frequency_card.no_allocation
-            // # No valid channel allocation yet. Create an entrance and wait for pathing.
-            // # zh_CN 尚无有效的频道分配结果，请建立入口并等待网络稳定。
+            // # No valid channel allocation yet. Connect a device group and wait for the network to settle.
+            // # zh_CN 尚无有效的频道分配结果，请先连接设备并等待网络稳定。
             case "no_allocation" -> "item.gtneverreset.wireless_frequency_card.no_allocation";
             // #tr item.gtneverreset.wireless_frequency_card.channels_disabled
-            // # AE2 channels are disabled; the geometric budget above is not enforced.
-            // # zh_CN AE2 已关闭频道限制，上述几何预算不作为上限。
+            // # AE2 channels are disabled; the capacity above is not enforced.
+            // # zh_CN AE2 已关闭频道限制，上述频道上限不会生效。
             case "channels_disabled" -> "item.gtneverreset.wireless_frequency_card.channels_disabled";
             // #tr item.gtneverreset.wireless_frequency_card.cluster_connected
-            // # Connected the ME cluster. Click any node to disconnect; wait for pathing before checking status.
-            // # zh_CN 已连接整个物理 ME 簇。簇内任意节点均可断开；等待网络稳定后查看状态。
+            // # Connected the ME device group. Right-click any device in it to disconnect; wait for the network to
+            // settle before checking status.
+            // # zh_CN 已连接整组相连的 ME 设备。右键组内任意设备均可断开；等待网络稳定后查看状态。
             case "cluster_connected" -> "item.gtneverreset.wireless_frequency_card.cluster_connected";
             // #tr item.gtneverreset.wireless_frequency_card.cluster_disconnected
-            // # Removed this card's entrances and claims from the cluster. Other frequencies remain.
-            // # zh_CN 已解除该物理 ME 簇与本卡频率的全部入口及绑定，其他频率记录保留。
+            // # Removed this card's wireless links from the device group. Other frequencies remain.
+            // # zh_CN 已解除这组 ME 设备与本卡频率的全部无线连接，其他频率记录保留。
             case "cluster_disconnected" -> "item.gtneverreset.wireless_frequency_card.cluster_disconnected";
             // #tr item.gtneverreset.wireless_frequency_card.cluster_status
-            // # This frequency: %s cluster links; %s connected, %s frequency conflicts, %s waiting for recovery.
-            // # zh_CN 本卡频率：%s 个簇链接，入口已连接 %s，异频冲突 %s，等待恢复 %s。
+            // # This frequency: %s device groups; %s connected, %s frequency conflicts, %s waiting for recovery.
+            // # zh_CN 本卡频率：%s 个设备组，已连接 %s，异频冲突 %s，等待恢复 %s。
             case "cluster_status" -> "item.gtneverreset.wireless_frequency_card.cluster_status";
             // #tr item.gtneverreset.wireless_frequency_card.scan_limit
-            // # Cluster scan exceeded 32768 nodes. Wireless entrances pause until the network is reduced.
-            // # zh_CN 物理簇扫描超过 32768 个节点，所有无线入口暂停；绑定保留，缩小网络后恢复。
+            // # Device group exceeds 32768 blocks. Wireless access points are paused until the group is made smaller.
+            // # zh_CN 相连设备超过 32768 个，所有无线接入点已暂停；绑定保留，缩小网络后自动恢复。
             case "scan_limit" -> "item.gtneverreset.wireless_frequency_card.scan_limit";
             // #tr item.gtneverreset.wireless_frequency_card.planner_status
             // # Automatic entrances: %s
@@ -157,12 +158,12 @@ public final class WirelessCardItemText {
             // # zh_CN 正在试建入口或验证增容效果
             case "planner.expanding" -> "item.gtneverreset.wireless_frequency_card.planner.expanding";
             // #tr item.gtneverreset.wireless_frequency_card.planner.rolling_back
-            // # Removing an unproductive entrance and awaiting pathing
-            // # zh_CN 撤回无收益入口，等待重新分配
+            // # Removing a redundant access point and reassigning channels
+            // # zh_CN 正在清理多余接入点，重新分配频道
             case "planner.rolling_back" -> "item.gtneverreset.wireless_frequency_card.planner.rolling_back";
             // #tr item.gtneverreset.wireless_frequency_card.planner.no_candidate
-            // # No viable candidate; retry after topology or demand changes
-            // # zh_CN 暂无有效候选，拓扑或需求变化后重试
+            // # No available spot for a new access point; adjust cables and retry
+            // # zh_CN 暂时找不到可新增接入点的位置，调整线缆后再试
             case "planner.no_candidate" -> "item.gtneverreset.wireless_frequency_card.planner.no_candidate";
             // #tr item.gtneverreset.wireless_frequency_card.auto_on
             // # Auto-connect: ON

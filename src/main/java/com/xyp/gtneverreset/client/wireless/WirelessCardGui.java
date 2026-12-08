@@ -890,8 +890,8 @@ public class WirelessCardGui extends WirelessCardPanel {
                 && nameRevision == data.getLong("nameRevision")) return true;
             closeIfOpen();
             // #tr gtnr.wireless.gui.stale
-            // # Physical cluster changed. Retry after refreshing.
-            // # zh_CN 物理簇已变化，请在刷新后重新操作。
+            // # Device group changed. Refresh and try again.
+            // # zh_CN 相连的 ME 设备组已变化，请刷新后再试。
             mc.thePlayer.addChatMessage(new ChatComponentTranslation("gtnr.wireless.gui.stale"));
             return false;
         }

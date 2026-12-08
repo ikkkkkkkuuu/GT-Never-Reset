@@ -31,28 +31,29 @@ public enum PlayerMessages {
                 return "gtnr.quantum_crafting.message.crafting_missing_ingredient";
             case CraftingAmountOverflow:
                 // #tr gtnr.quantum_crafting.message.crafting_amount_overflow
-                // # Item count exceeds 9,223,372,036,854,775,807. Request a smaller amount.
-                // # zh_CN 量子合成计划所需某物品的数量超出了可计数的上限（9,223,372,036,854,775,807）。请减少请求数量。
+                // # Required item count exceeds the game's counting limit. Request a smaller amount.
+                // # zh_CN 某项原料所需数量超出了游戏计数上限，请减少合成数量。
                 return "gtnr.quantum_crafting.message.crafting_amount_overflow";
             case CraftingPlanUnbalanced:
                 // #tr gtnr.quantum_crafting.message.crafting_plan_unbalanced
-                // # The quantum crafting plan does not balance: its patterns cannot make what they consume.
-                // # zh_CN 量子合成计划无法平衡：样板产出不足以抵消其消耗。
+                // # Recursive patterns cannot produce more than they consume. Check your loop patterns.
+                // # zh_CN 循环配方无法净产出：样板产出小于自身消耗，请检查循环样板。
                 return "gtnr.quantum_crafting.message.crafting_plan_unbalanced";
             case CraftingReplayLimit:
                 // #tr gtnr.quantum_crafting.message.crafting_replay_limit
-                // # Checking the quantum crafting plan took too many crafting passes. Request a smaller amount.
-                // # zh_CN 校验量子合成计划所需的合成轮数过多。请减少请求数量。
+                // # Too many crafting steps to verify this request. Request a smaller amount.
+                // # zh_CN 合成步骤过于复杂，超出校验上限，请减少下单数量。
                 return "gtnr.quantum_crafting.message.crafting_replay_limit";
             case CraftingRecipeStalled:
                 // #tr gtnr.quantum_crafting.message.crafting_recipe_stalled
-                // # The quantum crafting plan would leave a crafting step waiting for inputs that never arrive.
-                // # zh_CN 量子合成计划会让某个合成步骤一直等待永远不会到达的原料。
+                // # Crafting deadlock detected: a step waits on an ingredient that can never be made. Check circular
+                // dependencies.
+                // # zh_CN 检测到合成死锁：某个步骤会一直等待无法产出的原料，请检查循环依赖。
                 return "gtnr.quantum_crafting.message.crafting_recipe_stalled";
             case CraftingShortageResolutionLimit:
                 // #tr gtnr.quantum_crafting.message.crafting_shortage_resolution_limit
-                // # Could not resolve missing crafting ingredients. Request a smaller amount.
-                // # zh_CN 量子合成计算无法确定计划缺少的物品。请减少请求数量。
+                // # Missing-ingredient chain is too complex to list completely. Request a smaller amount.
+                // # zh_CN 缺料链路过于复杂，无法列出全部缺口，请减少下单数量。
                 return "gtnr.quantum_crafting.message.crafting_shortage_resolution_limit";
             default:
                 // #tr gtnr.quantum_crafting.message.crafting_no_plan

@@ -349,8 +349,9 @@ public final class UniversalWandGui {
         // # Teleport
         // # zh_CN 传送
         // #tr gtnr.gui.universal_wand.teleport.tooltip
-        // # Use Ender IO Staff of Teleportation controls. Other successful right-click actions prevent teleport.
-        // # zh_CN 按 Ender IO 传送权杖的操作传送；其他右键操作生效时不传送。
+        // # Sneak-right-click to blink forward, or right-click a travel target to teleport. Does not trigger when
+        // another right-click action runs.
+        // # zh_CN 潜行右键向准星方向瞬移，或右键传送锚点传送（触发其他右键功能时不生效）。
         abilities.child(
             stateSwitch("teleport", teleport).pos(6, 78)
                 .size(244, 20));
@@ -358,8 +359,9 @@ public final class UniversalWandGui {
         // # Flight speed override
         // # zh_CN 飞行速度覆盖
         // #tr gtnr.gui.universal_wand.flight_speed_override.tooltip
-        // # Wand speed overrides horizontal boosts and brakes faster. Turn off for normal boosts. On by default.
-        // # zh_CN 开启时优先使用工具飞行速度、抑制装备额外水平推力，松开按键后加快减速；关闭时保留装备加速，停止工具的额外减速。默认开启。
+        // # On: use wand flight speed, ignore armor flight boosts, and brake faster (default). Off: keep armor boosts
+        // and normal inertia.
+        // # zh_CN 开启：按工具设定的速度飞行，屏蔽其他装备的飞行加速，松手后更快刹停（默认）。关闭：保留装备自带加速与原有惯性。
         abilities.child(
             stateSwitch("flight_speed_override", flightOverride).pos(6, 106)
                 .size(244, 20));
@@ -664,14 +666,14 @@ public final class UniversalWandGui {
                             IKey.dynamic(
                                 () -> (mode.getIntValue() == selected ? "✓ " : "") + StatCollector
                                     // #tr gtnr.gui.universal_wand.acceleration_mode_0
-                                    // # Normal (30s, no throttling)
-                                    // # zh_CN 普通（30秒，不降频）
+                                    // # Timed 30s (full speed)
+                                    // # zh_CN 限时 30 秒（全速）
                                     // #tr gtnr.gui.universal_wand.acceleration_mode_1
-                                    // # Permanent (dynamic throttling)
-                                    // # zh_CN 永久（动态降频）
+                                    // # Permanent (slows when idle/lagging)
+                                    // # zh_CN 永久加速（空闲/卡顿时自动降速）
                                     // #tr gtnr.gui.universal_wand.acceleration_mode_2
-                                    // # Permanent (no idle throttling)
-                                    // # zh_CN 永久（无休眠降频）
+                                    // # Permanent (always full speed)
+                                    // # zh_CN 永久加速（始终全速）
                                     .translateToLocal("gtnr.gui.universal_wand.acceleration_mode_" + selected)))
                         .pos(12, 140 + extraHeight + value * 16)
                         .size(256, 16));

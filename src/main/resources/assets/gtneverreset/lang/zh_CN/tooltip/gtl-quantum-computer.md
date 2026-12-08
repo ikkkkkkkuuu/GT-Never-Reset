@@ -10,7 +10,7 @@ T 是线圈温度（K），S 是编程电路号。C 以 CW/t 计，向下取整�
 
 {gold:{bold:无线供电}}
 电费从控制器所有者的无线电网扣除。
-{white:log10(E) = A × C + B}，其中 A ≈ {var:energyCoefficient}，B ≈ {var:energyIntercept}。E 向上取整，单位为 EU/t。
+耗电随算力呈指数级增长（公式 10^(A × 算力 + B)，A ≈ {var:energyCoefficient}，B ≈ {var:energyIntercept}，单位 EU/t，向上取整）。
 理论下限为 {var:minCw} CW/t、{var:minEnergy} EU/t，满档耗电 {yellow:{var:maxEnergy} EU/t}。
 最低配置为白铜线圈、编程电路号 {var:minCircuit}，产出 {green:{var:lowestSettingCw} CW/t}，耗电 {yellow:{var:lowestSettingEnergy} EU/t}。
 

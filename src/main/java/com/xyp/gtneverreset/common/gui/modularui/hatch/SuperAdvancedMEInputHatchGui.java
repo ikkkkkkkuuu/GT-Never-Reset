@@ -201,29 +201,29 @@ public class SuperAdvancedMEInputHatchGui extends MTEHatchBaseGui<SuperAdvancedM
         content.child(IKey.dynamic(() -> {
             if (!valid.getBoolValue()) {
                 // #tr gtnr.super_storage.filter_invalid
-                // # Invalid regex: automatic selection is blocked
-                // # zh_CN 正则无效：自动拉取已阻止
+                // # Invalid regex: auto-pull paused
+                // # zh_CN 正则表达式有误，已暂停自动拉取
                 return EnumChatFormatting.RED + IKey.lang("gtnr.super_storage.filter_invalid")
                     .get();
             }
             if (!autoPull.getBoolValue()) {
                 // #tr gtnr.super_storage.filter_manual
-                // # Fluid name regex (inactive in manual mode)
-                // # zh_CN 流体名称正则（手动模式下不生效）
+                // # Fluid ID filter (regex, inactive in manual mode)
+                // # zh_CN 流体 ID 过滤（正则表达式，手动模式不生效）
                 return IKey.lang("gtnr.super_storage.filter_manual")
                     .get();
             }
             if (expression.getStringValue()
                 .isEmpty()) {
                 // #tr gtnr.super_storage.filter_all
-                // # Fluid name regex (empty: all fluids)
-                // # zh_CN 流体名称正则（留空：接收全部流体）
+                // # Fluid ID filter (regex, empty: all fluids)
+                // # zh_CN 流体 ID 过滤（正则表达式，留空表示全部）
                 return IKey.lang("gtnr.super_storage.filter_all")
                     .get();
             }
             // #tr gtnr.super_storage.filter_active
-            // # Fluid name regex (filter active)
-            // # zh_CN 流体名称正则（过滤已启用）
+            // # Fluid ID filter (regex active)
+            // # zh_CN 流体 ID 过滤（正则表达式已启用）
             return EnumChatFormatting.DARK_GREEN + IKey.lang("gtnr.super_storage.filter_active")
                 .get();
         })

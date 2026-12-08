@@ -1013,8 +1013,8 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
     /** Base lines shared by every pattern input assembly; product output is appended by {@link #getDescription()}. */
     protected String[] getBaseDescription() {
         // #tr gtnr.tooltip.gtneverreset.crafting_input.type
-        // # Machine Type: {\\YELLOW}CRIB{\\RESET}
-        // # zh_CN 机器类型：{\\YELLOW}CRIB{\\RESET}
+        // # Machine Type: {\\YELLOW}ME Pattern Input Buffer{\\RESET}
+        // # zh_CN 机器类型：{\\YELLOW}ME 样板输入总成{\\RESET}
         String type = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.type");
         // #tr gtnr.tooltip.gtneverreset.crafting_input.item_input
         // # Feeds the multiblock with ingredients from ME crafting jobs
