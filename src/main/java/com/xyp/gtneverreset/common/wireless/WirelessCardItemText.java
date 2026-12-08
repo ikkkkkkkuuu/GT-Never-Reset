@@ -109,8 +109,7 @@ public final class WirelessCardItemText {
             // # zh_CN AE2 已关闭频道限制，上述频道上限不会生效。
             case "channels_disabled" -> "item.gtneverreset.wireless_frequency_card.channels_disabled";
             // #tr item.gtneverreset.wireless_frequency_card.cluster_connected
-            // # Connected the ME device group. Right-click any device in it to disconnect; wait for the network to
-            // settle before checking status.
+            // # Connected the ME device group. Right-click any device to disconnect; wait for pathing.
             // # zh_CN 已连接整组相连的 ME 设备。右键组内任意设备均可断开；等待网络稳定后查看状态。
             case "cluster_connected" -> "item.gtneverreset.wireless_frequency_card.cluster_connected";
             // #tr item.gtneverreset.wireless_frequency_card.cluster_disconnected

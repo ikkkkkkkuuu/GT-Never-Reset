@@ -68,8 +68,7 @@ public class ActionType {
             // # zh_CN 脚本
             case "gtnr.radialmenu.action.script":
                 // #tr gtnr.radialmenu.action.script.tooltip
-                // # Run a Lua script to read chat messages and open menus (use "Show API" in the script editor for
-                // examples)
+                // # Run a Lua script to read chat and open menus (click "Show API" in editor for examples)
                 // # zh_CN 运行 Lua 脚本，可读取聊天消息并动态生成菜单（可在编辑器内点击“显示 API”查看示例）
                 return "gtnr.radialmenu.action.script.tooltip";
             default:

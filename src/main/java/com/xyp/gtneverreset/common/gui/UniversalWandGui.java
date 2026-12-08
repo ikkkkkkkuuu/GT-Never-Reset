@@ -349,8 +349,7 @@ public final class UniversalWandGui {
         // # Teleport
         // # zh_CN 传送
         // #tr gtnr.gui.universal_wand.teleport.tooltip
-        // # Sneak-right-click to blink forward, or right-click a travel target to teleport. Does not trigger when
-        // another right-click action runs.
+        // # Sneak-right-click to blink or right-click a travel anchor. Skipped if another action runs.
         // # zh_CN 潜行右键向准星方向瞬移，或右键传送锚点传送（触发其他右键功能时不生效）。
         abilities.child(
             stateSwitch("teleport", teleport).pos(6, 78)
@@ -359,9 +358,8 @@ public final class UniversalWandGui {
         // # Flight speed override
         // # zh_CN 飞行速度覆盖
         // #tr gtnr.gui.universal_wand.flight_speed_override.tooltip
-        // # On: use wand flight speed, ignore armor flight boosts, and brake faster (default). Off: keep armor boosts
-        // and normal inertia.
-        // # zh_CN 开启：按工具设定的速度飞行，屏蔽其他装备的飞行加速，松手后更快刹停（默认）。关闭：保留装备自带加速与原有惯性。
+        // # On: use wand speed, ignore armor boosts, brake faster (default). Off: keep armor boosts.
+        // # zh_CN 开启：按工具速度飞行并屏蔽装备加速，松手更快刹停（默认）。关闭：保留装备加速。
         abilities.child(
             stateSwitch("flight_speed_override", flightOverride).pos(6, 106)
                 .size(244, 20));

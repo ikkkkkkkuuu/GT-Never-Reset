@@ -46,8 +46,7 @@ public enum PlayerMessages {
                 return "gtnr.quantum_crafting.message.crafting_replay_limit";
             case CraftingRecipeStalled:
                 // #tr gtnr.quantum_crafting.message.crafting_recipe_stalled
-                // # Crafting deadlock detected: a step waits on an ingredient that can never be made. Check circular
-                // dependencies.
+                // # Crafting deadlock: a step waits on an ingredient that cannot be made. Check loops.
                 // # zh_CN 检测到合成死锁：某个步骤会一直等待无法产出的原料，请检查循环依赖。
                 return "gtnr.quantum_crafting.message.crafting_recipe_stalled";
             case CraftingShortageResolutionLimit:
