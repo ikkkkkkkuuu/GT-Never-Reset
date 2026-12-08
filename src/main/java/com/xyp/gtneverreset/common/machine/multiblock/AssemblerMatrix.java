@@ -490,12 +490,6 @@ public class AssemblerMatrix extends MTEExtendedPowerMultiBlockBase<AssemblerMat
         return accepted;
     }
 
-    public void queueCraftingReturn(IAEItemStack remainder) {
-        tasks.queueReturn(remainder);
-        markDirty();
-        scheduleRecipeCheck(RecipeCheckReason.IMMEDIATE);
-    }
-
     @Override
     public EnumSet<ForgeDirection> getTargets() {
         return NO_DIRECTIONS;

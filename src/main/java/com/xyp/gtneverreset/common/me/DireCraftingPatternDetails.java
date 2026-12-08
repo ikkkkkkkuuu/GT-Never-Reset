@@ -22,18 +22,17 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
     public static final String SERIALIZED_MULTIPLIER = "gtngMatrixMultiplier";
 
     private final ItemStack pattern;
-    private final ICraftingPatternDetails reusableToolRecipe;
     private final IAEItemStack[] inputs;
     private IAEItemStack[] condensedInputs;
     private final long[] baseInputSizes;
     private final IAEItemStack[] outputs;
     private final long[] baseOutputSizes;
+    private final boolean reusableToolInput;
     @Getter
     private int multiply = 1;
 
     public DireCraftingPatternDetails(ItemStack is) {
         pattern = is;
-        reusableToolRecipe = null;
 
         if (is.hasTagCompound()) {
             inputs = new IAEItemStack[81];
@@ -60,6 +59,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
         } else {
             throw new IllegalArgumentException("No pattern here!");
         }
+        reusableToolInput = hasReusableToolInput(inputs);
     }
 
     public DireCraftingPatternDetails(ICraftingPatternDetails is) {
@@ -68,7 +68,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
         if (pattern.hasTagCompound()) pattern.getTagCompound()
             .removeTag(SERIALIZED_MULTIPLIER);
         inputs = copyStacks(is.getInputs());
-        reusableToolRecipe = is.isCraftable() && canReuseTools(inputs) ? is : null;
+        reusableToolInput = hasReusableToolInput(inputs);
         baseInputSizes = captureStackSizes(inputs);
         var list = new ItemList();
         for (IAEItemStack ii : inputs) {
@@ -102,23 +102,20 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
         }
     }
 
-    public static boolean isReusableTool(ItemStack stack) {
-        if (stack == null || stack.getItem() == null) return false;
-        Item item = stack.getItem();
-        return (item instanceof MetaGeneratedTool || stack.isItemStackDamageable())
-            && item.hasContainerItem(stack.copy());
+    public boolean hasReusableToolInput() {
+        return reusableToolInput;
     }
 
-    private static boolean canReuseTools(IAEItemStack[] inputs) {
-        // AE simulates the crafting remainders in a 3x3 grid, using one item per occupied slot.
-        if (inputs.length > 9) return false;
-        boolean hasReusableTool = false;
+    static boolean hasReusableToolInput(IAEItemStack[] inputs) {
         for (IAEItemStack input : inputs) {
             if (input == null) continue;
-            if (input.getStackSize() != 1) return false;
-            if (!hasReusableTool) hasReusableTool = isReusableTool(input.getItemStack());
+            ItemStack stack = input.getItemStack();
+            if (stack == null) continue;
+            Item item = stack.getItem();
+            if (item != null && (item instanceof MetaGeneratedTool || stack.isItemStackDamageable())
+                && item.hasContainerItem(stack)) return true;
         }
-        return hasReusableTool;
+        return false;
     }
 
     private static IAEItemStack[] copyStacks(IAEItemStack[] stacks) {
@@ -185,12 +182,12 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
 
     @Override
     public boolean isValidItemForSlot(int slotIndex, ItemStack itemStack, World world) {
-        return isCraftable() && reusableToolRecipe.isValidItemForSlot(slotIndex, itemStack, world);
+        return false;
     }
 
     @Override
     public boolean isCraftable() {
-        return reusableToolRecipe != null && multiply == 1;
+        return false;
     }
 
     @Override
@@ -215,7 +212,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
 
     @Override
     public boolean canSubstitute() {
-        return isCraftable() && reusableToolRecipe.canSubstitute();
+        return false;
     }
 
     @Override
@@ -225,7 +222,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
 
     @Override
     public ItemStack getOutput(InventoryCrafting craftingInv, World world) {
-        return isCraftable() ? reusableToolRecipe.getOutput(craftingInv, world) : null;
+        return null;
     }
 
     @Override

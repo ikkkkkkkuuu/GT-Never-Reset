@@ -12,6 +12,7 @@ import net.minecraft.util.StatCollector;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
+import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.ae2.GridAccess;
 import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
@@ -58,6 +59,7 @@ public final class RecipeRoutingSearch {
         var inventory = provider.getPatterns();
         if (inventory == null) return false;
         try {
+            if (provider instanceof AssemblerMatrix && !inventory.isItemValidForSlot(0, pattern)) return false;
             var contents = PatternContents.of(pattern, player.worldObj);
             if (contents.hasFluidInputs() && !ProviderCompat.acceptsFluids(provider)) return false;
             var map = PatternRecipeMap.resolve(PatternRecipeMap.name(pattern));
@@ -195,6 +197,7 @@ public final class RecipeRoutingSearch {
             var patterns = view.getPatterns();
             if (patterns == null) continue;
             try {
+                if (view instanceof AssemblerMatrix && !patterns.isItemValidForSlot(0, pattern)) continue;
                 var candidate = ProviderScorer.score(view, patterns, wanted, setup, pattern, output, contents);
                 if (contents.hasFluidInputs() && !ProviderCompat.acceptsFluids(view)) {
                     candidate.flags = (candidate.flags & ~ProviderScore.SETUP_FITS) | ProviderScore.SETUP_CONFLICTS

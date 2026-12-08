@@ -27,10 +27,17 @@ public class AssemblerMatrixPatternState {
     public DireCraftingPatternDetails decodePattern(ItemStack stack, World world) {
         if (!(stack.getItem() instanceof ICraftingPatternItem item)) return null;
         ICraftingPatternDetails pattern = item.getPatternForItem(stack, world);
-        if (pattern != null && pattern.isCraftable()) pattern = new DireCraftingPatternDetails(pattern);
-        if (!(pattern instanceof DireCraftingPatternDetails details)) return null;
+        if (!supportsPattern(pattern)) return null;
+        DireCraftingPatternDetails details = pattern instanceof DireCraftingPatternDetails matrixPattern ? matrixPattern
+            : new DireCraftingPatternDetails(pattern);
         details.setMultiply(patternMultiply);
         return details;
+    }
+
+    static boolean supportsPattern(ICraftingPatternDetails pattern) {
+        if (pattern instanceof DireCraftingPatternDetails details) return !details.hasReusableToolInput();
+        return pattern != null && pattern.isCraftable()
+            && !DireCraftingPatternDetails.hasReusableToolInput(pattern.getInputs());
     }
 
     public void rebuild(Iterable<ItemStack> inventory, World world) {

@@ -45,7 +45,7 @@ public abstract class MixinContainerCraftConfirm implements IQuantumCraftConfirm
         require = 1,
         remap = true)
     private void gtnr$syncQuantumJob(CallbackInfo ci) {
-        final boolean quantumJob = this.result instanceof QuantumCraftingJob<?>job && job.requiresQuantumCpu();
+        final boolean quantumJob = this.result instanceof QuantumCraftingJob;
         if (!(((AEBaseContainer) (Object) this).getPlayerInv().player instanceof EntityPlayerMP player)) return;
 
         if (quantumJob != this.gtnr$quantumJob) {

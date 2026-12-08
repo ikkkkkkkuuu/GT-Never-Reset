@@ -22,14 +22,12 @@ import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingCpuCluste
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingJob;
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingMode;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
-import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
 
 import appeng.api.config.CraftingMode;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingCallback;
-import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingRequester;
@@ -115,23 +113,11 @@ public abstract class MixinCraftingGridCache {
     private void gtnr$beginQuantumCraftingJob(World world, IGrid grid, BaseActionSource actionSrc, IAEStack<?> stack,
         CraftingMode craftingMode, boolean liteMode, ICraftingCallback cb,
         CallbackInfoReturnable<Future<ICraftingJob>> cir) {
-        if (world == null || grid == null || actionSrc == null || stack == null) return;
-        if (QuantumCraftingMode.shouldUse(grid, actionSrc)) {
-            cir.setReturnValue(
-                (Future) new QuantumCraftingJob(world, grid, actionSrc, (IAEStack) stack, craftingMode, cb).schedule());
-        } else if (craftingMode == CraftingMode.STANDARD
-            && grid.getCache(ICraftingGrid.class) instanceof CraftingGridCache crafting) {
-                var patterns = crafting.getCraftingMultiPatterns()
-                    .get(stack);
-                if (patterns != null && patterns.size() == 1
-                    && patterns.get(0) instanceof DireCraftingPatternDetails matrix
-                    && matrix.isCraftable()) {
-                    cir.setReturnValue(
-                        (Future) QuantumCraftingJob
-                            .forMatrix(world, grid, actionSrc, (IAEStack) stack, craftingMode, liteMode, cb)
-                            .schedule());
-                }
-            }
+        if (world == null || grid == null || stack == null || !QuantumCraftingMode.shouldUse(grid, actionSrc)) {
+            return;
+        }
+        cir.setReturnValue(
+            (Future) new QuantumCraftingJob(world, grid, actionSrc, (IAEStack) stack, craftingMode, cb).schedule());
     }
 
     // The automatic CPU choice gives up when its first candidate refuses the job

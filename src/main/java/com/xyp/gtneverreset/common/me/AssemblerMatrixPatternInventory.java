@@ -118,7 +118,7 @@ public class AssemblerMatrixPatternInventory implements IInventory, Iterable<Ite
             stack,
             machine.getBaseMetaTileEntity()
                 .getWorld());
-        return details != null && (details.isCraftable() || details instanceof DireCraftingPatternDetails);
+        return AssemblerMatrixPatternState.supportsPattern(details);
     }
 
     public void saveNBTData(NBTTagCompound aNBT) {
@@ -185,7 +185,7 @@ public class AssemblerMatrixPatternInventory implements IInventory, Iterable<Ite
 
     public boolean insertPattern(ItemStack stack) {
         var slot = getFirstEmptySlot();
-        if (slot < 0) return false;
+        if (!isItemValidForSlot(slot, stack)) return false;
         this.setInventorySlotContents(slot, stack);
         return true;
     }

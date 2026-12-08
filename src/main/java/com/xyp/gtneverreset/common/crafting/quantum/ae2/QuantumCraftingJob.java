@@ -3,13 +3,11 @@ package com.xyp.gtneverreset.common.crafting.quantum.ae2;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.Supplier;
 
 import net.minecraft.world.World;
 
@@ -37,9 +35,7 @@ import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
 import appeng.crafting.CraftBranchFailure;
 import appeng.crafting.MECraftingInventory;
-import appeng.crafting.fast.CraftingJobFast;
 import appeng.crafting.v2.CraftingCalculations;
-import appeng.crafting.v2.CraftingJobV2;
 import appeng.hooks.TickHandler;
 import appeng.me.cache.CraftingGridCache;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
@@ -53,8 +49,6 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     private final CraftingMode craftingMode;
     @Nullable
     private final ICraftingCallback callback;
-    @Nullable
-    private final Supplier<ICraftingJob<StackType>> nativeJobFactory;
     private final QuantumNetworkSnapshot snapshot;
     private final CraftingCalculation calculation;
     private final CountDownLatch completion = new CountDownLatch(1);
@@ -67,24 +61,14 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     private long byteTotal;
     @Nullable
     private MECraftingInventory storageAtBeginning;
-    @Nullable
-    private volatile ICraftingJob<StackType> nativeJob;
-    @Nullable
-    private volatile ICraftingJob<StackType> completedJob;
+    private boolean callbackFired;
 
     public QuantumCraftingJob(World world, IGrid grid, BaseActionSource actionSource, StackType what,
         CraftingMode craftingMode, @Nullable ICraftingCallback callback) {
-        this(world, grid, actionSource, what, craftingMode, callback, null);
-    }
-
-    private QuantumCraftingJob(World world, IGrid grid, BaseActionSource actionSource, StackType what,
-        CraftingMode craftingMode, @Nullable ICraftingCallback callback,
-        @Nullable Supplier<ICraftingJob<StackType>> nativeJobFactory) {
         this.world = world;
         this.output = what.copy();
         this.craftingMode = craftingMode;
         this.callback = callback;
-        this.nativeJobFactory = nativeJobFactory;
         this.snapshot = new QuantumNetworkSnapshot(
             grid.getCache(IStorageGrid.class),
             (CraftingGridCache) grid.<ICraftingGrid>getCache(ICraftingGrid.class),
@@ -103,21 +87,6 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
             key.toGeneric(what.getStackSize()));
     }
 
-    public static <S extends IAEStack<S>> QuantumCraftingJob<S> forMatrix(World world, IGrid grid,
-        BaseActionSource source, S requested, CraftingMode mode, boolean liteMode,
-        @Nullable ICraftingCallback callback) {
-        S output = requested.copy();
-        return new QuantumCraftingJob<>(
-            world,
-            grid,
-            source,
-            output,
-            mode,
-            callback,
-            () -> liteMode ? new CraftingJobFast<>(world, grid, source, output, mode, null)
-                : new CraftingJobV2<>(world, grid, source, output, mode, null));
-    }
-
     private static String describe(BaseActionSource source) {
         if (source instanceof PlayerSource playerSource && playerSource.player != null) {
             return playerSource.player.getCommandSenderName();
@@ -132,15 +101,9 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     private void runCalculation() {
         this.started = true;
         try {
-            final CraftingPlan result = this.nativeJobFactory == null ? this.calculation.run()
-                : this.calculation.runMatrixFast();
-            if (result != null && (this.nativeJobFactory == null || result.variantBudgets() == null
-                || result.variantBudgets()
-                    .isEmpty())) {
-                this.byteTotal = this.nativeJobFactory == null ? computeByteTotal(result)
-                    : computeMatrixByteTotal(result);
-                this.plan = result;
-            }
+            final CraftingPlan result = this.calculation.run();
+            this.byteTotal = computeByteTotal(result);
+            this.plan = result;
         } catch (InterruptedException e) {
             this.cancelled = true;
         } catch (Throwable t) {
@@ -178,23 +141,6 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
         bytes = Math.addExact(bytes, byteCost(plan.usedItems()));
         bytes = Math.addExact(bytes, byteCost(plan.emittedItems()));
         return Math.addExact(bytes, byteCost(plan.missingItems()));
-    }
-
-    private static long computeMatrixByteTotal(CraftingPlan plan) {
-        // Native AE charges for every slot request, including each use of a tool returned to the same CPU.
-        var output = plan.finalOutput();
-        long bytes = byteCost(output.what(), output.amount());
-        for (var entry : plan.patternTimes()
-            .object2LongEntrySet()) {
-            for (var input : entry.getKey()
-                .getInputs()) {
-                var slot = input.possibleInputs()[0];
-                long count = Math
-                    .multiplyExact(slot.amount(), Math.multiplyExact(input.getMultiplier(), entry.getLongValue()));
-                bytes = Math.addExact(bytes, byteCost(slot.what(), count));
-            }
-        }
-        return bytes;
     }
 
     private static long byteCost(KeyCounter counter) {
@@ -237,7 +183,6 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
 
     @Override
     public boolean simulateFor(int milli) {
-        if (isCancelledMatrixJob()) return false;
         if (this.completion.getCount() > 0) {
             // The calculation only gets time once its thread is waiting for it
             if (!this.started) {
@@ -247,29 +192,14 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
                 return true;
             }
             awaitCompletion();
-            if (this.nativeJobFactory != null && this.plan == null && !this.cancelled) return true;
         }
 
-        return publishResult(milli);
-    }
-
-    private synchronized boolean publishResult(int milli) {
-        if (this.completedJob != null) return false;
-        ICraftingJob<StackType> completed = this;
-        if (this.nativeJobFactory != null) {
-            if (this.cancelled) return false;
-            if (this.plan == null) {
-                // TickHandler is already iterating its jobs. Drive the original job in this slot
-                // instead of scheduling another entry from within the active iteration.
-                if (this.nativeJob == null) this.nativeJob = this.nativeJobFactory.get();
-                if (this.cancelled) return false;
-                if (this.nativeJob.simulateFor(milli)) return !this.cancelled;
-                if (this.cancelled) return false;
-                completed = this.nativeJob;
+        if (!this.callbackFired) {
+            this.callbackFired = true;
+            if (this.callback != null) {
+                this.callback.calculationComplete(this);
             }
         }
-        this.completedJob = completed;
-        if (this.callback != null) this.callback.calculationComplete(completed);
         return false;
     }
 
@@ -293,12 +223,7 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
 
     @Override
     public boolean supportsCPUCluster(ICraftingCPU cluster) {
-        if (requiresQuantumCpu()) return isQuantumCPU(cluster);
-        return this.plan != null && cluster instanceof CraftingCPUCluster;
-    }
-
-    public boolean requiresQuantumCpu() {
-        return this.nativeJobFactory == null;
+        return isQuantumCPU(cluster);
     }
 
     public static boolean isQuantumCPU(ICraftingCPU cluster) {
@@ -438,10 +363,11 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
 
     @Override
     public boolean cancel(boolean mayInterruptIfRunning) {
-        if (isDone()) return false;
+        if (this.completion.getCount() == 0) {
+            return false;
+        }
         this.cancelled = true;
         this.calculation.cancel();
-        if (this.nativeJob instanceof Future<?>nativeFuture) nativeFuture.cancel(mayInterruptIfRunning);
         return true;
     }
 
@@ -452,8 +378,7 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
 
     @Override
     public boolean isDone() {
-        if (this.nativeJobFactory == null) return this.completion.getCount() == 0;
-        return this.cancelled || this.completedJob != null || this.completion.getCount() == 0 && this.plan != null;
+        return this.completion.getCount() == 0;
     }
 
     @Override
@@ -463,8 +388,8 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
                 break;
             }
         }
-        if (!isCancelledMatrixJob()) this.completion.await();
-        return getCompletedResult();
+        this.completion.await();
+        return this;
     }
 
     @Override
@@ -480,19 +405,9 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
                 break;
             }
         }
-        if (!isCancelledMatrixJob()
-            && !this.completion.await(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
+        if (!this.completion.await(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
             throw new TimeoutException();
         }
-        return getCompletedResult();
-    }
-
-    private boolean isCancelledMatrixJob() {
-        return this.nativeJobFactory != null && this.cancelled;
-    }
-
-    private ICraftingJob<StackType> getCompletedResult() {
-        if (isCancelledMatrixJob()) throw new CancellationException();
-        return this.completedJob == null ? this : this.completedJob;
+        return this;
     }
 }
