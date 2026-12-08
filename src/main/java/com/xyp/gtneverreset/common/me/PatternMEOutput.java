@@ -169,8 +169,8 @@ public final class PatternMEOutput {
     /** Returns the shared product-output tooltip line for pattern input assemblies and mirrors. */
     public static String getDescriptionLine() {
         // #tr gtnr.tooltip.gtneverreset.pattern_me_output
-        // # Built-in ME output: separate {\\GOLD}2^63 - 1{\\RESET} item and fluid output caches
-        // # zh_CN 自带 ME 产物输出：物品与流体各有 {\\GOLD}2^63 - 1{\\RESET} 独立输出缓存
+        // # Built-in ME output: separate virtually unlimited ({\\GOLD}~9.22E{\\RESET}) item and fluid output caches
+        // # zh_CN 自带 ME 产物输出：物品与流体各有{\\GOLD}近乎无限（最高约 922 京）{\\RESET}独立输出缓存
         return StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.pattern_me_output");
     }
 

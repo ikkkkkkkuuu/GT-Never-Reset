@@ -235,12 +235,32 @@ public final class FluxConnectorGui {
             () -> bool(status, 5),
             tile::toggleConnected,
             132);
-        String[] directions = { "↓", "↑", "N", "S", "W", "E" };
+        // #tr gtnr.flux.gui.side.down
+        // # Down
+        // # zh_CN 下
+        // #tr gtnr.flux.gui.side.up
+        // # Up
+        // # zh_CN 上
+        // #tr gtnr.flux.gui.side.north
+        // # North
+        // # zh_CN 北
+        // #tr gtnr.flux.gui.side.south
+        // # South
+        // # zh_CN 南
+        // #tr gtnr.flux.gui.side.west
+        // # West
+        // # zh_CN 西
+        // #tr gtnr.flux.gui.side.east
+        // # East
+        // # zh_CN 东
+        String[] directionKeys = { "gtnr.flux.gui.side.down", "gtnr.flux.gui.side.up", "gtnr.flux.gui.side.north",
+            "gtnr.flux.gui.side.south", "gtnr.flux.gui.side.west", "gtnr.flux.gui.side.east" };
         for (int i = 0; i < 6; i++) {
             int side = i;
             StringSyncValue target = new StringSyncValue(() -> tile.neighbourName(side));
             sync.syncValue("neighbour_" + i, target);
-            neighbours.child(text(() -> directions[side] + "  " + target.getStringValue(), 16, 12 + 22 * i, 144));
+            neighbours
+                .child(text(() -> tr(directionKeys[side]) + "  " + target.getStringValue(), 16, 12 + 22 * i, 144));
         }
         // #tr gtnr.flux.gui.balance
         // # Wireless balance (EU)

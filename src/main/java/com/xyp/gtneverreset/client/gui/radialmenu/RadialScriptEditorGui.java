@@ -154,8 +154,8 @@ public class RadialScriptEditorGui extends RadialUiScreen implements RadialIconP
         this.buttonList.add(toggle);
         markFooter(ID_SNIPPETS);
         // #tr gtnr.radialmenu.script.snippets.tooltip
-        // # Insert the selected snippet at the cursor
-        // # zh_CN 在光标处插入选中的脚本片段
+        // # Show or hide the API reference panel
+        // # zh_CN 显示或隐藏右侧 API 参考面板
         tooltip(ID_SNIPPETS, I18n.format("gtnr.radialmenu.script.snippets.tooltip"));
 
         // Opposite the API toggle and the same width, so the bar stays balanced around Done and Cancel.

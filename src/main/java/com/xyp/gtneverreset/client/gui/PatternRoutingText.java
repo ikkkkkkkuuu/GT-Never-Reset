@@ -68,8 +68,8 @@ final class PatternRoutingText {
             // # zh_CN 编码一个样板后，这里会显示适用的机器。
             case "patternrouter.note.nopattern" -> I18n.format("gtnr.terminal.routing.panel.note.nopattern", args);
             // #tr gtnr.terminal.routing.panel.note.noreply
-            // # The server did not reply. Check that it has a compatible version of Pattern Router.
-            // # zh_CN 服务器没有响应。服务器上可能没有安装 Pattern Router，或其版本过旧或过新。
+            // # No server reply. Pattern routing may be disabled or the mod version may not match.
+            // # zh_CN 服务器没有响应。服务端可能未启用样板路由功能，或模组版本不匹配。
             case "patternrouter.note.noreply" -> I18n.format("gtnr.terminal.routing.panel.note.noreply", args);
             // #tr gtnr.terminal.routing.panel.note.unformed
             // # No network machine can run this recipe. Check the structure of unattached hatches.

@@ -214,8 +214,8 @@ public class ProjectorHatchTab {
         rows.add(
             Row.checkbox(
                 // #tr gtneverreset.projector.gui.outline_merge
-                // # Join inner edges
-                // # zh_CN 连接内边
+                // # Merge adjacent outlines
+                // # zh_CN 合并相邻描边
                 StatCollector.translateToLocal(LANG + "outline_merge"),
                 ClientConfig.projectorMergeOutlines,
                 () -> {

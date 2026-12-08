@@ -1026,8 +1026,8 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
     /** Header line showing machine type and hatch tier, shared by all pattern input assemblies. */
     protected String getHeaderDescription() {
         // #tr gtnr.tooltip.gtneverreset.crafting_input.header
-        // # Machine Type: {\\YELLOW}CRIB{\\RESET} | Hatch Tier: %s
-        // # zh_CN 机器类型：{\\YELLOW}CRIB{\\RESET} | 仓室等级：%s
+        // # Machine Type: {\\YELLOW}ME Pattern Input Buffer{\\RESET} | Hatch Tier: %s
+        // # zh_CN 机器类型：{\\YELLOW}ME 样板输入总成{\\RESET} | 仓室等级：%s
         return StatCollector.translateToLocalFormatted(
             "gtnr.tooltip.gtneverreset.crafting_input.header",
             TIER_COLORS[supportFluids ? 10 : 6] + VN[supportFluids ? 10 : 6]);

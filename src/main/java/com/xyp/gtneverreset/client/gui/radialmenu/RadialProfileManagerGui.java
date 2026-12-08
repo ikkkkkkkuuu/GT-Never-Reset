@@ -46,8 +46,8 @@ public class RadialProfileManagerGui extends RadialUiScreen {
     @Override
     protected String titleKey() {
         // #tr gtnr.radialmenu.profiles.title
-        // # RadialMenu profiles
-        // # zh_CN RadialMenu 配置
+        // # Radial menu profiles
+        // # zh_CN 轮盘菜单配置
         return "gtnr.radialmenu.profiles.title";
     }
 

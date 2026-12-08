@@ -132,20 +132,20 @@ public class MaxCapacityMEOutputHatch extends MTEHatchOutputME {
             // # zh_CN 需要 ME 网络供电和一个频道
             StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.1"),
             // #tr gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.2
-            // # Output cache capacity: 2^63 - 1 L of fluid
-            // # zh_CN 输出缓存容量：2^63 - 1 L
+            // # Output cache capacity: virtually unlimited (~9.22E L of fluid)
+            // # zh_CN 输出缓存容量：近乎无限（最高约 922 京 L）
             StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.2"),
             // #tr gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.3
             // # 9 filters; empty accepts all; configured filters accept matching outputs only
             // # zh_CN 9 格流体筛选；全空时接收全部，设置后仅接收匹配产物
             StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.3"),
             // #tr gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.4
-            // # Screwdriver: toggle cache mode
-            // # zh_CN 螺丝刀右键：切换缓存模式
+            // # Screwdriver: toggle cache mode (buffer outputs when ME is full)
+            // # zh_CN 螺丝刀右键：切换缓存模式（ME 存不下时是否暂存）
             StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.4"),
             // #tr gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.5
-            // # Shift + screwdriver: toggle check mode
-            // # zh_CN 潜行螺丝刀右键：切换检查模式
+            // # Shift + screwdriver: toggle space check mode
+            // # zh_CN 潜行+螺丝刀右键：切换空间检查模式
             StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.5"),
             // #tr gtnr.tooltip.gtneverreset.max_capacity_me_output_hatch.priority
             // # Matching filters take priority over unfiltered outputs

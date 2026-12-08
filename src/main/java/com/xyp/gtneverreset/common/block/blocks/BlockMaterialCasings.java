@@ -152,7 +152,7 @@ public final class BlockMaterialCasings extends Block {
             MaterialLoader.MAGNESIUM_ALKYL_NITROGEN_COLOR, GTNRItemList.MagnesiumAlkylNitrogenCasing),
         // #tr tile.gtneverreset.nitrobenzene_nitrogen_casing.name
         // # Nitrobenzene Nitrogen Machine Casing
-        // # zh_CN 硝笨氮机器外壳
+        // # zh_CN 硝基苯氮机器外壳
         NITROBENZENE_NITROGEN(NITROBENZENE_NITROGEN_META, LEGACY_REGISTRY_NAME,
             MaterialLoader.NITROBENZENE_NITROGEN_COLOR, GTNRItemList.NitrobenzeneNitrogenCasing),
         // #tr tile.gtneverreset.titanium_lithium_praseodymium_casing.name

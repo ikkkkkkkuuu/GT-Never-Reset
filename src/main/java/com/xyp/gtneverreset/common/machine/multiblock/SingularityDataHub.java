@@ -230,8 +230,8 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
 
         if (!StructureTooltipHooks.onCheckHatchKeys(this, 1, 1, "gtnr.hatch.vault_port.name") && portHatch == null) {
             // #tr gtnr.structure_error.need_vault_port_hatch
-            // # Vault Port Hatch is required
-            // # zh_CN 需要仓库端口仓
+            // # Vault Port is required
+            // # zh_CN 需要保险库接口
             errors.add(StructureErrors.of("gtnr.structure_error.need_vault_port_hatch"));
         }
     }

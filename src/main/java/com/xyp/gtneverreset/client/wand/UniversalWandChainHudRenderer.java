@@ -86,14 +86,17 @@ public final class UniversalWandChainHudRenderer {
             if (!refreshing || search.isFinished()) count = 1 + search.getFound();
             lastTick = mc.thePlayer.ticksExisted;
         }
-        String title = "Ultimine: "
-            // #tr gtnr.hud.wand.normal
-            // # Normal chain
-            // # zh_CN 普通连锁
-            // #tr gtnr.hud.wand.enhanced
-            // # Enhanced chain
-            // # zh_CN 增强连锁
-            + StatCollector.translateToLocal(enhanced ? "gtnr.hud.wand.enhanced" : "gtnr.hud.wand.normal");
+        // #tr gtnr.hud.wand.normal
+        // # Normal chain
+        // # zh_CN 普通连锁
+        // #tr gtnr.hud.wand.enhanced
+        // # Enhanced chain
+        // # zh_CN 增强连锁
+        String modeName = StatCollector.translateToLocal(enhanced ? "gtnr.hud.wand.enhanced" : "gtnr.hud.wand.normal");
+        // #tr gtnr.hud.wand.title
+        // # Chain Mining: %s
+        // # zh_CN 连锁挖掘：%s
+        String title = StatCollector.translateToLocalFormatted("gtnr.hud.wand.title", modeName);
         String countText = count >= UniversalWandMiningHandler.PREVIEW_MAX_BLOCKS ? "65536+++" : String.valueOf(count);
         // #tr gtnr.hud.wand.count
         // # Mining count:

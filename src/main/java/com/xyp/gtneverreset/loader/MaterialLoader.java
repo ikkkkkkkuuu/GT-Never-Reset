@@ -59,7 +59,7 @@ public final class MaterialLoader {
     private static void registerMaterials() {
         // #tr Material.nitrobenzenenitrogen
         // # Nitrobenzene Nitrogen
-        // # zh_CN 硝笨氮
+        // # zh_CN 硝基苯氮
         nitrobenzeneNitrogen = new MaterialBuilder().setName("NitrobenzeneNitrogen")
             .setDefaultLocalName("Nitrobenzene Nitrogen")
             .setIconSet(TextureSet.SET_METALLIC)
