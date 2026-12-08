@@ -95,6 +95,14 @@ public final class OreProcessingRecipes {
 
         Batch batch;
         switch (stage) {
+            case POOR_ORE:
+                batch = firstAvailable(
+                    input,
+                    stage,
+                    RecipeMaps.maceratorRecipes,
+                    RecipeMaps.hammerRecipes,
+                    RecipeMaps.furnaceRecipes);
+                break;
             case ORE:
             case RAW:
                 batch = from(RecipeMaps.maceratorRecipes, input, stage, null);
@@ -128,7 +136,7 @@ public final class OreProcessingRecipes {
         }
         if (batch == null) {
             ItemStack unified = GTOreDictUnificator.get(input);
-            if (unified != null && !id.matches(unified)) {
+            if (unified != null && !id.matches(unified) && (stage != Stage.POOR_ORE || getStage(unified) == stage)) {
                 // Prefer the native recipe for the actual ore. Unification is a fallback for aliases only.
                 batches.put(id, Optional.empty());
                 batch = findBatch(unified, stage);
@@ -179,6 +187,9 @@ public final class OreProcessingRecipes {
     }
 
     private static int findHostRockOutput(RecipeMap<?> map, GTRecipe recipe, Stage stage) {
+        if (stage == Stage.POOR_ORE && map == RecipeMaps.maceratorRecipes) {
+            return lastByproductMatching(recipe, GTOreDictUnificator.getDust(OrePrefixes.orePoor.mSecondaryMaterial));
+        }
         if ((stage == Stage.CRUSHED && map == RecipeMaps.oreWasherRecipes)
             || (map == RecipeMaps.thermalCentrifugeRecipes && (stage == Stage.CRUSHED || stage == Stage.PURIFIED))) {
             int slot = lastByproductMatching(
@@ -365,6 +376,7 @@ public final class OreProcessingRecipes {
         if (name.startsWith(OrePrefixes.dustImpure.name()) || name.startsWith(OrePrefixes.dustPure.name())
             || name.startsWith(OrePrefixes.dustRefined.name())) return Stage.DUST;
         if (name.startsWith(OrePrefixes.rawOre.name())) return Stage.RAW;
+        if (name.startsWith(OrePrefixes.orePoor.name())) return Stage.POOR_ORE;
         if (name.startsWith(OrePrefixes.ore.name())) return Stage.ORE;
         return null;
     }
@@ -383,6 +395,7 @@ public final class OreProcessingRecipes {
     }
 
     private enum Stage {
+        POOR_ORE,
         ORE,
         RAW,
         CRUSHED,
