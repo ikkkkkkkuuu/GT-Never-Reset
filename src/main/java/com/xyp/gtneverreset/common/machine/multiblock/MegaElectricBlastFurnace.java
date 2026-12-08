@@ -266,8 +266,7 @@ public final class MegaElectricBlastFurnace extends CrossRecipeMultiblockBase<Me
             // # zh_CN 所有加热线圈必须为{\\RED}同一等级{\\GRAY}。
             StatCollector.translateToLocal("gtnr.machine.mega_electric_blast_furnace.structure.coils"),
             // #tr gtnr.machine.mega_electric_blast_furnace.structure.hatches
-            // # Install at least one {\\AQUA}energy hatch{\\GRAY} in the casing. No maintenance or muffler hatch
-            // needed.
+            // # Install at least one {\\AQUA}energy hatch{\\GRAY} in casing. No maintenance or muffler hatch.
             // # zh_CN 外壳位至少安装一个{\\AQUA}能源仓{\\GRAY}，无需维护仓或消声仓。
             StatCollector.translateToLocal("gtnr.machine.mega_electric_blast_furnace.structure.hatches"),
             // #tr gtnr.machine.mega_electric_blast_furnace.structure.outputs
