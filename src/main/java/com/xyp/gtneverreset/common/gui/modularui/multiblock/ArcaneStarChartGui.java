@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 
+import java.io.IOException;
 import java.math.BigInteger;
 import java.util.EnumMap;
 import java.util.List;
@@ -9,27 +10,32 @@ import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
 import com.cleanroommc.modularui.api.IPanelHandler;
 import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.drawable.DrawableStack;
 import com.cleanroommc.modularui.drawable.DynamicDrawable;
+import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.DoubleSyncValue;
 import com.cleanroommc.modularui.value.sync.GenericSyncValue;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
-import com.cleanroommc.modularui.value.sync.InteractionSyncHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.SyncHandler;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.ScrollWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.Dialog;
+import com.cleanroommc.modularui.widgets.PageButton;
+import com.cleanroommc.modularui.widgets.PagedWidget;
 import com.cleanroommc.modularui.widgets.ProgressWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
@@ -47,42 +53,80 @@ import gregtech.common.gui.modularui.widget.RotatedDrawable;
 
 public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarChartController> {
 
-    private static final String MILESTONE_PANEL = "arcaneMilestones";
-    private static final String UPGRADES_PANEL = "arcaneUpgrades";
-    private static final String MILESTONE_DETAIL = "arcaneMilestoneDetail_";
-    private static final String UPGRADE_DETAIL = "arcaneUpgradeDetail_";
-    private static final String RECIPE_DIMENSIONS_PANEL = "arcaneRecipeDimensions";
-    private static final String RECIPE_DIMENSION_DETAIL = "arcaneRecipeDimensionDetail_";
-    private static final int CARD_WIDTH = 130;
-    private static final int CARD_HEIGHT = 100;
-    private static final int TREE_WIDTH = 400;
-    private static final int TREE_HEIGHT = 304;
-    private static final int NODE_WIDTH = 44;
-    private static final int ABILITY_WIDTH = 55;
-    private static final int NODE_HEIGHT = 19;
-    private static final int RANK_SPACING = 35;
-    private static final int CONNECTOR_WIDTH = 6;
-    private static final TreeNodeBounds START_NODE = new TreeNodeBounds(194, 24, 78);
-    private static final TreeNodeBounds FOUNDATION_NODE = new TreeNodeBounds(194, 117, 88);
-    private static final TreeNodeBounds RECIPE_DIMENSION_BRANCH = new TreeNodeBounds(318, 24, 112);
+    private static final String CONSOLE_PANEL = "arcaneStarChart";
+    private static final int PAGE_MILESTONES = 0;
+    private static final int PAGE_UPGRADES = 1;
 
-    private static final List<MilestoneCard> MILESTONE_CARDS = List.of(
-        new MilestoneCard(Milestone.ENERGY, Milestones.CHARGE, 27, 37),
-        new MilestoneCard(Milestone.PARALLELS, Milestones.CONVERSION, 203, 37),
-        new MilestoneCard(Milestone.DIMENSIONS, Milestones.COMPOSITION, 203, 147));
+    private static final int PANEL_WIDTH = 520;
+    private static final int PANEL_HEIGHT = 320;
+    private static final int OUTER_PADDING = 8;
+    private static final int CONTENT_WIDTH = PANEL_WIDTH - OUTER_PADDING * 2;
+    private static final int HEADER_HEIGHT = 22;
+    private static final int BODY_TOP = 32;
+    private static final int BODY_HEIGHT = PANEL_HEIGHT - BODY_TOP - OUTER_PADDING;
+
+    private static final int MILESTONE_CARD_WIDTH = 160;
+    private static final int MILESTONE_CARD_HEIGHT = 136;
+    private static final int MILESTONE_CARD_GAP = 8;
+    private static final int INSPECTOR_X = 336;
+    private static final int INSPECTOR_WIDTH = CONTENT_WIDTH - INSPECTOR_X;
+
+    private static final int TREE_COLUMN_WIDTH = 334;
+    private static final int TREE_VIEWPORT_HEIGHT = 232;
+    private static final int DIMENSION_STRIP_TOP = 236;
+    private static final int DIMENSION_STRIP_HEIGHT = BODY_HEIGHT - DIMENSION_STRIP_TOP;
+
+    private static final int NODE_WIDTH = 36;
+    private static final int ABILITY_WIDTH = 48;
+    private static final int RECOVERY_WIDTH = 50;
+    private static final int NODE_HEIGHT = 19;
+    private static final int RANK_SPACING = 34;
+    private static final int CONNECTOR_WIDTH = 6;
+    private static final int DIMENSION_NODE_WIDTH = 26;
+    private static final int DIMENSION_NODE_HEIGHT = 18;
+    private static final int DIMENSION_NODE_STEP = 30;
+
+    private static final int COLOR_BG_INSET = 0xBB0C0F1C;
+    private static final int COLOR_BG_CARD = 0xAA111629;
+    private static final int COLOR_BORDER_IDLE = 0x666E7BA8;
+    private static final int COLOR_BORDER_READY = 0xFF55E6A5;
+    private static final int COLOR_BORDER_SELECTED = 0xFFFFDF70;
+    private static final int COLOR_DIVIDER = 0x558899CC;
+    private static final int COLOR_TEXT_UNLOCKED = 0xFFFFCF66;
+    private static final int COLOR_TEXT_READY = 0xFFFFFFFF;
+    private static final int COLOR_TEXT_LOCKED = 0xFFA49BB5;
+    private static final int COLOR_TEXT_MUTED = 0xFFC8D2E8;
+    private static final int COLOR_MET = 0xFF7BE88C;
+    private static final int COLOR_MISSING = 0xFFFF9E66;
+
+    private static final TreeNodeBounds START_NODE = new TreeNodeBounds(162, 20, 78);
+    private static final TreeNodeBounds FOUNDATION_NODE = new TreeNodeBounds(162, 108, 86);
+
+    private static final List<MilestoneEntry> MILESTONE_ENTRIES = List.of(
+        MilestoneEntry.PROGRESS_ENERGY,
+        MilestoneEntry.PROGRESS_PARALLELS,
+        MilestoneEntry.FORMATION,
+        MilestoneEntry.PROGRESS_DIMENSIONS);
+
     private static final List<UpgradeBranch> UPGRADE_BRANCHES = List.of(
-        new UpgradeBranch(Upgrade.THREADS, UpgradeColor.BLUE, 82, 76),
-        new UpgradeBranch(Upgrade.PARALLEL, UpgradeColor.BLUE, 306, 76),
-        new UpgradeBranch(Upgrade.SPEED, UpgradeColor.ORANGE, 137, 172),
-        new UpgradeBranch(Upgrade.EFFICIENCY, UpgradeColor.GREEN, 194, 172),
-        new UpgradeBranch(Upgrade.OVERCLOCK, UpgradeColor.PURPLE, 251, 172));
+        new UpgradeBranch(Upgrade.THREADS, UpgradeColor.BLUE, 76, 68),
+        new UpgradeBranch(Upgrade.PARALLEL, UpgradeColor.BLUE, 248, 68),
+        new UpgradeBranch(Upgrade.SPEED, UpgradeColor.ORANGE, 120, 164),
+        new UpgradeBranch(Upgrade.EFFICIENCY, UpgradeColor.GREEN, 162, 164),
+        new UpgradeBranch(Upgrade.OVERCLOCK, UpgradeColor.PURPLE, 204, 164));
+
     private static final List<AbilityNode> ABILITY_NODES = List.of(
-        new AbilityNode(Ability.SURVEY_PRIORITY, UpgradeColor.PURPLE, 29, 153),
-        new AbilityNode(Ability.SURVEY_DISTRIBUTION, UpgradeColor.PURPLE, 29, 208),
-        new AbilityNode(Ability.ITEM_ENRICHMENT, UpgradeColor.RED, 359, 153),
-        new AbilityNode(Ability.FLUID_ENRICHMENT, UpgradeColor.RED, 359, 208),
-        new AbilityNode(Ability.HYDROGEN_RECOVERY, UpgradeColor.GREEN, 194, 293),
-        new AbilityNode(Ability.HELIUM_RECOVERY, UpgradeColor.GREEN, 194, 346));
+        new AbilityNode(Ability.SURVEY_PRIORITY, UpgradeColor.PURPLE, 28, 148, ABILITY_WIDTH),
+        new AbilityNode(Ability.SURVEY_DISTRIBUTION, UpgradeColor.PURPLE, 28, 202, ABILITY_WIDTH),
+        new AbilityNode(Ability.ITEM_ENRICHMENT, UpgradeColor.RED, 296, 148, ABILITY_WIDTH),
+        new AbilityNode(Ability.FLUID_ENRICHMENT, UpgradeColor.RED, 296, 202, ABILITY_WIDTH),
+        new AbilityNode(Ability.HYDROGEN_RECOVERY, UpgradeColor.GREEN, 162, 288, RECOVERY_WIDTH),
+        new AbilityNode(Ability.HELIUM_RECOVERY, UpgradeColor.GREEN, 162, 340, RECOVERY_WIDTH));
+
+    private final PagedWidget.Controller pages = new PagedWidget.Controller();
+    private int requestedPage = PAGE_MILESTONES;
+    private MilestoneEntry selectedMilestone = MilestoneEntry.PROGRESS_ENERGY;
+    private NodeSelection selectedNode = NodeSelection.start();
 
     public ArcaneStarChartGui(ArcaneStarChartController machine) {
         super(machine);
@@ -90,199 +134,297 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
 
     @Override
     protected Flow createRightPanelGapRow(ModularPanel parent, PanelSyncManager sync) {
-        var milestones = sync.syncedPanel(MILESTONE_PANEL, true, (manager, handler) -> createOverview(parent, manager));
-        var upgrades = sync.syncedPanel(UPGRADES_PANEL, true, (manager, handler) -> createUpgradeTree(parent, manager));
-        return super.createRightPanelGapRow(parent, sync).child(
-            entryButton(milestones, "arcaneMilestonesButton", GTGuiTextures.TT_OVERLAY_BUTTON_FLAG, milestoneTitle()))
+        var console = sync.syncedPanel(CONSOLE_PANEL, true, (manager, handler) -> createConsolePanel(parent, manager));
+        return super.createRightPanelGapRow(parent, sync)
             .child(
                 entryButton(
-                    upgrades,
+                    "arcaneMilestonesButton",
+                    GTGuiTextures.TT_OVERLAY_BUTTON_FLAG,
+                    milestoneTitle(),
+                    () -> openConsole(console, PAGE_MILESTONES)))
+            .child(
+                entryButton(
                     "arcaneUpgradesButton",
                     GTGuiTextures.TT_OVERLAY_BUTTON_ARROW_BLUE_UP,
-                    upgradesTitle()));
+                    upgradesTitle(),
+                    () -> openConsole(console, PAGE_UPGRADES)));
     }
 
-    private ModularPanel createOverview(ModularPanel parent, PanelSyncManager sync) {
-        var panel = window(
-            parent,
-            MILESTONE_PANEL,
-            360,
-            260,
-            GTGuiTextures.BACKGROUND_SPACE,
-            "arcaneMilestoneOverviewClose");
-        panel.child(
-            line(
-                IKey.lang(milestoneTitle())
-                    .style(EnumChatFormatting.GOLD),
-                112,
-                9,
-                136));
-        panel.child(pointBalance(registerPoints(sync), 8, 9, 120));
+    private void openConsole(IPanelHandler console, int page) {
+        requestedPage = page;
+        if (!console.isPanelOpen()) {
+            console.openPanel();
+        }
+        if (pages.isInitialised()) {
+            pages.setPage(page);
+        }
+    }
 
-        for (MilestoneCard card : MILESTONE_CARDS) {
-            Milestone milestone = card.milestone();
-            String key = enumKey(milestone);
-            var progress = registerProgress(sync, milestone);
-            var detail = sync.syncedPanel(
-                MILESTONE_DETAIL + key,
-                true,
-                (manager, handler) -> createMilestoneDetail(panel, manager, card));
-            panel.child(
-                milestoneCard(
-                    detail,
-                    key,
-                    milestoneLabel(milestone),
-                    card.art(),
-                    card.x(),
-                    card.y(),
-                    progress::fraction));
+    private ModularPanel createConsolePanel(ModularPanel parent, PanelSyncManager sync) {
+        ChartState state = ChartState.register(sync, multiblock, baseMetaTileEntity::getOwnerUuid);
+
+        Dialog<?> panel = new Dialog<>(CONSOLE_PANEL, null);
+        panel.relative(parent)
+            .center()
+            .size(PANEL_WIDTH, PANEL_HEIGHT)
+            .background(GTGuiTextures.BACKGROUND_SPACE)
+            .disableHoverBackground()
+            .excludeAreaInRecipeViewer();
+        panel.setDisablePanelsBelow(true)
+            .setCloseOnOutOfBoundsClick(false);
+        panel.child(
+            ForgeOfGodsGuiUtil.panelCloseButton()
+                .name("arcaneStarChartClose"));
+
+        panel.child(createHeader(state));
+        panel.child(
+            new Rectangle().color(COLOR_DIVIDER)
+                .asWidget()
+                .pos(OUTER_PADDING, BODY_TOP - 4)
+                .size(CONTENT_WIDTH, 1));
+
+        PagedWidget<?> body = new PagedWidget<>().name("arcaneStarChartPages")
+            .controller(pages)
+            .initialPage(requestedPage)
+            .pos(OUTER_PADDING, BODY_TOP)
+            .size(CONTENT_WIDTH, BODY_HEIGHT)
+            .addPage(createMilestonesPage(state))
+            .addPage(createUpgradesPage(state));
+        panel.child(body);
+        return panel;
+    }
+
+    private ParentWidget<?> createHeader(ChartState state) {
+        ParentWidget<?> header = new ParentWidget<>().pos(OUTER_PADDING, 6)
+            .size(CONTENT_WIDTH, HEADER_HEIGHT);
+
+        Flow tabs = Flow.row()
+            .pos(0, 1)
+            .coverChildrenWidth()
+            .height(19)
+            .childPadding(4)
+            .child(tabButton(PAGE_MILESTONES, "arcaneTabMilestones", 66, IKey.lang(milestoneTitle())))
+            .child(tabButton(PAGE_UPGRADES, "arcaneTabUpgrades", 88, IKey.lang(upgradesTitle())));
+        header.child(tabs);
+
+        header.child(
+            IKey.lang("gtnr.machine.arcane_star_chart.name")
+                .style(EnumChatFormatting.GOLD)
+                .asWidget()
+                .pos(176, 4)
+                .size(152, 14)
+                .textAlign(Alignment.Center)
+                .shadow(true));
+
+        header.child(
+            IKey.dynamic(() -> pointsText(state.points()))
+                .asWidget()
+                .pos(336, 4)
+                .size(146, 14)
+                .textAlign(Alignment.CenterRight)
+                .color(COLOR_TEXT_UNLOCKED)
+                .shadow(true));
+        return header;
+    }
+
+    private PageButton tabButton(int index, String name, int width, IKey label) {
+        IDrawable active = new DrawableStack(
+            GTGuiTextures.BUTTON_SPACE_PRESSED_32x16,
+            new Rectangle().hollow(1)
+                .color(COLOR_BORDER_SELECTED));
+        IDrawable inactive = new DrawableStack(
+            GTGuiTextures.BUTTON_SPACE_32x16,
+            new Rectangle().hollow(1)
+                .color(COLOR_BORDER_IDLE));
+        return new PageButton(index, pages).name(name)
+            .size(width, 18)
+            .background(true, active)
+            .background(false, inactive)
+            .disableHoverBackground()
+            .overlay(
+                label
+                    .color(
+                        () -> pages.isInitialised() && pages.getActivePageIndex() == index ? COLOR_TEXT_UNLOCKED
+                            : COLOR_TEXT_MUTED)
+                    .scale(0.85f)
+                    .shadow(true))
+            .disableHoverOverlay();
+    }
+
+    private ParentWidget<?> createMilestonesPage(ChartState state) {
+        ParentWidget<?> page = new ParentWidget<>().name("arcaneMilestonesPage")
+            .size(CONTENT_WIDTH, BODY_HEIGHT);
+
+        for (int i = 0; i < MILESTONE_ENTRIES.size(); i++) {
+            MilestoneEntry entry = MILESTONE_ENTRIES.get(i);
+            int col = i % 2;
+            int row = i / 2;
+            int x = col * (MILESTONE_CARD_WIDTH + MILESTONE_CARD_GAP);
+            int y = row * (MILESTONE_CARD_HEIGHT + MILESTONE_CARD_GAP);
+            page.child(createMilestoneCard(state, entry, x, y));
         }
 
-        var formed = registerFormation(sync);
-        var formationDetail = sync.syncedPanel(
-            MILESTONE_DETAIL + "formation",
-            true,
-            (manager, handler) -> createFormationDetail(panel, manager));
-        panel.child(
-            milestoneCard(
-                formationDetail,
-                "formation",
-                formationTitle(),
-                Milestones.CATALYST,
-                27,
-                147,
-                () -> formed.getBoolValue() ? 1.0 : 0.0));
-        return panel;
+        page.child(createMilestoneInspector(state));
+        return page;
     }
 
-    private ModularPanel createMilestoneDetail(ModularPanel parent, PanelSyncManager sync, MilestoneCard card) {
-        Milestone milestone = card.milestone();
-        var progress = registerProgress(sync, milestone);
-        var panel = window(
-            parent,
-            MILESTONE_DETAIL + enumKey(milestone),
-            174,
-            146,
-            GTGuiTextures.BACKGROUND_GLOW_WHITE,
-            "arcaneMilestoneDetailClose");
-        panel.child(symbol(card.art()));
-        panel.child(
-            line(
-                IKey.lang(milestoneLabel(milestone))
-                    .style(EnumChatFormatting.GOLD),
-                12,
-                21,
-                150));
-        panel.child(line(IKey.dynamic(progress::rankText), 12, 43, 150));
-        panel.child(
-            line(IKey.dynamic(progress::compactSummary), 6, 61, 162)
-                .tooltipDynamic(tooltip -> tooltip.addLine(IKey.str(progress.fullSummary())))
-                .tooltipAutoUpdate(true));
-        panel.child(progressBar(card.art(), progress::fraction, 130).pos(22, 80));
-        panel.child(line(IKey.dynamic(progress::earnedText), 12, 95, 150));
-        panel.child(line(IKey.dynamic(progress::nextAwardText), 12, 113, 150));
-        return panel;
-    }
+    private ParentWidget<?> createMilestoneCard(ChartState state, MilestoneEntry entry, int x, int y) {
+        Milestones art = entry.art();
+        int iconHeight = 44;
+        int iconWidth = Math.max(24, Math.round((float) art.getMainWidth() * iconHeight / art.getMainHeight()));
 
-    private ModularPanel createFormationDetail(ModularPanel parent, PanelSyncManager sync) {
-        var formed = registerFormation(sync);
-        var panel = window(
-            parent,
-            MILESTONE_DETAIL + "formation",
-            174,
-            146,
-            GTGuiTextures.BACKGROUND_GLOW_WHITE,
-            "arcaneMilestoneDetailClose");
-        panel.child(symbol(Milestones.CATALYST));
-        panel.child(
-            line(
-                IKey.lang(formationTitle())
+        ParentWidget<?> card = new ParentWidget<>().pos(x, y)
+            .size(MILESTONE_CARD_WIDTH, MILESTONE_CARD_HEIGHT);
+
+        card.child(
+            new ButtonWidget<>().name("arcaneMilestoneCard_" + entry.key())
+                .full()
+                .disableThemeBackground(true)
+                .disableHoverThemeBackground(true)
+                .background(new DynamicDrawable(() -> cardBox(selectedMilestone == entry)))
+                .disableHoverBackground()
+                .clickSound(ForgeOfGodsGuiUtil.getButtonSound())
+                .onMousePressed(button -> {
+                    if (button != 0) return false;
+                    selectedMilestone = entry;
+                    return true;
+                })
+                .tooltip(tooltip -> tooltip.addLine(IKey.lang(entry.titleKey()))));
+
+        card.child(
+            art.getMainBackground()
+                .asWidget()
+                .pos((MILESTONE_CARD_WIDTH - iconWidth) / 2, 10)
+                .size(iconWidth, iconHeight));
+
+        card.child(
+            centeredLine(
+                IKey.lang(entry.titleKey())
                     .style(EnumChatFormatting.GOLD),
-                12,
-                23,
-                150));
-        panel.child(line(IKey.dynamic(() -> formationStatus(formed.getBoolValue())), 12, 51, 150));
-        panel.child(progressBar(Milestones.CATALYST, () -> formed.getBoolValue() ? 1.0 : 0.0, 130).pos(22, 72));
-        panel.child(
-            line(
-                // #tr gtnr.gui.arcane_star_chart.milestones.start_requirement
-                // # Activate the chart in the upgrade tree first.
-                // # zh_CN 先在升级树中启用星图。
-                IKey.lang("gtnr.gui.arcane_star_chart.milestones.start_requirement"),
                 8,
-                97,
-                158));
-        return panel;
+                59,
+                MILESTONE_CARD_WIDTH - 16));
+
+        card.child(
+            centeredLine(
+                IKey.dynamic(() -> milestoneCardStatus(state, entry))
+                    .scale(0.85f),
+                8,
+                77,
+                MILESTONE_CARD_WIDTH - 16).color(COLOR_TEXT_READY));
+
+        card.child(
+            centeredLine(
+                IKey.dynamic(() -> milestoneSummaryText(state, entry))
+                    .scale(0.8f),
+                8,
+                94,
+                MILESTONE_CARD_WIDTH - 16).color(COLOR_TEXT_MUTED));
+
+        card.child(progressBar(art, () -> milestoneFraction(state, entry), MILESTONE_CARD_WIDTH - 24).pos(12, 116));
+        return card;
     }
 
-    private static ParentWidget<?> milestoneCard(IPanelHandler detail, String key, String title, Milestones art, int x,
-        int y, DoubleSupplier progress) {
-        return new ParentWidget<>().pos(x, y)
-            .size(CARD_WIDTH, CARD_HEIGHT)
-            .child(
-                new ButtonWidget<>().name("arcaneMilestoneCard_" + key)
-                    .size(art.getMainWidth(), art.getMainHeight())
-                    .horizontalCenter()
-                    .background(art.getMainBackground())
-                    .disableHoverBackground()
-                    .clickSound(ForgeOfGodsGuiUtil.getButtonSound())
-                    .onMousePressed(button -> open(detail, button))
-                    .tooltip(tooltip -> tooltip.addLine(IKey.lang(title))))
-            .child(
-                line(
-                    IKey.lang(title)
-                        .style(EnumChatFormatting.GOLD),
-                    0,
-                    30,
-                    CARD_WIDTH))
-            .child(progressBar(art, progress, CARD_WIDTH).pos(0, 48));
-    }
+    private ParentWidget<?> createMilestoneInspector(ChartState state) {
+        ParentWidget<?> inspector = new ParentWidget<>().name("arcaneMilestoneInspector")
+            .pos(INSPECTOR_X, 0)
+            .size(INSPECTOR_WIDTH, BODY_HEIGHT)
+            .background(insetBox(COLOR_BG_INSET, COLOR_BORDER_IDLE));
 
-    private static ProgressWidget progressBar(Milestones art, DoubleSupplier progress, int width) {
-        return new ProgressWidget().value(new DoubleSyncValue(progress))
-            .texture(GTGuiTextures.PROGRESSBAR_GODFORGE_MILESTONE_BACKGROUND, art.getProgressBarMainOverlay(), 130)
-            .direction(ProgressWidget.Direction.RIGHT)
-            .size(width, 7);
-    }
-
-    private static Widget<?> symbol(Milestones art) {
-        return art.getSymbolBackground()
-            .asWidget()
-            .size(art.getSymbolWidth(), art.getSymbolHeight())
-            .center();
-    }
-
-    private ModularPanel createUpgradeTree(ModularPanel parent, PanelSyncManager sync) {
-        var panel = window(
-            parent,
-            UPGRADES_PANEL,
-            TREE_WIDTH,
-            TREE_HEIGHT,
-            GTGuiTextures.BACKGROUND_STAR,
-            "arcaneUpgradeTreeClose");
-        panel.child(
-            line(
-                IKey.lang(upgradesTitle())
-                    .style(EnumChatFormatting.GOLD),
-                145,
-                10,
-                110));
-        panel.child(pointBalance(registerPoints(sync), 8, 10, 92));
-
-        var activation = registerActivation(sync);
-        var startDetail = sync
-            .syncedPanel("arcaneUpgradeStartDetail", true, (manager, handler) -> createStartDetail(panel, manager));
-        var recipeTier = registerRecipeDimensionTier(sync);
-        var recipeDimensions = sync
-            .syncedPanel(RECIPE_DIMENSIONS_PANEL, true, (manager, handler) -> createRecipeDimensions(panel, manager));
-        var ranks = new EnumMap<Upgrade, IntSyncValue>(Upgrade.class);
-        for (UpgradeBranch branch : UPGRADE_BRANCHES) {
-            ranks.put(branch.upgrade(), registerRank(sync, branch.upgrade()));
+        for (MilestoneEntry entry : MILESTONE_ENTRIES) {
+            Milestones art = entry.art();
+            int symbolSize = 54;
+            int symbolWidth = Math
+                .max(28, Math.round((float) art.getSymbolWidth() * symbolSize / art.getSymbolHeight()));
+            inspector.child(
+                art.getSymbolBackground()
+                    .asWidget()
+                    .pos((INSPECTOR_WIDTH - symbolWidth) / 2, 16)
+                    .size(symbolWidth, symbolSize)
+                    .setEnabledIf(widget -> selectedMilestone == entry));
         }
-        var abilities = new EnumMap<Ability, BooleanSyncValue>(Ability.class);
-        for (AbilityNode node : ABILITY_NODES) {
-            abilities.put(node.ability(), registerAbility(sync, node.ability()));
+
+        Flow column = Flow.column()
+            .pos(12, 80)
+            .width(INSPECTOR_WIDTH - 24)
+            .coverChildrenHeight()
+            .childPadding(7)
+            .collapseDisabledChild();
+
+        column.child(
+            IKey.dynamic(() -> StatCollector.translateToLocal(selectedMilestone.titleKey()))
+                .style(EnumChatFormatting.GOLD)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .shadow(true));
+
+        column.child(
+            IKey.dynamic(() -> milestoneCardStatus(state, selectedMilestone))
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_READY)
+                .shadow(true));
+
+        column.child(
+            IKey.dynamic(() -> milestoneSummaryText(state, selectedMilestone))
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_MUTED)
+                .shadow(true)
+                .tooltipDynamic(tooltip -> {
+                    String full = milestoneFullSummary(state, selectedMilestone);
+                    if (!full.isEmpty()) tooltip.addLine(IKey.str(full));
+                })
+                .tooltipAutoUpdate(true));
+
+        for (MilestoneEntry entry : MILESTONE_ENTRIES) {
+            column.child(
+                progressBar(entry.art(), () -> milestoneFraction(state, entry), INSPECTOR_WIDTH - 24)
+                    .setEnabledIf(widget -> selectedMilestone == entry));
         }
+
+        column.child(
+            IKey.dynamic(() -> milestoneEarnedText(state, selectedMilestone))
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_UNLOCKED)
+                .shadow(true));
+
+        column.child(
+            IKey.dynamic(() -> milestoneFooterText(state, selectedMilestone))
+                .scale(0.85f)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_MUTED)
+                .shadow(true));
+
+        inspector.child(column);
+        return inspector;
+    }
+
+    private ParentWidget<?> createUpgradesPage(ChartState state) {
+        ParentWidget<?> page = new ParentWidget<>().name("arcaneUpgradesPage")
+            .size(CONTENT_WIDTH, BODY_HEIGHT);
+
+        page.child(createUpgradeTreeViewport(state));
+        page.child(createDimensionStrip(state));
+        page.child(createNodeInspector(state));
+        return page;
+    }
+
+    private ParentWidget<?> createUpgradeTreeViewport(ChartState state) {
+        ParentWidget<?> frame = new ParentWidget<>().pos(0, 0)
+            .size(TREE_COLUMN_WIDTH, TREE_VIEWPORT_HEIGHT)
+            .background(
+                new DrawableStack(
+                    GTGuiTextures.BACKGROUND_STAR,
+                    new Rectangle().hollow(1)
+                        .color(COLOR_BORDER_IDLE)));
 
         int lastRank = UPGRADE_BRANCHES.stream()
             .mapToInt(UpgradeBranch::lastY)
@@ -293,90 +435,85 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
             .max()
             .orElseThrow();
         var scrollData = new VerticalScrollData();
-        scrollData.setScrollSize(Math.max(lastRank, lastAbility) + 22);
-        var tree = new ScrollWidget<>(scrollData).name("arcaneUpgradeScroll")
-            .pos(6, 29)
-            .size(TREE_WIDTH - 12, TREE_HEIGHT - 36);
-        addUpgradeConnections(tree, ranks);
-        addAbilityConnections(tree, abilities);
-        tree.child(connector(START_NODE, RECIPE_DIMENSION_BRANCH, UpgradeColor.PURPLE, activation::getBoolValue));
+        scrollData.setScrollSize(Math.max(lastRank, lastAbility) + 28);
+
+        ScrollWidget<?> tree = new ScrollWidget<>(scrollData).name("arcaneUpgradeScroll")
+            .pos(2, 2)
+            .size(TREE_COLUMN_WIDTH - 4, TREE_VIEWPORT_HEIGHT - 4);
+
+        addUpgradeConnections(tree, state);
+        addAbilityConnections(tree, state);
+
         tree.child(
             treeButton(
                 "arcaneUpgradeStart",
                 START_NODE,
                 IKey.lang(startTitle())
-                    .style(EnumChatFormatting.GOLD),
-                activation::getBoolValue,
-                startDetail));
-        tree.child(
-            treeButton(
-                "arcaneDimensionBranchButton",
-                RECIPE_DIMENSION_BRANCH,
-                IKey.dynamic(
-                    () -> activation.getBoolValue() ? StatCollector.translateToLocalFormatted(
-                        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.branch
-                        // # Recipe dimensions T%s
-                        // # zh_CN 配方维度 T%s
-                        "gtnr.gui.arcane_star_chart.recipe_dimensions.branch",
-                        recipeTier.getIntValue()) : StatCollector.translateToLocal(recipeDimensionsTitle()))
-                    .style(EnumChatFormatting.GOLD),
-                activation::getBoolValue,
-                recipeDimensions));
-        tree.child(foundationNode(ranks));
+                    .color(
+                        () -> state.treeActivated() ? COLOR_TEXT_UNLOCKED
+                            : state.canActivate() ? COLOR_TEXT_READY : COLOR_TEXT_LOCKED),
+                state::treeActivated,
+                state::canActivate,
+                NodeSelection.start()));
+
+        tree.child(foundationNode(state));
 
         for (UpgradeBranch branch : UPGRADE_BRANCHES) {
-            addRankNodes(tree, panel, sync, branch, ranks.get(branch.upgrade()));
+            addRankNodes(tree, branch, state);
         }
+
         for (AbilityNode node : ABILITY_NODES) {
-            String key = enumKey(node.ability());
-            var unlocked = abilities.get(node.ability());
-            var detail = sync.syncedPanel(
-                "arcaneAbilityDetail_" + key,
-                true,
-                (manager, handler) -> createAbilityDetail(panel, manager, node));
+            Ability ability = node.ability();
+            NodeSelection selection = NodeSelection.ability(ability);
             tree.child(
                 treeButton(
-                    "arcaneAbilityNode_" + key,
+                    "arcaneAbilityNode_" + enumKey(ability),
                     node.bounds(),
-                    IKey.lang(abilityLabel(node.ability()))
-                        .color(() -> unlocked.getBoolValue() ? 0xFFFFCF66 : 0xFFFFFFFF),
-                    unlocked::getBoolValue,
-                    detail).tooltip(tooltip -> tooltip.addLine(IKey.str(abilityPrerequisiteText(node.ability())))));
+                    IKey.lang(abilityLabel(ability))
+                        .color(
+                            () -> state.hasAbility(ability) ? COLOR_TEXT_UNLOCKED
+                                : state.canPurchaseAbility(ability) ? COLOR_TEXT_READY : COLOR_TEXT_LOCKED),
+                    () -> state.hasAbility(ability),
+                    () -> state.canPurchaseAbility(ability),
+                    selection).tooltip(tooltip -> tooltip.addLine(IKey.str(abilityPrerequisiteText(ability)))));
         }
-        panel.child(tree);
-        return panel;
+
+        frame.child(tree);
+        return frame;
     }
 
-    private void addRankNodes(ScrollWidget<?> tree, ModularPanel panel, PanelSyncManager sync, UpgradeBranch branch,
-        IntSyncValue rank) {
+    private void addRankNodes(ScrollWidget<?> tree, UpgradeBranch branch, ChartState state) {
         Upgrade upgrade = branch.upgrade();
-        int titleY = branch.firstY() - 23;
-        int titleX = branch.x() - 27;
+        int labelWidth = 42;
+        int labelX = branch.x() - labelWidth / 2;
+        int labelY = branch.firstY() - 22;
+
         tree.child(
-            line(
+            centeredLine(
                 IKey.lang(branchLabel(upgrade))
                     .style(EnumChatFormatting.GOLD)
-                    .scale(0.8f),
-                titleX,
-                titleY,
-                54).name("arcaneUpgradeBranch_" + enumKey(upgrade)));
-        for (int next = 1; next <= upgrade.maxRank(); next++) {
-            int target = next;
-            String key = nodeKey(upgrade, target);
-            var detail = sync.syncedPanel(
-                UPGRADE_DETAIL + key,
-                true,
-                (manager, handler) -> createUpgradeDetail(panel, manager, branch, target));
+                    .scale(0.75f),
+                labelX,
+                labelY,
+                labelWidth).name("arcaneUpgradeBranch_" + enumKey(upgrade)));
+
+        for (int rank = 1; rank <= upgrade.maxRank(); rank++) {
+            int target = rank;
+            NodeSelection selection = NodeSelection.upgrade(upgrade, target);
             tree.child(
                 treeButton(
-                    "arcaneMilestoneUpgrade_" + key,
+                    "arcaneMilestoneUpgrade_" + enumKey(upgrade) + "_" + target,
                     branch.bounds(target),
                     IKey.str(upgradeValue(upgrade, target))
-                        .color(
-                            () -> rank.getIntValue() >= target ? 0xFFFFCF66
-                                : rank.getIntValue() + 1 == target ? 0xFFFFFFFF : 0xFFC6B7D0),
-                    () -> rank.getIntValue() >= target,
-                    detail).tooltip(
+                        .color(() -> {
+                            int current = state.rank(upgrade);
+                            if (current >= target) return COLOR_TEXT_UNLOCKED;
+                            if (state.canPurchaseUpgrade(upgrade, target)) return COLOR_TEXT_READY;
+                            return current + 1 == target ? COLOR_TEXT_MUTED : COLOR_TEXT_LOCKED;
+                        }),
+                    () -> state.rank(upgrade) >= target,
+                    () -> state.canPurchaseUpgrade(upgrade, target),
+                    selection).tooltip(
                         tooltip -> tooltip.addLine(
                             IKey.str(
                                 StatCollector.translateToLocal(upgradeLabel(upgrade)) + " "
@@ -384,8 +521,8 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
         }
     }
 
-    private static ParentWidget<?> foundationNode(EnumMap<Upgrade, IntSyncValue> ranks) {
-        BooleanSupplier ready = () -> foundationReady(ranks);
+    private static ParentWidget<?> foundationNode(ChartState state) {
+        BooleanSupplier ready = state::foundationReady;
         var title = IKey.dynamic(
             () -> StatCollector.translateToLocal(
                 // #tr gtnr.gui.arcane_star_chart.milestones.foundation_ready
@@ -405,7 +542,12 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
                         : GTGuiTextures.BUTTON_SPACE_32x16).asWidget()
                             .size(FOUNDATION_NODE.width(), NODE_HEIGHT))
             .child(
-                line(title.color(() -> ready.getAsBoolean() ? 0xFFFFCF66 : 0xFFC6B7D0), 0, 3, FOUNDATION_NODE.width()))
+                centeredLine(
+                    title.color(() -> ready.getAsBoolean() ? COLOR_TEXT_UNLOCKED : COLOR_TEXT_LOCKED)
+                        .scale(0.85f),
+                    0,
+                    4,
+                    FOUNDATION_NODE.width()))
             .tooltip(
                 tooltip -> tooltip.addLine(
                     IKey.lang(
@@ -415,23 +557,249 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
                         "gtnr.gui.arcane_star_chart.milestones.foundation_tip")));
     }
 
-    private static boolean foundationReady(EnumMap<Upgrade, IntSyncValue> ranks) {
-        return ranks.get(Upgrade.THREADS)
-            .getIntValue() > 0
-            && ranks.get(Upgrade.PARALLEL)
-                .getIntValue() > 0;
+    private ParentWidget<?> createDimensionStrip(ChartState state) {
+        ParentWidget<?> strip = new ParentWidget<>().name("arcaneDimensionStrip")
+            .pos(0, DIMENSION_STRIP_TOP)
+            .size(TREE_COLUMN_WIDTH, DIMENSION_STRIP_HEIGHT)
+            .background(insetBox(COLOR_BG_INSET, COLOR_BORDER_IDLE));
+
+        strip.child(
+            IKey.lang(recipeDimensionsTitle())
+                .style(EnumChatFormatting.GOLD)
+                .scale(0.85f)
+                .asWidget()
+                .pos(6, 4)
+                .size(110, 12)
+                .textAlign(Alignment.CenterLeft)
+                .shadow(true));
+
+        strip.child(
+            IKey.dynamic(
+                () -> state.treeActivated() ? StatCollector.translateToLocalFormatted(
+                    // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.current
+                    // # Available through T%s
+                    // # zh_CN 已开放至 T%s
+                    "gtnr.gui.arcane_star_chart.recipe_dimensions.current",
+                    state.recipeDimensionTier())
+                    : StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_locked"))
+                .scale(0.8f)
+                .asWidget()
+                .pos(120, 4)
+                .size(TREE_COLUMN_WIDTH - 126, 12)
+                .textAlign(Alignment.CenterRight)
+                .color(() -> state.treeActivated() ? COLOR_TEXT_MUTED : COLOR_MISSING)
+                .shadow(true));
+
+        int maxTier = ArcaneStarChartMilestones.MAX_RECIPE_DIMENSION_TIER;
+        for (int tier = 1; tier <= maxTier; tier++) {
+            int target = tier;
+            strip.child(
+                connector(
+                    dimensionNodeBounds(target - 1),
+                    dimensionNodeBounds(target),
+                    UpgradeColor.PURPLE,
+                    () -> state.treeActivated() && state.recipeDimensionTier() >= target));
+        }
+
+        for (int tier = 0; tier <= maxTier; tier++) {
+            int target = tier;
+            NodeSelection selection = NodeSelection.dimension(target);
+            strip.child(
+                dimensionButton(
+                    "arcaneRecipeDimension_" + target,
+                    dimensionNodeBounds(target),
+                    IKey.str("T" + target)
+                        .color(() -> {
+                            if (state.isDimensionUnlocked(target)) return COLOR_TEXT_UNLOCKED;
+                            if (state.canUnlockDimension(target)) return COLOR_TEXT_READY;
+                            return COLOR_TEXT_LOCKED;
+                        }),
+                    () -> state.isDimensionUnlocked(target),
+                    () -> state.canUnlockDimension(target),
+                    selection));
+        }
+        return strip;
     }
 
-    private static void addUpgradeConnections(ScrollWidget<?> tree, EnumMap<Upgrade, IntSyncValue> ranks) {
+    private ParentWidget<?> createNodeInspector(ChartState state) {
+        ParentWidget<?> inspector = new ParentWidget<>().name("arcaneNodeInspector")
+            .pos(INSPECTOR_X, 0)
+            .size(INSPECTOR_WIDTH, BODY_HEIGHT)
+            .background(insetBox(COLOR_BG_INSET, COLOR_BORDER_IDLE));
+
+        inspector.child(
+            new DynamicDrawable(() -> accentBar(selectedNode)).asWidget()
+                .pos(1, 1)
+                .size(INSPECTOR_WIDTH - 2, 3));
+
+        Flow details = Flow.column()
+            .pos(8, 12)
+            .width(INSPECTOR_WIDTH - 16)
+            .coverChildrenHeight()
+            .childPadding(7)
+            .collapseDisabledChild();
+
+        details.child(
+            IKey.dynamic(() -> nodeCategoryText(state, selectedNode))
+                .scale(0.85f)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_MUTED)
+                .shadow(true));
+
+        details.child(
+            IKey.dynamic(() -> nodeTitleText(selectedNode))
+                .style(EnumChatFormatting.GOLD)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .shadow(true));
+
+        details.child(
+            IKey.dynamic(() -> nodeDescriptionText(state, selectedNode))
+                .scale(0.85f)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_READY)
+                .shadow(true));
+
+        details.child(
+            new ProgressWidget().value(new DoubleSyncValue(() -> dimensionProgressFraction(state, selectedNode)))
+                .texture(
+                    GTGuiTextures.PROGRESSBAR_GODFORGE_MILESTONE_BACKGROUND,
+                    Milestones.CONVERSION.getProgressBarMainOverlay(),
+                    130)
+                .direction(ProgressWidget.Direction.RIGHT)
+                .size(INSPECTOR_WIDTH - 20, 7)
+                .setEnabledIf(widget -> selectedNode.kind() == NodeKind.DIMENSION && selectedNode.param() > 0));
+
+        details.child(
+            IKey.dynamic(() -> nodeRequirementText(state, selectedNode))
+                .scale(0.85f)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(() -> isRequirementMet(state, selectedNode) ? COLOR_MET : COLOR_MISSING)
+                .shadow(true)
+                .setEnabledIf(widget -> !nodeRequirementText(state, selectedNode).isEmpty()));
+
+        details.child(
+            IKey.dynamic(() -> nodeCostText(selectedNode))
+                .scale(0.85f)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_UNLOCKED)
+                .shadow(true));
+
+        inspector.child(details);
+
+        inspector.child(
+            new ButtonWidget<>().name("arcaneNodeActionButton")
+                .pos(10, BODY_HEIGHT - 30)
+                .size(INSPECTOR_WIDTH - 20, 22)
+                .disableThemeBackground(true)
+                .disableHoverThemeBackground(true)
+                .background(
+                    new DynamicDrawable(
+                        () -> state.canExecute(selectedNode)
+                            ? new DrawableStack(
+                                GTGuiTextures.BUTTON_SPACE_PRESSED_32x16,
+                                new Rectangle().hollow(1)
+                                    .color(COLOR_BORDER_READY))
+                            : new DrawableStack(
+                                GTGuiTextures.BUTTON_SPACE_32x16,
+                                new Rectangle().hollow(1)
+                                    .color(COLOR_BORDER_IDLE))))
+                .disableHoverBackground()
+                .overlay(
+                    IKey.dynamic(() -> actionButtonLabel(state, selectedNode))
+                        .color(() -> state.canExecute(selectedNode) ? COLOR_TEXT_UNLOCKED : COLOR_TEXT_MUTED)
+                        .scale(0.85f)
+                        .shadow(true))
+                .disableHoverOverlay()
+                .clickSound(ForgeOfGodsGuiUtil.getButtonSound())
+                .onMousePressed(button -> {
+                    if (button != 0 || !state.canExecute(selectedNode)) return false;
+                    state.sendAction(selectedNode);
+                    return true;
+                }));
+
+        return inspector;
+    }
+
+    private ButtonWidget<?> treeButton(String name, TreeNodeBounds bounds, IKey label, BooleanSupplier unlocked,
+        BooleanSupplier ready, NodeSelection selection) {
+        return nodeButton(
+            name,
+            bounds.left(),
+            bounds.top(),
+            bounds.width(),
+            NODE_HEIGHT,
+            label.shadow(true)
+                .scale(0.85f),
+            unlocked,
+            ready,
+            selection);
+    }
+
+    private ButtonWidget<?> dimensionButton(String name, TreeNodeBounds bounds, IKey label, BooleanSupplier unlocked,
+        BooleanSupplier ready, NodeSelection selection) {
+        return nodeButton(
+            name,
+            bounds.left(),
+            bounds.top() - DIMENSION_NODE_HEIGHT / 2 + NODE_HEIGHT / 2,
+            bounds.width(),
+            DIMENSION_NODE_HEIGHT,
+            label.shadow(true)
+                .scale(0.8f),
+            unlocked,
+            ready,
+            selection);
+    }
+
+    private ButtonWidget<?> nodeButton(String name, int x, int y, int width, int height, IKey label,
+        BooleanSupplier unlocked, BooleanSupplier ready, NodeSelection selection) {
+        IDrawable base = new DynamicDrawable(
+            () -> unlocked.getAsBoolean() ? GTGuiTextures.BUTTON_SPACE_PRESSED_32x16
+                : GTGuiTextures.BUTTON_SPACE_32x16);
+        IDrawable border = new DynamicDrawable(() -> {
+            if (selectedNode.equals(selection)) {
+                return new Rectangle().hollow(1.5f)
+                    .color(COLOR_BORDER_SELECTED);
+            }
+            if (ready.getAsBoolean()) {
+                return new Rectangle().hollow(1f)
+                    .color(COLOR_BORDER_READY);
+            }
+            return IDrawable.EMPTY;
+        });
+        return new ButtonWidget<>().name(name)
+            .pos(x, y)
+            .size(width, height)
+            .disableThemeBackground(true)
+            .disableHoverThemeBackground(true)
+            .overlay(base, border, label)
+            .disableHoverOverlay()
+            .clickSound(ForgeOfGodsGuiUtil.getButtonSound())
+            .onMousePressed(button -> {
+                if (button != 0) return false;
+                selectedNode = selection;
+                return true;
+            });
+    }
+
+    private static void addUpgradeConnections(ScrollWidget<?> tree, ChartState state) {
         for (UpgradeBranch branch : UPGRADE_BRANCHES) {
             Upgrade upgrade = branch.upgrade();
-            var rank = ranks.get(upgrade);
             var first = branch.bounds(1);
             if (upgrade == Upgrade.THREADS || upgrade == Upgrade.PARALLEL) {
-                tree.child(connector(START_NODE, first, branch.color(), () -> rank.getIntValue() > 0));
-                tree.child(connector(first, FOUNDATION_NODE, branch.color(), () -> foundationReady(ranks)));
+                tree.child(connector(START_NODE, first, branch.color(), () -> state.rank(upgrade) > 0));
+                tree.child(connector(first, FOUNDATION_NODE, branch.color(), state::foundationReady));
             } else {
-                tree.child(connector(FOUNDATION_NODE, first, branch.color(), () -> rank.getIntValue() > 0));
+                tree.child(connector(FOUNDATION_NODE, first, branch.color(), () -> state.rank(upgrade) > 0));
             }
             for (int next = 2; next <= upgrade.maxRank(); next++) {
                 int target = next;
@@ -440,12 +808,12 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
                         branch.bounds(target - 1),
                         branch.bounds(target),
                         branch.color(),
-                        () -> rank.getIntValue() >= target));
+                        () -> state.rank(upgrade) >= target));
             }
         }
     }
 
-    private static void addAbilityConnections(ScrollWidget<?> tree, EnumMap<Ability, BooleanSyncValue> abilities) {
+    private static void addAbilityConnections(ScrollWidget<?> tree, ChartState state) {
         for (AbilityNode node : ABILITY_NODES) {
             Ability ability = node.ability();
             TreeNodeBounds prerequisite;
@@ -462,25 +830,8 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
                     .orElseThrow()
                     .bounds(ability.prerequisiteRank());
             }
-            tree.child(connector(prerequisite, node.bounds(), node.color(), abilities.get(ability)::getBoolValue));
+            tree.child(connector(prerequisite, node.bounds(), node.color(), () -> state.hasAbility(ability)));
         }
-    }
-
-    private static ButtonWidget<?> treeButton(String name, TreeNodeBounds bounds, IKey label, BooleanSupplier unlocked,
-        IPanelHandler detail) {
-        return new ButtonWidget<>().name(name)
-            .pos(bounds.left(), bounds.top())
-            .size(bounds.width(), NODE_HEIGHT)
-            .disableThemeBackground(true)
-            .disableHoverThemeBackground(true)
-            .overlay(
-                new DynamicDrawable(
-                    () -> unlocked.getAsBoolean() ? GTGuiTextures.BUTTON_SPACE_PRESSED_32x16
-                        : GTGuiTextures.BUTTON_SPACE_32x16),
-                label.shadow(true)
-                    .scale(0.9f))
-            .clickSound(ForgeOfGodsGuiUtil.getButtonSound())
-            .onMousePressed(button -> open(detail, button));
     }
 
     private static Widget<?> connector(TreeNodeBounds from, TreeNodeBounds to, UpgradeColor color,
@@ -498,477 +849,343 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
             .size(CONNECTOR_WIDTH, length);
     }
 
-    private ModularPanel createRecipeDimensions(ModularPanel parent, PanelSyncManager sync) {
-        int width = 238;
-        int height = 256;
-        int maxTier = ArcaneStarChartMilestones.MAX_RECIPE_DIMENSION_TIER;
-        var panel = window(
-            parent,
-            RECIPE_DIMENSIONS_PANEL,
-            width,
-            height,
-            GTGuiTextures.BACKGROUND_STAR,
-            "arcaneRecipeDimensionsClose");
-        var active = registerActivation(sync);
-        var currentTier = registerRecipeDimensionTier(sync);
-        panel.child(
-            line(
-                IKey.lang(recipeDimensionsTitle())
-                    .style(EnumChatFormatting.GOLD),
-                12,
-                10,
-                width - 24));
-        panel.child(
-            line(
-                IKey.dynamic(
-                    () -> active.getBoolValue() ? StatCollector.translateToLocalFormatted(
-                        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.current
-                        // # Available through T%s
-                        // # zh_CN 已开放至 T%s
-                        "gtnr.gui.arcane_star_chart.recipe_dimensions.current",
-                        currentTier.getIntValue())
-                        : StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_locked")),
-                8,
-                27,
-                width - 16));
-
-        var scrollData = new VerticalScrollData();
-        scrollData.setScrollSize(recipeDimensionNodeBounds(maxTier).y() + 21);
-        var tree = new ScrollWidget<>(scrollData).name("arcaneRecipeDimensionsScroll")
-            .pos(6, 45)
-            .size(width - 12, height - 52);
-        for (int tier = 1; tier <= maxTier; tier++) {
-            int target = tier;
-            tree.child(
-                connector(
-                    recipeDimensionNodeBounds(target - 1),
-                    recipeDimensionNodeBounds(target),
-                    UpgradeColor.PURPLE,
-                    () -> active.getBoolValue() && currentTier.getIntValue() >= target));
-        }
-        for (int tier = 0; tier <= maxTier; tier++) {
-            int target = tier;
-            var bounds = recipeDimensionNodeBounds(target);
-            var detail = sync.syncedPanel(
-                RECIPE_DIMENSION_DETAIL + target,
-                true,
-                (manager, handler) -> createRecipeDimensionDetail(panel, manager, target));
-            BooleanSupplier unlocked = () -> active.getBoolValue() && currentTier.getIntValue() >= target;
-            tree.child(
-                treeButton(
-                    "arcaneRecipeDimension_" + target,
-                    bounds,
-                    IKey.str("T" + target)
-                        .color(() -> unlocked.getAsBoolean() ? 0xFFFFCF66 : 0xFFC6B7D0),
-                    unlocked,
-                    detail));
-            tree.child(
-                line(
-                    IKey.dynamic(
-                        () -> StatCollector.translateToLocal(
-                            // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.locked
-                            // # Locked
-                            // # zh_CN 未解锁
-                            unlocked.getAsBoolean() ? "gtnr.gui.arcane_star_chart.milestones.unlocked"
-                                : "gtnr.gui.arcane_star_chart.recipe_dimensions.locked")),
-                    150,
-                    bounds.top() + 3,
-                    63));
-        }
-        panel.child(tree);
-        return panel;
+    private static TreeNodeBounds dimensionNodeBounds(int tier) {
+        return new TreeNodeBounds(17 + tier * DIMENSION_NODE_STEP, 29, DIMENSION_NODE_WIDTH);
     }
 
-    private ModularPanel createRecipeDimensionDetail(ModularPanel parent, PanelSyncManager sync, int tier) {
-        var active = registerActivation(sync);
-        var currentTier = registerRecipeDimensionTier(sync);
-        var owner = registerOwner(sync);
-        var completed = registerProgress(sync, Milestone.PARALLELS).amount();
-        var available = new BooleanSyncValue(() -> multiblock.canUnlockRecipeDimensionTier(tier));
-        sync.syncValue("available", available);
-        var panel = window(
-            parent,
-            RECIPE_DIMENSION_DETAIL + tier,
-            218,
-            133,
-            UpgradeColor.PURPLE.getBackground(),
-            "arcaneRecipeDimensionDetailClose");
-        panel.child(
-            line(
-                IKey.lang(
-                    // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.detail
-                    // # Tier T%s recipes
-                    // # zh_CN T%s 维度配方
-                    "gtnr.gui.arcane_star_chart.recipe_dimensions.detail",
-                    tier)
-                    .style(EnumChatFormatting.GOLD),
-                10,
-                14,
-                198));
-        if (tier == 0) {
-            panel.child(
-                line(
-                    IKey.lang(
-                        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.base
-                        // # Activating the chart opens T0
-                        // # zh_CN 启用星图后开放 T0
-                        "gtnr.gui.arcane_star_chart.recipe_dimensions.base"),
-                    10,
-                    54,
-                    198));
-        } else {
-            panel.child(
-                line(
-                    IKey.lang(
-                        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.previous
-                        // # Prerequisite T%s
-                        // # zh_CN 前置等级 T%s
-                        "gtnr.gui.arcane_star_chart.recipe_dimensions.previous",
-                        tier - 1),
-                    10,
-                    41,
-                    198));
-            panel.child(
-                line(
-                    IKey.dynamic(
-                        () -> StatCollector.translateToLocalFormatted(
-                            // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.simulations
-                            // # Completed simulations %s / %s
-                            // # zh_CN 完成模拟 %s / %s
-                            "gtnr.gui.arcane_star_chart.recipe_dimensions.simulations",
-                            completed.getValue(),
-                            ArcaneStarChartMilestones.minimumSimulationsForDimensionTier(tier)))
-                        .scale(0.85f),
-                    8,
-                    64,
-                    202));
-        }
-        panel.child(
-            confirmButton(
-                "arcaneRecipeDimensionUnlock_" + tier,
-                50,
-                95,
-                () -> recipeDimensionUnlockLabel(
-                    tier,
-                    currentTier.getIntValue(),
-                    active.getBoolValue(),
-                    owner.getBoolValue(),
-                    available.getBoolValue()),
-                () -> owner.getBoolValue() && available.getBoolValue(),
-                () -> multiblock.unlockRecipeDimensionTier(sync.getPlayer(), tier)));
-        return panel;
+    private static ProgressWidget progressBar(Milestones art, DoubleSupplier progress, int width) {
+        return new ProgressWidget().value(new DoubleSyncValue(progress))
+            .texture(GTGuiTextures.PROGRESSBAR_GODFORGE_MILESTONE_BACKGROUND, art.getProgressBarMainOverlay(), 130)
+            .direction(ProgressWidget.Direction.RIGHT)
+            .size(width, 7);
     }
 
-    private static TreeNodeBounds recipeDimensionNodeBounds(int tier) {
-        return new TreeNodeBounds(113, 24 + tier * RANK_SPACING, NODE_WIDTH);
-    }
-
-    private static String recipeDimensionUnlockLabel(int tier, int currentTier, boolean active, boolean owner,
-        boolean available) {
-        if (!active) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_locked");
-        if (currentTier >= tier)
-            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.unlocked");
-        if (!owner) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.owner_only");
-        if (tier > currentTier + 1) {
-            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.previous_rank");
-        }
-        if (!available) {
-            // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.insufficient_simulations
-            // # More simulations required
-            // # zh_CN 需要完成更多模拟
-            return StatCollector
-                .translateToLocal("gtnr.gui.arcane_star_chart.recipe_dimensions.insufficient_simulations");
-        }
-        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.unlock
-        // # Unlock for free
-        // # zh_CN 免费解锁
-        return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.recipe_dimensions.unlock");
-    }
-
-    private IntSyncValue registerRecipeDimensionTier(PanelSyncManager sync) {
-        var tier = new IntSyncValue(multiblock::getRecipeDimensionTier);
-        sync.syncValue("recipeDimensionTier", tier);
-        return tier;
-    }
-
-    private static String recipeDimensionsTitle() {
-        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.title
-        // # Recipe dimensions
-        // # zh_CN 配方维度
-        return "gtnr.gui.arcane_star_chart.recipe_dimensions.title";
-    }
-
-    private ModularPanel createStartDetail(ModularPanel parent, PanelSyncManager sync) {
-        var active = registerActivation(sync);
-        var owner = registerOwner(sync);
-        var available = new BooleanSyncValue(multiblock::canActivateMilestoneTree);
-        sync.syncValue("available", available);
-        var panel = window(
-            parent,
-            "arcaneUpgradeStartDetail",
-            188,
-            112,
-            UpgradeColor.BLUE.getBackground(),
-            "arcaneUpgradeStartClose");
-        panel.child(
-            line(
-                IKey.lang(startTitle())
-                    .style(EnumChatFormatting.GOLD),
-                15,
-                13,
-                158));
-        panel.child(
-            line(
-                // #tr gtnr.gui.arcane_star_chart.milestones.start_description
-                // # Opens T0 recipes and upgrades.
-                // # zh_CN 开放 T0 配方、线程和并行。
-                IKey.lang("gtnr.gui.arcane_star_chart.milestones.start_description"),
-                10,
-                42,
-                168));
-        panel.child(
-            confirmButton(
-                "arcaneUpgradeActivate",
-                35,
-                75,
-                () -> startButtonLabel(active.getBoolValue(), owner.getBoolValue(), available.getBoolValue()),
-                () -> owner.getBoolValue() && available.getBoolValue(),
-                () -> multiblock.activateMilestoneTree(sync.getPlayer())));
-        return panel;
-    }
-
-    private ModularPanel createUpgradeDetail(ModularPanel parent, PanelSyncManager sync, UpgradeBranch branch,
-        int target) {
-        Upgrade upgrade = branch.upgrade();
-        var rank = registerRank(sync, upgrade);
-        var points = registerPoints(sync);
-        var owner = registerOwner(sync);
-        var active = registerActivation(sync);
-        var available = new BooleanSyncValue(() -> multiblock.canPurchaseMilestoneUpgrade(upgrade, target));
-        sync.syncValue("available", available);
-        String key = nodeKey(upgrade, target);
-
-        var panel = window(
-            parent,
-            UPGRADE_DETAIL + key,
-            176,
-            141,
-            branch.color()
-                .getBackground(),
-            "arcaneUpgradeDetailClose");
-        panel.child(
-            line(
-                IKey.lang(upgradeLabel(upgrade))
-                    .style(EnumChatFormatting.GOLD),
-                13,
-                14,
-                150));
-        panel.child(line(IKey.str(rankText(target, upgrade.maxRank())), 12, 39, 152));
-        panel.child(
-            line(IKey.str(upgradeValue(upgrade, target - 1) + " → " + upgradeValue(upgrade, target)), 12, 58, 152));
-        panel.child(pointBalance(points, 12, 78, 152));
-        panel.child(
-            confirmButton(
-                "arcaneMilestonePurchase_" + key,
-                29,
-                105,
-                () -> purchaseLabel(
-                    upgrade,
-                    target,
-                    rank.getIntValue(),
-                    points.getIntValue(),
-                    owner.getBoolValue(),
-                    active.getBoolValue(),
-                    available.getBoolValue()),
-                () -> owner.getBoolValue() && available.getBoolValue(),
-                () -> multiblock.purchaseMilestoneUpgrade(sync.getPlayer(), upgrade, target)));
-        return panel;
-    }
-
-    private ModularPanel createAbilityDetail(ModularPanel parent, PanelSyncManager sync, AbilityNode node) {
-        Ability ability = node.ability();
-        var unlocked = registerAbility(sync, ability);
-        var points = registerPoints(sync);
-        var owner = registerOwner(sync);
-        var available = new BooleanSyncValue(() -> multiblock.canPurchaseMilestoneAbility(ability));
-        sync.syncValue("available", available);
-        String key = enumKey(ability);
-
-        var panel = window(
-            parent,
-            "arcaneAbilityDetail_" + key,
-            210,
-            137,
-            node.color()
-                .getBackground(),
-            "arcaneAbilityDetailClose");
-        panel.child(
-            line(
-                IKey.lang(abilityLabel(ability))
-                    .style(EnumChatFormatting.GOLD),
-                13,
-                14,
-                184));
-        panel.child(
-            line(
-                IKey.str(abilityEffectText(ability))
-                    .scale(0.85f),
-                8,
-                40,
-                194));
-
-        panel.child(
-            line(
-                IKey.str(abilityPrerequisiteText(ability))
-                    .scale(0.9f),
-                8,
-                62,
-                194));
-        panel.child(pointBalance(points, 12, 80, 186));
-        panel.child(
-            confirmButton(
-                "arcaneAbilityPurchase_" + key,
-                46,
-                103,
-                () -> abilityPurchaseLabel(
-                    ability,
-                    unlocked.getBoolValue(),
-                    points.getIntValue(),
-                    owner.getBoolValue(),
-                    available.getBoolValue()),
-                () -> owner.getBoolValue() && available.getBoolValue(),
-                () -> multiblock.purchaseMilestoneAbility(sync.getPlayer(), ability)));
-        return panel;
-    }
-
-    private static ButtonWidget<?> confirmButton(String name, int x, int y, Supplier<String> label,
-        BooleanSupplier available, Runnable action) {
-        return new ButtonWidget<>().name(name)
-            .pos(x, y)
-            .size(118, 20)
-            .background(GTGuiTextures.BUTTON_SPACE_32x16)
-            .disableHoverBackground()
-            .overlay(
-                IKey.dynamic(label)
-                    .style(EnumChatFormatting.GOLD)
-                    .scale(0.9f))
-            .clickSound(ForgeOfGodsGuiUtil.getButtonSound())
-            .onMousePressed(button -> button != 0 || !available.getAsBoolean())
-            .syncHandler(
-                new InteractionSyncHandler()
-                    .setOnMousePressed(mouse -> { if (!mouse.isClient() && mouse.mouseButton == 0) action.run(); }));
-    }
-
-    private BooleanSyncValue registerActivation(PanelSyncManager sync) {
-        var active = new BooleanSyncValue(multiblock::isMilestoneTreeActivated);
-        sync.syncValue("treeActivated", active);
-        return active;
-    }
-
-    private BooleanSyncValue registerOwner(PanelSyncManager sync) {
-        var owner = new BooleanSyncValue(() -> isOwner(sync));
-        sync.syncValue("owner", owner);
-        return owner;
-    }
-
-    private ProgressView registerProgress(PanelSyncManager sync, Milestone milestone) {
-        var amount = GenericSyncValue.builder(BigInteger.class)
-            .getter(() -> multiblock.getMilestoneProgress(milestone))
-            .copyImmutable()
-            .equals(BigInteger::equals)
-            .serializer((buffer, value) -> buffer.writeStringToBuffer(value.toString()))
-            .deserializer(buffer -> new BigInteger(buffer.readStringFromBuffer(32767)))
-            .build();
-        amount.setValue(BigInteger.ZERO, false, false);
-        sync.syncValue("progress_" + enumKey(milestone), amount);
-        return new ProgressView(milestone, amount);
-    }
-
-    private IntSyncValue registerPoints(PanelSyncManager sync) {
-        var points = new IntSyncValue(multiblock::getMilestonePoints);
-        sync.syncValue("points", points);
-        return points;
-    }
-
-    private BooleanSyncValue registerFormation(PanelSyncManager sync) {
-        var formed = new BooleanSyncValue(multiblock::hasMilestoneFormationReward);
-        sync.syncValue("formation", formed);
-        return formed;
-    }
-
-    private BooleanSyncValue registerAbility(PanelSyncManager sync, Ability ability) {
-        var unlocked = new BooleanSyncValue(() -> multiblock.hasMilestoneAbility(ability));
-        sync.syncValue("ability_" + enumKey(ability), unlocked);
-        return unlocked;
-    }
-
-    private IntSyncValue registerRank(PanelSyncManager sync, Upgrade upgrade) {
-        var rank = new IntSyncValue(() -> multiblock.getMilestoneUpgradeRank(upgrade));
-        sync.syncValue("rank_" + enumKey(upgrade), rank);
-        return rank;
-    }
-
-    private boolean isOwner(PanelSyncManager sync) {
-        if (sync.isClient() || !sync.isInitialised()) return false;
-        EntityPlayer player = sync.getPlayer();
-        return player != null && player.getUniqueID()
-            .equals(baseMetaTileEntity.getOwnerUuid());
-    }
-
-    private static ModularPanel window(ModularPanel parent, String id, int width, int height, IDrawable background,
-        String closeName) {
-        Dialog<?> panel = new Dialog<>(id, null);
-        panel.relative(parent)
-            .center()
-            .size(width, height)
-            .background(background)
-            .disableHoverBackground();
-        panel.setDisablePanelsBelow(true)
-            .setCloseOnOutOfBoundsClick(false);
-        panel.child(
-            ForgeOfGodsGuiUtil.panelCloseButton()
-                .name(closeName));
-        return panel;
-    }
-
-    private static ButtonWidget<?> entryButton(IPanelHandler handler, String name, IDrawable icon, String title) {
+    private static ButtonWidget<?> entryButton(String name, IDrawable icon, String title, Runnable onPress) {
         return new ButtonWidget<>().name(name)
             .size(16)
             .background(GTGuiTextures.TT_BUTTON_CELESTIAL_32x32)
             .overlay(icon)
             .disableHoverBackground()
             .clickSound(ForgeOfGodsGuiUtil.getButtonSound())
-            .onMousePressed(button -> open(handler, button))
+            .onMousePressed(button -> {
+                if (button != 0) return false;
+                onPress.run();
+                return true;
+            })
             .tooltip(tooltip -> tooltip.addLine(IKey.lang(title)));
     }
 
-    private static boolean open(IPanelHandler handler, int button) {
-        if (button != 0) return false;
-        if (!handler.isPanelOpen()) handler.openPanel();
-        return true;
-    }
-
-    private static TextWidget<?> line(IKey label, int x, int y, int width) {
+    private static TextWidget<?> centeredLine(IKey label, int x, int y, int width) {
         return label.asWidget()
             .pos(x, y)
             .size(width, 12)
             .textAlign(Alignment.Center)
-            .color(0xFFFFFFFF)
+            .color(COLOR_TEXT_READY)
             .shadow(true);
     }
 
-    private static TextWidget<?> pointBalance(IntSyncValue points, int x, int y, int width) {
-        return line(
-            IKey.dynamic(
-                () -> StatCollector.translateToLocalFormatted(
-                    // #tr gtnr.gui.arcane_star_chart.milestones.points
-                    // # Available points: %s
-                    // # zh_CN 可用点数：%s
-                    "gtnr.gui.arcane_star_chart.milestones.points",
-                    points.getIntValue())),
-            x,
-            y,
-            width);
+    private static IDrawable insetBox(int fillColor, int borderColor) {
+        return new DrawableStack(
+            new Rectangle().solid()
+                .color(fillColor),
+            new Rectangle().hollow(1)
+                .color(borderColor));
+    }
+
+    private static IDrawable cardBox(boolean selected) {
+        int border = selected ? COLOR_BORDER_SELECTED : COLOR_BORDER_IDLE;
+        float thickness = selected ? 1.5f : 1f;
+        return new DrawableStack(
+            new Rectangle().solid()
+                .color(COLOR_BG_CARD),
+            new Rectangle().hollow(thickness)
+                .color(border));
+    }
+
+    private static IDrawable accentBar(NodeSelection selection) {
+        int color = switch (selection.kind()) {
+            case START -> 0xFF55A8FF;
+            case DIMENSION -> 0xFFB86BFF;
+            case UPGRADE -> accentColor(
+                UPGRADE_BRANCHES.stream()
+                    .filter(branch -> branch.upgrade() == selection.upgrade())
+                    .findFirst()
+                    .orElseThrow()
+                    .color());
+            case ABILITY -> accentColor(
+                ABILITY_NODES.stream()
+                    .filter(node -> node.ability() == selection.ability())
+                    .findFirst()
+                    .orElseThrow()
+                    .color());
+        };
+        return new Rectangle().solid()
+            .color(color);
+    }
+
+    private static int accentColor(UpgradeColor color) {
+        return switch (color) {
+            case BLUE -> 0xFF55A8FF;
+            case PURPLE -> 0xFFB86BFF;
+            case ORANGE -> 0xFFFFA84C;
+            case GREEN -> 0xFF55E6A5;
+            case RED -> 0xFFFF6B7A;
+        };
+    }
+
+    private static String milestoneCardStatus(ChartState state, MilestoneEntry entry) {
+        if (entry == MilestoneEntry.FORMATION) {
+            // #tr gtnr.gui.arcane_star_chart.inspector.formed
+            // # Formed
+            // # zh_CN 已成型
+            // #tr gtnr.gui.arcane_star_chart.inspector.unformed
+            // # Unformed
+            // # zh_CN 未成型
+            return StatCollector.translateToLocal(
+                state.formed() ? "gtnr.gui.arcane_star_chart.inspector.formed"
+                    : "gtnr.gui.arcane_star_chart.inspector.unformed");
+        }
+        Milestone milestone = entry.milestone();
+        return rankText(state.milestoneLevel(milestone), milestone.maxLevel());
+    }
+
+    private static String milestoneSummaryText(ChartState state, MilestoneEntry entry) {
+        if (entry == MilestoneEntry.FORMATION) {
+            return formationStatus(state.formed());
+        }
+        return milestoneSummary(entry.milestone(), state.progress(entry.milestone()), true);
+    }
+
+    private static String milestoneFullSummary(ChartState state, MilestoneEntry entry) {
+        if (entry == MilestoneEntry.FORMATION) return "";
+        return milestoneSummary(entry.milestone(), state.progress(entry.milestone()), false);
+    }
+
+    private static double milestoneFraction(ChartState state, MilestoneEntry entry) {
+        if (entry == MilestoneEntry.FORMATION) {
+            return state.formed() ? 1.0 : 0.0;
+        }
+        Milestone milestone = entry.milestone();
+        BigInteger amount = state.progress(milestone);
+        int level = milestone.level(amount);
+        if (level == milestone.maxLevel()) return 1.0;
+        return amount.doubleValue() / milestone.nextThreshold(level)
+            .doubleValue();
+    }
+
+    private static String milestoneEarnedText(ChartState state, MilestoneEntry entry) {
+        int earned;
+        if (entry == MilestoneEntry.FORMATION) {
+            earned = state.formed() ? ArcaneStarChartMilestones.FORMATION_POINTS : 0;
+        } else {
+            int level = state.milestoneLevel(entry.milestone());
+            earned = level * (level + 1) / 2;
+        }
+        // #tr gtnr.gui.arcane_star_chart.milestones.earned
+        // # Points earned: %s
+        // # zh_CN 已获得点数：%s
+        return StatCollector.translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.earned", earned);
+    }
+
+    private static String milestoneFooterText(ChartState state, MilestoneEntry entry) {
+        if (entry == MilestoneEntry.FORMATION) {
+            // #tr gtnr.gui.arcane_star_chart.milestones.start_requirement
+            // # Activate the chart in the upgrade tree first.
+            // # zh_CN 先在升级树中启用星图。
+            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_requirement");
+        }
+        Milestone milestone = entry.milestone();
+        int level = state.milestoneLevel(milestone);
+        if (level == milestone.maxLevel()) {
+            // #tr gtnr.gui.arcane_star_chart.milestones.maxed
+            // # Max rank
+            // # zh_CN 已满级
+            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.maxed");
+        }
+        // #tr gtnr.gui.arcane_star_chart.milestones.next_award
+        // # Next rank: +%s points
+        // # zh_CN 下一档奖励：%s 点
+        return StatCollector.translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.next_award", level + 1);
+    }
+
+    private static String milestoneSummary(Milestone milestone, BigInteger amount, boolean compact) {
+        String value = number(amount, compact);
+        int level = milestone.level(amount);
+        if (level < milestone.maxLevel()) value += " / " + number(milestone.nextThreshold(level), compact);
+        return milestone == Milestone.ENERGY ? value + " EU" : value;
+    }
+
+    private static String nodeCategoryText(ChartState state, NodeSelection selection) {
+        return switch (selection.kind()) {
+            // #tr gtnr.gui.arcane_star_chart.inspector.category.start
+            // # Activation
+            // # zh_CN 星图启用
+            case START -> StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.inspector.category.start");
+            case UPGRADE -> rankText(
+                selection.param(),
+                selection.upgrade()
+                    .maxRank());
+            // #tr gtnr.gui.arcane_star_chart.inspector.category.ability
+            // # Star Chart Ability
+            // # zh_CN 星图特性
+            case ABILITY -> StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.inspector.category.ability");
+            // #tr gtnr.gui.arcane_star_chart.inspector.category.dimension
+            // # Dimension Tier
+            // # zh_CN 维度档位
+            case DIMENSION -> StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.inspector.category.dimension")
+                + " · T"
+                + selection.param()
+                + (state.isDimensionUnlocked(selection.param())
+                    ? " (" + StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.unlocked") + ")"
+                    : "");
+        };
+    }
+
+    private static String nodeTitleText(NodeSelection selection) {
+        return switch (selection.kind()) {
+            case START -> StatCollector.translateToLocal(startTitle());
+            case UPGRADE -> StatCollector.translateToLocal(upgradeLabel(selection.upgrade()));
+            case ABILITY -> StatCollector.translateToLocal(abilityLabel(selection.ability()));
+            // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.detail
+            // # Tier T%s recipes
+            // # zh_CN T%s 维度配方
+            case DIMENSION -> StatCollector
+                .translateToLocalFormatted("gtnr.gui.arcane_star_chart.recipe_dimensions.detail", selection.param());
+        };
+    }
+
+    private static String nodeDescriptionText(ChartState state, NodeSelection selection) {
+        return switch (selection.kind()) {
+            // #tr gtnr.gui.arcane_star_chart.milestones.start_description
+            // # Opens T0 recipes and upgrades.
+            // # zh_CN 开放 T0 配方、线程和并行。
+            case START -> StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_description");
+            case UPGRADE -> upgradeValue(selection.upgrade(), selection.param() - 1) + " → "
+                + upgradeValue(selection.upgrade(), selection.param());
+            case ABILITY -> abilityEffectText(selection.ability());
+            case DIMENSION -> {
+                int tier = selection.param();
+                if (tier == 0) {
+                    // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.base
+                    // # Activating the chart opens T0
+                    // # zh_CN 启用星图后开放 T0
+                    yield StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.recipe_dimensions.base");
+                }
+                // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.simulations
+                // # Completed simulations %s / %s
+                // # zh_CN 完成模拟 %s / %s
+                yield StatCollector.translateToLocalFormatted(
+                    "gtnr.gui.arcane_star_chart.recipe_dimensions.simulations",
+                    number(state.progress(Milestone.PARALLELS), true),
+                    ArcaneStarChartMilestones.minimumSimulationsForDimensionTier(tier));
+            }
+        };
+    }
+
+    private static double dimensionProgressFraction(ChartState state, NodeSelection selection) {
+        if (selection.kind() != NodeKind.DIMENSION || selection.param() <= 0) return 0.0;
+        long required = ArcaneStarChartMilestones.minimumSimulationsForDimensionTier(selection.param());
+        if (required <= 0) return 1.0;
+        return Math.min(
+            1.0,
+            state.progress(Milestone.PARALLELS)
+                .doubleValue() / required);
+    }
+
+    private static String nodeRequirementText(ChartState state, NodeSelection selection) {
+        return switch (selection.kind()) {
+            case ABILITY -> abilityPrerequisiteText(selection.ability());
+            case DIMENSION -> selection.param() <= 0 ? ""
+                // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.previous
+                // # Prerequisite T%s
+                // # zh_CN 前置等级 T%s
+                : StatCollector.translateToLocalFormatted(
+                    "gtnr.gui.arcane_star_chart.recipe_dimensions.previous",
+                    selection.param() - 1);
+            case UPGRADE -> {
+                Upgrade upgrade = selection.upgrade();
+                if (upgrade != Upgrade.THREADS && upgrade != Upgrade.PARALLEL && !state.foundationReady()) {
+                    yield StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_hint");
+                }
+                yield "";
+            }
+            case START -> state.formed() ? ""
+                : StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_unformed");
+        };
+    }
+
+    private static boolean isRequirementMet(ChartState state, NodeSelection selection) {
+        return switch (selection.kind()) {
+            case START -> state.formed();
+            case UPGRADE -> {
+                Upgrade upgrade = selection.upgrade();
+                yield (upgrade == Upgrade.THREADS || upgrade == Upgrade.PARALLEL || state.foundationReady())
+                    && state.rank(upgrade) + 1 >= selection.param();
+            }
+            case ABILITY -> {
+                Ability ability = selection.ability();
+                yield ability.prerequisiteAbility() != null ? state.hasAbility(ability.prerequisiteAbility())
+                    : state.rank(ability.prerequisiteUpgrade()) >= ability.prerequisiteRank();
+            }
+            case DIMENSION -> selection.param() == 0 ? state.treeActivated()
+                : state.treeActivated() && state.recipeDimensionTier() >= selection.param() - 1
+                    && state.completedParallels()
+                        >= ArcaneStarChartMilestones.minimumSimulationsForDimensionTier(selection.param());
+        };
+    }
+
+    private static String nodeCostText(NodeSelection selection) {
+        return switch (selection.kind()) {
+            case START, DIMENSION -> StatCollector
+                // #tr gtnr.gui.arcane_star_chart.inspector.free
+                // # Cost: Free
+                // # zh_CN 消耗：免费
+                .translateToLocal("gtnr.gui.arcane_star_chart.inspector.free");
+            case UPGRADE -> StatCollector.translateToLocalFormatted(
+                // #tr gtnr.gui.arcane_star_chart.inspector.cost
+                // # Cost: %s points
+                // # zh_CN 消耗：%s 点
+                "gtnr.gui.arcane_star_chart.inspector.cost",
+                selection.upgrade()
+                    .cost(selection.param() - 1));
+            case ABILITY -> StatCollector.translateToLocalFormatted(
+                "gtnr.gui.arcane_star_chart.inspector.cost",
+                selection.ability()
+                    .cost());
+        };
+    }
+
+    private static String actionButtonLabel(ChartState state, NodeSelection selection) {
+        return switch (selection.kind()) {
+            case START -> startButtonLabel(state.treeActivated(), state.owner(), state.canActivate());
+            case UPGRADE -> purchaseLabel(
+                selection.upgrade(),
+                selection.param(),
+                state.rank(selection.upgrade()),
+                state.points(),
+                state.owner(),
+                state.treeActivated(),
+                state.canPurchaseUpgrade(selection.upgrade(), selection.param()));
+            case ABILITY -> abilityPurchaseLabel(
+                selection.ability(),
+                state.hasAbility(selection.ability()),
+                state.points(),
+                state.owner(),
+                state.canPurchaseAbility(selection.ability()));
+            case DIMENSION -> recipeDimensionUnlockLabel(
+                selection.param(),
+                state.recipeDimensionTier(),
+                state.treeActivated(),
+                state.owner(),
+                state.canUnlockDimension(selection.param()));
+        };
+    }
+
+    private static String pointsText(int points) {
+        // #tr gtnr.gui.arcane_star_chart.milestones.points
+        // # Available points: %s
+        // # zh_CN 可用点数：%s
+        return StatCollector.translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.points", points);
     }
 
     private static String milestoneTitle() {
@@ -979,10 +1196,10 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
     }
 
     private static String upgradesTitle() {
-        // #tr gtnr.gui.arcane_star_chart.milestones.upgrades
-        // # Upgrade tree
-        // # zh_CN 升级树
-        return "gtnr.gui.arcane_star_chart.milestones.upgrades";
+        // #tr gtnr.gui.arcane_star_chart.tabs.upgrades
+        // # Upgrades & Tiers
+        // # zh_CN 升级与维度
+        return "gtnr.gui.arcane_star_chart.tabs.upgrades";
     }
 
     private static String formationTitle() {
@@ -990,6 +1207,20 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
         // # First formation
         // # zh_CN 首次成型
         return "gtnr.gui.arcane_star_chart.milestones.formation";
+    }
+
+    private static String recipeDimensionsTitle() {
+        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.title
+        // # Recipe dimensions
+        // # zh_CN 配方维度
+        return "gtnr.gui.arcane_star_chart.recipe_dimensions.title";
+    }
+
+    private static String startTitle() {
+        // #tr gtnr.gui.arcane_star_chart.milestones.start
+        // # Start the chart
+        // # zh_CN 启用星图
+        return "gtnr.gui.arcane_star_chart.milestones.start";
     }
 
     private static String formationStatus(boolean formed) {
@@ -1170,23 +1401,6 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
             upgradeValue(upgrade, rank));
     }
 
-    private static String abilityPurchaseLabel(Ability ability, boolean unlocked, int points, boolean owner,
-        boolean available) {
-        if (unlocked) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.unlocked");
-        if (!owner) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.owner_only");
-        if (points < ability.cost()) {
-            return StatCollector
-                .translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.need_points", ability.cost());
-        }
-        if (!available) {
-            // #tr gtnr.gui.arcane_star_chart.milestones.ability_locked
-            // # Unlock the prerequisite first
-            // # zh_CN 请先解锁前置节点
-            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.ability_locked");
-        }
-        return StatCollector.translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.buy", ability.cost());
-    }
-
     private static String upgradeValue(Upgrade upgrade, int rank) {
         int value = upgrade.value(rank);
         return switch (upgrade) {
@@ -1194,13 +1408,6 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
             case EFFICIENCY -> value + "%";
             default -> Integer.toString(value);
         };
-    }
-
-    private static String startTitle() {
-        // #tr gtnr.gui.arcane_star_chart.milestones.start
-        // # Start the chart
-        // # zh_CN 启用星图
-        return "gtnr.gui.arcane_star_chart.milestones.start";
     }
 
     private static String startButtonLabel(boolean active, boolean owner, boolean available) {
@@ -1268,8 +1475,44 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
         return StatCollector.translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.buy", cost);
     }
 
-    private static String nodeKey(Upgrade upgrade, int rank) {
-        return enumKey(upgrade) + "_" + rank;
+    private static String abilityPurchaseLabel(Ability ability, boolean unlocked, int points, boolean owner,
+        boolean available) {
+        if (unlocked) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.unlocked");
+        if (!owner) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.owner_only");
+        if (points < ability.cost()) {
+            return StatCollector
+                .translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.need_points", ability.cost());
+        }
+        if (!available) {
+            // #tr gtnr.gui.arcane_star_chart.milestones.ability_locked
+            // # Unlock the prerequisite first
+            // # zh_CN 请先解锁前置节点
+            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.ability_locked");
+        }
+        return StatCollector.translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.buy", ability.cost());
+    }
+
+    private static String recipeDimensionUnlockLabel(int tier, int currentTier, boolean active, boolean owner,
+        boolean available) {
+        if (!active) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.start_locked");
+        if (currentTier >= tier) {
+            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.unlocked");
+        }
+        if (!owner) return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.owner_only");
+        if (tier > currentTier + 1) {
+            return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.previous_rank");
+        }
+        if (!available) {
+            // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.insufficient_simulations
+            // # More simulations required
+            // # zh_CN 需要完成更多模拟
+            return StatCollector
+                .translateToLocal("gtnr.gui.arcane_star_chart.recipe_dimensions.insufficient_simulations");
+        }
+        // #tr gtnr.gui.arcane_star_chart.recipe_dimensions.unlock
+        // # Unlock for free
+        // # zh_CN 免费解锁
+        return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.recipe_dimensions.unlock");
     }
 
     private static String enumKey(Enum<?> value) {
@@ -1283,7 +1526,63 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
         return digits.charAt(0) + "." + digits.substring(1, 3) + "e" + (digits.length() - 1);
     }
 
-    private record MilestoneCard(Milestone milestone, Milestones art, int x, int y) {}
+    private enum MilestoneEntry {
+
+        PROGRESS_ENERGY(Milestone.ENERGY, Milestones.CHARGE),
+        PROGRESS_PARALLELS(Milestone.PARALLELS, Milestones.CONVERSION),
+        FORMATION(null, Milestones.CATALYST),
+        PROGRESS_DIMENSIONS(Milestone.DIMENSIONS, Milestones.COMPOSITION);
+
+        private final Milestone milestone;
+        private final Milestones art;
+
+        MilestoneEntry(Milestone milestone, Milestones art) {
+            this.milestone = milestone;
+            this.art = art;
+        }
+
+        private Milestone milestone() {
+            return milestone;
+        }
+
+        private Milestones art() {
+            return art;
+        }
+
+        private String key() {
+            return milestone == null ? "formation" : enumKey(milestone);
+        }
+
+        private String titleKey() {
+            return milestone == null ? formationTitle() : milestoneLabel(milestone);
+        }
+    }
+
+    private enum NodeKind {
+        START,
+        UPGRADE,
+        ABILITY,
+        DIMENSION
+    }
+
+    private record NodeSelection(NodeKind kind, Upgrade upgrade, Ability ability, int param) {
+
+        private static NodeSelection start() {
+            return new NodeSelection(NodeKind.START, null, null, 0);
+        }
+
+        private static NodeSelection upgrade(Upgrade upgrade, int rank) {
+            return new NodeSelection(NodeKind.UPGRADE, upgrade, null, rank);
+        }
+
+        private static NodeSelection ability(Ability ability) {
+            return new NodeSelection(NodeKind.ABILITY, null, ability, 0);
+        }
+
+        private static NodeSelection dimension(int tier) {
+            return new NodeSelection(NodeKind.DIMENSION, null, null, tier);
+        }
+    }
 
     private record TreeNodeBounds(int x, int y, int width) {
 
@@ -1319,69 +1618,232 @@ public final class ArcaneStarChartGui extends GTNRMultiBlockBaseGui<ArcaneStarCh
         }
     }
 
-    private record AbilityNode(Ability ability, UpgradeColor color, int x, int y) {
+    private record AbilityNode(Ability ability, UpgradeColor color, int x, int y, int width) {
 
         private TreeNodeBounds bounds() {
-            return new TreeNodeBounds(x, y, ABILITY_WIDTH);
+            return new TreeNodeBounds(x, y, width);
         }
     }
 
-    private record ProgressView(Milestone milestone, GenericSyncValue<BigInteger, ?> amount) {
+    private static final class ChartActionSyncHandler extends SyncHandler<ChartActionSyncHandler> {
 
-        private int level() {
-            return milestone.level(amount.getValue());
+        private final ArcaneStarChartController controller;
+
+        private ChartActionSyncHandler(ArcaneStarChartController controller) {
+            this.controller = controller;
+            allowC2S();
         }
 
-        private String rankText() {
-            return ArcaneStarChartGui.rankText(level(), milestone.maxLevel());
+        private void send(NodeSelection selection) {
+            syncToServer(0, buffer -> {
+                buffer.writeByte(
+                    selection.kind()
+                        .ordinal());
+                switch (selection.kind()) {
+                    case UPGRADE -> {
+                        buffer.writeByte(
+                            selection.upgrade()
+                                .ordinal());
+                        buffer.writeByte(selection.param());
+                    }
+                    case ABILITY -> buffer.writeByte(
+                        selection.ability()
+                            .ordinal());
+                    case DIMENSION -> buffer.writeByte(selection.param());
+                    case START -> {}
+                }
+            });
         }
 
-        private String compactSummary() {
-            return summary(true);
-        }
+        @Override
+        public void readOnClient(int id, PacketBuffer buf) {}
 
-        private String fullSummary() {
-            return summary(false);
-        }
-
-        private String summary(boolean compact) {
-            String value = number(amount.getValue(), compact);
-            int level = level();
-            if (level < milestone.maxLevel()) value += " / " + number(milestone.nextThreshold(level), compact);
-            return milestone == Milestone.ENERGY ? value + " EU" : value;
-        }
-
-        private double fraction() {
-            int level = level();
-            if (level == milestone.maxLevel()) return 1.0;
-            return amount.getValue()
-                .doubleValue()
-                / milestone.nextThreshold(level)
-                    .doubleValue();
-        }
-
-        private String earnedText() {
-            int level = level();
-            // #tr gtnr.gui.arcane_star_chart.milestones.earned
-            // # Points earned: %s
-            // # zh_CN 已获得点数：%s
-            return StatCollector
-                .translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.earned", level * (level + 1) / 2);
-        }
-
-        private String nextAwardText() {
-            int level = level();
-            if (level == milestone.maxLevel()) {
-                // #tr gtnr.gui.arcane_star_chart.milestones.maxed
-                // # Max rank
-                // # zh_CN 已满级
-                return StatCollector.translateToLocal("gtnr.gui.arcane_star_chart.milestones.maxed");
+        @Override
+        public void readOnServer(int id, PacketBuffer buf) throws IOException {
+            if (id != 0) return;
+            EntityPlayer player = getSyncManager().getPlayer();
+            if (player == null) return;
+            int kindOrdinal = buf.readUnsignedByte();
+            NodeKind[] kinds = NodeKind.values();
+            if (kindOrdinal >= kinds.length) return;
+            switch (kinds[kindOrdinal]) {
+                case START -> controller.activateMilestoneTree(player);
+                case UPGRADE -> {
+                    int upgradeOrdinal = buf.readUnsignedByte();
+                    int rank = buf.readUnsignedByte();
+                    Upgrade[] upgrades = Upgrade.values();
+                    if (upgradeOrdinal < upgrades.length) {
+                        controller.purchaseMilestoneUpgrade(player, upgrades[upgradeOrdinal], rank);
+                    }
+                }
+                case ABILITY -> {
+                    int abilityOrdinal = buf.readUnsignedByte();
+                    Ability[] abilities = Ability.values();
+                    if (abilityOrdinal < abilities.length) {
+                        controller.purchaseMilestoneAbility(player, abilities[abilityOrdinal]);
+                    }
+                }
+                case DIMENSION -> controller.unlockRecipeDimensionTier(player, buf.readUnsignedByte());
             }
-            // #tr gtnr.gui.arcane_star_chart.milestones.next_award
-            // # Next rank: +%s points
-            // # zh_CN 下一档奖励：%s 点
-            return StatCollector
-                .translateToLocalFormatted("gtnr.gui.arcane_star_chart.milestones.next_award", level + 1);
+        }
+    }
+
+    private static final class ChartState {
+
+        private final IntSyncValue points;
+        private final BooleanSyncValue owner;
+        private final BooleanSyncValue formed;
+        private final BooleanSyncValue treeActivated;
+        private final IntSyncValue recipeDimensionTier;
+        private final EnumMap<Milestone, GenericSyncValue<BigInteger, ?>> progress = new EnumMap<>(Milestone.class);
+        private final EnumMap<Upgrade, IntSyncValue> ranks = new EnumMap<>(Upgrade.class);
+        private final EnumMap<Ability, BooleanSyncValue> abilities = new EnumMap<>(Ability.class);
+        private final ChartActionSyncHandler action;
+
+        private ChartState(IntSyncValue points, BooleanSyncValue owner, BooleanSyncValue formed,
+            BooleanSyncValue treeActivated, IntSyncValue recipeDimensionTier, ChartActionSyncHandler action) {
+            this.points = points;
+            this.owner = owner;
+            this.formed = formed;
+            this.treeActivated = treeActivated;
+            this.recipeDimensionTier = recipeDimensionTier;
+            this.action = action;
+        }
+
+        private static ChartState register(PanelSyncManager sync, ArcaneStarChartController controller,
+            Supplier<java.util.UUID> ownerUuidSupplier) {
+            var points = new IntSyncValue(controller::getMilestonePoints);
+            var owner = new BooleanSyncValue(() -> {
+                if (sync.isClient() || !sync.isInitialised()) return false;
+                EntityPlayer player = sync.getPlayer();
+                return player != null && player.getUniqueID()
+                    .equals(ownerUuidSupplier.get());
+            });
+            var formed = new BooleanSyncValue(controller::hasMilestoneFormationReward);
+            var treeActivated = new BooleanSyncValue(controller::isMilestoneTreeActivated);
+            var recipeDimensionTier = new IntSyncValue(controller::getRecipeDimensionTier);
+            var action = new ChartActionSyncHandler(controller);
+
+            sync.syncValue("points", points);
+            sync.syncValue("owner", owner);
+            sync.syncValue("formation", formed);
+            sync.syncValue("treeActivated", treeActivated);
+            sync.syncValue("recipeDimensionTier", recipeDimensionTier);
+            sync.syncValue("arcaneAction", action);
+
+            ChartState state = new ChartState(points, owner, formed, treeActivated, recipeDimensionTier, action);
+            for (Milestone milestone : Milestone.values()) {
+                var value = GenericSyncValue.builder(BigInteger.class)
+                    .getter(() -> controller.getMilestoneProgress(milestone))
+                    .copyImmutable()
+                    .equals(BigInteger::equals)
+                    .serializer((buffer, amount) -> buffer.writeStringToBuffer(amount.toString()))
+                    .deserializer(buffer -> new BigInteger(buffer.readStringFromBuffer(32767)))
+                    .build();
+                value.setValue(BigInteger.ZERO, false, false);
+                sync.syncValue("progress_" + enumKey(milestone), value);
+                state.progress.put(milestone, value);
+            }
+            for (Upgrade upgrade : Upgrade.values()) {
+                var rank = new IntSyncValue(() -> controller.getMilestoneUpgradeRank(upgrade));
+                sync.syncValue("rank_" + enumKey(upgrade), rank);
+                state.ranks.put(upgrade, rank);
+            }
+            for (Ability ability : Ability.values()) {
+                var unlocked = new BooleanSyncValue(() -> controller.hasMilestoneAbility(ability));
+                sync.syncValue("ability_" + enumKey(ability), unlocked);
+                state.abilities.put(ability, unlocked);
+            }
+            return state;
+        }
+
+        private int points() {
+            return points.getIntValue();
+        }
+
+        private boolean owner() {
+            return owner.getBoolValue();
+        }
+
+        private boolean formed() {
+            return formed.getBoolValue();
+        }
+
+        private boolean treeActivated() {
+            return treeActivated.getBoolValue();
+        }
+
+        private int recipeDimensionTier() {
+            return recipeDimensionTier.getIntValue();
+        }
+
+        private BigInteger progress(Milestone milestone) {
+            return progress.get(milestone)
+                .getValue();
+        }
+
+        private int milestoneLevel(Milestone milestone) {
+            return milestone.level(progress(milestone));
+        }
+
+        private long completedParallels() {
+            BigInteger value = progress(Milestone.PARALLELS);
+            return value.bitLength() < Long.SIZE ? value.longValue() : Long.MAX_VALUE;
+        }
+
+        private int rank(Upgrade upgrade) {
+            return ranks.get(upgrade)
+                .getIntValue();
+        }
+
+        private boolean hasAbility(Ability ability) {
+            return abilities.get(ability)
+                .getBoolValue();
+        }
+
+        private boolean foundationReady() {
+            return rank(Upgrade.THREADS) > 0 && rank(Upgrade.PARALLEL) > 0;
+        }
+
+        private boolean canActivate() {
+            return formed() && !treeActivated();
+        }
+
+        private boolean canPurchaseUpgrade(Upgrade upgrade, int target) {
+            int current = rank(upgrade);
+            if (!treeActivated() || target != current + 1 || target > upgrade.maxRank()) return false;
+            if (points() < upgrade.cost(current)) return false;
+            return foundationReady() || current == 0 && (upgrade == Upgrade.THREADS || upgrade == Upgrade.PARALLEL);
+        }
+
+        private boolean canPurchaseAbility(Ability ability) {
+            if (!treeActivated() || hasAbility(ability) || points() < ability.cost()) return false;
+            return ability.prerequisiteAbility() != null ? hasAbility(ability.prerequisiteAbility())
+                : rank(ability.prerequisiteUpgrade()) >= ability.prerequisiteRank();
+        }
+
+        private boolean isDimensionUnlocked(int tier) {
+            return treeActivated() && recipeDimensionTier() >= tier;
+        }
+
+        private boolean canUnlockDimension(int tier) {
+            return treeActivated() && tier == recipeDimensionTier() + 1
+                && tier <= ArcaneStarChartMilestones.MAX_RECIPE_DIMENSION_TIER
+                && completedParallels() >= ArcaneStarChartMilestones.minimumSimulationsForDimensionTier(tier);
+        }
+
+        private boolean canExecute(NodeSelection selection) {
+            if (!owner()) return false;
+            return switch (selection.kind()) {
+                case START -> canActivate();
+                case UPGRADE -> canPurchaseUpgrade(selection.upgrade(), selection.param());
+                case ABILITY -> canPurchaseAbility(selection.ability());
+                case DIMENSION -> canUnlockDimension(selection.param());
+            };
+        }
+
+        private void sendAction(NodeSelection selection) {
+            action.send(selection);
         }
     }
 }
