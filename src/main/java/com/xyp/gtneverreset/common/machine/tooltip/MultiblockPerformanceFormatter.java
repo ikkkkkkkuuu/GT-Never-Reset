@@ -31,7 +31,7 @@ final class MultiblockPerformanceFormatter {
     private static final String WITH_BONUS_KEY = "gtnr.structure.tooltip.stat_with_bonus";
     // #tr gtnr.structure.tooltip.per_tier
     // # %2$s per %1$s
-    // # zh_CN 每%1$s%2$s
+    // # zh_CN 每升一级%1$s，%2$s
     private static final String BONUS_KEY = "gtnr.structure.tooltip.per_tier";
     // #tr gtnr.structure.tooltip.change.increase
     // # increases by %s
@@ -43,7 +43,7 @@ final class MultiblockPerformanceFormatter {
     private static final String DECREASE_KEY = "gtnr.structure.tooltip.change.decrease";
     // #tr gtnr.structure.tooltip.per_tier.duration
     // # recipe time %2$s per %1$s
-    // # zh_CN 每%1$s%2$s配方时间
+    // # zh_CN 每升一级%1$s，配方时间%2$s
     private static final String DURATION_BONUS_KEY = "gtnr.structure.tooltip.per_tier.duration";
     // #tr gtnr.structure.tooltip.change.compound
     // # %s (compounding)
@@ -51,7 +51,7 @@ final class MultiblockPerformanceFormatter {
     private static final String COMPOUND_KEY = "gtnr.structure.tooltip.change.compound";
     // #tr gtnr.structure.tooltip.switch_bonus
     // # %2$s at %1$s
-    // # zh_CN %s%s
+    // # zh_CN 启用%1$s时%2$s
     private static final String SWITCH_BONUS_KEY = "gtnr.structure.tooltip.switch_bonus";
     // #tr gtnr.structure.tooltip.join.list
     // # %s, %s
@@ -63,7 +63,7 @@ final class MultiblockPerformanceFormatter {
     private static final String LAST_JOIN_KEY = "gtnr.structure.tooltip.join.last";
     // #tr gtnr.structure.tooltip.part.tier
     // # %s §fTier§7
-    // # zh_CN %s§f等级§7
+    // # zh_CN %s§7
     private static final String PART_TIER_KEY = "gtnr.structure.tooltip.part.tier";
 
     static String statLine(String line, PerformanceSummary summary, BonusStat... stats) {
@@ -107,8 +107,13 @@ final class MultiblockPerformanceFormatter {
     }
 
     private static String bonusText(TierBonus bonus, List<TieredPart> parts, String casingName) {
+        if (!bonus.perTier()) {
+            String part = parts.size() == 1 && parts.get(0) == TieredPart.HIGH_PRESSURE
+                ? partName(TieredPart.HIGH_PRESSURE, casingName)
+                : partTierText(parts, casingName);
+            return StatCollector.translateToLocalFormatted(SWITCH_BONUS_KEY, part, changeText(bonus));
+        }
         String part = partTierText(parts, casingName);
-        if (!bonus.perTier()) return StatCollector.translateToLocalFormatted(SWITCH_BONUS_KEY, part, changeText(bonus));
         String key = bonus.stat() == BonusStat.DURATION ? DURATION_BONUS_KEY : BONUS_KEY;
         String text = StatCollector.translateToLocalFormatted(key, part, changeText(bonus));
         return bonus.multiplicative() ? StatCollector.translateToLocalFormatted(COMPOUND_KEY, text) : text;
@@ -194,8 +199,8 @@ final class MultiblockPerformanceFormatter {
         if (!heat.usesRecipeHeat()) {
             if (heat.discount()) {
                 // #tr gtnr.tooltip.performance.heat.fixed_discount
-                // # Fixed recipe heat: each %sK heat-discount step multiplies energy usage by %s
-                // # zh_CN 使用固定配方温度：温度折扣步长为%sK，每级耗电系数乘以%s
+                // # Fixed recipe heat: every %sK above base heat multiplies energy usage by %s
+                // # zh_CN 配方温度固定；炉温每高出 %sK，耗电乘以 %s
                 lines.add(
                     StatCollector.translateToLocalFormatted(
                         "gtnr.tooltip.performance.heat.fixed_discount",
@@ -230,7 +235,7 @@ final class MultiblockPerformanceFormatter {
         if (skips == MultiblockTooltipSource.UNLIMITED_TIER_SKIPS) {
             // #tr gtnr.tooltip.performance.tier_skip.unlimited
             // # Recipe voltage tiers are unrestricted
-            // # zh_CN 不限制配方电压越级
+            // # zh_CN 可运行任意电压等级的配方
             lines.add(StatCollector.translateToLocal("gtnr.tooltip.performance.tier_skip.unlimited"));
         } else if (skips == MultiblockTooltipSource.NO_TIER_SKIP) {
             // #tr gtnr.tooltip.performance.tier_skip.none

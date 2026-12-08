@@ -1,25 +1,24 @@
-This machine works like Conway's Game of Life
-Plant real {white:Dandelifeon} flowers on the dirt or grass floor to lay out your starting cells
-Use the mode button to cycle through {white:Input}, {white:Run}, and {white:Output}
-In {white:Input}, press the power switch to record the pattern and send the original flowers to the output bus
-Supply Botania {white:Cellular Blocks} to the input bus and switch on {white:Run}. Each round takes one block per recorded position
-Other blocks can prevent cells from being born. Breaking or moving a live cell kills it without drops
+Operates according to Conway's Game of Life
+Plant regular {white:Dandelifeons} (not floating flowers) on the dirt or grass board to lay out the starting pattern
+Use the mode button to cycle between {white:Input}, {white:Run}, and {white:Output}
+Start the machine in {white:Input} mode to record the pattern; planted Dandelifeons are returned to the output bus
+Supply Botania {white:Cellular Blocks} to the input bus and start in {white:Run} mode (consumes 1 block per recorded cell each round)
+Other blocks on the board block new cells from spawning; breaking or moving a live cell kills it with no drop
 
-The board advances every {white:{var:stepTicks} ticks}. A live cell survives with two or three live neighbors and ages by one
-An empty cell with exactly three live neighbors is born at the highest of their previous ages. Seed cells start at age zero
-Seed cells in the eight spaces around the controller die at the start of the first generation. Removing them does not trigger settlement
-After each generation, a live cell in any of those eight spaces ends the round and triggers settlement
-Entering settlement clears all cells from the board
+Advances one generation every {white:{var:stepTicks} ticks}: a live cell survives with 2 or 3 live neighbors and ages by 1
+An empty cell spawns with exactly 3 live neighbors, inheriting their highest previous age; seed cells start at age 0
+{yellow:Note: keep the 8 tiles around the controller clear} — cells placed there are cleared on startup without paying out
+When any live cell reaches the 8 tiles around the controller, the round settles and clears the board
 {gold:{hr}}
-Build the perimeter with GT Machine Casings of a single voltage tier
-{green:Settlement age sum}{color_formula: = Σ min(age of each adjacent live cell, {var:maxAge})}
-{green:Total {EU}}{color_formula: = settlement age sum² × {var:euMultiplier} × casing tier's nominal voltage}
-{green:Evolution time (ticks)}{color_formula: = generation at settlement × {var:stepTicks}}
-{green:Rated {EU}/t}{color_formula: = floor(total {EU} / evolution time)}
-The total EU is credited to the owner's wireless energy account. Automatic play waits while that credit is pending
+Use GT machine casings of a single voltage tier for the outer perimeter
+{green:Settled age sum}{color_formula: = sum of live cell ages in the 8 tiles around the controller (capped at {var:maxAge} each)}
+{green:Total {EU}}{color_formula: = (settled age sum)² × {var:euMultiplier} × casing voltage}
+{green:Run time (ticks)}{color_formula: = settled generations × {var:stepTicks}}
+{green:Rated {EU}/t}{color_formula: = total {EU} / run time (rounded down)}
+Total EU is credited directly to the owner's wireless energy network; the next round starts once payout completes
 {gold:{hr}}
-The {white:Lineage} tab follows the current generation and shows the selected cell's age and parent route
+The {white:Lineage} tab tracks the current generation, showing each selected cell's age and ancestry
 
-Cellular Blocks are consumed when the round settles or all cells die. If all cells die, automatic rounds stop
-Switch off {white:Run} to pause the current round. Switching modes also pauses it
-In {white:Output}, press the power switch to clear the board and return only the Cellular Blocks taken for the unfinished round
+Both settlement and total extinction consume the round's Cellular Blocks; extinction stops auto-restart
+Turning off the machine or switching modes in {white:Run} mode pauses the current round
+Starting in {white:Output} mode clears the board and refunds the Cellular Blocks spent on the unfinished round

@@ -1,10 +1,10 @@
-Coils set the starting temperature. For each tier the combined hatch voltage exceeds {aqua:LV}, add {red:{var:voltageHeat} K}.
-Each finished batch permanently adds {red:{var:cycleHeat} K}. Use a scanner to check the current temperature.
-The furnace needs enough heat to start. Combined input power must cover the recipe's listed EU/t before discounts.
+Heating coils determine base temperature; each combined energy hatch voltage tier above {aqua:LV} adds {red:{var:voltageHeat} K}
+Each completed batch permanently raises furnace temperature by {red:{var:cycleHeat} K}; check current heat with a scanner
+Both required heat and the recipe's un-discounted EU/t must be met to start; heat energy discounts apply afterward
 {hr}
-For recipes that require at least {red:{var:discountHeat} K}, every extra {red:{var:discountHeat} K} {aqua:halves} the base EU/t.
-Before overclocking, each parallel uses at least {aqua:{var:minEUt} EU/t}.
-For every {red:{var:perfectOverclockHeat} K} above the recipe temperature, one regular overclock becomes {light_purple:perfect}.
+For recipes requiring at least {red:{var:discountHeat} K}, every extra {red:{var:discountHeat} K} {aqua:halves} base EU/t
+Before overclocking, each parallel consumes at least {aqua:{var:minEUt} EU/t}
+Every {red:{var:perfectOverclockHeat} K} above the recipe requirement upgrades one standard overclock to a {light_purple:perfect overclock}
 {hr}
-Cupronickel coils at {aqua:LV} start with a theoretical limit of {gold:{var:baseParallels}} parallels.
-The limit is {gold:{var:parallelsPerKelvin}} × temperature (K) × coil multiplier. Actual parallels depend on power, inputs, and output space.
+Cupronickel coils at {aqua:LV} start with a theoretical limit of {gold:{var:baseParallels}} parallels
+Theoretical limit = {gold:{var:parallelsPerKelvin}} × temperature (K) × coil multiplier; actual parallels depend on power, inputs, and output space

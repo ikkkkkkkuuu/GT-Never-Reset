@@ -385,7 +385,7 @@ public final class BloodMeteorHarvester extends MTEExtendedPowerMultiBlockBase<B
 
     @Override
     public String getTooltipPath() {
-        return "blood_meteor_harvester";
+        return "blood-meteor-harvester";
     }
 
     @Override

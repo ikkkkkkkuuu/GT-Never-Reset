@@ -1,8 +1,7 @@
-Supply the net ingredients listed in NEI for a single batch of finished products.
-Recycled materials offset consumption. Supply only the net materials consumed per batch.
-Each batch uses the highest native EU/t. Duration is calculated from the total native energy. Chanced outputs contribute their expected yields.
-Routes retain the native furnace heat requirements. The monazite line requires an unobstructed muffler on the second or third ring.
-The main ring uses robust tungstensteel machine casings and unlocks platinum-group and rocket fuel processing. The second ring uses LuV vacuum casings and unlocks rare-earth, indium and monazite processing. The third ring uses ZPM basic photolithographic framework casings and unlocks polybenzimidazole (PBI) processing.
-The fourth ring uses UV radiant naquadah alloy casings. Install a field restriction coil of the required tier in the base to refine naquadah fuel. With Et Futurum Requiem installed, this ring also unlocks netherite processing.
-The fifth ring uses radiant naquadah alloy casings for its body and a continuous outer rim of UHV reinforced photolithographic framework casings.
-Set the trigger stack size to select a ring count for hints and assisted construction.
+Supply the net ingredients listed in NEI to produce finished outputs in a single batch
+Recycled materials from the native lines are already offset; supply only the net consumption per batch
+Each batch runs at the highest native EU/t, with duration scaled from total native energy; chanced outputs yield their expected amounts
+Lines retain native heat requirements; the monazite lanthanide line requires an unobstructed muffler hatch on the second or third ring
+Structure tier 1 (main ring) unlocks platinum-group and rocket fuel lines; tier 2 unlocks rare-earth, indium, and monazite lines; tier 3 unlocks polybenzimidazole (PBI)
+Tier 4 refines naquadah fuel once a matching Field Restriction Coil is installed in the base, and also unlocks netherite processing when Et Futurum Requiem is installed
+Tier 5 completes the full upgraded structure
