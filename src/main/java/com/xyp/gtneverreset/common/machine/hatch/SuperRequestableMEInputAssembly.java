@@ -18,6 +18,7 @@ import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
 import appeng.me.helpers.AENetworkProxy;
+import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -98,15 +99,30 @@ public final class SuperRequestableMEInputAssembly extends SuperRequestableMEInp
 
     @Override
     public String[] getDescription() {
-        return new String[] {
-            // #tr gtnr.hatch.super_requestable_me_input_assembly.slots
-            // # Supplies 48 marked items and 48 marked fluids to multiblock machines over one ME channel
-            // # zh_CN 为多方块机器提供物品和流体，各 48 格标记，共用一个 ME 频道
-            StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.slots"),
-            // #tr gtnr.hatch.super_requestable_me_input_assembly.requests
-            // # Manual marks can request ME crafting when stock falls below their target
-            // # zh_CN 手动标记的物品或流体低于目标库存时，可请求 ME 合成补货
-            StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.requests") };
+        int tier = Math.max(0, Math.min(mTier, GTValues.VN.length - 1));
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.header
+        // # Hatch Tier: %s{\\RESET} | Supplies {\\AQUA}48 items + 48 fluids{\\RESET} from ME over 1 channel
+        // # zh_CN 仓室等级：%s{\\RESET} | 同时从 ME 提供 {\\AQUA}48 种物品 + 48 种流体{\\RESET}，共用 1 个 ME 频道
+        String header = StatCollector.translateToLocalFormatted(
+            "gtnr.hatch.super_requestable_me_input_assembly.header",
+            GTValues.TIER_COLORS[tier] + GTValues.VN[tier]);
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.requests
+        // # {\\GOLD}Auto-request{\\RESET} (manual): crafts items & fluids below target; supports batch orders
+        // # zh_CN {\\GOLD}自动请求补货{\\RESET}（手动模式）：物品与流体低于目标库存时向 ME 请求合成，支持固定批量下单
+        String requests = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.requests");
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.policy
+        // # Right-click marks for per-slot {\\GOLD}reserve & fixed amount{\\RESET}; no local item or fluid storage
+        // # zh_CN 右键标记可独立设置{\\GOLD}保留量与固定供给量{\\RESET}；本地不存物料，仅按配方消耗从 ME 扣除
+        String policy = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.policy");
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.autopull
+        // # Independent auto-pull with {\\AQUA}ore dict / fluid name regex{\\RESET}; toggling or pickup clears marks
+        // # zh_CN 物品与流体支持独立自动拉取及{\\AQUA}矿词/流体名正则过滤{\\RESET}；开关自动拉取或拆下将清除标记
+        String autopull = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.autopull");
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.tools
+        // # Wire cutters toggle ME sides; Data Stick copies both tabs; screwdriver toggles item auto-pull
+        // # zh_CN 剪线钳切换正面/全向 ME 连接；数据棒复制物品与流体配置；螺丝刀切换物品自动拉取
+        String tools = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.tools");
+        return new String[] { header, requests, policy, autopull, getCatalystDescription(), tools };
     }
 
     @Override

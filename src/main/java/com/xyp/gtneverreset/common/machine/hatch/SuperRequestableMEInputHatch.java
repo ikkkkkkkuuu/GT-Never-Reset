@@ -1,6 +1,5 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -133,19 +132,12 @@ public class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatch {
 
     @Override
     public String[] getDescription() {
-        String[] base = super.getDescription();
-        String[] description = Arrays.copyOf(base, base.length + 2);
-        // #tr gtnr.hatch.super_requestable_me_input_hatch.tooltip
-        // # In manual mode, set a stock target on a marked fluid to request missing fluid from ME crafting CPUs
-        // # zh_CN 手动标记模式下可为流体设置目标库存，缺少时向 ME 合成 CPU 自动请求
-        description[base.length] = StatCollector
-            .translateToLocal("gtnr.hatch.super_requestable_me_input_hatch.tooltip");
-        // #tr gtnr.hatch.super_requestable_me_input_hatch.fixed_request_amount
-        // # Set a fixed order amount for each request. Set it to 0 to order only the shortage.
-        // # zh_CN 可设置每次补货的固定下单量，填 0 时按库存缺口下单。
-        description[base.length + 1] = StatCollector
-            .translateToLocal("gtnr.hatch.super_requestable_me_input_hatch.fixed_request_amount");
-        return description;
+        // #tr gtnr.hatch.super_requestable_me_input_hatch.request
+        // # {\\GOLD}Auto-request{\\RESET} (manual): crafts fluids below target; fixed order > 0 = batch (0 = gap)
+        // # zh_CN {\\GOLD}自动请求补货{\\RESET}（手动模式）：低于目标库存时向 ME 请求合成；固定下单量填 0 按缺口补货，正数按批量下单
+        String request = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_hatch.request");
+        return new String[] { getHeaderDescription(), request, getPolicyDescription(), getAutoPullDescription(),
+            getCatalystDescription(), getToolsDescription() };
     }
 
     @Override

@@ -38,6 +38,7 @@ import appeng.api.storage.data.IAEItemStack;
 import appeng.me.GridAccessException;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
+import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.INonConsumedItemDisplay;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -614,39 +615,47 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
 
     @Override
     public String[] getDescription() {
-        return new String[] {
-            // #tr gtnr.super_storage_bus.slots
-            // # Supplies up to %s marked items from ME; requires power and one channel
-            // # zh_CN 从 ME 提供最多 %s 种标记物品；需要供电和一个频道
-            StatCollector.translateToLocalFormatted("gtnr.super_storage_bus.slots", getStorageSlotCount()),
-            // #tr gtnr.super_storage_bus.reserve
-            // # Only stock above each marked item's reserve is available. Set the reserve to 0 to disable it.
-            // # zh_CN 每种标记物品只提供超出保留量的库存，保留量填 0 时关闭。
-            StatCollector.translateToLocal("gtnr.super_storage_bus.reserve"),
-            // #tr gtnr.super_storage_bus.fixed
-            // # A fixed amount is offered only when enough stock is available. Set it to 0 to use all available stock.
-            // # zh_CN 可用库存达到固定量才会提供该数量，固定量填 0 时提供全部可用库存。
-            StatCollector.translateToLocal("gtnr.super_storage_bus.fixed"),
-            // #tr gtnr.super_storage_bus.virtual
-            // # No local item storage; only recipe consumption is withdrawn from ME
-            // # zh_CN 不在本地存放物品，仅从 ME 扣除配方实际消耗量
-            StatCollector.translateToLocal("gtnr.super_storage_bus.virtual"),
-            // #tr gtnr.super_storage_bus.config
-            // # Right-click a marked item to configure amounts in items
-            // # zh_CN 右键标记物品设置数量，单位为 个
-            StatCollector.translateToLocal("gtnr.super_storage_bus.config"),
-            // #tr gtnr.super_storage_bus.autopull
-            // # Auto-pull refreshes marks from ME; toggling auto-pull clears marks and per-item settings
-            // # zh_CN 自动拉取定期更新 ME 标记；开关自动拉取会清除标记及各物品设置
-            StatCollector.translateToLocal("gtnr.super_storage_bus.autopull"),
-            // #tr gtnr.super_storage_bus.ore_filter
-            // # Auto-pull can filter ore dictionary names with a regular expression; empty accepts all
-            // # zh_CN 自动拉取支持矿词正则过滤；留空接收全部物品
-            StatCollector.translateToLocal("gtnr.super_storage_bus.ore_filter"),
-            // #tr gtnr.super_storage_bus.pickup
-            // # Pickup clears item marks and settings
-            // # zh_CN 拆下后清除物品标记和设置
-            StatCollector.translateToLocal("gtnr.super_storage_bus.pickup") };
+        return new String[] { getHeaderDescription(), getPolicyDescription(), getAutoPullDescription(),
+            getCatalystDescription(), getToolsDescription() };
+    }
+
+    protected String getHeaderDescription() {
+        int tier = Math.max(0, Math.min(mTier, GTValues.VN.length - 1));
+        // #tr gtnr.super_storage_bus.header
+        // # Hatch Tier: %s{\\RESET} | Supplies up to {\\AQUA}%s{\\RESET} marked items from ME over 1 channel
+        // # zh_CN 仓室等级：%s{\\RESET} | 从 ME 提供最多 {\\AQUA}%s{\\RESET} 种标记物品，消耗 1 个 ME 频道
+        return StatCollector.translateToLocalFormatted(
+            "gtnr.super_storage_bus.header",
+            GTValues.TIER_COLORS[tier] + GTValues.VN[tier],
+            getStorageSlotCount());
+    }
+
+    protected String getPolicyDescription() {
+        // #tr gtnr.super_storage_bus.policy
+        // # Right-click marks for {\\GOLD}reserve & fixed amount{\\RESET} (items; 0 = off); no local storage
+        // # zh_CN 右键标记可设置{\\GOLD}保留量与固定供给量{\\RESET}（单位 个，填 0 关闭）；本地不存物品，按配方消耗扣除
+        return StatCollector.translateToLocal("gtnr.super_storage_bus.policy");
+    }
+
+    protected String getAutoPullDescription() {
+        // #tr gtnr.super_storage_bus.autopull
+        // # Auto-pull supports {\\AQUA}ore dictionary regex{\\RESET} (empty = all); toggling or pickup clears marks
+        // # zh_CN 自动拉取支持{\\AQUA}矿词正则过滤{\\RESET}（留空匹配全部）；开关自动拉取或拆下将清除标记与设置
+        return StatCollector.translateToLocal("gtnr.super_storage_bus.autopull");
+    }
+
+    protected String getCatalystDescription() {
+        // #tr gtnr.super_storage_bus.catalysts
+        // # Includes a {\\AQUA}programmed circuit slot & 9 catalyst slots{\\RESET} for non-consumed items
+        // # zh_CN 内置{\\AQUA}编程电路槽与 9 格催化剂槽{\\RESET}，用于放入不消耗的配方催化物品
+        return StatCollector.translateToLocal("gtnr.super_storage_bus.catalysts");
+    }
+
+    protected String getToolsDescription() {
+        // #tr gtnr.super_storage_bus.tools
+        // # Screwdriver toggles auto-pull; wire cutters toggle ME sides; Data Stick copies config
+        // # zh_CN 螺丝刀切换自动拉取；剪线钳切换正面/全向 ME 连接；数据棒可复制/粘贴配置
+        return StatCollector.translateToLocal("gtnr.super_storage_bus.tools");
     }
 
     protected void updateAllInformationSlots() {
