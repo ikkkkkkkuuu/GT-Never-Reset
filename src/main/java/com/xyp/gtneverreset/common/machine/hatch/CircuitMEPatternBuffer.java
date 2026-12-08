@@ -277,36 +277,24 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
 
     @Override
     public String[] getDescription() {
-        return PatternMEOutput.describe(ArrayUtils.addAll(getBaseDescription(), getCircuitDescription()));
-    }
-
-    /** Circuit-specific lines; base lines come first and product output is appended last. */
-    protected String[] getCircuitDescription() {
         // #tr gtnr.tooltip.gtneverreset.circuit_buffer.virtual
-        // # Provides each pattern's circuit and reusable molds on its own, without asking ME
-        // # zh_CN 每张样板的电路和可重复使用的模具都由它自己提供，不用向 ME 要
+        // # Provides per-pattern {\\AQUA}circuits & molds{\\RESET} without ME stock; manual slots hold catalysts
+        // # zh_CN 自动提供每张样板内置的{\\AQUA}编程电路与不消耗模具{\\RESET}，无需占用 ME 库存；手动槽作为共享催化剂
         String circuit = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.circuit_buffer.virtual");
+        // #tr gtnr.tooltip.gtneverreset.circuit_buffer.shared_supply
+        // # Shared supply marks up to {\\AQUA}16 items + 16 fluids{\\RESET} and pulls them from ME on demand
+        // # zh_CN 共享供料槽可标记 {\\AQUA}16 物品 + 16 流体{\\RESET}，配方运行时直接按需从 ME 扣除
+        String sharedSupply = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.circuit_buffer.shared_supply");
         // #tr gtnr.tooltip.gtneverreset.circuit_buffer.capacity
-        // # Each pattern slot holds up to 64 item types and 64 fluid types, 2^63 - 1 of each
-        // # zh_CN 每个样板槽最多存 64 种物品和 64 种流体，每种最多 2^63 - 1
+        // # Per-pattern buffer: {\\GOLD}64 items + 64 fluids{\\RESET} (2^63-1 cap, 2^31-1/check); wildcards
+        // # zh_CN 单样板槽独立缓存 {\\GOLD}64 物品 + 64 流体{\\RESET}（上限 2^63 - 1，单次检查供给上限 2^31 - 1）；支持通配样板
         String capacity = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.circuit_buffer.capacity");
-        // #tr gtnr.tooltip.gtneverreset.circuit_buffer.recipe_view
-        // # A recipe check can draw up to 2^31 - 1 of each ingredient; the rest stays buffered
-        // # zh_CN 配方检查时每种原料最多取出 2^31 - 1，剩下的继续留在缓存里
-        String recipeView = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.circuit_buffer.recipe_view");
-        String mirror = getMirrorDescription();
-        // #tr gtnr.tooltip.gtneverreset.circuit_buffer.wildcard
-        // # Wildcard patterns expand automatically; a slot only switches recipes after its buffer is empty
-        // # zh_CN 通配样板会自动展开；某个槽的缓存清空后，才会换到下一条配方
-        String wildcard = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.circuit_buffer.wildcard");
-        return new String[] { circuit, capacity, recipeView, mirror, wildcard };
-    }
-
-    protected String getMirrorDescription() {
         // #tr gtnr.tooltip.circuit_buffer.mirror
-        // # Only links to Circuit Pattern Input Mirrors (ME)
-        // # zh_CN 只能连接电路样板输入镜像 (ME)
-        return StatCollector.translateToLocal("gtnr.tooltip.circuit_buffer.mirror");
+        // # Wire cutters toggle front/all-side ME connection; links only to Circuit Pattern Mirror (ME)
+        // # zh_CN 剪线钳右键切换正面/全向 ME 连接；仅可连接电路样板输入镜像 (ME)
+        String mirror = StatCollector.translateToLocal("gtnr.tooltip.circuit_buffer.mirror");
+        return new String[] { getHeaderDescription(), getCapacityDescription(), circuit, sharedSupply, capacity,
+            PatternMEOutput.getDescriptionLine(), mirror };
     }
 
     private void rebuildCraftingSlots() {

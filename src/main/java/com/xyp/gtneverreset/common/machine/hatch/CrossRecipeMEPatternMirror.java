@@ -53,12 +53,10 @@ public final class CrossRecipeMEPatternMirror extends SuperMTEHatchCraftingInput
     }
 
     @Override
-    public String[] getDescription() {
-        String[] lines = super.getDescription();
+    protected String getMasterLinkDescription() {
         // #tr gtnr.tooltip.cross_recipe_mirror.proxy
-        // # Only links to a Super Cross-Recipe Pattern Input Buffer (ME); shares its patterns and buffers
-        // # zh_CN 仅可连接超级跨配方类型样板输入总成 (ME)，共用其样板和缓存
-        lines[0] = StatCollector.translateToLocal("gtnr.tooltip.cross_recipe_mirror.proxy");
-        return lines;
+        // # Links only to {\\AQUA}Cross-Recipe Pattern Buffer (ME){\\RESET}; shares patterns, routing & output
+        // # zh_CN 仅可连接{\\AQUA}超级跨配方类型样板输入总成 (ME){\\RESET}，共享其样板、跨模式调度与 ME 产物输出
+        return StatCollector.translateToLocal("gtnr.tooltip.cross_recipe_mirror.proxy");
     }
 }

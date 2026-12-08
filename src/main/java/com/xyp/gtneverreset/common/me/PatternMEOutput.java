@@ -166,17 +166,18 @@ public final class PatternMEOutput {
         return hatch instanceof FluidOutput output ? output.getPhysicalSpace() : 0;
     }
 
+    /** Returns the shared product-output tooltip line for pattern input assemblies and mirrors. */
+    public static String getDescriptionLine() {
+        // #tr gtnr.tooltip.gtneverreset.pattern_me_output
+        // # Built-in ME output: separate virtually unlimited ({\\GOLD}~9.22E{\\RESET}) item and fluid output caches
+        // # zh_CN 自带 ME 产物输出：物品与流体各有{\\GOLD}近乎无限（最高约 922 京）{\\RESET}独立输出缓存
+        return StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.pattern_me_output");
+    }
+
     /** Appends the shared product-output behavior to each input variant's existing tooltip. */
     public static String[] describe(String[] original) {
         List<String> lines = new ArrayList<>(Arrays.asList(original));
-        // #tr gtnr.tooltip.gtneverreset.pattern_me_output
-        // # Products are also stored in the same ME network
-        // # zh_CN 产物也会存进同一个 ME 网络
-        lines.add(StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.pattern_me_output"));
-        // #tr gtnr.tooltip.gtneverreset.pattern_me_output_cache
-        // # Items and fluids have separate output caches, virtually unlimited (~9.22E items / ~9.22E L)
-        // # zh_CN 物品和流体各有独立输出缓存，容量近乎无限（各最高约 922 京）
-        lines.add(StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.pattern_me_output_cache"));
+        lines.add(getDescriptionLine());
         return lines.toArray(new String[0]);
     }
 

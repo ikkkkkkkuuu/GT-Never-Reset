@@ -1007,59 +1007,47 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
 
     @Override
     public String[] getDescription() {
-        return PatternMEOutput.describe(getBaseDescription());
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.isolation
+        // # Isolates ingredients per pattern from other input hatches; auto-expands wildcard patterns
+        // # zh_CN 每张样板独立缓存原料，不与其他输入仓/总线混料；支持通配样板自动展开
+        String isolation = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.isolation");
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.shared_slots
+        // # Manual slots, programmed circuit, and virtual mold are shared across all patterns
+        // # zh_CN 手动槽、编程电路与虚拟模具由所有样板共享
+        String sharedSlots = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.shared_slots");
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.connection
+        // # Wire cutters toggle front/all-side ME connection; links to Super Pattern Input Mirror (ME)
+        // # zh_CN 剪线钳右键切换正面/全向 ME 连接；可连接超级样板输入镜像 (ME)
+        String connection = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.connection");
+        return new String[] { getHeaderDescription(), getCapacityDescription(), isolation, sharedSlots,
+            PatternMEOutput.getDescriptionLine(), connection };
     }
 
-    /** Base lines shared by every pattern input assembly; product output is appended by {@link #getDescription()}. */
-    protected String[] getBaseDescription() {
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.type
-        // # Machine Type: {\\YELLOW}ME Pattern Input Buffer{\\RESET}
-        // # zh_CN 机器类型：{\\YELLOW}ME 样板输入总成{\\RESET}
-        String type = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.type");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.item_input
-        // # Feeds the multiblock with ingredients from ME crafting jobs
-        // # zh_CN 把 ME 合成任务要用的原料送进多方块机器
-        String itemInput = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.item_input");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.tier
-        // # Hatch Tier: %s
-        // # zh_CN 仓室等级：%s
-        String tier = StatCollector.translateToLocalFormatted(
-            "gtnr.tooltip.gtneverreset.crafting_input.tier",
+    /** Header line showing machine type and hatch tier, shared by all pattern input assemblies. */
+    protected String getHeaderDescription() {
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.header
+        // # Machine Type: {\\YELLOW}ME Pattern Input Buffer{\\RESET} | Hatch Tier: %s
+        // # zh_CN 机器类型：{\\YELLOW}ME 样板输入总成{\\RESET} | 仓室等级：%s
+        return StatCollector.translateToLocalFormatted(
+            "gtnr.tooltip.gtneverreset.crafting_input.header",
             TIER_COLORS[supportFluids ? 10 : 6] + VN[supportFluids ? 10 : 6]);
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.processes
-        // # The Quantum Computer batches deliveries for processing patterns and buffers each one separately
-        // # zh_CN 量子计算机可以把处理样板的发料合并成批，每张样板单独缓存
-        String processes = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.processes");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.supports_fluids
-        // # Handles fluid ingredients; use Ultimate Encoded Patterns for fluid recipes
-        // # zh_CN 支持流体原料；流体配方要用终极编码样板
-        String supportsFluids = StatCollector
-            .translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.supports_fluids");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.no_fluids
-        // # Item ingredients only; fluid patterns are not supported
-        // # zh_CN 只收物品原料，不支持流体样板
-        String noFluids = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.no_fluids");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.connection
-        // # Right-click with wire cutters to switch between front-only and all-side ME connections
-        // # zh_CN 拿剪线钳右键，切换只连正面还是连所有面
-        String connection = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.connection");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.ignores_hatches
-        // # Pattern recipes use only their own buffered ingredients, not other input buses or hatches
-        // # zh_CN 样板配方只用自己缓存的原料，不碰其他输入总线或输入仓的原料
-        String ignoresHatches = StatCollector
-            .translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.ignores_hatches");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.ignores_patterns
-        // # Each pattern keeps its own ingredients; manual slots are shared by all patterns
-        // # zh_CN 各张样板的原料分开存；手动槽由所有样板共用
-        String ignoresPatterns = StatCollector
-            .translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.ignores_patterns");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.capacity
-        // # %s pattern slots; requires ME power and one channel
-        // # zh_CN 共 %s 个样板槽；需要 ME 供电和一个频道
-        String capacity = StatCollector
-            .translateToLocalFormatted("gtnr.tooltip.gtneverreset.crafting_input.capacity", getPatternCount());
-        return new String[] { type, itemInput, tier, processes, capacity, supportFluids ? supportsFluids : noFluids,
-            ignoresHatches, ignoresPatterns, connection };
+    }
+
+    /** Capacity and channel summary shared by pattern input assemblies. */
+    protected String getCapacityDescription() {
+        if (supportFluids) {
+            // #tr gtnr.tooltip.gtneverreset.crafting_input.capacity_fluid
+            // # Provides {\\AQUA}%s{\\RESET} pattern slots (items & fluids) over 1 ME channel
+            // # zh_CN 提供 {\\AQUA}%s{\\RESET} 个样板槽（支持物品与流体），消耗 1 个 ME 频道
+            return StatCollector.translateToLocalFormatted(
+                "gtnr.tooltip.gtneverreset.crafting_input.capacity_fluid",
+                getPatternCount());
+        }
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.capacity_item
+        // # Provides {\\AQUA}%s{\\RESET} pattern slots (items only) over 1 ME channel
+        // # zh_CN 提供 {\\AQUA}%s{\\RESET} 个样板槽（仅支持物品），消耗 1 个 ME 频道
+        return StatCollector
+            .translateToLocalFormatted("gtnr.tooltip.gtneverreset.crafting_input.capacity_item", getPatternCount());
     }
 
     @Override

@@ -23,7 +23,6 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnewhorizon.gtnhlib.item.ItemStackNBT;
 import com.xyp.gtneverreset.common.me.MEOutputAcceleration;
-import com.xyp.gtneverreset.common.me.PatternMEOutput;
 
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
@@ -349,24 +348,27 @@ public class SuperMTEHatchCraftingInputSlave extends MTEHatchInputBus
 
     @Override
     public String[] getDescription() {
-        // #tr gtnr.tooltip.crafting_input_mirror.proxy
-        // # Only links to ordinary Pattern Input Assemblies/Buses; cannot link to circuit or cross-recipe assemblies
-        // # zh_CN 仅可连接普通样板输入总成或总线，不可连接电路或跨配方类型总成
-        String proxy = StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.proxy");
         // #tr gtnr.tooltip.crafting_input_mirror.tier
-        // # Hatch tier: %s
+        // # Hatch Tier: %s
         // # zh_CN 仓室等级：%s
         String tier = StatCollector
             .translateToLocalFormatted("gtnr.tooltip.crafting_input_mirror.tier", TIER_COLORS[11] + VN[11]);
-        // #tr gtnr.tooltip.crafting_input_mirror.share
-        // # Uses the linked master's pattern inputs and product output caches
-        // # zh_CN 共用主仓的样板原料与产物输出缓存
-        String share = StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.share");
         // #tr gtnr.tooltip.crafting_input_mirror.link
-        // # Data Stick: left-click the master, then right-click this hatch in the same dimension
-        // # zh_CN 手持数据棒左键点击主仓，再右键点击同维度内的此仓完成连接
+        // # Link: left-click the master with a Data Stick, then right-click this mirror in the same dimension
+        // # zh_CN 连接方式：数据棒左键主仓，再右键同维度内的此镜像
         String link = StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.link");
-        return PatternMEOutput.describe(new String[] { proxy, tier, share, link });
+        // #tr gtnr.tooltip.crafting_input_mirror.extra
+        // # Right-click with a screwdriver to reverse recipe lookup order; uses no extra ME channel
+        // # zh_CN 螺丝刀右键反转配方检索顺序；不额外占用 ME 频道
+        String extra = StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.extra");
+        return new String[] { tier, getMasterLinkDescription(), link, extra };
+    }
+
+    protected String getMasterLinkDescription() {
+        // #tr gtnr.tooltip.crafting_input_mirror.proxy
+        // # Links only to {\\AQUA}Super Pattern Input Assembly (ME){\\RESET}; shares its pattern inputs and ME output
+        // # zh_CN 仅可连接{\\AQUA}超级样板输入总成 (ME){\\RESET}，共享其样板原料与 ME 产物输出
+        return StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.proxy");
     }
 
     @Override
