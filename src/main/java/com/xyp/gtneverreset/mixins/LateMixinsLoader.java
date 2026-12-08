@@ -173,6 +173,8 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                     "appliedenergistics2.DualityInterfaceMixin",
                     "appliedenergistics2.MixinCraftingCPUClusterFollow",
                     "appliedenergistics2.ItemEncodedPatternMixin",
+                    "appliedenergistics2.ExtractItemTaskMixin",
+                    "appliedenergistics2.FuzzyItemListMixin",
                     "appliedenergistics2.PatternMultiplierHelperMixin",
                     "appliedenergistics2.MatrixWildcardPatternOptimizationMixin"));
             mixins.addAll(
@@ -191,6 +193,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                         "appliedenergistics2.compact.MixinInventoryCrafting",
                         "appliedenergistics2.compact.AccessorTaskProgress",
                         "appliedenergistics2.compact.AccessorSessionCraftCount",
+                        "appliedenergistics2.compact.AccessorCraftingItemList",
                         "appliedenergistics2.compact.CompactCraftingEnergyMixin",
                         "appliedenergistics2.compact.MatrixCraftingContextMixin",
                         "appliedenergistics2.compact.MatrixCraftingResolverMixin",

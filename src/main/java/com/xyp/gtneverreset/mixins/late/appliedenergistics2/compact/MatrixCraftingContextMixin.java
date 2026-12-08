@@ -7,8 +7,10 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.xyp.gtneverreset.common.crafting.CraftingByproductInventory;
 import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
 
+import appeng.crafting.MECraftingInventory;
 import appeng.crafting.v2.CraftingContext;
 import appeng.crafting.v2.resolvers.CraftableItemResolver.CraftFromPatternTask;
 import appeng.crafting.v2.resolvers.CraftingTask;
@@ -17,6 +19,14 @@ import appeng.crafting.v2.resolvers.CraftingTask.StepOutput;
 
 @Mixin(value = CraftingContext.class, remap = false)
 public abstract class MatrixCraftingContextMixin {
+
+    @WrapOperation(
+        method = "<init>",
+        at = @At(value = "NEW", target = "()Lappeng/crafting/MECraftingInventory;"),
+        require = 1)
+    private MECraftingInventory gtnr$createByproductInventory(Operation<MECraftingInventory> original) {
+        return new CraftingByproductInventory();
+    }
 
     /** Replenish the current recipe's queued attempt when a craft actually fulfilled part of the request. */
     @WrapOperation(
