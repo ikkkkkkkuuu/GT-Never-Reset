@@ -402,6 +402,14 @@ public class CraftingCalculation {
     }
 
     public CraftingPlan run() throws InterruptedException {
+        return run(false);
+    }
+
+    public @Nullable CraftingPlan runMatrixFast() throws InterruptedException {
+        return run(true);
+    }
+
+    private @Nullable CraftingPlan run(boolean matrixOnly) throws InterruptedException {
         this.workerThread = Thread.currentThread();
         long limit = AEConfig.instance()
             .getCalculationLimitNanos();
@@ -417,11 +425,9 @@ public class CraftingCalculation {
             }
             this.handlePausing();
 
-            CraftingPlan plan;
-            if (isPerformanceTrackingEnabled()) {
+            CraftingPlan plan = timed("matrix-plan", this::tryMatrixPlan);
+            if (plan == null && !matrixOnly) {
                 plan = timed("compute-plan", this::computePlan);
-            } else {
-                plan = computePlan();
             }
             // The legacy tree overshoots on cycles spanning several patterns
             if (plan != null) {
@@ -431,7 +437,7 @@ public class CraftingCalculation {
                 .isCurrentSession(this.craftingSessionEpoch)) {
                 throw new InterruptedException("Crafting calculation session is closed");
             }
-            this.logCraftingJob(plan);
+            if (plan != null) this.logCraftingJob(plan);
             return plan;
         } catch (InterruptedException ex) {
             Thread.currentThread()
@@ -456,6 +462,13 @@ public class CraftingCalculation {
             this.workerThread = null;
             CURRENT.remove();
         }
+    }
+
+    private @Nullable CraftingPlan tryMatrixPlan() throws InterruptedException {
+        CraftingPlan plan = MatrixCraftingDemand.build(this, this.craftingService);
+        if (plan == null || !CraftingCpuReplay.runsMatrix(plan, this)) return null;
+        this.plansKnownToRun.add(plan);
+        return plan;
     }
 
     private CraftingPlan repairPlan(CraftingPlan plan) throws InterruptedException {
@@ -2012,6 +2025,10 @@ public class CraftingCalculation {
 
     public AEKey getOutput() {
         return output;
+    }
+
+    long getRequestedAmount() {
+        return this.requestedAmount;
     }
 
     public KeyCounter getMissingItems() {

@@ -154,11 +154,16 @@ public abstract class CraftingSimulationState implements ICraftingSimulationStat
 
         long extracted = Math.min(cachedAmount, amount - boundaryExtracted);
         if (mode == Actionable.MODULATE) {
-            modifiableCache.remove(what, extracted);
-        }
-
-        if (mode == Actionable.MODULATE) {
-            updateRequiredExtract(what, unmodifiedCache.get(what) - modifiableCache.get(what));
+            long inherited = unmodifiedCache.get(what);
+            long remaining = cachedAmount - extracted;
+            if (remaining == 0 && inherited == 0) {
+                // Fully consumed items produced by this state have no delta to retain. In particular,
+                // keeping each worn tool variant would make later fuzzy searches scan every prior use.
+                modifiableCache.remove(what);
+            } else {
+                modifiableCache.set(what, remaining);
+                updateRequiredExtract(what, inherited - remaining);
+            }
         }
 
         return boundaryExtracted + extracted;

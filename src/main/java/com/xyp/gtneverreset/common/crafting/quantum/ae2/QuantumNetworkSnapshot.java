@@ -160,6 +160,12 @@ public final class QuantumNetworkSnapshot implements ICraftingService, IStorageS
         return result;
     }
 
+    public boolean hasAllProducerPatterns(AEKey output, int adaptedCount) {
+        if (!(output instanceof StackKey key)) return false;
+        var nativePatterns = this.patterns.get(key.getStack());
+        return (nativePatterns == null ? 0 : nativePatterns.size()) == adaptedCount;
+    }
+
     @Nullable
     private QuantumPattern adapt(ICraftingPatternDetails details) {
         final QuantumPattern.Shape shape = this.revision.shapeOf(details, this.craftingGrid, this.world);

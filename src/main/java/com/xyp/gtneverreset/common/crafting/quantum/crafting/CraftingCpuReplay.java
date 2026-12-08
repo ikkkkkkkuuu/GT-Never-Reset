@@ -20,7 +20,9 @@ import com.xyp.gtnrlib.utils.LongMath;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 
 /**
  * Replays a plan the way a crafting CPU runs it. The CPU starts with the used, emitted and missing items of the plan
@@ -48,6 +50,7 @@ public final class CraftingCpuReplay {
     private AEKey2LongMap takenContainers;
     // Every key the replay can hold, by fuzzy group, and the candidates of each input among them
     private final Object2ObjectOpenHashMap<Object, ObjectArrayList<AEKey>> keysByGroup = new Object2ObjectOpenHashMap<>();
+    private final @Nullable ObjectOpenHashSet<AEKey> transientRemainders;
     private Taken taken;
     private AEKey2LongMap passReserve;
     private AEKey2LongMap batchDelta;
@@ -59,8 +62,14 @@ public final class CraftingCpuReplay {
     private boolean passLimitReached;
 
     private CraftingCpuReplay(CraftingCalculation calculation, CraftingPlan plan, KeyCounter extra) {
+        this(calculation, plan, extra, false);
+    }
+
+    private CraftingCpuReplay(CraftingCalculation calculation, CraftingPlan plan, KeyCounter extra,
+        boolean matrixToolPlan) {
         this.calculation = calculation;
         this.level = calculation.getLevel();
+        this.transientRemainders = matrixToolPlan ? new ObjectOpenHashSet<>() : null;
         ObjLongConsumer<AEKey> addToInventory = this.inventory::addTo;
         plan.usedItems()
             .forEach(addToInventory);
@@ -110,6 +119,35 @@ public final class CraftingCpuReplay {
         boolean runs = replay.run() && replay.coversOutput(plan);
         if (runs) replay.recordAllocations(plan);
         return runs;
+    }
+
+    /** Matrix plans have fixed ordinary inputs and at most one reserved copy of each reusable tool. */
+    static boolean runsMatrix(CraftingPlan plan, CraftingCalculation calculation) throws InterruptedException {
+        calculation.handlePausing();
+        var replay = new CraftingCpuReplay(calculation, plan, KeyCounter.checked(), true);
+        if (!replay.run() || !replay.coversOutput(plan) || replay.hasMatrixMaterialRemainders(plan)) return false;
+        replay.recordAllocations(plan);
+        return true;
+    }
+
+    private boolean hasMatrixMaterialRemainders(CraftingPlan plan) {
+        var groups = new ReferenceOpenHashSet<>();
+        for (var pattern : plan.patternTimes()
+            .keySet()) {
+            for (var output : pattern.getOutputs()) groups.add(
+                output.what()
+                    .getPrimaryKey());
+            for (var input : pattern.getInputs()) {
+                var material = input.possibleInputs()[0].what();
+                if (!MatrixCraftingDemand.isReusableTool(material)) groups.add(material.getPrimaryKey());
+            }
+        }
+        for (var remainders : this.remainderAllocations.values()) {
+            for (var key : remainders.keySet()) {
+                if (groups.contains(key.getPrimaryKey())) return true;
+            }
+        }
+        return false;
     }
 
     /** Initial stock actually needed by the interleaved schedule, or null if the plan does not run. */
@@ -212,12 +250,14 @@ public final class CraftingCpuReplay {
         }
     }
 
-    private void index(AEKey key) {
+    private boolean index(AEKey key) {
         var group = this.keysByGroup.computeIfAbsent(key.getPrimaryKey(), g -> new ObjectArrayList<>(1));
         if (!group.contains(key)) {
             group.add(key);
             this.candidates.clear();
+            return true;
         }
+        return false;
     }
 
     private boolean balances(CraftingPlan plan) {
@@ -383,7 +423,7 @@ public final class CraftingCpuReplay {
         }
         for (var entry : delta.object2LongEntrySet()) {
             long change = KeyAmounts.multiply(entry.getKey(), entry.getLongValue(), repeats);
-            this.inventory.addTo(entry.getKey(), change);
+            changeInventory(entry.getKey(), change);
             this.passDelta.addTo(entry.getKey(), change);
         }
         task.remaining -= repeats;
@@ -463,7 +503,7 @@ public final class CraftingCpuReplay {
             if (task.consumed != null) addEncodedInputs(task, task.consumed, repeats);
         }
         for (var entry : this.passDelta.object2LongEntrySet()) {
-            this.inventory.addTo(entry.getKey(), KeyAmounts.multiply(entry.getKey(), entry.getLongValue(), repeats));
+            changeInventory(entry.getKey(), KeyAmounts.multiply(entry.getKey(), entry.getLongValue(), repeats));
         }
     }
 
@@ -491,7 +531,7 @@ public final class CraftingCpuReplay {
         taken.containers.forEachEntry(this::applyContainer);
         for (int i = 0; i < task.outputs.size(); i++) {
             var output = task.outputs.get(i);
-            this.inventory.addTo(output.what(), output.amount());
+            changeInventory(output.what(), output.amount());
             this.passDelta.addTo(output.what(), output.amount());
         }
     }
@@ -507,7 +547,7 @@ public final class CraftingCpuReplay {
         if (this.initialInventory != null) this.passRequired.set(
             key,
             Math.max(this.passRequired.get(key), KeyAmounts.subtract(key, amount, this.passDelta.getLong(key))));
-        this.inventory.addTo(key, -amount);
+        changeInventory(key, -amount);
         this.passDelta.addTo(key, -amount);
         this.passTaken.addTo(key, amount);
     }
@@ -522,9 +562,23 @@ public final class CraftingCpuReplay {
     }
 
     private void applyContainer(AEKey key, long amount) {
-        index(key);
-        this.inventory.addTo(key, amount);
+        if (index(key) && this.transientRemainders != null) {
+            this.transientRemainders.add(key);
+        }
+        changeInventory(key, amount);
         this.passDelta.addTo(key, amount);
+    }
+
+    private void changeInventory(AEKey key, long delta) {
+        long previous = this.inventory.addTo(key, delta);
+        if (this.transientRemainders != null && delta < 0
+            && previous == -delta
+            && this.transientRemainders.remove(key)) {
+            // Earlier durability values have no stock left to match on this input route.
+            this.keysByGroup.get(key.getPrimaryKey())
+                .remove(key);
+            this.candidates.clear();
+        }
     }
 
     // What one craft takes from the current inventory, or null when it cannot run
@@ -606,7 +660,7 @@ public final class CraftingCpuReplay {
         if (result == null) {
             var list = new ObjectArrayList<GenericStack>(input.possibleInputs().length);
             for (var possible : input.possibleInputs()) {
-                list.add(possible);
+                if (this.transientRemainders == null || input.isValid(possible.what(), this.level)) list.add(possible);
                 var group = this.keysByGroup.get(
                     possible.what()
                         .getPrimaryKey());
