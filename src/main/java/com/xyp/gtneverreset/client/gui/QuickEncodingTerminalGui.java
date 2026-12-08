@@ -323,6 +323,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         // # zh_CN 启用按接口搜索和 Alt+编码直接上传的快捷操作
         legacyUploadButton = new UploadToggleButton(
             ActionItems.ENCODE,
+            0,
             () -> ClientConfig.wirelessTerminal.legacyAutoUpload,
             "gtnr.terminal.quick.legacy_auto_upload",
             "gtnr.terminal.quick.legacy_auto_upload.detail");
@@ -332,6 +333,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         // # zh_CN 编码样板进入输出槽后自动显示接收端列表
         routingUploadButton = new UploadToggleButton(
             ActionItems.HIGHLIGHT_INTERFACE,
+            16,
             () -> ClientConfig.wirelessTerminal.autoOpenPatternRouting,
             "gtnr.terminal.quick.auto_open_pattern_routing",
             "gtnr.terminal.quick.auto_open_pattern_routing.detail");
@@ -2759,12 +2761,18 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     private static final class UploadToggleButton extends GuiImgButton {
 
+        private static final ResourceLocation ICONS = ModList.GTNeverReset
+            .getResourceLocation("textures/gui/quick_terminal/upload_toggle_icons.png");
+
+        private final int iconX;
         private final BooleanSupplier isOn;
         private final String titleKey;
         private final String detailKey;
 
-        private UploadToggleButton(ActionItems icon, BooleanSupplier isOn, String titleKey, String detailKey) {
-            super(0, 0, Settings.ACTIONS, icon);
+        private UploadToggleButton(ActionItems action, int iconX, BooleanSupplier isOn, String titleKey,
+            String detailKey) {
+            super(0, 0, Settings.ACTIONS, action);
+            this.iconX = iconX;
             this.isOn = isOn;
             this.titleKey = titleKey;
             this.detailKey = detailKey;
@@ -2773,14 +2781,45 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         @Override
         public void drawButton(Minecraft minecraft, int mouseX, int mouseY) {
             if (!visible) return;
-            super.drawButton(minecraft, mouseX, mouseY);
-            drawRect(xPosition + 11, yPosition + 11, xPosition + 15, yPosition + 15, 0xFF30343C);
-            drawRect(
-                xPosition + 12,
-                yPosition + 12,
-                xPosition + 14,
-                yPosition + 14,
-                isOn.getAsBoolean() ? 0xFF74DA87 : 0xFFF17575);
+            field_146123_n = mouseX >= xPosition && mouseY >= yPosition
+                && mouseX < xPosition + width
+                && mouseY < yPosition + height;
+            GL11.glPushAttrib(
+                GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT | GL11.GL_TEXTURE_BIT);
+            try {
+                if (enabled) {
+                    ScreenColor.setGuiColor();
+                } else {
+                    ScreenColor.setDimmedGuiColor();
+                }
+                GL11.glEnable(GL11.GL_BLEND);
+                OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+                minecraft.renderEngine.bindTexture(QuickTerminalButtonTextures.states());
+                drawTexturedModalRect(xPosition, yPosition, 240, 240, 16, 16);
+                if (enabled) ScreenColor.resetGuiColor();
+
+                minecraft.renderEngine.bindTexture(ICONS);
+                func_146110_a(
+                    xPosition,
+                    yPosition,
+                    iconX,
+                    QuickTerminalButtonTextures.isDark() ? 16 : 0,
+                    16,
+                    16,
+                    32,
+                    32);
+                mouseDragged(minecraft, mouseX, mouseY);
+
+                drawRect(xPosition + 11, yPosition + 11, xPosition + 15, yPosition + 15, 0xFF30343C);
+                drawRect(
+                    xPosition + 12,
+                    yPosition + 12,
+                    xPosition + 14,
+                    yPosition + 14,
+                    isOn.getAsBoolean() ? 0xFF74DA87 : 0xFFF17575);
+            } finally {
+                GL11.glPopAttrib();
+            }
         }
 
         @Override
