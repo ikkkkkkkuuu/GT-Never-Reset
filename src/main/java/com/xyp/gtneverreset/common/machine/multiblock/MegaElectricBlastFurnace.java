@@ -263,15 +263,16 @@ public final class MegaElectricBlastFurnace extends CrossRecipeMultiblockBase<Me
         return List.of(
             // #tr gtnr.machine.mega_electric_blast_furnace.structure.coils
             // # All heating coils must be the {\\RED}same tier{\\GRAY}.
-            // # zh_CN 所有加热线圈都得是{\\RED}同一等级{\\GRAY}。
+            // # zh_CN 所有加热线圈必须为{\\RED}同一等级{\\GRAY}。
             StatCollector.translateToLocal("gtnr.machine.mega_electric_blast_furnace.structure.coils"),
             // #tr gtnr.machine.mega_electric_blast_furnace.structure.hatches
-            // # Put an {\\AQUA}energy hatch{\\GRAY} in a main casing slot. No maintenance or muffler needed.
-            // # zh_CN 主机壳位至少留一个给{\\AQUA}能源仓{\\GRAY}。无需维护仓或消声仓。
+            // # Install at least one {\\AQUA}energy hatch{\\GRAY} in the casing. No maintenance or muffler hatch
+            // needed.
+            // # zh_CN 外壳位至少安装一个{\\AQUA}能源仓{\\GRAY}，无需维护仓或消声仓。
             StatCollector.translateToLocal("gtnr.machine.mega_electric_blast_furnace.structure.hatches"),
             // #tr gtnr.machine.mega_electric_blast_furnace.structure.outputs
-            // # Use {\\AQUA}output buses{\\GRAY} for items and {\\AQUA}output hatches{\\GRAY} for fluids.
-            // # zh_CN 物品走{\\AQUA}输出总线{\\GRAY}，流体走{\\AQUA}输出仓{\\GRAY}。
+            // # Item outputs use {\\AQUA}output buses{\\GRAY}; fluid outputs use {\\AQUA}output hatches{\\GRAY}.
+            // # zh_CN 物品产物经由{\\AQUA}输出总线{\\GRAY}输出，流体产物经由{\\AQUA}输出仓{\\GRAY}输出。
             StatCollector.translateToLocal("gtnr.machine.mega_electric_blast_furnace.structure.outputs"));
     }
 

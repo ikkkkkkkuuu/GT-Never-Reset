@@ -410,7 +410,7 @@ public final class StructureTooltipReader {
             BlockGroup target = casingMinimumTarget(data.blocks(), inferred);
             // #tr gtnr.tooltip.structure.casing.total
             // # At least %s %s in total at this structure tier
-            // # zh_CN 此结构等级的整体至少需要 %s 个%s
+            // # zh_CN 该等级结构总共至少需要 %s 个%s
             requirements.add(
                 StatCollector.translateToLocalFormatted(
                     "gtnr.tooltip.structure.casing.total",

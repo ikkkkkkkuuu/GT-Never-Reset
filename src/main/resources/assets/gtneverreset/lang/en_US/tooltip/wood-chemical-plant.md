@@ -1,5 +1,5 @@
-The programmed circuit selects the pyrolysis route and whether the plant outputs charcoal or processes it further.
-The plant can distill pyrolysis products and also accepts supported intermediates as inputs.
-The coal gas route outputs coal gas, which the plant can process with sulfur dust and a brown metal catalyst into carbon disulfide.
-An ME fluid output hatch can accept every fraction from a single batch.
-Supplying {var:nitrogen_amount} L of nitrogen gives {var:nitrogen_speed}× progress for {var:nitrogen_ticks} working ticks at any parallel count. The plant runs at normal speed when nitrogen is unavailable.
+Use a programmed circuit to select the pyrolysis route and whether to output charcoal or process it further
+The plant distills pyrolysis products and also accepts intermediate products directly for further processing
+Coal gas from the coal gas route can be processed with sulfur dust and a brown metal catalyst to produce carbon disulfide
+An ME Fluid Output Hatch can receive every fraction from a single batch
+Every {var:nitrogen_amount} L of nitrogen boosts processing speed to {var:nitrogen_speed}× for the next {var:nitrogen_ticks} ticks regardless of parallels; runs at normal speed when nitrogen runs out
