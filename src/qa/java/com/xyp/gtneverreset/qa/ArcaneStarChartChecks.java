@@ -33,9 +33,11 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
+import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.ScrollWidget;
 import com.cleanroommc.modularui.widget.WidgetTree;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.PageButton;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.glodblock.github.loader.ItemAndBlockHolder;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
@@ -1613,65 +1615,68 @@ public final class ArcaneStarChartChecks {
                 advanceMilestoneGui(MilestoneGuiStage.MILESTONE_CARD);
             }
             case MILESTONE_CARD -> {
-                var panel = waitForMilestonePanel(screen, "arcaneMilestones");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
                 captureMilestonePanel(MILESTONE_SCREENSHOT, "Captured the milestone overview");
                 pressMilestoneButton(panel, "arcaneMilestoneCard_energy");
                 advanceMilestoneGui(MilestoneGuiStage.MILESTONE_DETAIL);
             }
             case MILESTONE_DETAIL -> {
-                var panel = waitForMilestonePanel(screen, "arcaneMilestoneDetail_energy");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
+                require(
+                    WidgetTree.findFirstWithName(panel, "arcaneMilestoneInspector", ParentWidget.class) != null,
+                    "The milestone page shows the inline detail inspector");
                 captureMilestonePanel(
                     MILESTONE_DETAIL_SCREENSHOT,
-                    "Captured the wireless EU milestone detail with large-number progress");
-                pressMilestoneButton(panel, "arcaneMilestoneDetailClose");
+                    "Captured the wireless EU milestone detail in the inline inspector");
                 advanceMilestoneGui(MilestoneGuiStage.CLOSE_OVERVIEW);
             }
             case CLOSE_OVERVIEW -> {
-                if (findMilestonePanel(screen, "arcaneMilestoneDetail_energy") != null) return;
-                var panel = waitForMilestonePanel(screen, "arcaneMilestones");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                pressMilestoneButton(panel, "arcaneMilestoneOverviewClose");
+                pressMilestoneButton(panel, "arcaneStarChartClose");
                 milestoneRootScenario = MilestoneRootScenario.REQUESTED;
                 advanceMilestoneGui(MilestoneGuiStage.OPEN_UPGRADES);
             }
             case OPEN_UPGRADES -> {
                 if (milestoneRootScenario != MilestoneRootScenario.AVAILABLE
-                    || findMilestonePanel(screen, "arcaneMilestones") != null) return;
+                    || findMilestonePanel(screen, "arcaneStarChart") != null) return;
                 pressMilestoneButton(screen.getMainPanel(), "arcaneUpgradesButton");
                 advanceMilestoneGui(MilestoneGuiStage.START_NODE);
             }
             case START_NODE -> {
-                var panel = waitForMilestonePanel(screen, "arcaneUpgrades");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
+                var upgradesTab = WidgetTree.findFirstWithName(panel, "arcaneTabUpgrades", PageButton.class);
+                require(
+                    upgradesTab != null && upgradesTab.isActive(),
+                    "Opening from the upgrades button switches directly to the upgrades & dimensions page");
                 pressMilestoneButton(panel, "arcaneUpgradeStart");
                 advanceMilestoneGui(MilestoneGuiStage.START_DETAIL);
             }
             case START_DETAIL -> {
-                var panel = waitForMilestonePanel(screen, "arcaneUpgradeStartDetail");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                captureMilestonePanel(UPGRADE_START_SCREENSHOT, "Captured the free initial node before activation");
-                pressMilestoneButton(panel, "arcaneUpgradeActivate");
+                captureMilestonePanel(UPGRADE_START_SCREENSHOT, "Captured the free initial node in the side inspector");
+                pressMilestoneButton(panel, "arcaneNodeActionButton");
                 advanceMilestoneGui(MilestoneGuiStage.CONFIRM_ACTIVATION);
             }
             case CONFIRM_ACTIVATION -> {
                 if (milestoneRootScenario != MilestoneRootScenario.ACTIVATED) return;
-                var panel = waitForMilestonePanel(screen, "arcaneUpgradeStartDetail");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                pressMilestoneButton(panel, "arcaneUpgradeStartClose");
                 advanceMilestoneGui(MilestoneGuiStage.UPGRADE_NODE);
             }
             case UPGRADE_NODE -> {
-                if (findMilestonePanel(screen, "arcaneUpgradeStartDetail") != null) return;
-                var panel = waitForMilestonePanel(screen, "arcaneUpgrades");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                captureMilestonePanel(UPGRADES_SCREENSHOT, "Captured the expanded tree with individual rank nodes");
+                captureMilestonePanel(UPGRADES_SCREENSHOT, "Captured the expanded tree with inline inspector");
                 scrollUpgradeTreeToLowerNodes(panel);
                 advanceMilestoneGui(MilestoneGuiStage.LOWER_UPGRADE_NODES);
             }
             case LOWER_UPGRADE_NODES -> {
-                var panel = waitForMilestonePanel(screen, "arcaneUpgrades");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
                 captureMilestonePanel(LOWER_UPGRADES_SCREENSHOT, "Captured the fuel recovery branch after scrolling");
                 var tree = WidgetTree.findFirstWithName(panel, "arcaneUpgradeScroll", ScrollWidget.class);
@@ -1682,83 +1687,75 @@ public final class ArcaneStarChartChecks {
                 advanceMilestoneGui(MilestoneGuiStage.UPGRADE_DETAIL);
             }
             case UPGRADE_DETAIL -> {
-                var panel = waitForMilestonePanel(screen, "arcaneUpgradeDetail_speed_1");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                pressMilestoneButton(panel, "arcaneMilestonePurchase_speed_1");
+                pressMilestoneButton(panel, "arcaneNodeActionButton");
                 advanceMilestoneGui(MilestoneGuiStage.CONFIRM_PURCHASE);
             }
             case CONFIRM_PURCHASE -> {
-                var panel = waitForMilestonePanel(screen, "arcaneUpgradeDetail_speed_1");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (!milestonePurchaseConfirmed || panel == null) return;
-                captureMilestonePanel(UPGRADE_DETAIL_SCREENSHOT, "Captured the synced upgrade detail after purchase");
-                pressMilestoneButton(panel, "arcaneUpgradeDetailClose");
+                captureMilestonePanel(
+                    UPGRADE_DETAIL_SCREENSHOT,
+                    "Captured the synced upgrade inspector after purchase");
                 advanceMilestoneGui(MilestoneGuiStage.ABILITY_NODE);
             }
             case ABILITY_NODE -> {
-                if (findMilestonePanel(screen, "arcaneUpgradeDetail_speed_1") != null) return;
-                var panel = waitForMilestonePanel(screen, "arcaneUpgrades");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
                 pressMilestoneButton(panel, "arcaneAbilityNode_survey_priority");
                 advanceMilestoneGui(MilestoneGuiStage.ABILITY_DETAIL);
             }
             case ABILITY_DETAIL -> {
-                var panel = waitForMilestonePanel(screen, "arcaneAbilityDetail_survey_priority");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                pressMilestoneButton(panel, "arcaneAbilityPurchase_survey_priority");
+                pressMilestoneButton(panel, "arcaneNodeActionButton");
                 advanceMilestoneGui(MilestoneGuiStage.CONFIRM_ABILITY);
             }
             case CONFIRM_ABILITY -> {
-                var panel = waitForMilestonePanel(screen, "arcaneAbilityDetail_survey_priority");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (!abilityPurchaseConfirmed || panel == null) return;
-                captureMilestonePanel(ABILITY_DETAIL_SCREENSHOT, "Captured the purchased survey ability detail");
-                pressMilestoneButton(panel, "arcaneAbilityDetailClose");
+                captureMilestonePanel(
+                    ABILITY_DETAIL_SCREENSHOT,
+                    "Captured the purchased survey ability in the inspector");
                 advanceMilestoneGui(MilestoneGuiStage.ENRICHMENT_NODE);
             }
             case ENRICHMENT_NODE -> {
-                if (findMilestonePanel(screen, "arcaneAbilityDetail_survey_priority") != null) return;
-                var panel = waitForMilestonePanel(screen, "arcaneUpgrades");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
                 pressMilestoneButton(panel, "arcaneAbilityNode_item_enrichment");
                 advanceMilestoneGui(MilestoneGuiStage.ENRICHMENT_DETAIL);
             }
             case ENRICHMENT_DETAIL -> {
-                var panel = waitForMilestonePanel(screen, "arcaneAbilityDetail_item_enrichment");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                captureMilestonePanel(ENRICHMENT_DETAIL_SCREENSHOT, "Captured the updated item enrichment detail");
-                pressMilestoneButton(panel, "arcaneAbilityDetailClose");
-                advanceMilestoneGui(MilestoneGuiStage.DIMENSION_BRANCH);
-            }
-            case DIMENSION_BRANCH -> {
-                if (findMilestonePanel(screen, "arcaneAbilityDetail_item_enrichment") != null) return;
-                var panel = waitForMilestonePanel(screen, "arcaneUpgrades");
-                if (panel == null) return;
-                pressMilestoneButton(panel, "arcaneDimensionBranchButton");
+                captureMilestonePanel(ENRICHMENT_DETAIL_SCREENSHOT, "Captured the updated item enrichment inspector");
                 advanceMilestoneGui(MilestoneGuiStage.DIMENSION_TREE);
             }
             case DIMENSION_TREE -> {
-                var panel = waitForMilestonePanel(screen, "arcaneRecipeDimensions");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                captureMilestonePanel(DIMENSION_TREE_SCREENSHOT, "Captured the dimension branch starting at T0");
-                var tree = WidgetTree.findFirstWithName(panel, "arcaneRecipeDimensionsScroll", ScrollWidget.class);
-                require(tree != null, "The dimension branch can scroll");
-                var viewport = tree.getScrollArea();
-                var scroll = viewport.getScrollY();
-                scroll.scrollTo(viewport, scroll.getScrollSize());
+                require(
+                    WidgetTree.findFirstWithName(panel, "arcaneDimensionStrip", ParentWidget.class) != null,
+                    "The upgrades page integrates the recipe dimension strip");
+                pressMilestoneButton(panel, "arcaneRecipeDimension_0");
                 advanceMilestoneGui(MilestoneGuiStage.DIMENSION_TREE_BOTTOM);
             }
             case DIMENSION_TREE_BOTTOM -> {
-                var panel = waitForMilestonePanel(screen, "arcaneRecipeDimensions");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
-                captureMilestonePanel(DIMENSION_BOTTOM_SCREENSHOT, "Captured the dimension branch ending at T10");
+                captureMilestonePanel(DIMENSION_TREE_SCREENSHOT, "Captured the integrated dimension strip at T0");
                 pressMilestoneButton(panel, "arcaneRecipeDimension_10");
                 advanceMilestoneGui(MilestoneGuiStage.DIMENSION_DETAIL);
             }
             case DIMENSION_DETAIL -> {
-                var panel = waitForMilestonePanel(screen, "arcaneRecipeDimensionDetail_10");
+                var panel = waitForMilestonePanel(screen, "arcaneStarChart");
                 if (panel == null) return;
+                captureMilestonePanel(DIMENSION_BOTTOM_SCREENSHOT, "Captured the integrated dimension strip at T10");
                 require(
-                    WidgetTree.findFirstWithName(panel, "arcaneRecipeDimensionUnlock_10", ButtonWidget.class) != null,
-                    "The dimension branch opens the T10 node's detail and unlock control");
+                    WidgetTree.findFirstWithName(panel, "arcaneNodeInspector", ParentWidget.class) != null
+                        && WidgetTree.findFirstWithName(panel, "arcaneNodeActionButton", ButtonWidget.class) != null,
+                    "Selecting T10 updates the inline inspector and action control");
                 finish(null);
             }
         }
@@ -1888,7 +1885,6 @@ public final class ArcaneStarChartChecks {
         CONFIRM_ABILITY,
         ENRICHMENT_NODE,
         ENRICHMENT_DETAIL,
-        DIMENSION_BRANCH,
         DIMENSION_TREE,
         DIMENSION_TREE_BOTTOM,
         DIMENSION_DETAIL
