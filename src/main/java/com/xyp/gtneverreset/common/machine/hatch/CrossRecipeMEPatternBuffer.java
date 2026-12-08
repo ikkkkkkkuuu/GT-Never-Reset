@@ -10,8 +10,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
 
-import org.apache.commons.lang3.ArrayUtils;
-
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
@@ -189,28 +187,29 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
 
     @Override
     public String[] getDescription() {
+        // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits
+        // # Has all {\\AQUA}Circuit Pattern Input Buffer{\\RESET} features (%s slots, circuits, shared supply)
+        // # zh_CN 具备{\\AQUA}电路样板输入总成{\\RESET}的全部功能（%s 样板槽、独立电路/模具、共享供料与超大缓存）
+        String inherits = StatCollector
+            .translateToLocalFormatted("gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits", getPatternCount());
         // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.routing
-        // # Uses the recipe type saved during NEI import to switch the controller to the matching mode
-        // # zh_CN 按 NEI 导入时记下的配方类型，自动把控制器切到对应模式
+        // # {\\GOLD}Cross-recipe routing{\\RESET}: switches the controller to the NEI-saved recipe mode
+        // # zh_CN {\\GOLD}跨模式自动切换{\\RESET}：按 NEI 编码记录的配方类型自动切换控制器模式
         String routing = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.cross_recipe_buffer.routing");
         // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.support
-        // # Only recipe types the controller supports are used; normal machine requirements still apply
-        // # zh_CN 只用控制器支持的配方类型；机器原本的加工条件仍然有效
+        // # Only uses modes supported by the controller; standard machine requirements still apply
+        // # zh_CN 仅切换至控制器支持的模式，原有机器运行条件不变
         String support = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.cross_recipe_buffer.support");
         // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.fallback
-        // # Patterns without a saved type use the current mode; unsupported types leave ingredients buffered
-        // # zh_CN 没记配方类型的样板按当前模式处理；不支持的类型不会动缓存里的原料
+        // # Patterns without a saved type use the current mode; unsupported types keep their buffered inputs
+        // # zh_CN 未记录类型的样板沿用当前模式；不支持的类型会保留缓存不消耗
         String fallback = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.cross_recipe_buffer.fallback");
-        String[] lines = ArrayUtils.addAll(getBaseDescription(), getCircuitDescription());
-        return PatternMEOutput.describe(ArrayUtils.addAll(lines, routing, support, fallback));
-    }
-
-    @Override
-    protected String getMirrorDescription() {
         // #tr gtnr.tooltip.cross_recipe_buffer.mirror
-        // # Only links to Super Cross-Recipe Pattern Input Mirrors (ME)
-        // # zh_CN 只能连接超级跨配方类型样板输入镜像 (ME)
-        return StatCollector.translateToLocal("gtnr.tooltip.cross_recipe_buffer.mirror");
+        // # Wire cutters toggle ME sides; links only to Super Cross-Recipe Pattern Input Mirror (ME)
+        // # zh_CN 剪线钳右键切换正面/全向 ME 连接；仅可连接超级跨配方类型样板输入镜像 (ME)
+        String mirror = StatCollector.translateToLocal("gtnr.tooltip.cross_recipe_buffer.mirror");
+        return new String[] { getHeaderDescription(), inherits, routing, support, fallback,
+            PatternMEOutput.getDescriptionLine(), mirror };
     }
 
     private static final class RecipeMapSlot extends CircuitSlot implements RecipeMapPatternInventory {
