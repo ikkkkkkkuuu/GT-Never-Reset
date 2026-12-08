@@ -1,6 +1,5 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -144,18 +143,12 @@ public class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
 
     @Override
     public String[] getDescription() {
-        String[] base = super.getDescription();
-        String[] description = Arrays.copyOf(base, base.length + 2);
-        // #tr gtnr.hatch.super_requestable_me_input_bus.restock
-        // # Manual marks request ME crafting below the target. A target of 0 disables restocking.
-        // # zh_CN 手动标记物品的库存低于补货目标时会请求 ME 合成，补货目标填 0 时关闭自动补货。
-        description[base.length] = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_bus.restock");
-        // #tr gtnr.hatch.super_requestable_me_input_bus.request_amount
-        // # A request amount of 0 fills the shortage. A positive amount orders a full batch and may exceed the target.
-        // # zh_CN 请求量填 0 时按库存缺口下单，填正数时按该数量下单，允许超过补货目标。
-        description[base.length + 1] = StatCollector
-            .translateToLocal("gtnr.hatch.super_requestable_me_input_bus.request_amount");
-        return description;
+        // #tr gtnr.hatch.super_requestable_me_input_bus.request
+        // # {\\GOLD}Auto-request{\\RESET} (manual): crafts items below target; fixed order > 0 = batch (0 = gap)
+        // # zh_CN {\\GOLD}自动请求补货{\\RESET}（手动模式）：低于目标库存时向 ME 请求合成；固定下单量填 0 按缺口补货，正数按批量下单
+        String request = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_bus.request");
+        return new String[] { getHeaderDescription(), request, getPolicyDescription(), getAutoPullDescription(),
+            getCatalystDescription(), getToolsDescription() };
     }
 
     @Override

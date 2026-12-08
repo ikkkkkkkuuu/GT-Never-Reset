@@ -668,39 +668,47 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
 
     @Override
     public String[] getDescription() {
-        return new String[] {
-            // #tr gtnr.super_storage.fluid_filter
-            // # Auto-pull supports registered fluid name regex; empty accepts all fluids
-            // # zh_CN 自动拉取支持流体注册名称正则过滤；留空接收全部流体
-            StatCollector.translateToLocal("gtnr.super_storage.fluid_filter"),
-            // #tr gtnr.super_storage.slots
-            // # Supplies up to %s marked fluids from ME; requires power and one channel
-            // # zh_CN 从 ME 提供最多 %s 种标记流体；需要供电和一个频道
-            StatCollector.translateToLocalFormatted("gtnr.super_storage.slots", getStorageSlotCount()),
-            // #tr gtnr.super_storage.reserve
-            // # Only stock above the marked fluid's reserve can be used. Set the reserve to 0 to disable it.
-            // # zh_CN 仅可取用超出该流体保留量的部分。填 0 关闭保留。
-            StatCollector.translateToLocal("gtnr.super_storage.reserve"),
-            // #tr gtnr.super_storage.fixed
-            // # Waits for the fixed amount. Set it to 0 to offer all available stock.
-            // # zh_CN 固定量大于 0 时按设定量提供，不足则等待。填 0 时提供全部可用量。
-            StatCollector.translateToLocal("gtnr.super_storage.fixed"),
-            // #tr gtnr.super_storage.virtual
-            // # No local fluid storage; only recipe consumption is withdrawn from ME
-            // # zh_CN 不在本地存放流体，仅从 ME 扣除配方实际消耗量
-            StatCollector.translateToLocal("gtnr.super_storage.virtual"),
-            // #tr gtnr.super_storage.config
-            // # Right-click a marked fluid to configure amounts in mB
-            // # zh_CN 右键标记流体设置数量，单位为 mB
-            StatCollector.translateToLocal("gtnr.super_storage.config"),
-            // #tr gtnr.super_storage.autopull
-            // # Auto-pull refreshes marks from ME; toggling auto-pull clears marks and per-fluid settings
-            // # zh_CN 自动拉取定期更新 ME 标记；开关自动拉取会清除标记及各流体设置
-            StatCollector.translateToLocal("gtnr.super_storage.autopull"),
-            // #tr gtnr.super_storage.pickup
-            // # Pickup clears fluid marks and settings
-            // # zh_CN 拆下后清除流体标记和设置
-            StatCollector.translateToLocal("gtnr.super_storage.pickup") };
+        return new String[] { getHeaderDescription(), getPolicyDescription(), getAutoPullDescription(),
+            getCatalystDescription(), getToolsDescription() };
+    }
+
+    protected String getHeaderDescription() {
+        int tier = Math.max(0, Math.min(mTier, GTValues.VN.length - 1));
+        // #tr gtnr.super_storage.header
+        // # Hatch Tier: %s{\\RESET} | Supplies up to {\\AQUA}%s{\\RESET} marked fluids from ME over 1 channel
+        // # zh_CN 仓室等级：%s{\\RESET} | 从 ME 提供最多 {\\AQUA}%s{\\RESET} 种标记流体，消耗 1 个 ME 频道
+        return StatCollector.translateToLocalFormatted(
+            "gtnr.super_storage.header",
+            GTValues.TIER_COLORS[tier] + GTValues.VN[tier],
+            getStorageSlotCount());
+    }
+
+    protected String getPolicyDescription() {
+        // #tr gtnr.super_storage.policy
+        // # Right-click a mark to set {\\GOLD}reserve & fixed amount{\\RESET} (mB; 0 disables); no local fluid storage
+        // # zh_CN 右键标记可设置{\\GOLD}保留量与固定供给量{\\RESET}（单位 mB，填 0 关闭）；本地不存流体，按配方消耗扣除
+        return StatCollector.translateToLocal("gtnr.super_storage.policy");
+    }
+
+    protected String getAutoPullDescription() {
+        // #tr gtnr.super_storage.autopull
+        // # Auto-pull: {\\AQUA}fluid registry regex{\\RESET} (empty = all); toggling or pickup clears marks
+        // # zh_CN 自动拉取支持{\\AQUA}流体注册名正则过滤{\\RESET}（留空匹配全部）；开关自动拉取或拆下将清除标记与设置
+        return StatCollector.translateToLocal("gtnr.super_storage.autopull");
+    }
+
+    protected String getCatalystDescription() {
+        // #tr gtnr.super_storage.catalysts
+        // # Includes {\\AQUA}9 catalyst slots{\\RESET} for non-consumed recipe items
+        // # zh_CN 内置 {\\AQUA}9 格催化剂槽{\\RESET}，用于放入不消耗的配方催化物品
+        return StatCollector.translateToLocal("gtnr.super_storage.catalysts");
+    }
+
+    protected String getToolsDescription() {
+        // #tr gtnr.super_storage.tools
+        // # Screwdriver toggles auto-pull; wire cutters toggle ME sides; Data Stick copies config
+        // # zh_CN 螺丝刀切换自动拉取；剪线钳切换正面/全向 ME 连接；数据棒可复制/粘贴配置
+        return StatCollector.translateToLocal("gtnr.super_storage.tools");
     }
 
     public FluidStack[] getStoredFluids() {
