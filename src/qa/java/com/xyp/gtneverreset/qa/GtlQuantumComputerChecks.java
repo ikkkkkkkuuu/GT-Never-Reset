@@ -11,6 +11,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -29,14 +30,17 @@ import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.GregTechAPI;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.Mods;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.TierEU;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
@@ -94,6 +98,7 @@ public final class GtlQuantumComputerChecks {
     private volatile boolean ready, finished;
     private volatile boolean awaitingStructureScreenshot, structureCaptured;
     private volatile Throwable failure;
+    private volatile Object cofhLoginListener;
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
@@ -146,6 +151,7 @@ public final class GtlQuantumComputerChecks {
                 require(
                     computer.checkStructure(true, controllerTile),
                     "The full GTL computer forms with its wired output, coolant and maintenance hatches");
+                verifyBeaconVariants(player.worldObj);
                 verifyStructureHatchLimits(player.worldObj);
                 require(
                     researchStation.checkStructure(true, researchStation.getBaseMetaTileEntity()),
@@ -308,6 +314,9 @@ public final class GtlQuantumComputerChecks {
     }
 
     private void prepare(EntityPlayerMP player) throws ReflectiveOperationException {
+        if (cofhLoginListener != null) FMLCommonHandler.instance()
+            .bus()
+            .register(cofhLoginListener);
         owner = player.getUniqueID();
         WirelessNetworkManager.strongCheckOrAddUser(owner);
         verifyOperatingPoints();
@@ -350,6 +359,26 @@ public final class GtlQuantumComputerChecks {
             .getMetaTileEntity();
         place(world, position(facing, ORIGIN, 0, 1, 1), ItemList.Hatch_Maintenance.get(1), FRONT);
         prepareResearchStation(world, outputPosition);
+    }
+
+    private void verifyBeaconVariants(World world) {
+        var beacon = GameRegistry.findBlock(Mods.EtFuturumRequiem.ID, "beacon");
+        var beaconPosition = position(computer.getExtendedFacing(), ORIGIN, 0, -47, 6);
+        int x = beaconPosition[0], y = beaconPosition[1], z = beaconPosition[2];
+        require(
+            beacon != null && world.getBlock(x, y, z) == beacon,
+            "Creative construction uses the Et Futurum beacon");
+
+        // Suppress block update notifications so Et Futurum does not replace the vanilla beacon.
+        world.setBlock(x, y, z, Blocks.beacon, 0, 0);
+        require(
+            world.getBlock(x, y, z) == Blocks.beacon && computer.checkStructure(true, controllerTile),
+            "The computer also forms with a vanilla beacon");
+
+        world.setBlock(x, y, z, Blocks.stone, 0, 3);
+        require(!computer.checkStructure(true, controllerTile), "Stone cannot replace the beacon");
+        world.setBlock(x, y, z, beacon, 0, 3);
+        require(computer.checkStructure(true, controllerTile), "The Et Futurum beacon restores formation");
     }
 
     private void verifyStructureHatchLimits(World world) {
@@ -522,6 +551,15 @@ public final class GtlQuantumComputerChecks {
         try {
             if (!launched && mc.theWorld == null && mc.currentScreen != null && ++menuTicks > 60) {
                 launched = true;
+                if (Loader.isModLoaded("CoFHCore")) {
+                    // Avoid concurrent CoFH ore dictionary rebuilds on the two sides of the integrated login.
+                    cofhLoginListener = Class.forName("cofh.core.util.FMLEventHandler")
+                        .getField("instance")
+                        .get(null);
+                    FMLCommonHandler.instance()
+                        .bus()
+                        .unregister(cofhLoginListener);
+                }
                 mc.launchIntegratedServer(
                     "gtl-quantum-computer-qa-" + System.currentTimeMillis(),
                     "GTL Quantum Computer QA",

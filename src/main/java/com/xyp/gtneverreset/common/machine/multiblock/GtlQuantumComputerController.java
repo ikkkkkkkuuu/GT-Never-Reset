@@ -118,6 +118,7 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
         ItemStack netherStarBlock = GTOreDictUnificator.get(OrePrefixes.block, Materials.NetherStar, 1);
         Block chain = etFuturumBlock("chain");
         Block netherite = etFuturumBlock("netherite_block");
+        Block beacon = etFuturumBlock("beacon");
         return StructureDefinition.<GtlQuantumComputerController>builder()
             .addShape(PIECE, transpose(MultiblockStructureLoader.load("gtl_quantum_computer")))
             .addElement(
@@ -150,7 +151,9 @@ public final class GtlQuantumComputerController extends MTEEnhancedMultiBlockBas
             .addElement('F', Casings.LaserContainmentCasing.asElement())
             .addElement('G', netherite == null ? Casings.NeutroniumCasing.asElement() : ofBlock(netherite, 0))
             .addElement('I', Casings.MolecularCasing.asElement())
-            .addElement('J', ofBlock(Blocks.beacon, 0))
+            .addElement(
+                'J',
+                beacon == null ? ofBlock(Blocks.beacon, 0) : ofChain(ofBlock(beacon, 0), ofBlock(Blocks.beacon, 0)))
             .addElement(
                 'K',
                 ofBlock(
