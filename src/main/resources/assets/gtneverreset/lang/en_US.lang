@@ -1487,22 +1487,16 @@ gtnr.module.speed.effect=Processing speed multiplier: up to §b%sx§r
 gtnr.module.power.effect=EU/t multiplier: §b%s%%§r
 gtnr.module.thread.effect=Adds %s independent recipe threads; each thread consumes its own inputs and EU/t
 gtnr.module.overclock.effect=Each overclock: processing time / §b%s§r, EU/t x §e%s§r
-gtnr.super_storage_bus.slots=Supplies up to %s marked items from ME; requires power and one channel
-gtnr.super_storage_bus.reserve=Only stock above each marked item's reserve is available. Set the reserve to 0 to disable it.
-gtnr.super_storage_bus.fixed=A fixed amount is offered only when enough stock is available. Set it to 0 to use all available stock.
-gtnr.super_storage_bus.virtual=No local item storage; only recipe consumption is withdrawn from ME
-gtnr.super_storage_bus.config=Right-click a marked item to configure amounts in items
-gtnr.super_storage_bus.autopull=Auto-pull refreshes marks from ME; toggling auto-pull clears marks and per-item settings
-gtnr.super_storage_bus.ore_filter=Auto-pull can filter ore dictionary names with a regular expression; empty accepts all
-gtnr.super_storage_bus.pickup=Pickup clears item marks and settings
-gtnr.super_storage.fluid_filter=Auto-pull supports registered fluid name regex; empty accepts all fluids
-gtnr.super_storage.slots=Supplies up to %s marked fluids from ME; requires power and one channel
-gtnr.super_storage.reserve=Only stock above the marked fluid's reserve can be used. Set the reserve to 0 to disable it.
-gtnr.super_storage.fixed=Waits for the fixed amount. Set it to 0 to offer all available stock.
-gtnr.super_storage.virtual=No local fluid storage; only recipe consumption is withdrawn from ME
-gtnr.super_storage.config=Right-click a marked fluid to configure amounts in mB
-gtnr.super_storage.autopull=Auto-pull refreshes marks from ME; toggling auto-pull clears marks and per-fluid settings
-gtnr.super_storage.pickup=Pickup clears fluid marks and settings
+gtnr.super_storage_bus.header=Hatch Tier: %s§r | Supplies up to §b%s§r marked items from ME over 1 channel
+gtnr.super_storage_bus.policy=Right-click marks for §6reserve & fixed amount§r (items; 0 = off); no local storage
+gtnr.super_storage_bus.autopull=Auto-pull supports §bore dictionary regex§r (empty = all); toggling or pickup clears marks
+gtnr.super_storage_bus.catalysts=Includes a §bprogrammed circuit slot & 9 catalyst slots§r for non-consumed items
+gtnr.super_storage_bus.tools=Screwdriver toggles auto-pull; wire cutters toggle ME sides; Data Stick copies config
+gtnr.super_storage.header=Hatch Tier: %s§r | Supplies up to §b%s§r marked fluids from ME over 1 channel
+gtnr.super_storage.policy=Right-click a mark to set §6reserve & fixed amount§r (mB; 0 disables); no local fluid storage
+gtnr.super_storage.autopull=Auto-pull: §bfluid registry regex§r (empty = all); toggling or pickup clears marks
+gtnr.super_storage.catalysts=Includes §b9 catalyst slots§r for non-consumed recipe items
+gtnr.super_storage.tools=Screwdriver toggles auto-pull; wire cutters toggle ME sides; Data Stick copies config
 gtnr.tooltip.gtneverreset.crafting_input.refunds=Pending input returns: %s buffers; reconnect ME to return them
 gtnr.tooltip.gtneverreset.crafting_input.isolation=Isolates ingredients per pattern from other input hatches; auto-expands wildcard patterns
 gtnr.tooltip.gtneverreset.crafting_input.shared_slots=Manual slots, programmed circuit, and virtual mold are shared across all patterns
@@ -1520,12 +1514,13 @@ gtnr.tooltip.crafting_input_mirror.tier=Hatch Tier: %s
 gtnr.tooltip.crafting_input_mirror.link=Link: left-click the master with a Data Stick, then right-click this mirror in the same dimension
 gtnr.tooltip.crafting_input_mirror.extra=Right-click with a screwdriver to reverse recipe lookup order; uses no extra ME channel
 gtnr.tooltip.crafting_input_mirror.proxy=Links only to §bSuper Pattern Input Assembly (ME)§r; shares its pattern inputs and ME output
-gtnr.hatch.super_requestable_me_input_assembly.slots=Supplies 48 marked items and 48 marked fluids to multiblock machines over one ME channel
-gtnr.hatch.super_requestable_me_input_assembly.requests=Manual marks can request ME crafting when stock falls below their target
-gtnr.hatch.super_requestable_me_input_bus.restock=Manual marks request ME crafting below the target. A target of 0 disables restocking.
-gtnr.hatch.super_requestable_me_input_bus.request_amount=A request amount of 0 fills the shortage. A positive amount orders a full batch and may exceed the target.
-gtnr.hatch.super_requestable_me_input_hatch.tooltip=In manual mode, set a stock target on a marked fluid to request missing fluid from ME crafting CPUs
-gtnr.hatch.super_requestable_me_input_hatch.fixed_request_amount=Set a fixed order amount for each request. Set it to 0 to order only the shortage.
+gtnr.hatch.super_requestable_me_input_assembly.header=Hatch Tier: %s§r | Supplies §b48 items + 48 fluids§r from ME over 1 channel
+gtnr.hatch.super_requestable_me_input_assembly.requests=§6Auto-request§r (manual): crafts items & fluids below target; supports batch orders
+gtnr.hatch.super_requestable_me_input_assembly.policy=Right-click marks for per-slot §6reserve & fixed amount§r; no local item or fluid storage
+gtnr.hatch.super_requestable_me_input_assembly.autopull=Independent auto-pull with §bore dict / fluid name regex§r; toggling or pickup clears marks
+gtnr.hatch.super_requestable_me_input_assembly.tools=Wire cutters toggle ME sides; Data Stick copies both tabs; screwdriver toggles item auto-pull
+gtnr.hatch.super_requestable_me_input_bus.request=§6Auto-request§r (manual): crafts items below target; fixed order > 0 = batch (0 = gap)
+gtnr.hatch.super_requestable_me_input_hatch.request=§6Auto-request§r (manual): crafts fluids below target; fixed order > 0 = batch (0 = gap)
 gtnr.hatch.vault_port.tooltip.0=Lets the ME network insert and extract items and fluids stored in the vault
 gtnr.hatch.vault_port.network=Connect ME on any side; requires a formed vault and one channel, and supplies ME power
 gtnr.machine.tooltip.cross_recipe_pattern_buffer=Cross-Recipe ME Pattern Buffer
