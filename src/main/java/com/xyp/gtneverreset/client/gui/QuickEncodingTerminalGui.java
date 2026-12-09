@@ -1160,12 +1160,22 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         drawFloatingPanel(frontPanel, hovered, mouseX, mouseY);
         drawInterfaceHandle(mouseX, mouseY, handleHovered);
         if (!routingButtons.isEmpty()) {
+            GL11.glPushAttrib(
+                GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT
+                    | GL11.GL_DEPTH_BUFFER_BIT
+                    | GL11.GL_CURRENT_BIT
+                    | GL11.GL_LIGHTING_BIT
+                    | GL11.GL_TEXTURE_BIT);
             GL11.glPushMatrix();
             try {
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                GL11.glDisable(GL11.GL_LIGHTING);
+                GL11.glDepthFunc(GL11.GL_ALWAYS);
                 GL11.glTranslatef(-guiLeft, -guiTop, 0);
                 for (GuiButton button : routingButtons) button.drawButton(mc, mouseX, mouseY);
             } finally {
                 GL11.glPopMatrix();
+                GL11.glPopAttrib();
             }
         }
     }
@@ -2013,6 +2023,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     int routingRightEdge() {
         return Math.max(interfacePanel.screenX(guiLeft + xSize), Math.max(itemPanel.right(), patternPanel.right())) + 4;
+    }
+
+    int routingRightEdgeBelowPattern() {
+        return Math.max(interfacePanel.screenX(guiLeft + xSize), itemPanel.right()) + 4;
+    }
+
+    int routingPatternBottom() {
+        return patternPanel.screenY(guiTop + patternPanelY() + patternPanelTotalHeight()) + 4;
     }
 
     int routingLeftEdge() {

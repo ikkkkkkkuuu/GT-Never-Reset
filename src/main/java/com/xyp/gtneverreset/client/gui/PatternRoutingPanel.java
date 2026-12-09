@@ -328,6 +328,7 @@ public final class PatternRoutingPanel {
         // Ease toward the target; the thumb drag sets both, so it follows the mouse exactly.
         float d = scrollTarget - scrollPx;
         scrollPx = Math.abs(d) < 0.5f ? scrollTarget : scrollPx + d * EASE;
+        if (!dragging) layoutHorizontal();
         relayout();
     }
 
@@ -650,35 +651,44 @@ public final class PatternRoutingPanel {
         return g instanceof QuickEncodingTerminalGui;
     }
 
+    /** Minimum y when docked below the 4x4 pattern panel; 2 otherwise. */
+    private int dockedMinY = 2;
+
     /**
-     * Width and side. Right: just past the AE2 cell column, width fits the free space (NEI makes
-     * room). Left only if the right side is too narrow, placed past the AE2 button column so nothing is covered.
+     * Width and side. Free-dragged panels move anywhere inside the screen without being pushed back across the
+     * terminal. Docked panels sit beside the terminal, falling back under the pattern panel on the right when 4x4 mode
+     * narrows the top-right edge.
      */
     private void layoutHorizontal() {
         int left = field("guiLeft", "field_147003_i");
         int xSize = field("xSize", "field_146999_f");
+        if (!settings().routingPanelDocked) {
+            pw = Math.max(FIT_W, Math.min(MAX_W, gui.width - 4));
+            px = clamp(left + settings().routingPanelX, 2, gui.width - pw - 2);
+            onRight = px + pw / 2 >= left + xSize / 2;
+            dockedMinY = 2;
+            return;
+        }
+        QuickEncodingTerminalGui terminal = (QuickEncodingTerminalGui) gui;
         // The terminal with AE2's button column (left) and cell column (right) is never covered: Minecraft draws
         // slot items after buttons, so they would show through the panel and clicks would reach the slots.
-        int rightX = ((QuickEncodingTerminalGui) gui).routingRightEdge();
+        int rightX = terminal.routingRightEdge();
         int rightSpace = gui.width - rightX - 2;
-        int leftEdge = ((QuickEncodingTerminalGui) gui).routingLeftEdge();
+        int underRightX = terminal.routingRightEdgeBelowPattern();
+        int underRightSpace = gui.width - underRightX - 2;
+        int patternBottom = terminal.routingPatternBottom();
+        boolean canDockUnderPattern = rightSpace < MIN_W && underRightSpace >= FIT_W
+            && gui.height - patternBottom - 2 >= HEADER + ROW_H + FOOTER;
+        int effectiveRightX = canDockUnderPattern ? underRightX : rightX;
+        int effectiveRightSpace = canDockUnderPattern ? underRightSpace : rightSpace;
+        int leftEdge = terminal.routingLeftEdge();
         int leftSpace = leftEdge - 2;
-        boolean useRight;
-        if (!settings().routingPanelDocked) {
-            // Dragged: keep the side the player chose (by the panel centre).
-            int wanted = left + settings().routingPanelX;
-            useRight = wanted + pw / 2 >= left + xSize / 2;
-            if (!useRight && leftSpace < FIT_W && rightSpace > leftSpace) useRight = true;
-            if (useRight && rightSpace < FIT_W && leftSpace > rightSpace) useRight = false;
-            pw = Math.max(FIT_W, Math.min(MAX_W, useRight ? rightSpace : leftSpace));
-            px = useRight ? clamp(wanted, rightX, gui.width - pw - 2) : clamp(wanted, 2, leftEdge - pw);
-        } else {
-            boolean preferLeft = settings().routingPreferLeft;
-            useRight = preferLeft ? leftSpace < MIN_W && rightSpace > leftSpace
-                : rightSpace >= MIN_W || rightSpace >= leftSpace;
-            pw = Math.max(FIT_W, Math.min(MAX_W, useRight ? rightSpace : leftSpace));
-            px = useRight ? Math.min(rightX, gui.width - pw - 2) : Math.max(2, leftEdge - pw);
-        }
+        boolean preferLeft = settings().routingPreferLeft;
+        boolean useRight = preferLeft ? leftSpace < MIN_W && effectiveRightSpace > leftSpace
+            : effectiveRightSpace >= MIN_W || effectiveRightSpace >= leftSpace;
+        dockedMinY = useRight && canDockUnderPattern ? patternBottom : 2;
+        pw = Math.max(FIT_W, Math.min(MAX_W, useRight ? effectiveRightSpace : leftSpace));
+        px = useRight ? Math.min(effectiveRightX, gui.width - pw - 2) : Math.max(2, leftEdge - pw);
         onRight = useRight;
     }
 
@@ -721,7 +731,8 @@ public final class PatternRoutingPanel {
         }
         // Fit the screen height: fewer conflict rows first ("…and N more"), then fewer machine rows (scrollable).
         searchH = searchShown() ? SEARCH_H : 0;
-        int avail = gui.height - 4 - HEADER - searchH - footer - noteBlock;
+        int minDockedY = settings().routingPanelDocked ? Math.max(2, dockedMinY) : 2;
+        int avail = gui.height - minDockedY - 2 - HEADER - searchH - footer - noteBlock;
         rowsCap = Math.max(MIN_ROWS, Math.min(settings().routingPanelRows, MAX_ROWS));
         confCap = CONF_ROWS;
         while (listHeight(rowsCap) + confHeight(confCap) > avail && confCap > 1) confCap--;
@@ -740,7 +751,7 @@ public final class PatternRoutingPanel {
         if (!settings().routingPanelDocked) {
             py = clamp(top + settings().routingPanelY, 2, gui.height - ph - 2);
         } else {
-            py = Math.max(2, Math.min(top, gui.height - ph - 2));
+            py = Math.max(minDockedY, Math.min(Math.max(top, minDockedY), gui.height - ph - 2));
             // Don't cover NEI's page bar ("< 1/3 >") above its item/bookmark list.
             py = Math.max(py, neiBarBottom(px, pw, py));
         }

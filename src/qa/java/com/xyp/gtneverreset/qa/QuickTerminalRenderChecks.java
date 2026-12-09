@@ -1388,6 +1388,7 @@ public final class QuickTerminalRenderChecks {
                 }
                 zoomPanel(terminal, patternPanel, 1);
                 assertNarrowProcessingLayout(terminal, patternPanel, interfacePanel);
+                assertRoutingPanelPlacement(terminal);
                 System.out.println("[quick-terminal-render-qa] PASS narrow 4x4 processing layout and zoom");
                 finish(null);
             }
@@ -1430,6 +1431,55 @@ public final class QuickTerminalRenderChecks {
         var searchPoint = mapPanelPoint(interfacePanel, search.xPos() + search.getWidth() - 3, search.yPos() + 4);
         if (!terminal.isOverTextField(searchPoint.x, searchPoint.y)) {
             throw new AssertionError("the narrow processing panel intercepted the output search box");
+        }
+    }
+
+    private static void assertRoutingPanelPlacement(QuickEncodingTerminalGui terminal) throws Exception {
+        var config = ClientConfig.wirelessTerminal;
+        boolean savedDocked = config.routingPanelDocked;
+        boolean savedPreferLeft = config.routingPreferLeft;
+        int savedX = config.routingPanelX;
+        int savedY = config.routingPanelY;
+        PatternRoutingPanel panel = PatternRoutingPanel.INSTANCE;
+        Method layoutHorizontal = method(PatternRoutingPanel.class, "layoutHorizontal");
+        Method relayout = method(PatternRoutingPanel.class, "relayout");
+        try {
+            config.routingPanelDocked = true;
+            config.routingPreferLeft = false;
+            layoutHorizontal.invoke(panel);
+            relayout.invoke(panel);
+            boolean onRight = field(PatternRoutingPanel.class, "onRight").getBoolean(panel);
+            int dockedX = field(PatternRoutingPanel.class, "px").getInt(panel);
+            int dockedY = field(PatternRoutingPanel.class, "py").getInt(panel);
+            if (!onRight || dockedX + field(PatternRoutingPanel.class, "pw").getInt(panel) / 2
+                < terminal.getGuiLeft() + field(GuiContainer.class, "xSize").getInt(terminal) / 2) {
+                throw new AssertionError(
+                    "narrow 4x4 docked routing panel was forced left (onRight=" + onRight + ", x=" + dockedX + ")");
+            }
+            int patternBottom = (int) method(QuickEncodingTerminalGui.class, "routingPatternBottom").invoke(terminal);
+            if (dockedY < patternBottom - 2) {
+                throw new AssertionError(
+                    "narrow 4x4 right-docked routing panel overlapped the 4x4 panel at y=" + dockedY);
+            }
+
+            config.routingPanelDocked = false;
+            int wantedScreenX = terminal.width - 210;
+            config.routingPanelX = wantedScreenX - terminal.getGuiLeft();
+            config.routingPanelY = 30;
+            layoutHorizontal.invoke(panel);
+            relayout.invoke(panel);
+            int draggedX = field(PatternRoutingPanel.class, "px").getInt(panel);
+            if (Math.abs(draggedX - wantedScreenX) > 2) {
+                throw new AssertionError(
+                    "free-dragged routing panel snapped away from wanted x=" + wantedScreenX + " to " + draggedX);
+            }
+        } finally {
+            config.routingPanelDocked = savedDocked;
+            config.routingPreferLeft = savedPreferLeft;
+            config.routingPanelX = savedX;
+            config.routingPanelY = savedY;
+            layoutHorizontal.invoke(panel);
+            relayout.invoke(panel);
         }
     }
 
