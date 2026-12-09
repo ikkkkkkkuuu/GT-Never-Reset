@@ -147,11 +147,12 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private static final int MODE_TAB_GAP = 2;
     private static final int MODE_TAB_WIDTH = 22;
     private static final int MODE_TAB_HEIGHT = 22;
-    private static final int VIEW_CELL_PANEL_GAP = 3;
-    private static final int VIEW_CELL_PANEL_WIDTH = 101;
-    private static final int VIEW_CELL_PANEL_HEIGHT = 24;
-    private static final int VIEW_CELL_SLOT_X = 6;
-    private static final int VIEW_CELL_SLOT_Y = 4;
+    private static final int VIEW_CELL_BOX_X = ENCODER_BOX_WIDTH + MODE_TAB_GAP;
+    private static final int VIEW_CELL_PANEL_GAP = 6;
+    private static final int VIEW_CELL_PANEL_WIDTH = 24;
+    private static final int VIEW_CELL_PANEL_HEIGHT = 42;
+    private static final int VIEW_CELL_SLOT_COUNT = 2;
+    private static final int VIEW_CELL_SLOT_OFFSET = 4;
     private static final int PATTERN_PROCESSING_INPUT_X = 8;
     private static final int PATTERN_PROCESSING_OUTPUT_X = 115;
     private static final int PATTERN_PROCESSING_GRID_Y = 9;
@@ -977,8 +978,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                         slot.yDisplayPosition = encoderY + PATTERN_ENCODED_SLOT_Y;
                     } else if (value instanceof SlotRestrictedInput slot
                         && slot.getItemType() == SlotRestrictedInput.PlacableItemType.VIEW_CELL) {
-                            slot.xDisplayPosition = PATTERN_PANEL_X + VIEW_CELL_SLOT_X + slot.getSlotIndex() * 18;
-                            slot.yDisplayPosition = viewCellPanelY() + VIEW_CELL_SLOT_Y;
+                            int viewCellIndex = slot.getSlotIndex();
+                            if (viewCellIndex >= 0 && viewCellIndex < VIEW_CELL_SLOT_COUNT) {
+                                slot.xDisplayPosition = PATTERN_PANEL_X + VIEW_CELL_BOX_X + VIEW_CELL_SLOT_OFFSET;
+                                slot.yDisplayPosition = viewCellPanelY() + VIEW_CELL_SLOT_OFFSET + viewCellIndex * 18;
+                            } else {
+                                slot.xDisplayPosition = -9000;
+                                slot.yDisplayPosition = -9000;
+                            }
                         } else if (value instanceof SlotPatternTerm slot) {
                             slot.xDisplayPosition = patternContainer.isCraftingMode()
                                 ? PATTERN_PANEL_X + PATTERN_CRAFTING_OUTPUT_X
@@ -2304,7 +2311,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 rectY,
                 rectWidth,
                 rectHeight,
-                baseX,
+                baseX + VIEW_CELL_BOX_X,
                 baseY + viewCellOffsetY(),
                 VIEW_CELL_PANEL_WIDTH,
                 VIEW_CELL_PANEL_HEIGHT);
@@ -2352,19 +2359,15 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private int viewCellOffsetY() {
-        return encoderBoxOffsetY() + ENCODER_BOX_HEIGHT + VIEW_CELL_PANEL_GAP;
+        return encoderBoxOffsetY() + MODE_TAB_HEIGHT + VIEW_CELL_PANEL_GAP;
     }
 
     private int patternPanelTotalHeight() {
-        return viewCellOffsetY() + VIEW_CELL_PANEL_HEIGHT - PATTERN_PANEL_TOP;
+        return encoderBoxOffsetY() + ENCODER_BOX_HEIGHT - PATTERN_PANEL_TOP;
     }
 
     private static int craftingPanelTotalHeight() {
-        return CRAFTING_RECIPE_HEIGHT + ENCODER_BOX_GAP
-            + ENCODER_BOX_HEIGHT
-            + VIEW_CELL_PANEL_GAP
-            + VIEW_CELL_PANEL_HEIGHT
-            - PATTERN_PANEL_TOP;
+        return CRAFTING_RECIPE_HEIGHT + ENCODER_BOX_GAP + ENCODER_BOX_HEIGHT - PATTERN_PANEL_TOP;
     }
 
     private int viewCellPanelY() {
@@ -2372,7 +2375,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private void drawViewCellPanel(int offsetX, int offsetY) {
-        int left = offsetX + PATTERN_PANEL_X;
+        int left = offsetX + PATTERN_PANEL_X + VIEW_CELL_BOX_X;
         int top = offsetY + viewCellPanelY();
         GL11.glColor4f(1, 1, 1, 1);
         mc.getTextureManager()
