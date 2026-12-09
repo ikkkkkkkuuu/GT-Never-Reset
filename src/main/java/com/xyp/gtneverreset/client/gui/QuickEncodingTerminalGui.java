@@ -22,8 +22,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.entity.RenderItem;
-import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Blocks;
@@ -137,37 +135,47 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private static final int ITEM_PANEL_X = -ITEM_PANEL_WIDTH - BUTTON_COLUMN_WIDTH;
     private static final int BUTTON_COLUMN_X = -BUTTON_COLUMN_WIDTH;
     private static final int PATTERN_PANEL_X = 209;
-    private static final int PATTERN_PANEL_WIDTH = 101;
-    private static final int PATTERN_PANEL_TOP = -12;
-    private static final int CRAFTING_PANEL_TEXTURE_HEIGHT = 196;
-    private static final int PROCESSING_PANEL_TEXTURE_HEIGHT = 255;
-    private static final int VIEW_CELL_PANEL_GAP = 4;
+    private static final int PATTERN_PANEL_TOP = 0;
+    private static final int CRAFTING_RECIPE_WIDTH = 122;
+    private static final int CRAFTING_RECIPE_HEIGHT = 72;
+    private static final int PROCESSING_RECIPE_WIDTH = 202;
+    private static final int PROCESSING_RECIPE_HEIGHT = 88;
+    private static final int ENCODER_BOX_GAP = 2;
+    private static final int ENCODER_BOX_WIDTH = 40;
+    private static final int ENCODER_BOX_HEIGHT = 76;
+    private static final int ENCODER_BOX_UV_X = 130;
+    private static final int MODE_TAB_GAP = 2;
+    private static final int MODE_TAB_WIDTH = 22;
+    private static final int MODE_TAB_HEIGHT = 22;
+    private static final int VIEW_CELL_PANEL_GAP = 3;
+    private static final int VIEW_CELL_PANEL_WIDTH = 101;
     private static final int VIEW_CELL_PANEL_HEIGHT = 24;
-    private static final int VIEW_CELL_SLOT_X = 5;
+    private static final int VIEW_CELL_SLOT_X = 6;
     private static final int VIEW_CELL_SLOT_Y = 4;
-    private static final int PATTERN_PROCESSING_GRID_X = 15;
-    private static final int PATTERN_PROCESSING_GRID_Y = 11;
-    private static final int PATTERN_PROCESSING_OUTPUT_GRID_Y = 106;
+    private static final int PATTERN_PROCESSING_INPUT_X = 8;
+    private static final int PATTERN_PROCESSING_OUTPUT_X = 115;
+    private static final int PATTERN_PROCESSING_GRID_Y = 9;
     private static final int PATTERN_VISIBLE_ROWS = 4;
     private static final int PATTERN_SCROLL_MAX = DualTerminalGuiObject.PATTERN_SLOT_COUNT / 4 - PATTERN_VISIBLE_ROWS;
-    private static final int PATTERN_SCROLL_X = PATTERN_PROCESSING_GRID_X + 73;
-    private static final int PATTERN_CRAFTING_GRID_X = 24;
-    private static final int PATTERN_CRAFTING_GRID_Y = 20;
-    private static final int PATTERN_CRAFTING_OUTPUT_Y = 98;
-    private static final int PATTERN_BLANK_SLOT_X = 20;
-    private static final int PATTERN_ENCODE_BUTTON_X = 42;
-    private static final int PATTERN_ENCODED_SLOT_X = 64;
-    private static final int CRAFTING_PATTERN_ROW_Y = 139;
-    private static final int PROCESSING_PATTERN_ROW_Y = 198;
-    private static final int CRAFTING_TAB_Y = 167;
-    private static final int PROCESSING_TAB_Y = 226;
+    private static final int PATTERN_INPUT_SCROLL_X = 80;
+    private static final int PATTERN_OUTPUT_SCROLL_X = 187;
+    private static final int PATTERN_SCROLL_THUMB_UV_X = 206;
+    private static final int PATTERN_CRAFTING_GRID_X = 8;
+    private static final int PATTERN_CRAFTING_GRID_Y = 10;
+    private static final int PATTERN_CRAFTING_OUTPUT_X = 93;
+    private static final int PATTERN_CRAFTING_OUTPUT_Y = 28;
+    private static final int PATTERN_BLANK_SLOT_X = 12;
+    private static final int PATTERN_BLANK_SLOT_Y = 8;
+    private static final int PATTERN_ENCODE_BUTTON_X = 12;
+    private static final int PATTERN_ENCODE_BUTTON_Y = 30;
+    private static final int PATTERN_ENCODED_SLOT_X = 12;
+    private static final int PATTERN_ENCODED_SLOT_Y = 52;
     private static final int DEFAULT_ITEM_ROWS = 4;
     private static final int DEFAULT_STORAGE_BUTTONS_PER_COLUMN = 4;
-    private static final int ITEM_PANEL_TOP = -11;
+    private static final int ITEM_PANEL_TOP = 0;
     private static final int PANEL_HANDLE_SIZE = 6;
     private static final int PANEL_SCALE_STEP = 5;
     private static final ResourceLocation WIDGETS = new ResourceLocation("textures/gui/widgets.png");
-    private static final int GL_CLIENT_ALL_ATTRIB_BITS = 0xFFFFFFFF;
 
     private static final ResourceLocation ITEM_PANEL = new ResourceLocation(
         GTNeverReset.MODID,
@@ -226,8 +234,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private GuiFCImgButton prioritizeDisabledButton;
     private KeepNonConsumablesButton keepNonConsumablesButton;
     private GuiImgButton pinStateButton;
-    private ModeButton craftingModeButton;
-    private ModeButton processing4ModeButton;
+    private GuiTabButton craftingModeButton;
+    private GuiTabButton processing4ModeButton;
     private InterfaceSearchButton fillSearchButton;
     private InterfaceSuffixButton appendSuffixButton;
     private UploadToggleButton legacyUploadButton;
@@ -305,7 +313,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         // #tr gtnr.terminal.quick.mode.processing_4x4
         // # 4x4 Processing Pattern
         // # zh_CN 4x4 处理样板
-        processing4ModeButton = createModeButton(Blocks.dispenser, "gtnr.terminal.quick.mode.processing_4x4");
+        processing4ModeButton = createModeButton(Blocks.furnace, "gtnr.terminal.quick.mode.processing_4x4");
         encodeButton = new RightEncodingButton();
         patternButtons.add(craftingModeButton);
         patternButtons.add(processing4ModeButton);
@@ -494,8 +502,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         storageButtons.addAll(0, ordered);
     }
 
-    private ModeButton createModeButton(Block icon, String translationKey) {
-        return new ModeButton(new ItemStack(icon), StatCollector.translateToLocal(translationKey), itemRender);
+    private GuiTabButton createModeButton(Block icon, String translationKey) {
+        return new GuiTabButton(0, 0, new ItemStack(icon), StatCollector.translateToLocal(translationKey), itemRender);
     }
 
     private static GuiFCImgButton createFluidCraftingButton(String setting, String value, int iconIndex) {
@@ -653,7 +661,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         getScrollBar().setLeft(ITEM_PANEL_X + ITEM_PANEL_WIDTH - 20)
             // Pin slots stay fixed, but the scrollbar track covers the full
             // storage grid so scroll zero remains the top of the grid.
-            .setTop(itemPanelY + 18)
+            .setTop(itemPanelY + 17)
             .setHeight(itemRows * 18)
             .setRange(
                 0,
@@ -732,45 +740,52 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         int right = guiLeft + PATTERN_PANEL_X;
         int panelTop = guiTop + patternPanelY();
+        int encoderTop = panelTop + encoderBoxOffsetY();
+        boolean centralGrid = isWorkbenchView();
         for (GuiButton button : patternButtons) {
             if (button instanceof GuiTabButton) {
-                button.xPosition = right + (button == craftingModeButton ? 25 : 55);
-                button.yPosition = panelTop + patternTabY();
+                button.xPosition = right + ENCODER_BOX_WIDTH + MODE_TAB_GAP;
+                button.yPosition = encoderTop;
                 continue;
             }
             if (!(button instanceof GuiImgButton image)) continue;
             Enum<?> value = image.getCurrentValue();
-            boolean centralGrid = isWorkbenchView();
-            int controlX = 13;
-            int controlY = centralGrid ? 75 : 84;
             if (value == ActionItems.ENCODE) {
                 button.xPosition = right + PATTERN_ENCODE_BUTTON_X;
-                button.yPosition = panelTop + patternRowY();
-            } else if (value == ActionItems.CLOSE) {
-                button.xPosition = right + controlX;
-                button.yPosition = panelTop + controlY;
-            } else if (value == ActionItems.DOUBLE) {
-                button.xPosition = right + controlX + 10;
-                button.yPosition = panelTop + controlY;
-            } else if (value instanceof ItemSubstitution) {
-                button.xPosition = right + controlX + 20;
-                button.yPosition = panelTop + controlY;
-            } else if (value instanceof PatternBeSubstitution) {
-                button.xPosition = right + controlX + 66;
-                button.yPosition = panelTop + controlY;
+                button.yPosition = encoderTop + PATTERN_ENCODE_BUTTON_Y;
+            } else if (centralGrid) {
+                if (value == ActionItems.CLOSE) {
+                    button.xPosition = right + 66;
+                    button.yPosition = panelTop + 11;
+                } else if (value instanceof ItemSubstitution) {
+                    button.xPosition = right + 76;
+                    button.yPosition = panelTop + 11;
+                } else if (value instanceof PatternBeSubstitution) {
+                    button.xPosition = right + 76;
+                    button.yPosition = panelTop + 21;
+                }
+            } else {
+                if (value == ActionItems.CLOSE) {
+                    button.xPosition = right + 92;
+                    button.yPosition = panelTop + 10;
+                } else if (value == ActionItems.DOUBLE) {
+                    button.xPosition = right + 102;
+                    button.yPosition = panelTop + 10;
+                } else if (value instanceof ItemSubstitution) {
+                    button.xPosition = right + 92;
+                    button.yPosition = panelTop + 20;
+                } else if (value instanceof PatternBeSubstitution) {
+                    button.xPosition = right + 102;
+                    button.yPosition = panelTop + 20;
+                }
             }
         }
-        int processingControlY = panelTop + 84;
         if (keepNonConsumablesButton != null) {
-            keepNonConsumablesButton.xPosition = right + 43;
-            keepNonConsumablesButton.yPosition = processingControlY;
+            keepNonConsumablesButton.xPosition = right + 97;
+            keepNonConsumablesButton.yPosition = panelTop + 68;
         }
-        layoutFluidCraftingButtonPair(combineEnabledButton, combineDisabledButton, right + 59, processingControlY);
-        layoutFluidCraftingButtonPair(
-            prioritizeEnabledButton,
-            prioritizeDisabledButton,
-            right + 69,
-            processingControlY);
+        layoutFluidCraftingButtonPair(combineEnabledButton, combineDisabledButton, right + 92, panelTop + 58);
+        layoutFluidCraftingButtonPair(prioritizeEnabledButton, prioritizeDisabledButton, right + 102, panelTop + 58);
     }
 
     private static void layoutFluidCraftingButtonPair(GuiButton enabled, GuiButton disabled, int x, int y) {
@@ -801,7 +816,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                     int x = i % 4;
                     int y = i / 4 - patternScrollRows[0];
                     slot.setHidden(y < 0 || y >= PATTERN_VISIBLE_ROWS);
-                    slot.setX(PATTERN_PANEL_X + PATTERN_PROCESSING_GRID_X + x * 18);
+                    slot.setX(PATTERN_PANEL_X + PATTERN_PROCESSING_INPUT_X + x * 18);
                     slot.setY(panelY + PATTERN_PROCESSING_GRID_Y + y * 18);
                 }
                 slot.setShowAmount(!crafting);
@@ -813,18 +828,18 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 int x = i % 4;
                 int y = i / 4 - patternScrollRows[1];
                 slot.setHidden(crafting || y < 0 || y >= PATTERN_VISIBLE_ROWS);
-                slot.setX(PATTERN_PANEL_X + PATTERN_PROCESSING_GRID_X + x * 18);
-                slot.setY(panelY + PATTERN_PROCESSING_OUTPUT_GRID_Y + y * 18);
+                slot.setX(PATTERN_PANEL_X + PATTERN_PROCESSING_OUTPUT_X + x * 18);
+                slot.setY(panelY + PATTERN_PROCESSING_GRID_Y + y * 18);
                 if (isArcaneWorkbenchView()) {
                     slot.setHidden(i != 0);
-                    slot.setX(PATTERN_PANEL_X + 42);
+                    slot.setX(PATTERN_PANEL_X + PATTERN_CRAFTING_OUTPUT_X);
                     slot.setY(panelY + PATTERN_CRAFTING_OUTPUT_Y);
                 }
             }
         }
 
-        if (craftingModeButton != null) craftingModeButton.setSelected(crafting);
-        if (processing4ModeButton != null) processing4ModeButton.setSelected(!crafting);
+        if (craftingModeButton != null) craftingModeButton.visible = crafting;
+        if (processing4ModeButton != null) processing4ModeButton.visible = !crafting;
         for (GuiButton button : patternButtons) {
             if (!(button instanceof GuiImgButton image)) continue;
             Enum<?> value = image.getCurrentValue();
@@ -942,6 +957,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     private void layoutContainerSlots() {
         int panelY = patternPanelY();
+        int encoderY = panelY + encoderBoxOffsetY();
         for (Object value : inventorySlots.inventorySlots) {
             if (value instanceof AppEngSlot slot && slot.isPlayerSide()) {
                 // GuiInterfaceTerminal changes height according to GUI scale. Its
@@ -953,17 +969,19 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             } else if (value instanceof SlotRestrictedInput slot
                 && slot.getItemType() == SlotRestrictedInput.PlacableItemType.BLANK_PATTERN) {
                     slot.xDisplayPosition = PATTERN_PANEL_X + PATTERN_BLANK_SLOT_X;
-                    slot.yDisplayPosition = panelY + patternRowY();
+                    slot.yDisplayPosition = encoderY + PATTERN_BLANK_SLOT_Y;
                 } else if (value instanceof SlotRestrictedInput slot
                     && slot.getItemType() == SlotRestrictedInput.PlacableItemType.ENCODED_PATTERN) {
                         slot.xDisplayPosition = PATTERN_PANEL_X + PATTERN_ENCODED_SLOT_X;
-                        slot.yDisplayPosition = panelY + patternRowY();
+                        slot.yDisplayPosition = encoderY + PATTERN_ENCODED_SLOT_Y;
                     } else if (value instanceof SlotRestrictedInput slot
                         && slot.getItemType() == SlotRestrictedInput.PlacableItemType.VIEW_CELL) {
                             slot.xDisplayPosition = PATTERN_PANEL_X + VIEW_CELL_SLOT_X + slot.getSlotIndex() * 18;
                             slot.yDisplayPosition = viewCellPanelY() + VIEW_CELL_SLOT_Y;
                         } else if (value instanceof SlotPatternTerm slot) {
-                            slot.xDisplayPosition = patternContainer.isCraftingMode() ? PATTERN_PANEL_X + 42 : -9000;
+                            slot.xDisplayPosition = patternContainer.isCraftingMode()
+                                ? PATTERN_PANEL_X + PATTERN_CRAFTING_OUTPUT_X
+                                : -9000;
                             slot.yDisplayPosition = panelY + PATTERN_CRAFTING_OUTPUT_Y;
                         }
         }
@@ -1087,24 +1105,33 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             .bindTexture(ITEM_PANEL);
         int left = guiLeft + ITEM_PANEL_X;
         int top = guiTop + itemPanelY;
-        drawItemPanelStrip(left, top, 0, 18);
+        drawItemPanelStrip(left, top, 0, 17);
         for (int row = 0; row < itemRows; row++) {
-            drawItemPanelStrip(left, top + 18 + row * 18, 18, 18);
+            drawItemPanelStrip(left, top + 17 + row * 18, 17, 18);
         }
-        drawItemPanelStrip(left, top + 18 + itemRows * 18, 90, 6);
+        drawItemPanelStrip(left, top + 17 + itemRows * 18, 89, 7);
         searchField.drawTextBox();
     }
 
     private void drawEncoderBackground() {
         GL11.glColor4f(1, 1, 1, 1);
         boolean crafting = isWorkbenchView();
-        ResourceLocation texture = crafting ? PATTERN_PANEL : PATTERN_PANEL_4X4;
-        mc.getTextureManager()
-            .bindTexture(texture);
         int right = guiLeft + PATTERN_PANEL_X;
         int patternTop = guiTop + patternPanelY();
-        drawTexturedModalRect(right, patternTop, 0, 0, PATTERN_PANEL_WIDTH, patternPanelTextureHeight());
+        mc.getTextureManager()
+            .bindTexture(crafting ? PATTERN_PANEL : PATTERN_PANEL_4X4);
+        drawTexturedModalRect(right, patternTop, 0, 0, patternRecipeWidth(), patternRecipeHeight());
         if (!crafting) drawPatternScrollBars(right, patternTop);
+
+        mc.getTextureManager()
+            .bindTexture(PATTERN_PANEL);
+        drawTexturedModalRect(
+            right,
+            patternTop + encoderBoxOffsetY(),
+            ENCODER_BOX_UV_X,
+            0,
+            ENCODER_BOX_WIDTH,
+            ENCODER_BOX_HEIGHT);
         drawViewCellPanel(guiLeft, guiTop);
     }
 
@@ -1208,23 +1235,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 getScrollBar().setVisible(true);
                 getScrollBar().draw(this);
                 getScrollBar().setVisible(false);
-                // #tr gtnr.terminal.quick.storage
-                // # ME Storage
-                // # zh_CN ME 库存
-                fontRendererObj.drawString(
-                    StatCollector.translateToLocal("gtnr.terminal.quick.storage"),
-                    ITEM_PANEL_X + 5,
-                    itemPanelY - 10,
-                    0x404040);
             } else {
-                // #tr gtnr.terminal.quick.encoding
-                // # Encoding
-                // # zh_CN 编码
-                fontRendererObj.drawString(
-                    StatCollector.translateToLocal("gtnr.terminal.quick.encoding"),
-                    PATTERN_PANEL_X + 8,
-                    patternPanelY() - 10,
-                    0x404040);
                 drawPhysicalSlots(true, panel == hovered && !handleHovered, localMouseX, localMouseY);
             }
             for (VirtualMESlot slot : virtualSlots()) {
@@ -1359,20 +1370,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             layoutButtons();
             return;
         }
-        if (button == craftingModeButton) {
-            if (patternContainer.arcaneModeSync.get()) patternContainer.arcaneWorkbenchViewSync.set(true);
-            else patternContainer.craftingModeSync.set(true);
-            layoutPatternExtension();
-            return;
-        }
-        if (button == processing4ModeButton) {
+        if (button == craftingModeButton || button == processing4ModeButton) {
+            boolean switchToCrafting = !isWorkbenchView();
             if (patternContainer.arcaneModeSync.get()) {
-                patternContainer.arcaneWorkbenchViewSync.set(false);
-                layoutPatternExtension();
-                return;
+                patternContainer.arcaneWorkbenchViewSync.set(switchToCrafting);
+            } else {
+                if (!switchToCrafting) patternContainer.requestProcessingGridSize(4);
+                patternContainer.craftingModeSync.set(switchToCrafting);
             }
-            patternContainer.requestProcessingGridSize(4);
-            patternContainer.craftingModeSync.set(false);
             layoutPatternExtension();
             return;
         }
@@ -1880,19 +1885,17 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         ConfigLoader.saveClient();
     }
 
-    private static int patternGridY(int side) {
-        return side == 0 ? PATTERN_PROCESSING_GRID_Y : PATTERN_PROCESSING_OUTPUT_GRID_Y;
-    }
-
     private void drawPatternScrollBars(int left, int top) {
         for (int side = 0; side < 2; side++) {
-            int x = left + PATTERN_SCROLL_X;
-            int y = top + patternGridY(side);
-            drawRect(x, y, x + 5, y + 72, 0xFF171820);
-            int thumb = y + Math.round(patternScrollRows[side] * 60.0F / PATTERN_SCROLL_MAX);
-            drawRect(x, thumb, x + 5, thumb + 12, 0xFF92939D);
-            drawRect(x + 1, thumb + 1, x + 4, thumb + 11, 0xFFBBBCC5);
+            int x = left + patternScrollX(side);
+            int y = top + PATTERN_PROCESSING_GRID_Y;
+            int thumb = y + Math.round(patternScrollRows[side] * 55.0F / PATTERN_SCROLL_MAX);
+            drawTexturedModalRect(x + 1, thumb, PATTERN_SCROLL_THUMB_UV_X, 0, 6, 15);
         }
+    }
+
+    private static int patternScrollX(int side) {
+        return side == 0 ? PATTERN_INPUT_SCROLL_X : PATTERN_OUTPUT_SCROLL_X;
     }
 
     /** Resolves each viewport separately so input scrolling never moves outputs or ME storage. */
@@ -1900,16 +1903,19 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         if (isWorkbenchView() || panelAt(mouseX, mouseY) != patternPanel) return -1;
         int x = patternPanel.logicalX(mouseX) - guiLeft - PATTERN_PANEL_X;
         int y = patternPanel.logicalY(mouseY) - guiTop - patternPanelY();
-        if (x < (trackOnly ? PATTERN_SCROLL_X : PATTERN_PROCESSING_GRID_X) || x >= PATTERN_SCROLL_X + 5) return -1;
+        if (y < PATTERN_PROCESSING_GRID_Y - 1 || y >= PATTERN_PROCESSING_GRID_Y + 71) return -1;
         for (int side = 0; side < 2; side++) {
-            if (y >= patternGridY(side) && y < patternGridY(side) + 72) return side;
+            int minX = trackOnly ? patternScrollX(side)
+                : (side == 0 ? PATTERN_PROCESSING_INPUT_X : PATTERN_PROCESSING_OUTPUT_X);
+            int maxX = patternScrollX(side) + 8;
+            if (x >= minX && x < maxX) return side;
         }
         return -1;
     }
 
     private void dragPatternScrollBar(int mouseY) {
-        int y = patternPanel.logicalY(mouseY) - guiTop - patternPanelY() - patternGridY(draggingPatternScrollBar) - 6;
-        setPatternScroll(draggingPatternScrollBar, Math.round(y * PATTERN_SCROLL_MAX / 60.0F));
+        int y = patternPanel.logicalY(mouseY) - guiTop - patternPanelY() - PATTERN_PROCESSING_GRID_Y - 7;
+        setPatternScroll(draggingPatternScrollBar, Math.round(y * PATTERN_SCROLL_MAX / 55.0F));
     }
 
     private void setPatternScroll(int side, int row) {
@@ -2168,7 +2174,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         if (interfacePanel.overlaps(x, y, width, height, guiLeft, guiTop, xSize, ySize) || interfacePanel
             .overlaps(x, y, width, height, guiLeft + BUTTON_COLUMN_X, guiTop, BUTTON_COLUMN_WIDTH, buttonColumnHeight)
             || itemPanel.overlaps(x, y, width, height)
-            || patternPanel.overlaps(x, y, width, height)) return true;
+            || overlapsPatternSubPanels(x, y, width, height)) return true;
 
         for (GuiButton button : storageButtons) {
             if (button.visible && intersects(
@@ -2186,11 +2192,11 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     /** Repeats the original slot column while preserving both borders and the scrollbar gutter. */
     private void drawItemPanelStrip(int left, int top, int textureY, int height) {
-        drawTexturedModalRect(left, top, 0, textureY, 5, height);
+        drawTexturedModalRect(left, top, 0, textureY, 4, height);
         for (int column = 0; column < ITEM_COLUMNS; column++) {
-            drawTexturedModalRect(left + 5 + column * 18, top, 5, textureY, 18, height);
+            drawTexturedModalRect(left + 4 + column * 18, top, 4, textureY, 18, height);
         }
-        drawTexturedModalRect(left + 5 + ITEM_COLUMNS * 18, top, 77, textureY, 24, height);
+        drawTexturedModalRect(left + 4 + ITEM_COLUMNS * 18, top, 76, textureY, 25, height);
     }
 
     private void updateItemGeometry() {
@@ -2224,7 +2230,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         patternPanel.layout(
             guiLeft + PATTERN_PANEL_X,
             guiTop + patternPanelY() + PATTERN_PANEL_TOP,
-            PATTERN_PANEL_WIDTH,
+            patternRecipeWidth(),
             patternPanelTotalHeight(),
             -PATTERN_PANEL_TOP,
             0,
@@ -2238,6 +2244,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private boolean isOverFloatingPanel(FloatingPanel panel, int mouseX, int mouseY) {
+        if (panel == patternPanel) {
+            return panel.overHandle(mouseX, mouseY) || overlapsPatternSubPanels(mouseX, mouseY, 1, 1);
+        }
         if (panel.overlaps(mouseX, mouseY, 1, 1)) return true;
         if (panel == itemPanel) {
             int x = panel.logicalX(mouseX);
@@ -2249,6 +2258,61 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             }
         }
         return false;
+    }
+
+    private boolean overlapsPatternSubPanels(int rectX, int rectY, int rectWidth, int rectHeight) {
+        int baseX = guiLeft + PATTERN_PANEL_X;
+        int baseY = guiTop + patternPanelY();
+        return overlapsPatternRegion(
+            rectX,
+            rectY,
+            rectWidth,
+            rectHeight,
+            baseX,
+            baseY,
+            patternRecipeWidth(),
+            patternRecipeHeight())
+            || overlapsPatternRegion(
+                rectX,
+                rectY,
+                rectWidth,
+                rectHeight,
+                baseX,
+                baseY + encoderBoxOffsetY(),
+                ENCODER_BOX_WIDTH,
+                ENCODER_BOX_HEIGHT)
+            || overlapsPatternRegion(
+                rectX,
+                rectY,
+                rectWidth,
+                rectHeight,
+                baseX + ENCODER_BOX_WIDTH + MODE_TAB_GAP,
+                baseY + encoderBoxOffsetY(),
+                MODE_TAB_WIDTH,
+                MODE_TAB_HEIGHT)
+            || overlapsPatternRegion(
+                rectX,
+                rectY,
+                rectWidth,
+                rectHeight,
+                baseX,
+                baseY + viewCellOffsetY(),
+                VIEW_CELL_PANEL_WIDTH,
+                VIEW_CELL_PANEL_HEIGHT);
+    }
+
+    private boolean overlapsPatternRegion(int rectX, int rectY, int rectWidth, int rectHeight, int logicalX,
+        int logicalY, int logicalWidth, int logicalHeight) {
+        float scale = patternPanel.scale();
+        return intersects(
+            rectX,
+            rectY,
+            rectWidth,
+            rectHeight,
+            patternPanel.screenX(logicalX),
+            patternPanel.screenY(logicalY),
+            (int) Math.ceil(logicalWidth * scale),
+            (int) Math.ceil(logicalHeight * scale));
     }
 
     private void finishPanelDrag() {
@@ -2266,24 +2330,28 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         return configuredTerminalStyle == TerminalStyle.TALL ? itemPanelY : defaultInterfaceTop - guiTop;
     }
 
-    private int patternPanelTextureHeight() {
-        return isWorkbenchView() ? CRAFTING_PANEL_TEXTURE_HEIGHT : PROCESSING_PANEL_TEXTURE_HEIGHT;
+    private int patternRecipeWidth() {
+        return isWorkbenchView() ? CRAFTING_RECIPE_WIDTH : PROCESSING_RECIPE_WIDTH;
+    }
+
+    private int patternRecipeHeight() {
+        return isWorkbenchView() ? CRAFTING_RECIPE_HEIGHT : PROCESSING_RECIPE_HEIGHT;
+    }
+
+    private int encoderBoxOffsetY() {
+        return patternRecipeHeight() + ENCODER_BOX_GAP;
+    }
+
+    private int viewCellOffsetY() {
+        return encoderBoxOffsetY() + ENCODER_BOX_HEIGHT + VIEW_CELL_PANEL_GAP;
     }
 
     private int patternPanelTotalHeight() {
-        return patternPanelTextureHeight() + VIEW_CELL_PANEL_GAP + VIEW_CELL_PANEL_HEIGHT - PATTERN_PANEL_TOP;
-    }
-
-    private int patternRowY() {
-        return isWorkbenchView() ? CRAFTING_PATTERN_ROW_Y : PROCESSING_PATTERN_ROW_Y;
-    }
-
-    private int patternTabY() {
-        return isWorkbenchView() ? CRAFTING_TAB_Y : PROCESSING_TAB_Y;
+        return viewCellOffsetY() + VIEW_CELL_PANEL_HEIGHT - PATTERN_PANEL_TOP;
     }
 
     private int viewCellPanelY() {
-        return patternPanelY() + patternPanelTextureHeight() + VIEW_CELL_PANEL_GAP;
+        return patternPanelY() + viewCellOffsetY();
     }
 
     private void drawViewCellPanel(int offsetX, int offsetY) {
@@ -2292,7 +2360,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         GL11.glColor4f(1, 1, 1, 1);
         mc.getTextureManager()
             .bindTexture(VIEW_CELL_PANEL);
-        drawTexturedModalRect(left, top, 0, 0, PATTERN_PANEL_WIDTH, VIEW_CELL_PANEL_HEIGHT);
+        drawTexturedModalRect(left, top, 0, 0, VIEW_CELL_PANEL_WIDTH, VIEW_CELL_PANEL_HEIGHT);
     }
 
     private static TerminalStyle currentTerminalStyle() {
@@ -2970,7 +3038,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
     }
 
-    /** AE2's native Encode Pattern button, rotated so its arrow follows the horizontal pattern flow. */
+    /** AE2's native Encode Pattern button with the Alt-upload shortcut hint. */
     private static final class RightEncodingButton extends GuiImgButton {
 
         private RightEncodingButton() {
@@ -2985,140 +3053,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             // # Alt-click to encode and upload the pattern
             // # zh_CN Alt+点击编码并上传样板
                 + StatCollector.translateToLocal("gtnr.terminal.quick.encode_alt_upload");
-        }
-
-        @Override
-        public void drawButton(Minecraft minecraft, int mouseX, int mouseY) {
-            if (!visible) return;
-            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-            GL11.glPushClientAttrib(GL_CLIENT_ALL_ATTRIB_BITS);
-            try {
-                field_146123_n = mouseX >= xPosition && mouseY >= yPosition
-                    && mouseX < xPosition + width
-                    && mouseY < yPosition + height;
-                if (enabled) {
-                    ScreenColor.setGuiColor();
-                } else {
-                    ScreenColor.setDimmedGuiColor();
-                }
-                minecraft.renderEngine.bindTexture(QuickTerminalButtonTextures.states());
-                GL11.glEnable(GL11.GL_BLEND);
-                OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-                GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-
-                GL11.glPushMatrix();
-                try {
-                    GL11.glTranslatef(xPosition, yPosition, 0);
-
-                    // Keep AE2's original frame unrotated so its upper/left shadow and
-                    // lower/right highlight match every other GUI button.
-                    drawTexturedModalRect(0, 0, 240, 240, 16, 16);
-                    if (enabled) ScreenColor.resetGuiColor();
-
-                    // ActionItems.ENCODE is icon 8 in states.png. Rotate only that
-                    // glyph; the button's bevel and hover area remain unchanged.
-                    GL11.glTranslatef(8, 8, 0);
-                    GL11.glRotatef(-90, 0, 0, 1);
-                    GL11.glTranslatef(-8, -8, 0);
-                    drawTexturedModalRect(0, 0, 128, 0, 16, 16);
-                } finally {
-                    GL11.glPopMatrix();
-                }
-                mouseDragged(minecraft, mouseX, mouseY);
-            } finally {
-                ScreenColor.resetGuiColor();
-                GL11.glPopClientAttrib();
-                GL11.glPopAttrib();
-            }
-        }
-    }
-
-    /**
-     * The stock AE2 tab ignores {@link #enabled}, so three adjacent mode tabs
-     * otherwise look selected at the same time. Keep the raised AE2 tab for
-     * the active mode and use AE2's recessed image-button frame for the two
-     * directly selectable alternatives.
-     */
-    private static final class ModeButton extends GuiTabButton {
-
-        private static final float ICON_SCALE = 0.75F;
-
-        private final ItemStack icon;
-        private final RenderItem itemRenderer;
-        private boolean selected;
-
-        private ModeButton(ItemStack icon, String message, RenderItem itemRenderer) {
-            super(0, 0, icon, message, itemRenderer);
-            this.icon = icon;
-            this.itemRenderer = itemRenderer;
-        }
-
-        private void setSelected(boolean selected) {
-            this.selected = selected;
-            enabled = !selected;
-        }
-
-        @Override
-        public void drawButton(Minecraft minecraft, int mouseX, int mouseY) {
-            if (!visible) return;
-            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-            GL11.glPushClientAttrib(GL_CLIENT_ALL_ATTRIB_BITS);
-            try {
-                field_146123_n = mouseX >= xPosition && mouseY >= yPosition
-                    && mouseX < xPosition + width
-                    && mouseY < yPosition + height;
-                ScreenColor.setGuiColor();
-                minecraft.renderEngine.bindTexture(QuickTerminalButtonTextures.states());
-                if (selected) {
-                    drawTexturedModalRect(xPosition, yPosition, 208, 0, 25, 22);
-                } else {
-                    drawTexturedModalRect(xPosition + 3, yPosition + 3, 240, 240, 16, 16);
-                }
-                ScreenColor.resetGuiColor();
-
-                drawCrispIcon(minecraft);
-                mouseDragged(minecraft, mouseX, mouseY);
-            } finally {
-                RenderHelper.disableStandardItemLighting();
-                itemRenderer.zLevel = 0.0F;
-                zLevel = 0.0F;
-                ScreenColor.resetGuiColor();
-                GL11.glPopClientAttrib();
-                GL11.glPopAttrib();
-            }
-        }
-
-        private void drawCrispIcon(Minecraft minecraft) {
-            minecraft.renderEngine.bindTexture(TextureMap.locationBlocksTexture);
-            int previousMinFilter = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER);
-            int previousMagFilter = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-
-            GL11.glPushMatrix();
-            try {
-                zLevel = 100.0F;
-                itemRenderer.zLevel = 100.0F;
-                GL11.glEnable(GL11.GL_LIGHTING);
-                GL11.glEnable(32826); // GL_RESCALE_NORMAL (LWJGL 2 exposes it through GL12).
-                RenderHelper.enableGUIStandardItemLighting();
-                float centerX = xPosition + 11.0F;
-                float centerY = yPosition + 11.0F;
-                GL11.glTranslatef(centerX, centerY, 0.0F);
-                GL11.glScalef(ICON_SCALE, ICON_SCALE, 1.0F);
-                GL11.glTranslatef(-centerX, -centerY, 0.0F);
-                itemRenderer.renderItemAndEffectIntoGUI(
-                    minecraft.fontRenderer,
-                    minecraft.renderEngine,
-                    icon,
-                    xPosition + 3,
-                    yPosition + 3);
-            } finally {
-                GL11.glPopMatrix();
-                minecraft.renderEngine.bindTexture(TextureMap.locationBlocksTexture);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, previousMinFilter);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, previousMagFilter);
-            }
         }
     }
 

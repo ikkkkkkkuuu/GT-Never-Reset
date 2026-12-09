@@ -14,9 +14,6 @@ import com.xyp.gtnrlib.mod.ModList;
 
 public final class QuickTerminalButtonTextures {
 
-    private static final ResourceLocation LIGHT_STATES = new ResourceLocation(
-        ModList.ModIds.GT_NEVER_RESET,
-        "textures/gui/quick_terminal/states.png");
     private static final ResourceLocation DARK_STATES = new ResourceLocation(
         ModList.ModIds.GT_NEVER_RESET,
         "textures/gui/quick_terminal/states_dark.png");
@@ -27,14 +24,16 @@ public final class QuickTerminalButtonTextures {
 
     public static ResourceLocation states() {
         String theme = ClientConfig.wirelessTerminal.buttonTheme;
-        if ("light".equalsIgnoreCase(theme)) return LIGHT_STATES;
-        if (!"auto".equalsIgnoreCase(theme)) return DARK_STATES;
-        if (!resolved) refresh();
-        return resourcePackDark ? DARK_STATES : LIGHT_STATES;
+        if ("dark".equalsIgnoreCase(theme)) return DARK_STATES;
+        return AE2_STATES;
     }
 
     public static boolean isDark() {
-        return states() == DARK_STATES;
+        String theme = ClientConfig.wirelessTerminal.buttonTheme;
+        if ("dark".equalsIgnoreCase(theme)) return true;
+        if ("light".equalsIgnoreCase(theme)) return false;
+        if (!resolved) refresh();
+        return resourcePackDark;
     }
 
     public static void refresh() {
