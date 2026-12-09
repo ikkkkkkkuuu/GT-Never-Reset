@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.crafting.quantum.ae2;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import com.xyp.gtneverreset.common.crafting.quantum.api.stacks.KeyCounter;
 import com.xyp.gtneverreset.common.crafting.quantum.crafting.CraftingCalculation;
 import com.xyp.gtneverreset.common.crafting.quantum.crafting.CraftingCalculationFailure;
 import com.xyp.gtneverreset.common.crafting.quantum.crafting.CraftingPlan;
+import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.CraftingMode;
@@ -29,6 +31,7 @@ import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingCallback;
 import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingJob;
+import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.security.MachineSource;
 import appeng.api.networking.security.PlayerSource;
@@ -44,9 +47,12 @@ import appeng.hooks.TickHandler;
 import appeng.me.cache.CraftingGridCache;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 
 public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     implements ICraftingJob<StackType>, Future<ICraftingJob<StackType>> {
+
+    private static final int MAX_MATRIX_CANDIDATE_PATTERNS = 512;
 
     private final World world;
     private final StackType output;
@@ -116,6 +122,42 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
             callback,
             () -> liteMode ? new CraftingJobFast<>(world, grid, source, output, mode, null)
                 : new CraftingJobV2<>(world, grid, source, output, mode, null));
+    }
+
+    public static boolean isMatrixCandidate(CraftingGridCache grid, IAEStack<?> output) {
+        var producers = grid.getCraftingMultiPatterns();
+        var roots = producers.get(output);
+        if (roots == null || roots.size() != 1 || !(roots.get(0) instanceof DireCraftingPatternDetails root)) {
+            return false;
+        }
+        if (root.isCraftable()) return true;
+
+        // Check only the registered patterns here, before taking an inventory snapshot.
+        final var seen = new ReferenceOpenHashSet<ICraftingPatternDetails>();
+        final var pending = new ArrayDeque<ICraftingPatternDetails>();
+        seen.add(root);
+        pending.add(root);
+        while (!pending.isEmpty()) {
+            final IAEStack<?>[] inputs;
+            try {
+                inputs = pending.removeFirst()
+                    .getCondensedAEInputs();
+            } catch (RuntimeException e) {
+                return false;
+            }
+            if (inputs == null) return false;
+            for (IAEStack<?> input : inputs) {
+                if (input == null || input.getStackSize() <= 0) continue;
+                var matches = producers.get(input);
+                if (matches == null || matches.size() != 1) continue;
+                var producer = matches.get(0);
+                if (producer instanceof DireCraftingPatternDetails matrix && matrix.isCraftable()) return true;
+                if (!seen.add(producer)) continue;
+                if (seen.size() > MAX_MATRIX_CANDIDATE_PATTERNS) return false;
+                pending.addLast(producer);
+            }
+        }
+        return false;
     }
 
     private static String describe(BaseActionSource source) {

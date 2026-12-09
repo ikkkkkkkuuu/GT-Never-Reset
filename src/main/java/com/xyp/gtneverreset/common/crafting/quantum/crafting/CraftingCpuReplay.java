@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.crafting.quantum.crafting;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.RandomAccess;
@@ -9,6 +10,7 @@ import net.minecraft.world.World;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumPattern;
 import com.xyp.gtneverreset.common.crafting.quantum.api.crafting.IPatternDetails;
 import com.xyp.gtneverreset.common.crafting.quantum.api.stacks.AEKey;
 import com.xyp.gtneverreset.common.crafting.quantum.api.stacks.AEKey2LongMap;
@@ -34,6 +36,14 @@ public final class CraftingCpuReplay {
 
     private static final int MAX_PASSES = 1_000_000;
     private static final int MAX_SHORTAGE_ATTEMPTS = 1024;
+    // AE's ordinary CPU stores tasks in a TreeMap ordered by native pattern priority and hash.
+    private static final Comparator<Task> MATRIX_CPU_ORDER = Comparator
+        .comparingInt(
+            (Task task) -> ((QuantumPattern) task.pattern).getDetails()
+                .getPriority())
+        .thenComparingInt(
+            task -> ((QuantumPattern) task.pattern).getDetails()
+                .hashCode());
 
     private final World level;
     private final CraftingCalculation calculation;
@@ -50,6 +60,7 @@ public final class CraftingCpuReplay {
     private AEKey2LongMap takenContainers;
     // Every key the replay can hold, by fuzzy group, and the candidates of each input among them
     private final Object2ObjectOpenHashMap<Object, ObjectArrayList<AEKey>> keysByGroup = new Object2ObjectOpenHashMap<>();
+    private final Object2ObjectOpenHashMap<Object, ReferenceOpenHashSet<IPatternDetails.IInput>> inputsByGroup = new Object2ObjectOpenHashMap<>();
     private final @Nullable ObjectOpenHashSet<AEKey> transientRemainders;
     private Taken taken;
     private AEKey2LongMap passReserve;
@@ -85,6 +96,7 @@ public final class CraftingCpuReplay {
             taskMap.put(entry.getKey(), new Task(entry.getKey(), entry.getLongValue()));
         }
         this.tasks = new ObjectArrayList<>(taskMap.values());
+        if (matrixToolPlan) this.tasks.sort(MATRIX_CPU_ORDER);
         this.seeds = new CraftingSeedReservations(taskMap.keySet(), pattern -> taskMap.get(pattern).remaining);
         for (var key : this.inventory.keySet()) {
             index(key);
@@ -98,9 +110,9 @@ public final class CraftingCpuReplay {
             for (var input : task.inputs) {
                 for (var possible : input.possibleInputs()) {
                     index(possible.what());
-                    var container = input.getRemainingKey(possible.what());
-                    if (container != null) {
-                        index(container);
+                    if (!matrixToolPlan) {
+                        var container = input.getRemainingKey(possible.what());
+                        if (container != null) index(container);
                     }
                 }
             }
@@ -125,26 +137,37 @@ public final class CraftingCpuReplay {
     static boolean runsMatrix(CraftingPlan plan, CraftingCalculation calculation) throws InterruptedException {
         calculation.handlePausing();
         var replay = new CraftingCpuReplay(calculation, plan, KeyCounter.checked(), true);
-        if (!replay.run() || !replay.coversOutput(plan) || replay.hasMatrixMaterialRemainders(plan)) return false;
+        // The ordinary CPU merges matching comparator keys, so such tasks cannot be proven separately.
+        for (int i = 1; i < replay.tasks.size(); i++) {
+            if (MATRIX_CPU_ORDER.compare(replay.tasks.get(i - 1), replay.tasks.get(i)) == 0) return false;
+        }
+        if (!replay.runMatrix() || !replay.coversOutput(plan) || replay.hasUnsafeMatrixRemainders(plan)) return false;
         replay.recordAllocations(plan);
         return true;
     }
 
-    private boolean hasMatrixMaterialRemainders(CraftingPlan plan) {
-        var groups = new ReferenceOpenHashSet<>();
+    private boolean hasUnsafeMatrixRemainders(CraftingPlan plan) {
+        var toolGroups = new ReferenceOpenHashSet<>();
+        for (var reserved : plan.usedItems()) {
+            if (MatrixCraftingDemand.isReusableTool(reserved.getKey())) toolGroups.add(
+                reserved.getKey()
+                    .getPrimaryKey());
+        }
+        var materialGroups = new ReferenceOpenHashSet<>();
         for (var pattern : plan.patternTimes()
             .keySet()) {
-            for (var output : pattern.getOutputs()) groups.add(
+            for (var output : pattern.getOutputs()) materialGroups.add(
                 output.what()
                     .getPrimaryKey());
             for (var input : pattern.getInputs()) {
                 var material = input.possibleInputs()[0].what();
-                if (!MatrixCraftingDemand.isReusableTool(material)) groups.add(material.getPrimaryKey());
+                if (!MatrixCraftingDemand.isReusableTool(material)) materialGroups.add(material.getPrimaryKey());
             }
         }
         for (var remainders : this.remainderAllocations.values()) {
             for (var key : remainders.keySet()) {
-                if (groups.contains(key.getPrimaryKey())) return true;
+                var group = key.getPrimaryKey();
+                if (!toolGroups.contains(group) || materialGroups.contains(group)) return true;
             }
         }
         return false;
@@ -251,13 +274,19 @@ public final class CraftingCpuReplay {
     }
 
     private boolean index(AEKey key) {
-        var group = this.keysByGroup.computeIfAbsent(key.getPrimaryKey(), g -> new ObjectArrayList<>(1));
+        var groupKey = key.getPrimaryKey();
+        var group = this.keysByGroup.computeIfAbsent(groupKey, g -> new ObjectArrayList<>(1));
         if (!group.contains(key)) {
             group.add(key);
-            this.candidates.clear();
+            invalidateCandidates(groupKey);
             return true;
         }
         return false;
+    }
+
+    private void invalidateCandidates(Object group) {
+        var inputs = this.inputsByGroup.get(group);
+        if (inputs != null) inputs.forEach(this.candidates::remove);
     }
 
     private boolean balances(CraftingPlan plan) {
@@ -319,8 +348,7 @@ public final class CraftingCpuReplay {
         return run(false);
     }
 
-    private boolean run(boolean recordRequiredStock) throws InterruptedException {
-        this.independentCycleBatches = fixedInputChoices();
+    private void prepareReplay(boolean recordRequiredStock) {
         // Stock trimming is for crafts returning containers. Ordinary processing plans do not need a second inventory
         // or a per-craft peak counter, including large legacy trees with processing cycles.
         if (recordRequiredStock || this.tasks.stream()
@@ -336,6 +364,20 @@ public final class CraftingCpuReplay {
         this.takenKeys = new AEKey2LongMap.CheckedOpenHashMap(4);
         this.takenContainers = new AEKey2LongMap.CheckedOpenHashMap(1);
         this.taken = new Taken(this.takenKeys, this.takenContainers);
+    }
+
+    private boolean runMatrix() throws InterruptedException {
+        prepareReplay(false);
+        var replay = new MatrixReplay();
+        while (!this.calculation.runMatrixReplaySlice(replay::step)) {
+            // The next slice resumes with the same working inventory and task cursor.
+        }
+        return replay.completed;
+    }
+
+    private boolean run(boolean recordRequiredStock) throws InterruptedException {
+        this.independentCycleBatches = fixedInputChoices();
+        prepareReplay(recordRequiredStock);
         var crafted = new ObjectArrayList<Task>(this.tasks.size());
         var previousCrafted = new ObjectArrayList<Task>(this.tasks.size());
         var previousDelta = new AEKey2LongMap.CheckedOpenHashMap(this.tasks.size());
@@ -343,10 +385,7 @@ public final class CraftingCpuReplay {
         for (int pass = 0; pass < MAX_PASSES; pass++) {
             crafted.clear();
             idle.clear();
-            this.passDelta.clear();
-            this.passTaken.clear();
-            this.passReserve.clear();
-            this.passRequired.clear();
+            clearPass();
             boolean exact = true;
             for (int taskIndex = 0; taskIndex < this.tasks.size(); taskIndex++) {
                 this.calculation.handlePausing();
@@ -372,15 +411,26 @@ public final class CraftingCpuReplay {
             previousCrafted.addAll(crafted);
             previousDelta.clear();
             previousDelta.putAll(this.passDelta);
-            int remaining = 0;
-            for (int i = 0; i < this.tasks.size(); i++) {
-                var task = this.tasks.get(i);
-                if (task.remaining > 0) this.tasks.set(remaining++, task);
-            }
-            this.tasks.size(remaining);
+            discardFinishedTasks();
         }
         this.passLimitReached = true;
         return false;
+    }
+
+    private void clearPass() {
+        this.passDelta.clear();
+        this.passTaken.clear();
+        this.passReserve.clear();
+        this.passRequired.clear();
+    }
+
+    private void discardFinishedTasks() {
+        int remaining = 0;
+        for (int i = 0; i < this.tasks.size(); i++) {
+            var task = this.tasks.get(i);
+            if (task.remaining > 0) this.tasks.set(remaining++, task);
+        }
+        this.tasks.size(remaining);
     }
 
     /**
@@ -575,9 +625,10 @@ public final class CraftingCpuReplay {
             && previous == -delta
             && this.transientRemainders.remove(key)) {
             // Earlier durability values have no stock left to match on this input route.
-            this.keysByGroup.get(key.getPrimaryKey())
+            var group = key.getPrimaryKey();
+            this.keysByGroup.get(group)
                 .remove(key);
-            this.candidates.clear();
+            invalidateCandidates(group);
         }
     }
 
@@ -661,9 +712,11 @@ public final class CraftingCpuReplay {
             var list = new ObjectArrayList<GenericStack>(input.possibleInputs().length);
             for (var possible : input.possibleInputs()) {
                 if (this.transientRemainders == null || input.isValid(possible.what(), this.level)) list.add(possible);
-                var group = this.keysByGroup.get(
-                    possible.what()
-                        .getPrimaryKey());
+                var groupKey = possible.what()
+                    .getPrimaryKey();
+                this.inputsByGroup.computeIfAbsent(groupKey, g -> new ReferenceOpenHashSet<>())
+                    .add(input);
+                var group = this.keysByGroup.get(groupKey);
                 if (group == null) continue;
                 for (int keyIndex = 0; keyIndex < group.size(); keyIndex++) {
                     var key = group.get(keyIndex);
@@ -676,6 +729,39 @@ public final class CraftingCpuReplay {
             this.candidates.put(input, result);
         }
         return result;
+    }
+
+    private final class MatrixReplay {
+
+        private int taskIndex;
+        private int passes;
+        private boolean progressed;
+        private boolean completed;
+
+        /** Runs on the stepping thread so actual tool returns do not need a separate handoff per craft. */
+        private boolean step() {
+            if (this.taskIndex < tasks.size()) {
+                var task = tasks.get(this.taskIndex++);
+                var consumed = takeOnce(task);
+                if (consumed != null) {
+                    apply(task, consumed);
+                    task.remaining--;
+                    this.progressed = true;
+                }
+                return false;
+            }
+
+            discardFinishedTasks();
+            if (tasks.isEmpty()) {
+                this.completed = true;
+                return true;
+            }
+            if (!this.progressed || ++this.passes >= MAX_PASSES) return true;
+            this.taskIndex = 0;
+            this.progressed = false;
+            clearPass();
+            return false;
+        }
     }
 
     /**
