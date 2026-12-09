@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
@@ -16,6 +17,7 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import com.xyp.gtneverreset.GTNeverReset;
 
+import bartworks.system.material.BWMetaGeneratedOres;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.StoneType;
@@ -64,6 +66,7 @@ public final class OreProcessingRecipes {
         OreProcessingRecipes compiler = new OreProcessingRecipes();
         int registered = 0;
         for (ItemStack input : inputs.values()) {
+            if (Block.getBlockFromItem(input.getItem()) instanceof BWMetaGeneratedOres ore && ore.isSmall) continue;
             Stage stage = getStage(input);
             if (stage == null) continue;
             Batch batch = compiler.findBatch(input, stage);
