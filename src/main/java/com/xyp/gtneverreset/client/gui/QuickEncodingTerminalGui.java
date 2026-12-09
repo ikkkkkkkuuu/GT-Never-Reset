@@ -889,6 +889,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     private void layoutPatternExtension() {
         layoutButtons();
+        layoutPatternPanel();
         layoutPatternSlots();
         layoutContainerSlots();
     }
@@ -1881,6 +1882,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         } else {
             configuredInterfaceScale = next;
             interfacePanel.layout(Math.min(next / 100.0F, interfaceScaleLimit(xSize)));
+            layoutPatternPanel();
         }
         ConfigLoader.saveClient();
     }
@@ -2227,6 +2229,10 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             -ITEM_PANEL_TOP,
             itemX - toolbarLeft,
             toolbarBottom - itemY);
+        layoutPatternPanel();
+    }
+
+    private void layoutPatternPanel() {
         patternPanel.layout(
             guiLeft + PATTERN_PANEL_X,
             guiTop + patternPanelY() + PATTERN_PANEL_TOP,
@@ -2582,8 +2588,18 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                     minimumX() + Math.round(fraction(preferences.x) * horizontalTravel()),
                     Math.round(fraction(preferences.y) * verticalTravel()));
             } else {
-                moveTo(left, top);
+                moveTo(defaultX(), top);
             }
+        }
+
+        private boolean usesDefaultPatternPosition() {
+            return this == patternPanel && !preferences.positioned;
+        }
+
+        private int defaultX() {
+            return usesDefaultPatternPosition()
+                ? Math.max(logicalX, (int) Math.ceil(interfacePanel.renderedX(guiLeft + xSize)))
+                : logicalX;
         }
 
         private void updateScale() {
@@ -2595,9 +2611,12 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
 
         private float fitScale() {
-            return Math.min(
-                (float) QuickEncodingTerminalGui.this.width / (logicalWidth + toolbarWidth),
-                (float) QuickEncodingTerminalGui.this.height / totalHeight);
+            int availableWidth = usesDefaultPatternPosition() ? Math.max(1, width - defaultX()) : width;
+            int fullWidth = logicalWidth + toolbarWidth;
+            float widthScale = (float) availableWidth / fullWidth;
+            // Rounding the scaled bounds up must not push an exactly fitted panel left.
+            if (widthScale * fullWidth > availableWidth) widthScale = Math.nextDown(widthScale);
+            return Math.min(widthScale, (float) height / totalHeight);
         }
 
         private float scale() {
@@ -2678,8 +2697,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         private boolean zoom(int wheel, int mouseX, int mouseY) {
             int available = (int) Math.floor(fitScale() * 100);
+            if (available < PanelLayout.MIN_SCALE_PERCENT) return false;
             int current = Math.min(preferences.scalePercent, available);
-            int maximum = Math.max(PanelLayout.MIN_SCALE_PERCENT, Math.min(available, PanelLayout.MAX_SCALE_PERCENT));
+            int maximum = Math.min(available, PanelLayout.MAX_SCALE_PERCENT);
             int next = MathHelper
                 .clamp_int(current + Integer.signum(wheel) * PANEL_SCALE_STEP, PanelLayout.MIN_SCALE_PERCENT, maximum);
             if (next == preferences.scalePercent || next == current) return false;
@@ -2687,18 +2707,27 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             int gripOffsetY = mouseY - handleY();
             preferences.scalePercent = next;
             updateScale();
-            moveTo(mouseX - gripOffset - scaledWidth() + PANEL_HANDLE_SIZE, y + mouseY - gripOffsetY - handleY());
-            rememberPosition();
+            if (usesDefaultPatternPosition()) {
+                moveTo(defaultX(), logicalY);
+            } else {
+                moveTo(mouseX - gripOffset - scaledWidth() + PANEL_HANDLE_SIZE, y + mouseY - gripOffsetY - handleY());
+                rememberPosition();
+            }
             return true;
         }
 
         private boolean rememberPosition() {
+            boolean positioned = preferences.positioned;
+            preferences.positioned = true;
+            if (!positioned && this == patternPanel) {
+                updateScale();
+                moveTo(x, y);
+            }
             int travelX = horizontalTravel();
             int travelY = verticalTravel();
             float nextX = travelX == 0 ? preferences.x : (float) (x - minimumX()) / travelX;
             float nextY = travelY == 0 ? preferences.y : (float) y / travelY;
-            if (preferences.positioned && preferences.x == nextX && preferences.y == nextY) return false;
-            preferences.positioned = true;
+            if (positioned && preferences.x == nextX && preferences.y == nextY) return false;
             preferences.x = nextX;
             preferences.y = nextY;
             return true;

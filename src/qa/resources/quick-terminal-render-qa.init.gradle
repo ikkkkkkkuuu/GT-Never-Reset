@@ -1,7 +1,7 @@
 // Run with: gradlew.bat -I src/qa/resources/quick-terminal-render-qa.init.gradle :runClient17 --no-configuration-cache
 // Add -Dgtnr.quick.terminal.render.mode=9 to verify recipe pool matching and pattern transfers.
 // Add -Dgtnr.quick.terminal.render.mode=10 to check fluid pattern uploads to wireless providers.
-// Add -Dgtnr.quick.terminal.render.mode=11 to check wireless terminal panel movement, zoom and saved layout.
+// Add -Dgtnr.quick.terminal.render.mode=11 to check terminal layout, narrow processing and button themes.
 // Add -Dgtnr.quick.terminal.render.mode=12 to check craftable ingredients on the NEI recipe page.
 // Add -Dgtnr.quick.terminal.render.mode=13 to check uploads to a wireless provider bound to vanilla furnaces.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
@@ -57,11 +57,13 @@ gradle.projectsEvaluated {
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
-            if (renderMode == '13') {
+            if (renderMode in ['11', '13']) {
                 def config = new File(workingDir, 'config')
                 config.mkdirs()
                 new File(config, 'splash.properties').text = 'enabled=false\n'
                 new File(config, 'DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+            }
+            if (renderMode == '13') {
                 ['furnace-provider-routing', 'furnace-provider-uploaded'].each { name ->
                     def image = new File(workingDir, 'screenshots/quick-terminal-render-' + name + '.png')
                     java.nio.file.Files.deleteIfExists(image.toPath())
@@ -75,6 +77,13 @@ gradle.projectsEvaluated {
             }
             if (renderMode == '11') {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, 'config/GTNeverReset/client.cfg').toPath())
+                def pack = new File(workingDir, 'resourcepacks/qa-dark-ae2-buttons')
+                def atlas = new File(pack, 'assets/appliedenergistics2/textures/guis/states.png')
+                atlas.parentFile.mkdirs()
+                new File(pack, 'pack.mcmeta').text = '{"pack":{"pack_format":1,"description":"Dark AE2 buttons for terminal QA"}}'
+                java.nio.file.Files.copy(
+                    root.file('src/main/resources/assets/gtneverreset/textures/gui/quick_terminal/states_dark.png').toPath(),
+                    atlas.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             }
             if (sorting) {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, 'config/AppliedEnergistics2/InvTweaksTree.txt').toPath())
@@ -87,9 +96,10 @@ gradle.projectsEvaluated {
             }
             new File(workingDir, 'options.txt').setText(
                 'lang:zh_CN\nguiScale:3\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n'
+                    + (renderMode == '11' ? 'resourcePacks:["qa-dark-ae2-buttons"]\n' : '')
                     + (renderMode in ['11', '13'] ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
-            if (System.getProperty('os.name').startsWith('Windows') && renderMode == '13') {
+            if (System.getProperty('os.name').startsWith('Windows') && (renderMode in ['11', '13'])) {
                 def ready = new File(output, 'window-helper.ready')
                 java.nio.file.Files.deleteIfExists(ready.toPath())
                 def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
