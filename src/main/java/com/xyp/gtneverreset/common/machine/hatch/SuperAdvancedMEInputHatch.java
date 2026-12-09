@@ -712,8 +712,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
 
     protected String getAutoPullDescription() {
         // #tr gtnr.super_storage.autopull
-        // # Auto-Pull supports {\\AQUA}fluid registry name regex{\\RESET} (empty = all); toggling or pickup clears
-        // marks
+        // # {\\AQUA}Fluid registry regex{\\RESET} (blank = all). Toggle Auto-Pull or pick up to clear marks.
         // # zh_CN 自动拉取支持{\\AQUA}流体注册名正则过滤{\\RESET}（留空匹配全部）；开关自动拉取或拆下将清除标记与设置
         return StatCollector.translateToLocal("gtnr.super_storage.autopull");
     }

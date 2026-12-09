@@ -112,8 +112,7 @@ public final class SuperRequestableMEInputAssembly extends SuperRequestableMEInp
         // # zh_CN 可直接从ME网络中抽取物品与流体；可标记{\\AQUA}48种物品与48种流体{\\RESET}（共用1个ME频道）
         String stocking = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.stocking");
         // #tr gtnr.hatch.super_requestable_me_input_assembly.requests
-        // # {\\GOLD}Auto-request{\\RESET} (manual): crafts items & fluids below target; order > 0 = batch (0 =
-        // shortage)
+        // # {\\GOLD}Auto-request{\\RESET} (manual): crafts items & fluids below target (order 0 = gap, >0 = batch)
         // # zh_CN {\\GOLD}自动请求补货{\\RESET}（手动模式）：物品与流体低于目标库存时向ME请求合成；下单量填0按缺口补货，正数按批量下单
         String requests = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.requests");
         // #tr gtnr.hatch.super_requestable_me_input_assembly.policy

@@ -190,8 +190,7 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
     @Override
     public String[] getDescription() {
         // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits
-        // # Has all {\\AQUA}Circuit Pattern Input Buffer{\\RESET} features (%s pattern slots, circuits, shared supply,
-        // 1 ME channel)
+        // # All {\\AQUA}Circuit Pattern Input Buffer{\\RESET} features (%s slots, shared supply, 1 ME channel)
         // # zh_CN 具备{\\AQUA}电路样板输入总成{\\RESET}的全部功能（%s个样板槽、独立电路/模具、共享供料与超大缓存，消耗1个ME频道）
         String inherits = StatCollector
             .translateToLocalFormatted("gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits", getPatternCount());
@@ -208,8 +207,7 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
         // # zh_CN 未记录类型的样板沿用当前模式；不支持的类型会保留缓存不消耗
         String fallback = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.cross_recipe_buffer.fallback");
         // #tr gtnr.tooltip.cross_recipe_buffer.mirror
-        // # Link with Super Cross-Recipe Pattern Input Mirror (ME) using a data stick (left-click master, right-click
-        // mirror).
+        // # Link Super Cross-Recipe Pattern Input Mirror (ME) via Data Stick (left-click master, right-click mirror).
         // # zh_CN 可使用闪存连接超级跨配方类型样板输入镜像 (ME)（左键主仓，再右键镜像）。
         String mirror = StatCollector.translateToLocal("gtnr.tooltip.cross_recipe_buffer.mirror");
         return new String[] { getMachineTypeDescription(), getRoleDescription(), getTierDescription(), inherits,

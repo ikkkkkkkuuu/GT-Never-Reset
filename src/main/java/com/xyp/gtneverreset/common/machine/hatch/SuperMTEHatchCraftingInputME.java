@@ -1060,8 +1060,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
     protected String getCapacityDescription() {
         if (supportFluids) {
             // #tr gtnr.tooltip.gtneverreset.crafting_input.capacity_fluid
-            // # Processes patterns directly from ME; provides {\\AQUA}%s{\\RESET} pattern slots (items & fluids, 1 ME
-            // channel)
+            // # Processes ME patterns in {\\AQUA}%s{\\RESET} slots (items & fluids, 1 ME channel)
             // # zh_CN 直接处理来自ME网络的样板；提供{\\AQUA}%s{\\RESET}个样板槽（支持物品与流体，消耗1个ME频道）
             return StatCollector.translateToLocalFormatted(
                 "gtnr.tooltip.gtneverreset.crafting_input.capacity_fluid",

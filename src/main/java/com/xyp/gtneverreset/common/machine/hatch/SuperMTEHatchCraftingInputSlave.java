@@ -354,8 +354,7 @@ public class SuperMTEHatchCraftingInputSlave extends MTEHatchInputBus
         String tier = StatCollector
             .translateToLocalFormatted("gtnr.tooltip.crafting_input_mirror.tier", TIER_COLORS[11] + VN[11]);
         // #tr gtnr.tooltip.crafting_input_mirror.link
-        // # Link with master using a Data Stick in the same dimension (left-click master, right-click mirror); uses no
-        // ME channel.
+        // # Use a Data Stick in the same dimension (left-click master, right-click mirror). No ME channel needed.
         // # zh_CN 使用闪存连接同维度内的主仓（左键主仓，再右键此镜像）；不额外占用ME频道。
         String link = StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.link");
         // #tr gtnr.tooltip.crafting_input_mirror.extra
