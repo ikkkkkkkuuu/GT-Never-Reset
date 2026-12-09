@@ -1165,6 +1165,11 @@ public final class QuickTerminalRenderChecks {
             player.inventory.setInventorySlotContents(2, new ItemStack(Items.flint, 3));
             var container = openFixtureTerminal(player, "Panel layout QA");
             encodedPatterns(container).setInventorySlotContents(0, blankPattern());
+            var cells = container.getCellViewSlots();
+            cells[0].putStack(viewCell());
+            cells[1].putStack(viewCell());
+            cells[2].putStack(legacyViewCell(2));
+            cells[4].putStack(legacyViewCell(4));
             container.detectAndSendChanges();
             panelLayoutFixtureStep = 1;
         } else if (panelLayoutFixtureStep == 2 || panelLayoutFixtureStep == 3) {
@@ -1179,6 +1184,40 @@ public final class QuickTerminalRenderChecks {
         } else if (panelLayoutFixtureStep == 4 && player.openContainer == player.inventoryContainer) {
             WirelessTerminalSession.open(player, 0, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
             panelLayoutFixtureStep = 5;
+        } else if (player.openContainer instanceof QuickEncodingTerminalContainer terminal) {
+            if (panelLayoutFixtureStep == 6) {
+                assertLegacyViewCellsRejectShiftTransfer(terminal, player);
+                terminal.getCellViewSlot(3)
+                    .putStack(legacyViewCell(3));
+                terminal.detectAndSendChanges();
+                panelLayoutFixtureStep = 7;
+            } else if (panelLayoutFixtureStep == 8) {
+                ItemStack carried = player.inventory.getItemStack();
+                if (carried == null) return;
+                if (!ItemStack.areItemStacksEqual(legacyViewCell(2), carried) || terminal.getCellViewSlot(2)
+                    .getHasStack()) {
+                    throw new AssertionError("the server did not extract the original view cell");
+                }
+                panelLayoutFixtureStep = 9;
+            }
+        }
+    }
+
+    private static void assertLegacyViewCellsRejectShiftTransfer(QuickEncodingTerminalContainer terminal,
+        EntityPlayerMP player) {
+        var cells = terminal.getCellViewSlots();
+        var destinations = terminal.getValidDestinationSlots(true, viewCell());
+        if (!destinations.contains(cells[0]) || !destinations.contains(cells[1])
+            || destinations.stream()
+                .anyMatch(QuickEncodingTerminalContainer::isLegacyViewCellSlot)) {
+            throw new AssertionError("quick transfer did not restrict view cell destinations to the two normal slots");
+        }
+        int inventoryIndex = 8;
+        player.inventory.setInventorySlotContents(inventoryIndex, viewCell());
+        terminal.transferStackInSlot(player, playerSlot(terminal, inventoryIndex).slotNumber);
+        if (cells[3].getHasStack() || !ItemStack.areItemStacksEqual(legacyViewCell(2), cells[2].getStack())
+            || !ItemStack.areItemStacksEqual(legacyViewCell(4), cells[4].getStack())) {
+            throw new AssertionError("quick transfer wrote into a legacy view cell slot");
         }
     }
 
@@ -1371,6 +1410,7 @@ public final class QuickTerminalRenderChecks {
                 step++;
             }
             case 14 -> {
+                assertPositionedPatternModeSwitch(terminal, patternPanel, interfacePanel);
                 var tab = (GuiButton) field(QuickEncodingTerminalGui.class, "craftingModeButton").get(terminal);
                 clickAt(terminal, mapPanelPoint(patternPanel, tab.xPosition + 8, tab.yPosition + 8));
                 step++;
@@ -1390,9 +1430,73 @@ public final class QuickTerminalRenderChecks {
                 assertNarrowProcessingLayout(terminal, patternPanel, interfacePanel);
                 assertRoutingPanelPlacement(terminal);
                 System.out.println("[quick-terminal-render-qa] PASS narrow 4x4 processing layout and zoom");
+                panelLayoutFixtureStep = 6;
+                step++;
+            }
+            case 16 -> {
+                if (panelLayoutFixtureStep != 7) return;
+                var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+                var cells = container.getCellViewSlots();
+                if (!cells[3].getHasStack()) return;
+                var pageButton = viewCellPageButton(terminal, interfacePanel);
+                clickAt(terminal, pageButton);
+                if (cells[0].xDisplayPosition >= 0 || cells[1].xDisplayPosition >= 0
+                    || cells[2].xDisplayPosition < 0
+                    || cells[3].xDisplayPosition < 0
+                    || cells[4].xDisplayPosition >= 0) {
+                    throw new AssertionError("the legacy view should expose the first two occupied old slots");
+                }
+                step++;
+            }
+            case 17 -> {
+                var cells = ((QuickEncodingTerminalContainer) terminal.inventorySlots).getCellViewSlots();
+                screenshot("panel-layout-legacy-view-cells");
+                panelLayoutFixtureStep = 8;
+                clickPanelSlot(terminal, interfacePanel, cells[2].xDisplayPosition, cells[2].yDisplayPosition, null);
+                step++;
+            }
+            case 18 -> {
+                if (panelLayoutFixtureStep != 9) return;
+                var cells = ((QuickEncodingTerminalContainer) terminal.inventorySlots).getCellViewSlots();
+                terminal.drawScreen(0, 0, 0);
+                if (cells[2].xDisplayPosition >= 0 || cells[4].xDisplayPosition < 0) {
+                    throw new AssertionError("the remaining old view cell did not become accessible after extraction");
+                }
+                clickAt(terminal, viewCellPageButton(terminal, interfacePanel));
+                if (cells[0].xDisplayPosition < 0 || cells[1].xDisplayPosition < 0 || cells[4].xDisplayPosition >= 0) {
+                    throw new AssertionError("switching back did not restore the ordinary view cell slots");
+                }
+                System.out
+                    .println("[quick-terminal-render-qa] PASS legacy view cell recovery and shift-transfer limit");
                 finish(null);
             }
         }
+    }
+
+    private static Point viewCellPageButton(QuickEncodingTerminalGui terminal, Object interfacePanel) throws Exception {
+        Class<?> type = QuickEncodingTerminalGui.class;
+        int panelX = field(type, "VIEW_CELL_BOX_X").getInt(null);
+        int panelY = (int) method(type, "viewCellPanelY").invoke(terminal);
+        int x = panelX + field(type, "VIEW_CELL_PAGE_BUTTON_X").getInt(null) + 4;
+        int y = panelY + field(type, "VIEW_CELL_PAGE_BUTTON_Y").getInt(null) + 2;
+        return mapPanelPoint(interfacePanel, terminal.getGuiLeft() + x, terminal.getGuiTop() + y);
+    }
+
+    private static ItemStack viewCell() {
+        return AEApi.instance()
+            .definitions()
+            .items()
+            .viewCell()
+            .maybeStack(1)
+            .get();
+    }
+
+    private static ItemStack legacyViewCell(int index) {
+        ItemStack stack = viewCell();
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("LegacyQASlot", index);
+        stack.setTagCompound(tag);
+        return stack;
     }
 
     private static void checkButtonThemeWithDarkPack() {
@@ -1416,6 +1520,61 @@ public final class QuickTerminalRenderChecks {
             config.buttonTheme = original;
         }
         System.out.println("[quick-terminal-render-qa] PASS explicit light theme with a dark AE2 resource pack");
+    }
+
+    private static void assertPositionedPatternModeSwitch(QuickEncodingTerminalGui terminal, Object patternPanel,
+        Object interfacePanel) throws Exception {
+        var config = ClientConfig.wirelessTerminal.patternPanel;
+        boolean savedPositioned = config.positioned;
+        float savedX = config.x;
+        float savedY = config.y;
+        Method right = method(patternPanel.getClass(), "right");
+        try {
+            int dragDistance = terminal.width - (int) right.invoke(patternPanel);
+            dragPanel(terminal, patternPanel, dragDistance, 0);
+            var anchored = panelLayout(patternPanel);
+            if (!config.positioned || anchored.scale() != 1.0F || (int) right.invoke(patternPanel) != terminal.width) {
+                throw new AssertionError(
+                    "fixture could not position the crafting panel at the right edge: " + anchored);
+            }
+
+            var craftingTab = (GuiButton) field(QuickEncodingTerminalGui.class, "craftingModeButton").get(terminal);
+            clickAt(terminal, mapPanelPoint(patternPanel, craftingTab.xPosition + 8, craftingTab.yPosition + 8));
+            if (terminal.isCraftingEncodingMode()) {
+                throw new AssertionError("the positioned panel did not switch to processing mode");
+            }
+            var processing = panelLayout(patternPanel);
+            if (processing.x() != anchored.x() || processing.y() != anchored.y()
+                || processing.scale() >= anchored.scale()
+                || config.scalePercent != 100) {
+                throw new AssertionError("4x4 did not fit at the saved corner " + anchored + ": " + processing);
+            }
+            assertNarrowProcessingLayout(terminal, patternPanel, interfacePanel);
+
+            var processingTab = (GuiButton) field(QuickEncodingTerminalGui.class, "processing4ModeButton")
+                .get(terminal);
+            clickAt(terminal, mapPanelPoint(patternPanel, processingTab.xPosition + 8, processingTab.yPosition + 8));
+            if (!terminal.isCraftingEncodingMode()) {
+                throw new AssertionError("the positioned panel did not switch back to crafting mode");
+            }
+            assertUnchangedPanel(anchored, patternPanel);
+
+            clickAt(terminal, mapPanelPoint(patternPanel, craftingTab.xPosition + 8, craftingTab.yPosition + 8));
+            dragPanel(terminal, patternPanel, 0, terminal.height);
+            var afterDrag = panelLayout(patternPanel);
+            method(QuickEncodingTerminalGui.class, "layoutPatternExtension").invoke(terminal);
+            assertUnchangedPanel(afterDrag, patternPanel);
+            clickAt(terminal, mapPanelPoint(patternPanel, processingTab.xPosition + 8, processingTab.yPosition + 8));
+            if (!terminal.isCraftingEncodingMode()) {
+                throw new AssertionError("the dragged processing panel did not switch back to crafting mode");
+            }
+        } finally {
+            config.positioned = savedPositioned;
+            config.x = savedX;
+            config.y = savedY;
+            method(QuickEncodingTerminalGui.class, "layoutPatternExtension").invoke(terminal);
+        }
+        System.out.println("[quick-terminal-render-qa] PASS positioned panel retains its corner across encoding modes");
     }
 
     private static void assertNarrowProcessingLayout(QuickEncodingTerminalGui terminal, Object patternPanel,
@@ -1443,6 +1602,14 @@ public final class QuickTerminalRenderChecks {
         PatternRoutingPanel panel = PatternRoutingPanel.INSTANCE;
         Method layoutHorizontal = method(PatternRoutingPanel.class, "layoutHorizontal");
         Method relayout = method(PatternRoutingPanel.class, "relayout");
+        Field entries = field(PatternRoutingPanel.class, "entries");
+        Field received = field(PatternRoutingPanel.class, "received");
+        Field conflicts = field(PatternRoutingPanel.class, "conflicts");
+        Field visible = field(PatternRoutingPanel.class, "visible");
+        Object savedEntries = entries.get(panel);
+        Object savedReceived = received.get(panel);
+        Object savedConflicts = conflicts.get(panel);
+        boolean savedVisible = visible.getBoolean(panel);
         try {
             config.routingPanelDocked = true;
             config.routingPreferLeft = false;
@@ -1462,6 +1629,24 @@ public final class QuickTerminalRenderChecks {
                     "narrow 4x4 right-docked routing panel overlapped the 4x4 panel at y=" + dockedY);
             }
 
+            var constructor = Class.forName("com.xyp.gtneverreset.client.gui.PatternRoutingEntry")
+                .getDeclaredConstructor();
+            constructor.setAccessible(true);
+            var candidates = List.of(constructor.newInstance(), constructor.newInstance());
+            entries.set(panel, candidates);
+            received.set(panel, candidates);
+            conflicts.set(panel, List.of(constructor.newInstance()));
+            visible.setBoolean(panel, true);
+            layoutHorizontal.invoke(panel);
+            relayout.invoke(panel);
+            int populatedY = field(PatternRoutingPanel.class, "py").getInt(panel);
+            int populatedHeight = field(PatternRoutingPanel.class, "ph").getInt(panel);
+            var extractButton = panelButtons(panel, "extractButtons").get(0);
+            if (populatedY + populatedHeight > terminal.height - 2 || !extractButton.visible
+                || extractButton.yPosition + extractButton.height > terminal.height - 2) {
+                throw new AssertionError("populated routing panel clipped the footer or conflict action");
+            }
+
             config.routingPanelDocked = false;
             int wantedScreenX = terminal.width - 210;
             config.routingPanelX = wantedScreenX - terminal.getGuiLeft();
@@ -1478,6 +1663,10 @@ public final class QuickTerminalRenderChecks {
             config.routingPreferLeft = savedPreferLeft;
             config.routingPanelX = savedX;
             config.routingPanelY = savedY;
+            entries.set(panel, savedEntries);
+            received.set(panel, savedReceived);
+            conflicts.set(panel, savedConflicts);
+            visible.setBoolean(panel, savedVisible);
             layoutHorizontal.invoke(panel);
             relayout.invoke(panel);
         }
@@ -1675,10 +1864,14 @@ public final class QuickTerminalRenderChecks {
 
     private static void clickPlayerSlot(QuickEncodingTerminalGui terminal, Object panel, int inventoryIndex)
         throws Exception {
-        for (Object value : terminal.inventorySlots.inventorySlots) {
+        var slot = playerSlot((QuickEncodingTerminalContainer) terminal.inventorySlots, inventoryIndex);
+        clickPanelSlot(terminal, panel, slot.xDisplayPosition, slot.yDisplayPosition, null);
+    }
+
+    private static AppEngSlot playerSlot(QuickEncodingTerminalContainer terminal, int inventoryIndex) {
+        for (Object value : terminal.inventorySlots) {
             if (value instanceof AppEngSlot slot && slot.isPlayerSide() && slot.getSlotIndex() == inventoryIndex) {
-                clickPanelSlot(terminal, panel, slot.xDisplayPosition, slot.yDisplayPosition, null);
-                return;
+                return slot;
             }
         }
         throw new AssertionError("missing player inventory slot " + inventoryIndex);

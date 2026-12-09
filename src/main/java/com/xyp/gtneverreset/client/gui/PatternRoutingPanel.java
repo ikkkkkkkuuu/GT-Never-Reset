@@ -76,14 +76,11 @@ public final class PatternRoutingPanel {
     private static final int CONF_ROWS = 3;
     private static final int HEADER = 27;
     private static final int FOOTER = 22;
+    private static final int MIN_BODY_HEIGHT = 12;
     /** Title-bar room on the right: the "hide full" toggle and the side arrow. */
     private static final int TITLE_BUTTONS = 40;
     /** Current footer height (the status line may wrap). */
     private int footer = FOOTER;
-
-    private int statusWidth() {
-        return pw - 16 - GRIP;
-    }
 
     public static final PatternRoutingPanel INSTANCE = new PatternRoutingPanel();
     private static final int BASE_ID = 0x6A5000;
@@ -229,7 +226,6 @@ public final class PatternRoutingPanel {
         if (!isPatternTerm(e.gui)) return;
         if (gui != e.gui) resetList();
         gui = (GuiContainer) e.gui;
-        layoutHorizontal();
         rows.clear();
         confRows.clear();
         extractButtons.clear();
@@ -277,6 +273,7 @@ public final class PatternRoutingPanel {
         dialogNo = no;
         e.buttonList.add(dialogYes);
         e.buttonList.add(dialogNo);
+        layoutHorizontal();
         relayout();
     }
 
@@ -678,7 +675,7 @@ public final class PatternRoutingPanel {
         int underRightSpace = gui.width - underRightX - 2;
         int patternBottom = terminal.routingPatternBottom();
         boolean canDockUnderPattern = rightSpace < MIN_W && underRightSpace >= FIT_W
-            && gui.height - patternBottom - 2 >= HEADER + ROW_H + FOOTER;
+            && gui.height - patternBottom - 2 >= minimumHeight(Math.min(MAX_W, underRightSpace));
         int effectiveRightX = canDockUnderPattern ? underRightX : rightX;
         int effectiveRightSpace = canDockUnderPattern ? underRightSpace : rightSpace;
         int leftEdge = terminal.routingLeftEdge();
@@ -713,22 +710,36 @@ public final class PatternRoutingPanel {
         return shown == 0 ? 0 : 14 + shown * CONF_H + (conflicts.size() > cap ? 10 : 0) + 4;
     }
 
+    private int minimumHeight(int panelWidth) {
+        FontRenderer fr = Minecraft.getMinecraft().fontRenderer;
+        int body = listHeight(1) + confHeight(1) + noteHeight(fr, panelWidth);
+        return HEADER + (searchShown() ? SEARCH_H : 0) + Math.max(body, MIN_BODY_HEIGHT) + footerHeight(fr, panelWidth);
+    }
+
+    private int noteHeight(FontRenderer fr, int panelWidth) {
+        String text = noteText();
+        return text.isEmpty() ? 0
+            : fr.listFormattedStringToWidth(text, panelWidth - 16)
+                .size() * 10 + 4;
+    }
+
+    private int footerHeight(FontRenderer fr, int panelWidth) {
+        if (System.currentTimeMillis() >= statusUntil || status.isEmpty()) return FOOTER;
+        int lines = fr.listFormattedStringToWidth(status, statusWidth(panelWidth))
+            .size();
+        return Math.max(FOOTER, lines * 10 + 10);
+    }
+
+    private static int statusWidth(int panelWidth) {
+        return panelWidth - 16 - GRIP;
+    }
+
     /** Vertical layout by content: list, note, conflicts, status line. */
     private void relayout() {
         int top = field("guiTop", "field_147009_r");
         FontRenderer fr = Minecraft.getMinecraft().fontRenderer;
-        String n = noteText();
-        int noteLines = n.isEmpty() ? 0
-            : fr.listFormattedStringToWidth(n, pw - 16)
-                .size();
-        int noteBlock = noteLines > 0 ? noteLines * 10 + 4 : 0;
-        // The footer grows for a long status line (wrapped, not cut).
-        footer = FOOTER;
-        if (System.currentTimeMillis() < statusUntil && !status.isEmpty()) {
-            int lines = fr.listFormattedStringToWidth(status, statusWidth())
-                .size();
-            footer = Math.max(FOOTER, lines * 10 + 10);
-        }
+        int noteBlock = noteHeight(fr, pw);
+        footer = footerHeight(fr, pw);
         // Fit the screen height: fewer conflict rows first ("…and N more"), then fewer machine rows (scrollable).
         searchH = searchShown() ? SEARCH_H : 0;
         int minDockedY = settings().routingPanelDocked ? Math.max(2, dockedMinY) : 2;
@@ -746,14 +757,16 @@ public final class PatternRoutingPanel {
         int confShown = Math.min(conflicts.size(), confCap);
         int confBlock = confHeight(confCap);
 
-        int body = shown * ROW_H + (shown > 0 ? 4 : 0) + noteBlock + confBlock;
-        ph = HEADER + searchH + Math.max(body, 12) + footer;
+        int listBlock = listHeight(rowsCap);
+        int body = listBlock + noteBlock + confBlock;
+        ph = HEADER + searchH + Math.max(body, MIN_BODY_HEIGHT) + footer;
         if (!settings().routingPanelDocked) {
             py = clamp(top + settings().routingPanelY, 2, gui.height - ph - 2);
         } else {
             py = Math.max(minDockedY, Math.min(Math.max(top, minDockedY), gui.height - ph - 2));
-            // Don't cover NEI's page bar ("< 1/3 >") above its item/bookmark list.
-            py = Math.max(py, neiBarBottom(px, pw, py));
+            // Move below NEI's page bar when the panel still fits on screen.
+            int barBottom = neiBarBottom(px, pw, py);
+            if (barBottom + ph <= gui.height - 2) py = Math.max(py, barBottom);
         }
         listY = py + HEADER + searchH;
         if (search != null) {
@@ -764,8 +777,8 @@ public final class PatternRoutingPanel {
             search.setVisible(visible && searchH > 0);
             if (!search.getVisible()) search.setFocused(false);
         }
-        noteY = listY + shown * ROW_H + (shown > 0 ? 4 : 0);
-        confY = noteY + (noteLines > 0 ? noteLines * 10 + 4 : 0);
+        noteY = listY + listBlock;
+        confY = noteY + noteBlock;
 
         bg.xPosition = px;
         bg.yPosition = py;
@@ -1017,7 +1030,7 @@ public final class PatternRoutingPanel {
                 }
             }
             if (System.currentTimeMillis() < statusUntil && !status.isEmpty()) {
-                List<String> lines = fr.listFormattedStringToWidth(status, statusWidth());
+                List<String> lines = fr.listFormattedStringToWidth(status, statusWidth(width));
                 for (int i = 0; i < lines.size(); i++) {
                     fr.drawString(lines.get(i), xPosition + 8, yPosition + height - footer + 6 + i * 10, statusColor);
                 }

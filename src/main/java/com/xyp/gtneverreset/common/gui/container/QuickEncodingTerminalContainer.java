@@ -10,6 +10,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -97,6 +98,7 @@ import appeng.util.item.AEItemStack;
 public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
 
     public static final int STORAGE_COLUMNS = 6;
+    public static final int VIEW_CELL_SLOT_COUNT = 2;
     private static final Field TRACKED_BY_ID = findTrackedById();
     private static final Field TRACKED = findField(ContainerInterfaceTerminal.class, "tracked");
     private static final Method SYNC_INTERFACE_SLOT = findInterfaceSlotSync();
@@ -302,6 +304,18 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         if (Platform.isServer() && getDualTerminal().getActionableNode() != null) {
             interfaceDelegate.detectAndSendChanges();
         }
+    }
+
+    @Override
+    public boolean isValidForSlot(Slot slot, ItemStack stack) {
+        // Keep AE2's original slots and their stored cells available for extraction.
+        return !isLegacyViewCellSlot(slot) && super.isValidForSlot(slot, stack);
+    }
+
+    public static boolean isLegacyViewCellSlot(Slot slot) {
+        return slot instanceof SlotRestrictedInput restricted
+            && restricted.getItemType() == SlotRestrictedInput.PlacableItemType.VIEW_CELL
+            && restricted.getSlotIndex() >= VIEW_CELL_SLOT_COUNT;
     }
 
     @Override
