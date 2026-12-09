@@ -1015,21 +1015,44 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
         // # Manual slots, programmed circuit, and virtual mold are shared across all patterns
         // # zh_CN 手动槽、编程电路与虚拟模具由所有样板共享
         String sharedSlots = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.shared_slots");
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.connection
-        // # Wire cutters toggle front/all-side ME connection; links to Super Pattern Input Mirror (ME)
-        // # zh_CN 剪线钳右键切换正面/全向 ME 连接；可连接超级样板输入镜像 (ME)
-        String connection = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.connection");
-        return new String[] { getHeaderDescription(), getCapacityDescription(), isolation, sharedSlots,
-            PatternMEOutput.getDescriptionLine(), connection };
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.link
+        // # Link with Super Pattern Input Mirror (ME) using a data stick (left-click master, right-click mirror).
+        // # zh_CN 可使用闪存连接超级样板输入镜像 (ME)（左键主仓，再右键镜像）。
+        String link = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.link");
+        return new String[] { getMachineTypeDescription(), getRoleDescription(), getTierDescription(),
+            getCapacityDescription(), isolation, sharedSlots, PatternMEOutput.getDescriptionLine(),
+            getWireCutterDescription(), link };
     }
 
-    /** Header line showing machine type and hatch tier, shared by all pattern input assemblies. */
-    protected String getHeaderDescription() {
-        // #tr gtnr.tooltip.gtneverreset.crafting_input.header
-        // # Machine Type: {\\YELLOW}ME Pattern Input Buffer{\\RESET} | Hatch Tier: %s
-        // # zh_CN 机器类型：{\\YELLOW}ME 样板输入总成{\\RESET} | 仓室等级：%s
+    /** Machine type line shared by pattern input assemblies. */
+    protected String getMachineTypeDescription() {
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.machine_type
+        // # Machine Type: {\\YELLOW}ME Pattern Input Buffer{\\RESET}
+        // # zh_CN 机器类型：{\\YELLOW}ME样板输入总成{\\RESET}
+        return StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.machine_type");
+    }
+
+    /** Role line shared by pattern input assemblies. */
+    protected String getRoleDescription() {
+        if (supportFluids) {
+            // #tr gtnr.tooltip.gtneverreset.crafting_input.role_fluid
+            // # Advanced item & fluid input for Multiblocks
+            // # zh_CN 多方块机器的进阶物品与流体输入端
+            return StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.role_fluid");
+        }
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.role_item
+        // # Advanced item input for Multiblocks
+        // # zh_CN 多方块机器的进阶物品输入端
+        return StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.role_item");
+    }
+
+    /** Hatch tier line shared by pattern input assemblies. */
+    protected String getTierDescription() {
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.tier
+        // # Hatch Tier: %s
+        // # zh_CN 仓室等级：%s
         return StatCollector.translateToLocalFormatted(
-            "gtnr.tooltip.gtneverreset.crafting_input.header",
+            "gtnr.tooltip.gtneverreset.crafting_input.tier",
             TIER_COLORS[supportFluids ? 10 : 6] + VN[supportFluids ? 10 : 6]);
     }
 
@@ -1037,17 +1060,26 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
     protected String getCapacityDescription() {
         if (supportFluids) {
             // #tr gtnr.tooltip.gtneverreset.crafting_input.capacity_fluid
-            // # Provides {\\AQUA}%s{\\RESET} pattern slots (items & fluids) over 1 ME channel
-            // # zh_CN 提供 {\\AQUA}%s{\\RESET} 个样板槽（支持物品与流体），消耗 1 个 ME 频道
+            // # Processes patterns directly from ME; provides {\\AQUA}%s{\\RESET} pattern slots (items & fluids, 1 ME
+            // channel)
+            // # zh_CN 直接处理来自ME网络的样板；提供{\\AQUA}%s{\\RESET}个样板槽（支持物品与流体，消耗1个ME频道）
             return StatCollector.translateToLocalFormatted(
                 "gtnr.tooltip.gtneverreset.crafting_input.capacity_fluid",
                 getPatternCount());
         }
         // #tr gtnr.tooltip.gtneverreset.crafting_input.capacity_item
-        // # Provides {\\AQUA}%s{\\RESET} pattern slots (items only) over 1 ME channel
-        // # zh_CN 提供 {\\AQUA}%s{\\RESET} 个样板槽（仅支持物品），消耗 1 个 ME 频道
+        // # Processes patterns directly from ME; provides {\\AQUA}%s{\\RESET} pattern slots (items only, 1 ME channel)
+        // # zh_CN 直接处理来自ME网络的样板；提供{\\AQUA}%s{\\RESET}个样板槽（仅支持物品，消耗1个ME频道）
         return StatCollector
             .translateToLocalFormatted("gtnr.tooltip.gtneverreset.crafting_input.capacity_item", getPatternCount());
+    }
+
+    /** Wire cutter connection line shared by pattern input assemblies. */
+    protected String getWireCutterDescription() {
+        // #tr gtnr.tooltip.gtneverreset.crafting_input.wire_cutter
+        // # Change ME connection behavior by right-clicking with wire cutter.
+        // # zh_CN 使用剪线钳右键以更改仓室与ME网络的连接模式。
+        return StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.crafting_input.wire_cutter");
     }
 
     @Override
@@ -1339,7 +1371,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
                 tile.getZCoord()));
         // #tr gtnr.chat.gtnr.pattern_link.saved
         // # Saved pattern input link to Data Stick
-        // # zh_CN 已将样板输入连接信息保存到数据棒
+        // # zh_CN 已将样板输入连接信息保存到闪存
         GTUtility.sendChatTrans(player, "gtnr.chat.gtnr.pattern_link.saved");
     }
 

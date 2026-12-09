@@ -354,20 +354,21 @@ public class SuperMTEHatchCraftingInputSlave extends MTEHatchInputBus
         String tier = StatCollector
             .translateToLocalFormatted("gtnr.tooltip.crafting_input_mirror.tier", TIER_COLORS[11] + VN[11]);
         // #tr gtnr.tooltip.crafting_input_mirror.link
-        // # Link: left-click the master with a Data Stick, then right-click this mirror in the same dimension
-        // # zh_CN 连接方式：数据棒左键主仓，再右键同维度内的此镜像
+        // # Link with master using a Data Stick in the same dimension (left-click master, right-click mirror); uses no
+        // ME channel.
+        // # zh_CN 使用闪存连接同维度内的主仓（左键主仓，再右键此镜像）；不额外占用ME频道。
         String link = StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.link");
         // #tr gtnr.tooltip.crafting_input_mirror.extra
-        // # Right-click with a screwdriver to reverse recipe lookup order; uses no extra ME channel
-        // # zh_CN 螺丝刀右键反转配方检索顺序；不额外占用 ME 频道
+        // # Order of the shared patterns can be reversed with a screwdriver.
+        // # zh_CN 使用螺丝刀右键可反转共享样板的检索顺序。
         String extra = StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.extra");
-        return new String[] { tier, getMasterLinkDescription(), link, extra };
+        return new String[] { getMasterLinkDescription(), tier, link, extra };
     }
 
     protected String getMasterLinkDescription() {
         // #tr gtnr.tooltip.crafting_input_mirror.proxy
-        // # Links only to {\\AQUA}Super Pattern Input Assembly (ME){\\RESET}; shares its pattern inputs and ME output
-        // # zh_CN 仅可连接{\\AQUA}超级样板输入总成 (ME){\\RESET}，共享其样板原料与 ME 产物输出
+        // # Proxy for {\\AQUA}Super Pattern Input Assembly (ME){\\RESET}; shares pattern inputs and ME output
+        // # zh_CN {\\AQUA}超级样板输入总成 (ME){\\RESET} 的镜像代理；共享样板原料与ME产物输出
         return StatCollector.translateToLocal("gtnr.tooltip.crafting_input_mirror.proxy");
     }
 

@@ -50,12 +50,14 @@ import appeng.me.helpers.AENetworkProxy;
 import appeng.util.inv.MEInventoryCrafting;
 import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.ITexture;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.objects.GTDualInputPattern;
 import gregtech.api.util.GTUtility;
 
 /** Per-pattern virtual circuits and molds with atomic ingredient buffers using GTNH's native dual-input API. */
+@IMetaTileEntity.SkipGenerateDescription
 public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME implements IStackWatcherHost {
 
     public static final int PATTERN_COUNT = 540;
@@ -279,22 +281,23 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
     public String[] getDescription() {
         // #tr gtnr.tooltip.gtneverreset.circuit_buffer.virtual
         // # Provides per-pattern {\\AQUA}circuits & molds{\\RESET} without ME stock; manual slots hold catalysts
-        // # zh_CN 自动提供每张样板内置的{\\AQUA}编程电路与不消耗模具{\\RESET}，无需占用 ME 库存；手动槽作为共享催化剂
+        // # zh_CN 自动提供每张样板内置的{\\AQUA}编程电路与不消耗模具{\\RESET}，无需占用ME库存；手动槽作为共享催化剂
         String circuit = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.circuit_buffer.virtual");
         // #tr gtnr.tooltip.gtneverreset.circuit_buffer.shared_supply
         // # Shared supply marks up to {\\AQUA}16 items + 16 fluids{\\RESET} and pulls them from ME on demand
-        // # zh_CN 共享供料槽可标记 {\\AQUA}16 物品 + 16 流体{\\RESET}，配方运行时直接按需从 ME 扣除
+        // # zh_CN 共享供料槽可标记{\\AQUA}16物品 + 16流体{\\RESET}，配方运行时直接按需从ME扣除
         String sharedSupply = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.circuit_buffer.shared_supply");
         // #tr gtnr.tooltip.gtneverreset.circuit_buffer.capacity
         // # Per-pattern buffer: {\\GOLD}64 items + 64 fluids{\\RESET} (2^63-1 cap, 2^31-1/check); wildcards
-        // # zh_CN 单样板槽独立缓存 {\\GOLD}64 物品 + 64 流体{\\RESET}（上限 2^63 - 1，单次检查供给上限 2^31 - 1）；支持通配样板
+        // # zh_CN 单样板槽独立缓存{\\GOLD}64物品 + 64流体{\\RESET}（上限 2^63 - 1，单次检查供给上限 2^31 - 1）；支持通配样板
         String capacity = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.circuit_buffer.capacity");
         // #tr gtnr.tooltip.circuit_buffer.mirror
-        // # Wire cutters toggle front/all-side ME connection; links only to Circuit Pattern Mirror (ME)
-        // # zh_CN 剪线钳右键切换正面/全向 ME 连接；仅可连接电路样板输入镜像 (ME)
+        // # Link with Circuit Pattern Input Mirror (ME) using a data stick (left-click master, right-click mirror).
+        // # zh_CN 可使用闪存连接电路样板输入镜像 (ME)（左键主仓，再右键镜像）。
         String mirror = StatCollector.translateToLocal("gtnr.tooltip.circuit_buffer.mirror");
-        return new String[] { getHeaderDescription(), getCapacityDescription(), circuit, sharedSupply, capacity,
-            PatternMEOutput.getDescriptionLine(), mirror };
+        return new String[] { getMachineTypeDescription(), getRoleDescription(), getTierDescription(),
+            getCapacityDescription(), circuit, sharedSupply, capacity, PatternMEOutput.getDescriptionLine(),
+            getWireCutterDescription(), mirror };
     }
 
     private void rebuildCraftingSlots() {

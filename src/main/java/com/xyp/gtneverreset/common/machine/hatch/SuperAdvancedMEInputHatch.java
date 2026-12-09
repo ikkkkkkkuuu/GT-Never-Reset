@@ -668,31 +668,52 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
 
     @Override
     public String[] getDescription() {
-        return new String[] { getHeaderDescription(), getPolicyDescription(), getAutoPullDescription(),
-            getCatalystDescription(), getToolsDescription() };
+        return new String[] { getMachineTypeDescription(), getRoleDescription(), getTierDescription(),
+            getStockingDescription(), getPolicyDescription(), getAutoPullDescription(), getCatalystDescription(),
+            getScrewdriverDescription(), getWireCutterDescription(), getDataStickDescription() };
     }
 
-    protected String getHeaderDescription() {
+    protected String getMachineTypeDescription() {
+        // #tr gtnr.super_storage.machine_type
+        // # Machine Type: {\\YELLOW}Super Stocking Input Hatch{\\RESET}
+        // # zh_CN 机器类型：{\\YELLOW}超级存储输入仓{\\RESET}
+        return StatCollector.translateToLocal("gtnr.super_storage.machine_type");
+    }
+
+    protected String getRoleDescription() {
+        // #tr gtnr.super_storage.role
+        // # Advanced fluid input for Multiblocks
+        // # zh_CN 多方块机器的进阶流体输入端
+        return StatCollector.translateToLocal("gtnr.super_storage.role");
+    }
+
+    protected String getTierDescription() {
         int tier = Math.max(0, Math.min(mTier, GTValues.VN.length - 1));
-        // #tr gtnr.super_storage.header
-        // # Hatch Tier: %s{\\RESET} | Supplies up to {\\AQUA}%s{\\RESET} marked fluids from ME over 1 channel
-        // # zh_CN 仓室等级：%s{\\RESET} | 从 ME 提供最多 {\\AQUA}%s{\\RESET} 种标记流体，消耗 1 个 ME 频道
-        return StatCollector.translateToLocalFormatted(
-            "gtnr.super_storage.header",
-            GTValues.TIER_COLORS[tier] + GTValues.VN[tier],
-            getStorageSlotCount());
+        // #tr gtnr.super_storage.tier
+        // # Hatch Tier: %s
+        // # zh_CN 仓室等级：%s
+        return StatCollector
+            .translateToLocalFormatted("gtnr.super_storage.tier", GTValues.TIER_COLORS[tier] + GTValues.VN[tier]);
+    }
+
+    protected String getStockingDescription() {
+        // #tr gtnr.super_storage.stocking
+        // # Retrieves directly from ME; keeps up to {\\AQUA}%s{\\RESET} fluid types in stock (1 ME channel)
+        // # zh_CN 可直接从ME网络中抽取流体；可标记{\\AQUA}%s{\\RESET}种流体（消耗1个ME频道）
+        return StatCollector.translateToLocalFormatted("gtnr.super_storage.stocking", getStorageSlotCount());
     }
 
     protected String getPolicyDescription() {
         // #tr gtnr.super_storage.policy
-        // # Right-click a mark to set {\\GOLD}reserve & fixed amount{\\RESET} (mB; 0 disables); no local fluid storage
-        // # zh_CN 右键标记可设置{\\GOLD}保留量与固定供给量{\\RESET}（单位 mB，填 0 关闭）；本地不存流体，按配方消耗扣除
+        // # Right-click a mark to set {\\GOLD}reserve & fixed supply{\\RESET} (mB; 0 = off); no local storage
+        // # zh_CN 右键标记可设置{\\GOLD}保留量与固定供给量{\\RESET}（单位：mB，填0关闭）；本地不存流体，按消耗从ME扣除
         return StatCollector.translateToLocal("gtnr.super_storage.policy");
     }
 
     protected String getAutoPullDescription() {
         // #tr gtnr.super_storage.autopull
-        // # Auto-pull: {\\AQUA}fluid registry regex{\\RESET} (empty = all); toggling or pickup clears marks
+        // # Auto-Pull supports {\\AQUA}fluid registry name regex{\\RESET} (empty = all); toggling or pickup clears
+        // marks
         // # zh_CN 自动拉取支持{\\AQUA}流体注册名正则过滤{\\RESET}（留空匹配全部）；开关自动拉取或拆下将清除标记与设置
         return StatCollector.translateToLocal("gtnr.super_storage.autopull");
     }
@@ -700,15 +721,29 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     protected String getCatalystDescription() {
         // #tr gtnr.super_storage.catalysts
         // # Includes {\\AQUA}9 catalyst slots{\\RESET} for non-consumed recipe items
-        // # zh_CN 内置 {\\AQUA}9 格催化剂槽{\\RESET}，用于放入不消耗的配方催化物品
+        // # zh_CN 内置{\\AQUA}9格催化剂槽{\\RESET}，用于放入不消耗的配方催化物品
         return StatCollector.translateToLocal("gtnr.super_storage.catalysts");
     }
 
-    protected String getToolsDescription() {
-        // #tr gtnr.super_storage.tools
-        // # Screwdriver toggles auto-pull; wire cutters toggle ME sides; Data Stick copies config
-        // # zh_CN 螺丝刀切换自动拉取；剪线钳切换正面/全向 ME 连接；数据棒可复制/粘贴配置
-        return StatCollector.translateToLocal("gtnr.super_storage.tools");
+    protected String getScrewdriverDescription() {
+        // #tr gtnr.super_storage.screwdriver
+        // # Toggle Auto-Pull by right-clicking with screwdriver, or use the GUI.
+        // # zh_CN 使用螺丝刀右键或在GUI中开关自动拉取。
+        return StatCollector.translateToLocal("gtnr.super_storage.screwdriver");
+    }
+
+    protected String getWireCutterDescription() {
+        // #tr gtnr.super_storage.wire_cutter
+        // # Change ME connection behavior by right-clicking with wire cutter.
+        // # zh_CN 使用剪线钳右键以更改仓室与ME网络的连接模式。
+        return StatCollector.translateToLocal("gtnr.super_storage.wire_cutter");
+    }
+
+    protected String getDataStickDescription() {
+        // #tr gtnr.super_storage.data_stick
+        // # Configuration data can be copy/pasted using a data stick.
+        // # zh_CN 配置数据可使用闪存复制/粘贴。
+        return StatCollector.translateToLocal("gtnr.super_storage.data_stick");
     }
 
     public FluidStack[] getStoredFluids() {

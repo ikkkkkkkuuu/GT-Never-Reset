@@ -20,6 +20,7 @@ import com.xyp.gtneverreset.common.me.PatternMEOutput;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 
 import gregtech.api.interfaces.ITexture;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
@@ -27,6 +28,7 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 
 /** Isolated pattern buffers that select one of the receiving controller's native recipe modes. */
+@IMetaTileEntity.SkipGenerateDescription
 public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
 
     private static final String TERMINAL_RECIPE_MAP = "gtnrTerminalRecipeMap";
@@ -188,13 +190,14 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
     @Override
     public String[] getDescription() {
         // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits
-        // # Has all {\\AQUA}Circuit Pattern Input Buffer{\\RESET} features (%s slots, circuits, shared supply)
-        // # zh_CN 具备{\\AQUA}电路样板输入总成{\\RESET}的全部功能（%s 样板槽、独立电路/模具、共享供料与超大缓存）
+        // # Has all {\\AQUA}Circuit Pattern Input Buffer{\\RESET} features (%s pattern slots, circuits, shared supply,
+        // 1 ME channel)
+        // # zh_CN 具备{\\AQUA}电路样板输入总成{\\RESET}的全部功能（%s个样板槽、独立电路/模具、共享供料与超大缓存，消耗1个ME频道）
         String inherits = StatCollector
             .translateToLocalFormatted("gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits", getPatternCount());
         // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.routing
         // # {\\GOLD}Cross-recipe routing{\\RESET}: switches the controller to the NEI-saved recipe mode
-        // # zh_CN {\\GOLD}跨模式自动切换{\\RESET}：按 NEI 编码记录的配方类型自动切换控制器模式
+        // # zh_CN {\\GOLD}跨模式自动切换{\\RESET}：按NEI编码记录的配方类型自动切换控制器模式
         String routing = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.cross_recipe_buffer.routing");
         // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.support
         // # Only uses modes supported by the controller; standard machine requirements still apply
@@ -205,11 +208,12 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
         // # zh_CN 未记录类型的样板沿用当前模式；不支持的类型会保留缓存不消耗
         String fallback = StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.cross_recipe_buffer.fallback");
         // #tr gtnr.tooltip.cross_recipe_buffer.mirror
-        // # Wire cutters toggle ME sides; links only to Super Cross-Recipe Pattern Input Mirror (ME)
-        // # zh_CN 剪线钳右键切换正面/全向 ME 连接；仅可连接超级跨配方类型样板输入镜像 (ME)
+        // # Link with Super Cross-Recipe Pattern Input Mirror (ME) using a data stick (left-click master, right-click
+        // mirror).
+        // # zh_CN 可使用闪存连接超级跨配方类型样板输入镜像 (ME)（左键主仓，再右键镜像）。
         String mirror = StatCollector.translateToLocal("gtnr.tooltip.cross_recipe_buffer.mirror");
-        return new String[] { getHeaderDescription(), inherits, routing, support, fallback,
-            PatternMEOutput.getDescriptionLine(), mirror };
+        return new String[] { getMachineTypeDescription(), getRoleDescription(), getTierDescription(), inherits,
+            routing, support, fallback, PatternMEOutput.getDescriptionLine(), getWireCutterDescription(), mirror };
     }
 
     private static final class RecipeMapSlot extends CircuitSlot implements RecipeMapPatternInventory {

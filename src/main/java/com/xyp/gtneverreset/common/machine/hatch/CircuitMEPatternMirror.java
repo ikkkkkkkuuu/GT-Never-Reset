@@ -31,8 +31,8 @@ public class CircuitMEPatternMirror extends SuperMTEHatchCraftingInputSlave {
     @Override
     protected String getMasterLinkDescription() {
         // #tr gtnr.tooltip.circuit_mirror.proxy
-        // # Links only to {\\AQUA}Circuit Pattern Input Buffer (ME){\\RESET}; shares patterns, supply & ME output
-        // # zh_CN 仅可连接{\\AQUA}电路样板输入总成 (ME){\\RESET}，共享其样板、共享供料与 ME 产物输出
+        // # Proxy for {\\AQUA}Circuit Pattern Input Buffer (ME){\\RESET}; shares patterns, shared supply & ME output
+        // # zh_CN {\\AQUA}电路样板输入总成 (ME){\\RESET} 的镜像代理；共享样板、共享供料与ME产物输出
         return StatCollector.translateToLocal("gtnr.tooltip.circuit_mirror.proxy");
     }
 }
