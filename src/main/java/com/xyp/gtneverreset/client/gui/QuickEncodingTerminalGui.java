@@ -147,12 +147,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private static final int MODE_TAB_GAP = 2;
     private static final int MODE_TAB_WIDTH = 22;
     private static final int MODE_TAB_HEIGHT = 22;
-    private static final int VIEW_CELL_BOX_X = 185;
-    private static final int VIEW_CELL_PANEL_BOTTOM_MARGIN = 48;
-    private static final int VIEW_CELL_PANEL_WIDTH = 24;
-    private static final int VIEW_CELL_PANEL_HEIGHT = 42;
+    private static final int VIEW_CELL_BOX_X = 186;
+    private static final int VIEW_CELL_PANEL_BOTTOM_MARGIN = 51;
+    private static final int VIEW_CELL_PANEL_WIDTH = 23;
+    private static final int VIEW_CELL_PANEL_HEIGHT = 51;
     private static final int VIEW_CELL_SLOT_COUNT = 2;
-    private static final int VIEW_CELL_SLOT_OFFSET = 4;
+    private static final int VIEW_CELL_SLOT_OFFSET_X = 1;
+    private static final int VIEW_CELL_SLOT_OFFSET_Y = 5;
+    private static final int VIEW_CELL_SLOT_PITCH_Y = 22;
     private static final int PATTERN_PROCESSING_INPUT_X = 8;
     private static final int PATTERN_PROCESSING_OUTPUT_X = 115;
     private static final int PATTERN_PROCESSING_GRID_Y = 9;
@@ -980,8 +982,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                         && slot.getItemType() == SlotRestrictedInput.PlacableItemType.VIEW_CELL) {
                             int viewCellIndex = slot.getSlotIndex();
                             if (viewCellIndex >= 0 && viewCellIndex < VIEW_CELL_SLOT_COUNT) {
-                                slot.xDisplayPosition = VIEW_CELL_BOX_X + VIEW_CELL_SLOT_OFFSET;
-                                slot.yDisplayPosition = viewCellPanelY() + VIEW_CELL_SLOT_OFFSET + viewCellIndex * 18;
+                                slot.xDisplayPosition = VIEW_CELL_BOX_X + VIEW_CELL_SLOT_OFFSET_X;
+                                slot.yDisplayPosition = viewCellPanelY() + VIEW_CELL_SLOT_OFFSET_Y
+                                    + viewCellIndex * VIEW_CELL_SLOT_PITCH_Y;
                             } else {
                                 slot.xDisplayPosition = -9000;
                                 slot.yDisplayPosition = -9000;
