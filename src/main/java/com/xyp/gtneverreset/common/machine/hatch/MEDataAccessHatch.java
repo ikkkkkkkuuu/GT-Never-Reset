@@ -32,6 +32,7 @@ import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
 import appeng.util.item.AEItemStack;
+import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Textures.BlockIcons;
 import gregtech.api.enums.VoltageIndex;
@@ -291,23 +292,34 @@ public class MEDataAccessHatch extends MTEHatchDataAccess
 
     @Override
     public String[] getDescription() {
+        int tier = Math.max(0, Math.min(mTier, GTValues.VN.length - 1));
         return new String[] {
+            // #tr gtnr.tooltip.gtneverreset.me_data_access.machine_type
+            // # Machine Type: {\\YELLOW}ME Data Access Hatch{\\RESET}
+            // # zh_CN 机器类型：{\\YELLOW}ME数据访问仓{\\RESET}
+            StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.me_data_access.machine_type"),
+            // #tr gtnr.tooltip.gtneverreset.me_data_access.role
+            // # Data Access for Multiblocks
+            // # zh_CN 多方块机器的数据访问接口
+            StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.me_data_access.role"),
+            // #tr gtnr.tooltip.gtneverreset.me_data_access.tier
+            // # Hatch Tier: %s
+            // # zh_CN 仓室等级：%s
+            StatCollector.translateToLocalFormatted(
+                "gtnr.tooltip.gtneverreset.me_data_access.tier",
+                GTValues.TIER_COLORS[tier] + GTValues.VN[tier]),
             // #tr gtnr.tooltip.gtneverreset.me_data_access.0
-            // # Supplies multiblocks with recipes from data sticks in ME storage
-            // # zh_CN 为多方块机器提供 ME 存储中数据棒记录的配方
+            // # Supplies multiblocks with recipes from Data Sticks in ME storage (1 ME channel)
+            // # zh_CN 读取ME网络中存储的所有闪存，为多方块机器提供配方（消耗1个ME频道）
             StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.me_data_access.0"),
             // #tr gtnr.tooltip.gtneverreset.me_data_access.1
-            // # Reads every stored data stick; no manual loading needed
-            // # zh_CN 读取网络中存储的所有数据棒，无需手动装入
+            // # Data Sticks stay in ME storage and can serve multiple machines; no manual loading needed
+            // # zh_CN 闪存保留在ME存储中，无需手动装入，可供多台机器共享
             StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.me_data_access.1"),
             // #tr gtnr.tooltip.gtneverreset.me_data_access.2
-            // # Data sticks stay in ME storage and can serve multiple machines
-            // # zh_CN 数据棒保留在 ME 存储中，可供多台机器共享
-            StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.me_data_access.2"),
-            // #tr gtnr.tooltip.gtneverreset.me_data_access.3
-            // # Connect ME at the front; requires power and one channel
-            // # zh_CN 从正面连接 ME，需要供电和一个频道
-            StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.me_data_access.3") };
+            // # Connect ME on the front face; requires ME network power.
+            // # zh_CN 从正面连接ME网络；需要ME网络供电。
+            StatCollector.translateToLocal("gtnr.tooltip.gtneverreset.me_data_access.2") };
     }
 
     @Override

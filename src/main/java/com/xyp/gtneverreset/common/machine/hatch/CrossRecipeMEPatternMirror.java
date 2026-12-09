@@ -55,8 +55,8 @@ public final class CrossRecipeMEPatternMirror extends SuperMTEHatchCraftingInput
     @Override
     protected String getMasterLinkDescription() {
         // #tr gtnr.tooltip.cross_recipe_mirror.proxy
-        // # Links only to {\\AQUA}Cross-Recipe Pattern Buffer (ME){\\RESET}; shares patterns, routing & output
-        // # zh_CN 仅可连接{\\AQUA}超级跨配方类型样板输入总成 (ME){\\RESET}，共享其样板、跨模式调度与 ME 产物输出
+        // # Proxy for {\\AQUA}Cross-Recipe Pattern Buffer (ME){\\RESET}; shares patterns, routing & ME output
+        // # zh_CN {\\AQUA}超级跨配方类型样板输入总成 (ME){\\RESET} 的镜像代理；共享样板、跨模式调度与ME产物输出
         return StatCollector.translateToLocal("gtnr.tooltip.cross_recipe_mirror.proxy");
     }
 }

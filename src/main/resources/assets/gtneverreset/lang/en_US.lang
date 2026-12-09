@@ -1450,22 +1450,24 @@ gtnr.tooltip.gtneverreset.circuit_buffer.refunds=Pending input returns: %s buffe
 gtnr.tooltip.gtneverreset.circuit_buffer.virtual=Provides per-pattern §bcircuits & molds§r without ME stock; manual slots hold catalysts
 gtnr.tooltip.gtneverreset.circuit_buffer.shared_supply=Shared supply marks up to §b16 items + 16 fluids§r and pulls them from ME on demand
 gtnr.tooltip.gtneverreset.circuit_buffer.capacity=Per-pattern buffer: §664 items + 64 fluids§r (2^63-1 cap, 2^31-1/check); wildcards
-gtnr.tooltip.circuit_buffer.mirror=Wire cutters toggle front/all-side ME connection; links only to Circuit Pattern Mirror (ME)
-gtnr.tooltip.circuit_mirror.proxy=Links only to §bCircuit Pattern Input Buffer (ME)§r; shares patterns, supply & ME output
-gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits=Has all §bCircuit Pattern Input Buffer§r features (%s slots, circuits, shared supply)
+gtnr.tooltip.circuit_buffer.mirror=Link with Circuit Pattern Input Mirror (ME) using a data stick (left-click master, right-click mirror).
+gtnr.tooltip.circuit_mirror.proxy=Proxy for §bCircuit Pattern Input Buffer (ME)§r; shares patterns, shared supply & ME output
+gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits=All §bCircuit Pattern Input Buffer§r features (%s slots, shared supply, 1 ME channel)
 gtnr.tooltip.gtneverreset.cross_recipe_buffer.routing=§6Cross-recipe routing§r: switches the controller to the NEI-saved recipe mode
 gtnr.tooltip.gtneverreset.cross_recipe_buffer.support=Only uses modes supported by the controller; standard machine requirements still apply
 gtnr.tooltip.gtneverreset.cross_recipe_buffer.fallback=Patterns without a saved type use the current mode; unsupported types keep their buffered inputs
-gtnr.tooltip.cross_recipe_buffer.mirror=Wire cutters toggle ME sides; links only to Super Cross-Recipe Pattern Input Mirror (ME)
-gtnr.tooltip.cross_recipe_mirror.proxy=Links only to §bCross-Recipe Pattern Buffer (ME)§r; shares patterns, routing & output
+gtnr.tooltip.cross_recipe_buffer.mirror=Link Super Cross-Recipe Pattern Input Mirror (ME) via Data Stick (left-click master, right-click mirror).
+gtnr.tooltip.cross_recipe_mirror.proxy=Proxy for §bCross-Recipe Pattern Buffer (ME)§r; shares patterns, routing & ME output
 gtnr.hatch.fragment_dimension.name=Fragment Dimension Hatch
 gtnr.hatch.fragment_dimension.marker=Insert one dimension marker to select its collection recipes.
 gtnr.hatch.fragment_dimension.circuit=Set or insert programmed circuits in a collector input bus to select ore groups or other recipes.
 gtnr.hatch.fragment_dimension.drill=Without a programmed circuit, a compatible drill head switches automatic selection to fluid collection.
-gtnr.tooltip.gtneverreset.me_data_access.0=Supplies multiblocks with recipes from data sticks in ME storage
-gtnr.tooltip.gtneverreset.me_data_access.1=Reads every stored data stick; no manual loading needed
-gtnr.tooltip.gtneverreset.me_data_access.2=Data sticks stay in ME storage and can serve multiple machines
-gtnr.tooltip.gtneverreset.me_data_access.3=Connect ME at the front; requires power and one channel
+gtnr.tooltip.gtneverreset.me_data_access.machine_type=Machine Type: §eME Data Access Hatch§r
+gtnr.tooltip.gtneverreset.me_data_access.role=Data Access for Multiblocks
+gtnr.tooltip.gtneverreset.me_data_access.tier=Hatch Tier: %s
+gtnr.tooltip.gtneverreset.me_data_access.0=Supplies multiblocks with recipes from Data Sticks in ME storage (1 ME channel)
+gtnr.tooltip.gtneverreset.me_data_access.1=Data Sticks stay in ME storage and can serve multiple machines; no manual loading needed
+gtnr.tooltip.gtneverreset.me_data_access.2=Connect ME on the front face; requires ME network power.
 gtnr.tooltip.gtneverreset.me_output_assembly.outputs=Transfers multiblock item and fluid outputs to the ME network
 gtnr.tooltip.gtneverreset.me_output_assembly.capacity=Separate output caches: virtually unlimited (~9.22E items and ~9.22E L of fluid)
 gtnr.tooltip.gtneverreset.me_output_assembly.filters=9 item and 9 fluid filters; empty accepts all; configured filters accept matching outputs only
@@ -1506,23 +1508,37 @@ gtnr.module.speed.effect=Processing speed multiplier: up to §b%sx§r
 gtnr.module.power.effect=EU/t multiplier: §b%s%%§r
 gtnr.module.thread.effect=Adds %s independent recipe threads; each thread consumes its own inputs and EU/t
 gtnr.module.overclock.effect=Each overclock: processing time / §b%s§r, EU/t x §e%s§r
-gtnr.super_storage_bus.header=Hatch Tier: %s§r | Supplies up to §b%s§r marked items from ME over 1 channel
-gtnr.super_storage_bus.policy=Right-click marks for §6reserve & fixed amount§r (items; 0 = off); no local storage
-gtnr.super_storage_bus.autopull=Auto-pull supports §bore dictionary regex§r (empty = all); toggling or pickup clears marks
+gtnr.super_storage_bus.machine_type=Machine Type: §eSuper Stocking Input Bus§r
+gtnr.super_storage_bus.role=Advanced item input for Multiblocks
+gtnr.super_storage_bus.tier=Hatch Tier: %s
+gtnr.super_storage_bus.stocking=Retrieves directly from ME; keeps up to §b%s§r item types in stock (1 ME channel)
+gtnr.super_storage_bus.policy=Right-click a mark to set §6reserve & fixed supply§r (items; 0 = off); no local storage
+gtnr.super_storage_bus.autopull=Auto-Pull supports §bore dictionary regex§r (empty = all); toggling or pickup clears marks
 gtnr.super_storage_bus.catalysts=Includes a §bprogrammed circuit slot & 9 catalyst slots§r for non-consumed items
-gtnr.super_storage_bus.tools=Screwdriver toggles auto-pull; wire cutters toggle ME sides; Data Stick copies config
-gtnr.super_storage.header=Hatch Tier: %s§r | Supplies up to §b%s§r marked fluids from ME over 1 channel
-gtnr.super_storage.policy=Right-click a mark to set §6reserve & fixed amount§r (mB; 0 disables); no local fluid storage
-gtnr.super_storage.autopull=Auto-pull: §bfluid registry regex§r (empty = all); toggling or pickup clears marks
+gtnr.super_storage_bus.screwdriver=Toggle Auto-Pull by right-clicking with screwdriver, or use the GUI.
+gtnr.super_storage_bus.wire_cutter=Change ME connection behavior by right-clicking with wire cutter.
+gtnr.super_storage_bus.data_stick=Configuration data can be copy/pasted using a data stick.
+gtnr.super_storage.machine_type=Machine Type: §eSuper Stocking Input Hatch§r
+gtnr.super_storage.role=Advanced fluid input for Multiblocks
+gtnr.super_storage.tier=Hatch Tier: %s
+gtnr.super_storage.stocking=Retrieves directly from ME; keeps up to §b%s§r fluid types in stock (1 ME channel)
+gtnr.super_storage.policy=Right-click a mark to set §6reserve & fixed supply§r (mB; 0 = off); no local storage
+gtnr.super_storage.autopull=§bFluid registry regex§r (blank = all). Toggle Auto-Pull or pick up to clear marks.
 gtnr.super_storage.catalysts=Includes §b9 catalyst slots§r for non-consumed recipe items
-gtnr.super_storage.tools=Screwdriver toggles auto-pull; wire cutters toggle ME sides; Data Stick copies config
+gtnr.super_storage.screwdriver=Toggle Auto-Pull by right-clicking with screwdriver, or use the GUI.
+gtnr.super_storage.wire_cutter=Change ME connection behavior by right-clicking with wire cutter.
+gtnr.super_storage.data_stick=Configuration data can be copy/pasted using a data stick.
 gtnr.tooltip.gtneverreset.crafting_input.refunds=Pending input returns: %s buffers; reconnect ME to return them
 gtnr.tooltip.gtneverreset.crafting_input.isolation=Isolates ingredients per pattern from other input hatches; auto-expands wildcard patterns
 gtnr.tooltip.gtneverreset.crafting_input.shared_slots=Manual slots, programmed circuit, and virtual mold are shared across all patterns
-gtnr.tooltip.gtneverreset.crafting_input.connection=Wire cutters toggle front/all-side ME connection; links to Super Pattern Input Mirror (ME)
-gtnr.tooltip.gtneverreset.crafting_input.header=Machine Type: §eME Pattern Input Buffer§r | Hatch Tier: %s
-gtnr.tooltip.gtneverreset.crafting_input.capacity_fluid=Provides §b%s§r pattern slots (items & fluids) over 1 ME channel
-gtnr.tooltip.gtneverreset.crafting_input.capacity_item=Provides §b%s§r pattern slots (items only) over 1 ME channel
+gtnr.tooltip.gtneverreset.crafting_input.link=Link with Super Pattern Input Mirror (ME) using a data stick (left-click master, right-click mirror).
+gtnr.tooltip.gtneverreset.crafting_input.machine_type=Machine Type: §eME Pattern Input Buffer§r
+gtnr.tooltip.gtneverreset.crafting_input.role_fluid=Advanced item & fluid input for Multiblocks
+gtnr.tooltip.gtneverreset.crafting_input.role_item=Advanced item input for Multiblocks
+gtnr.tooltip.gtneverreset.crafting_input.tier=Hatch Tier: %s
+gtnr.tooltip.gtneverreset.crafting_input.capacity_fluid=Processes ME patterns in §b%s§r slots (items & fluids, 1 ME channel)
+gtnr.tooltip.gtneverreset.crafting_input.capacity_item=Processes patterns directly from ME; provides §b%s§r pattern slots (items only, 1 ME channel)
+gtnr.tooltip.gtneverreset.crafting_input.wire_cutter=Change ME connection behavior by right-clicking with wire cutter.
 item.gtnr.pattern_link.name=Pattern Input Link (%s, %s, %s)
 gtnr.chat.gtnr.pattern_link.saved=Saved pattern input link to Data Stick
 gtnr.chat.gtnr.pattern_link.unlinked_copy=This mirror has no pattern input link to copy
@@ -1530,16 +1546,21 @@ gtnr.chat.gtnr.pattern_link.wrong_dimension=The pattern input is in another dime
 gtnr.chat.gtnr.pattern_link.success=Pattern input link established
 gtnr.chat.gtnr.pattern_link.failed=Pattern input link failed; check the loaded master and mirror type
 gtnr.tooltip.crafting_input_mirror.tier=Hatch Tier: %s
-gtnr.tooltip.crafting_input_mirror.link=Link: left-click the master with a Data Stick, then right-click this mirror in the same dimension
-gtnr.tooltip.crafting_input_mirror.extra=Right-click with a screwdriver to reverse recipe lookup order; uses no extra ME channel
-gtnr.tooltip.crafting_input_mirror.proxy=Links only to §bSuper Pattern Input Assembly (ME)§r; shares its pattern inputs and ME output
-gtnr.hatch.super_requestable_me_input_assembly.header=Hatch Tier: %s§r | Supplies §b48 items + 48 fluids§r from ME over 1 channel
-gtnr.hatch.super_requestable_me_input_assembly.requests=§6Auto-request§r (manual): crafts items & fluids below target; supports batch orders
-gtnr.hatch.super_requestable_me_input_assembly.policy=Right-click marks for per-slot §6reserve & fixed amount§r; no local item or fluid storage
-gtnr.hatch.super_requestable_me_input_assembly.autopull=Independent auto-pull with §bore dict / fluid name regex§r; toggling or pickup clears marks
-gtnr.hatch.super_requestable_me_input_assembly.tools=Wire cutters toggle ME sides; Data Stick copies both tabs; screwdriver toggles item auto-pull
-gtnr.hatch.super_requestable_me_input_bus.request=§6Auto-request§r (manual): crafts items below target; fixed order > 0 = batch (0 = gap)
-gtnr.hatch.super_requestable_me_input_hatch.request=§6Auto-request§r (manual): crafts fluids below target; fixed order > 0 = batch (0 = gap)
+gtnr.tooltip.crafting_input_mirror.link=Use a Data Stick in the same dimension (left-click master, right-click mirror). No ME channel needed.
+gtnr.tooltip.crafting_input_mirror.extra=Order of the shared patterns can be reversed with a screwdriver.
+gtnr.tooltip.crafting_input_mirror.proxy=Proxy for §bSuper Pattern Input Assembly (ME)§r; shares pattern inputs and ME output
+gtnr.hatch.super_requestable_me_input_assembly.machine_type=Machine Type: §eRequestable Stocking Input Assembly§r
+gtnr.hatch.super_requestable_me_input_assembly.role=Advanced item & fluid input for Multiblocks
+gtnr.hatch.super_requestable_me_input_assembly.stocking=Retrieves directly from ME; keeps up to §b48 item & 48 fluid§r types in stock (1 ME channel)
+gtnr.hatch.super_requestable_me_input_assembly.requests=§6Auto-request§r (manual): crafts items & fluids below target (order 0 = gap, >0 = batch)
+gtnr.hatch.super_requestable_me_input_assembly.policy=Right-click marks to set per-slot §6reserve & fixed supply§r; no local storage
+gtnr.hatch.super_requestable_me_input_assembly.autopull=Independent Auto-Pull with §bore dict / fluid name regex§r; toggling or pickup clears marks
+gtnr.hatch.super_requestable_me_input_assembly.screwdriver=Toggle item Auto-Pull by right-clicking with screwdriver, or use the GUI.
+gtnr.hatch.super_requestable_me_input_assembly.data_stick=Configuration data (items & fluids) can be copy/pasted using a data stick.
+gtnr.hatch.super_requestable_me_input_bus.machine_type=Machine Type: §eRequestable Stocking Input Bus§r
+gtnr.hatch.super_requestable_me_input_bus.request=§6Auto-request§r (manual): crafts items below target; order > 0 = batch (0 = shortage)
+gtnr.hatch.super_requestable_me_input_hatch.machine_type=Machine Type: §eRequestable Stocking Input Hatch§r
+gtnr.hatch.super_requestable_me_input_hatch.request=§6Auto-request§r (manual): crafts fluids below target; order > 0 = batch (0 = shortage)
 gtnr.hatch.vault_port.tooltip.0=Lets the ME network insert and extract items and fluids stored in the vault
 gtnr.hatch.vault_port.network=Connect ME on any side; requires a formed vault and one channel, and supplies ME power
 gtnr.machine.tooltip.cross_recipe_pattern_buffer=Cross-Recipe ME Pattern Buffer

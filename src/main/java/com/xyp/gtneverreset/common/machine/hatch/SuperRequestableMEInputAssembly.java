@@ -18,7 +18,6 @@ import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
 import appeng.me.helpers.AENetworkProxy;
-import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -99,30 +98,42 @@ public final class SuperRequestableMEInputAssembly extends SuperRequestableMEInp
 
     @Override
     public String[] getDescription() {
-        int tier = Math.max(0, Math.min(mTier, GTValues.VN.length - 1));
-        // #tr gtnr.hatch.super_requestable_me_input_assembly.header
-        // # Hatch Tier: %s{\\RESET} | Supplies {\\AQUA}48 items + 48 fluids{\\RESET} from ME over 1 channel
-        // # zh_CN 仓室等级：%s{\\RESET} | 同时从 ME 提供 {\\AQUA}48 种物品 + 48 种流体{\\RESET}，共用 1 个 ME 频道
-        String header = StatCollector.translateToLocalFormatted(
-            "gtnr.hatch.super_requestable_me_input_assembly.header",
-            GTValues.TIER_COLORS[tier] + GTValues.VN[tier]);
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.machine_type
+        // # Machine Type: {\\YELLOW}Requestable Stocking Input Assembly{\\RESET}
+        // # zh_CN 机器类型：{\\YELLOW}可请求存储输入总成{\\RESET}
+        String machineType = StatCollector
+            .translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.machine_type");
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.role
+        // # Advanced item & fluid input for Multiblocks
+        // # zh_CN 多方块机器的进阶物品与流体输入端
+        String role = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.role");
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.stocking
+        // # Retrieves directly from ME; keeps up to {\\AQUA}48 item & 48 fluid{\\RESET} types in stock (1 ME channel)
+        // # zh_CN 可直接从ME网络中抽取物品与流体；可标记{\\AQUA}48种物品与48种流体{\\RESET}（共用1个ME频道）
+        String stocking = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.stocking");
         // #tr gtnr.hatch.super_requestable_me_input_assembly.requests
-        // # {\\GOLD}Auto-request{\\RESET} (manual): crafts items & fluids below target; supports batch orders
-        // # zh_CN {\\GOLD}自动请求补货{\\RESET}（手动模式）：物品与流体低于目标库存时向 ME 请求合成，支持固定批量下单
+        // # {\\GOLD}Auto-request{\\RESET} (manual): crafts items & fluids below target (order 0 = gap, >0 = batch)
+        // # zh_CN {\\GOLD}自动请求补货{\\RESET}（手动模式）：物品与流体低于目标库存时向ME请求合成；下单量填0按缺口补货，正数按批量下单
         String requests = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.requests");
         // #tr gtnr.hatch.super_requestable_me_input_assembly.policy
-        // # Right-click marks for per-slot {\\GOLD}reserve & fixed amount{\\RESET}; no local item or fluid storage
-        // # zh_CN 右键标记可独立设置{\\GOLD}保留量与固定供给量{\\RESET}；本地不存物料，仅按配方消耗从 ME 扣除
+        // # Right-click marks to set per-slot {\\GOLD}reserve & fixed supply{\\RESET}; no local storage
+        // # zh_CN 右键标记可独立设置{\\GOLD}保留量与固定供给量{\\RESET}；本地不存物料，按消耗从ME扣除
         String policy = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.policy");
         // #tr gtnr.hatch.super_requestable_me_input_assembly.autopull
-        // # Independent auto-pull with {\\AQUA}ore dict / fluid name regex{\\RESET}; toggling or pickup clears marks
-        // # zh_CN 物品与流体支持独立自动拉取及{\\AQUA}矿词/流体名正则过滤{\\RESET}；开关自动拉取或拆下将清除标记
+        // # Independent Auto-Pull with {\\AQUA}ore dict / fluid name regex{\\RESET}; toggling or pickup clears marks
+        // # zh_CN 物品与流体支持独立自动拉取及{\\AQUA}矿词/流体名正则过滤{\\RESET}；开关自动拉取或拆下将清除标记与设置
         String autopull = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.autopull");
-        // #tr gtnr.hatch.super_requestable_me_input_assembly.tools
-        // # Wire cutters toggle ME sides; Data Stick copies both tabs; screwdriver toggles item auto-pull
-        // # zh_CN 剪线钳切换正面/全向 ME 连接；数据棒复制物品与流体配置；螺丝刀切换物品自动拉取
-        String tools = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.tools");
-        return new String[] { header, requests, policy, autopull, getCatalystDescription(), tools };
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.screwdriver
+        // # Toggle item Auto-Pull by right-clicking with screwdriver, or use the GUI.
+        // # zh_CN 使用螺丝刀右键或在GUI中开关物品自动拉取（流体自动拉取请在GUI中设置）。
+        String screwdriver = StatCollector
+            .translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.screwdriver");
+        // #tr gtnr.hatch.super_requestable_me_input_assembly.data_stick
+        // # Configuration data (items & fluids) can be copy/pasted using a data stick.
+        // # zh_CN 物品与流体配置数据可使用闪存复制/粘贴。
+        String dataStick = StatCollector.translateToLocal("gtnr.hatch.super_requestable_me_input_assembly.data_stick");
+        return new String[] { machineType, role, getTierDescription(), stocking, requests, policy, autopull,
+            getCatalystDescription(), screwdriver, getWireCutterDescription(), dataStick };
     }
 
     @Override
