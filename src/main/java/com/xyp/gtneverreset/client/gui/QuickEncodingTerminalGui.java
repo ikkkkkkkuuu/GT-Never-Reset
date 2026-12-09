@@ -2233,14 +2233,17 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private void layoutPatternPanel() {
+        int height = patternPanelTotalHeight();
         patternPanel.layout(
             guiLeft + PATTERN_PANEL_X,
             guiTop + patternPanelY() + PATTERN_PANEL_TOP,
             patternRecipeWidth(),
-            patternPanelTotalHeight(),
+            height,
             -PATTERN_PANEL_TOP,
             0,
-            patternPanelTotalHeight());
+            height,
+            CRAFTING_RECIPE_WIDTH,
+            craftingPanelTotalHeight());
     }
 
     private FloatingPanel panelAt(int mouseX, int mouseY) {
@@ -2354,6 +2357,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     private int patternPanelTotalHeight() {
         return viewCellOffsetY() + VIEW_CELL_PANEL_HEIGHT - PATTERN_PANEL_TOP;
+    }
+
+    private static int craftingPanelTotalHeight() {
+        return CRAFTING_RECIPE_HEIGHT + ENCODER_BOX_GAP
+            + ENCODER_BOX_HEIGHT
+            + VIEW_CELL_PANEL_GAP
+            + VIEW_CELL_PANEL_HEIGHT
+            - PATTERN_PANEL_TOP;
     }
 
     private int viewCellPanelY() {
@@ -2563,6 +2574,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         private int titleHeight;
         private int toolbarWidth;
         private int totalHeight;
+        private int anchorWidth;
+        private int anchorHeight;
         private int x;
         private int y;
         private float scale = 1;
@@ -2573,6 +2586,11 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         private void layout(int left, int top, int panelWidth, int panelHeight, int title, int toolbar,
             int fullHeight) {
+            layout(left, top, panelWidth, panelHeight, title, toolbar, fullHeight, panelWidth, fullHeight);
+        }
+
+        private void layout(int left, int top, int panelWidth, int panelHeight, int title, int toolbar, int fullHeight,
+            int referenceWidth, int referenceHeight) {
             logicalX = left;
             logicalY = top;
             logicalWidth = panelWidth;
@@ -2580,13 +2598,15 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             titleHeight = title;
             toolbarWidth = toolbar;
             totalHeight = fullHeight;
+            anchorWidth = referenceWidth;
+            anchorHeight = referenceHeight;
             updateScale();
             if (draggingPanel == this) {
                 moveTo(x, y);
             } else if (preferences.positioned) {
                 moveTo(
-                    minimumX() + Math.round(fraction(preferences.x) * horizontalTravel()),
-                    Math.round(fraction(preferences.y) * verticalTravel()));
+                    minimumX() + Math.round(fraction(preferences.x) * anchorHorizontalTravel()),
+                    Math.round(fraction(preferences.y) * anchorVerticalTravel()));
             } else {
                 moveTo(defaultX(), top);
             }
@@ -2689,6 +2709,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return Math.max(0, height - (int) Math.ceil(totalHeight * scale));
         }
 
+        private int anchorHorizontalTravel() {
+            return Math.max(0, width - (int) Math.ceil(anchorWidth * scale) - minimumX());
+        }
+
+        private int anchorVerticalTravel() {
+            return Math.max(0, height - (int) Math.ceil(anchorHeight * scale));
+        }
+
         private void moveTo(int left, int top) {
             int minX = minimumX();
             x = MathHelper.clamp_int(left, minX, minX + horizontalTravel());
@@ -2723,8 +2751,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 updateScale();
                 moveTo(x, y);
             }
-            int travelX = horizontalTravel();
-            int travelY = verticalTravel();
+            int travelX = anchorHorizontalTravel();
+            int travelY = anchorVerticalTravel();
             float nextX = travelX == 0 ? preferences.x : (float) (x - minimumX()) / travelX;
             float nextY = travelY == 0 ? preferences.y : (float) y / travelY;
             if (positioned && preferences.x == nextX && preferences.y == nextY) return false;
