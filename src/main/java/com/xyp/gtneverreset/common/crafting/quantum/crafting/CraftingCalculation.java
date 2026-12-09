@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.RandomAccess;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -509,13 +510,35 @@ public class CraftingCalculation {
         return calculation.handOver(task, fallback);
     }
 
+    boolean runMatrixReplaySlice(BooleanSupplier step) throws InterruptedException {
+        final boolean finished = handOver(() -> {
+            // Each step can finish its indivisible crafting event, then the budget is checked again.
+            while (!this.cancelled && this.watch.elapsed(TimeUnit.MICROSECONDS) < this.time) {
+                if (step.getAsBoolean()) return true;
+            }
+            return false;
+        }, () -> false);
+        synchronized (this.monitor) {
+            if (this.cancelled || Thread.interrupted()) throw new InterruptedException();
+            if (finished) return true;
+            this.running = false;
+            this.watch.stop();
+            this.monitor.notifyAll();
+            while (!this.running && !this.cancelled) {
+                this.monitor.wait();
+            }
+            if (this.cancelled) throw new InterruptedException();
+        }
+        return false;
+    }
+
     private <T> T handOver(Supplier<T> task, Supplier<T> fallback) {
         final Object[] result = new Object[1];
-        final RuntimeException[] failure = new RuntimeException[1];
+        final Throwable[] failure = new Throwable[1];
         final Runnable runnable = () -> {
             try {
                 result[0] = task.get();
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 failure[0] = e;
             }
         };
@@ -537,9 +560,8 @@ public class CraftingCalculation {
                 return fallback.get();
             }
         }
-        if (failure[0] != null) {
-            throw failure[0];
-        }
+        if (failure[0] instanceof RuntimeException exception) throw exception;
+        if (failure[0] instanceof Error error) throw error;
         @SuppressWarnings("unchecked")
         final T value = (T) result[0];
         return value;

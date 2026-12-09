@@ -22,7 +22,6 @@ import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingCpuCluste
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingJob;
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingMode;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
-import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
 
 import appeng.api.config.CraftingMode;
 import appeng.api.networking.IGrid;
@@ -120,17 +119,12 @@ public abstract class MixinCraftingGridCache {
             cir.setReturnValue(
                 (Future) new QuantumCraftingJob(world, grid, actionSrc, (IAEStack) stack, craftingMode, cb).schedule());
         } else if (craftingMode == CraftingMode.STANDARD
-            && grid.getCache(ICraftingGrid.class) instanceof CraftingGridCache crafting) {
-                var patterns = crafting.getCraftingMultiPatterns()
-                    .get(stack);
-                if (patterns != null && patterns.size() == 1
-                    && patterns.get(0) instanceof DireCraftingPatternDetails matrix
-                    && matrix.isCraftable()) {
-                    cir.setReturnValue(
-                        (Future) QuantumCraftingJob
-                            .forMatrix(world, grid, actionSrc, (IAEStack) stack, craftingMode, liteMode, cb)
-                            .schedule());
-                }
+            && grid.getCache(ICraftingGrid.class) instanceof CraftingGridCache crafting
+            && QuantumCraftingJob.isMatrixCandidate(crafting, stack)) {
+                cir.setReturnValue(
+                    (Future) QuantumCraftingJob
+                        .forMatrix(world, grid, actionSrc, (IAEStack) stack, craftingMode, liteMode, cb)
+                        .schedule());
             }
     }
 
