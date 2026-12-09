@@ -147,8 +147,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private static final int MODE_TAB_GAP = 2;
     private static final int MODE_TAB_WIDTH = 22;
     private static final int MODE_TAB_HEIGHT = 22;
-    private static final int VIEW_CELL_BOX_X = ENCODER_BOX_WIDTH + MODE_TAB_GAP;
-    private static final int VIEW_CELL_PANEL_GAP = 6;
+    private static final int VIEW_CELL_BOX_X = 185;
+    private static final int VIEW_CELL_PANEL_BOTTOM_MARGIN = 48;
     private static final int VIEW_CELL_PANEL_WIDTH = 24;
     private static final int VIEW_CELL_PANEL_HEIGHT = 42;
     private static final int VIEW_CELL_SLOT_COUNT = 2;
@@ -980,7 +980,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                         && slot.getItemType() == SlotRestrictedInput.PlacableItemType.VIEW_CELL) {
                             int viewCellIndex = slot.getSlotIndex();
                             if (viewCellIndex >= 0 && viewCellIndex < VIEW_CELL_SLOT_COUNT) {
-                                slot.xDisplayPosition = PATTERN_PANEL_X + VIEW_CELL_BOX_X + VIEW_CELL_SLOT_OFFSET;
+                                slot.xDisplayPosition = VIEW_CELL_BOX_X + VIEW_CELL_SLOT_OFFSET;
                                 slot.yDisplayPosition = viewCellPanelY() + VIEW_CELL_SLOT_OFFSET + viewCellIndex * 18;
                             } else {
                                 slot.xDisplayPosition = -9000;
@@ -1091,6 +1091,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         try {
             interfacePanel.applyTransform(0, 0);
             interfaceTerminal.drawCentralBackground(offsetX, offsetY, logicalX, logicalY);
+            drawViewCellPanel(offsetX, offsetY);
             interfaceTerminal.drawHighlightedPatternSlot(offsetX, offsetY);
             if (!scaledInterfaceButtons.isEmpty()) {
                 GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_LIGHTING_BIT | GL11.GL_CURRENT_BIT);
@@ -1140,7 +1141,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             0,
             ENCODER_BOX_WIDTH,
             ENCODER_BOX_HEIGHT);
-        drawViewCellPanel(guiLeft, guiTop);
     }
 
     @Override
@@ -1289,7 +1289,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         RenderHelper.enableGUIStandardItemLighting();
         GL11.glEnable(GL12.GL_RESCALE_NORMAL);
         for (Slot slot : getInventorySlots()) {
-            if (isEncoderSlot(slot) != encoder || encoder && slot.xDisplayPosition < PATTERN_PANEL_X) continue;
+            if (isEncoderSlot(slot) != encoder || slot.xDisplayPosition < (encoder ? PATTERN_PANEL_X : 0)) continue;
             GL11.glDepthFunc(GL11.GL_ALWAYS);
             super.func_146977_a(slot);
             if (hovered && slot.func_111238_b()
@@ -2097,7 +2097,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     @Override
     public void func_146977_a(Slot slot) {
-        if (!isEncoderSlot(slot) && !interfacePanel.isScaled()) super.func_146977_a(slot);
+        if (!isEncoderSlot(slot) && !interfacePanel.isScaled() && slot.xDisplayPosition >= 0) {
+            super.func_146977_a(slot);
+        }
     }
 
     @Override
@@ -2124,9 +2126,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private static boolean isEncoderSlot(Slot slot) {
-        return slot instanceof SlotPatternTerm || isPatternInventorySlot(slot)
-            || slot instanceof SlotRestrictedInput restricted
-                && restricted.getItemType() == SlotRestrictedInput.PlacableItemType.VIEW_CELL;
+        return slot instanceof SlotPatternTerm || isPatternInventorySlot(slot);
     }
 
     private static boolean isPatternInventorySlot(Slot slot) {
@@ -2182,6 +2182,15 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             : Math.max(ySize, switchToCraftingButton.yPosition + switchToCraftingButton.height - guiTop);
         if (interfacePanel.overlaps(x, y, width, height, guiLeft, guiTop, xSize, ySize) || interfacePanel
             .overlaps(x, y, width, height, guiLeft + BUTTON_COLUMN_X, guiTop, BUTTON_COLUMN_WIDTH, buttonColumnHeight)
+            || interfacePanel.overlaps(
+                x,
+                y,
+                width,
+                height,
+                guiLeft + VIEW_CELL_BOX_X,
+                guiTop + viewCellPanelY(),
+                VIEW_CELL_PANEL_WIDTH,
+                VIEW_CELL_PANEL_HEIGHT)
             || itemPanel.overlaps(x, y, width, height)
             || overlapsPatternSubPanels(x, y, width, height)) return true;
 
@@ -2305,16 +2314,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 baseX + ENCODER_BOX_WIDTH + MODE_TAB_GAP,
                 baseY + encoderBoxOffsetY(),
                 MODE_TAB_WIDTH,
-                MODE_TAB_HEIGHT)
-            || overlapsPatternRegion(
-                rectX,
-                rectY,
-                rectWidth,
-                rectHeight,
-                baseX + VIEW_CELL_BOX_X,
-                baseY + viewCellOffsetY(),
-                VIEW_CELL_PANEL_WIDTH,
-                VIEW_CELL_PANEL_HEIGHT);
+                MODE_TAB_HEIGHT);
     }
 
     private boolean overlapsPatternRegion(int rectX, int rectY, int rectWidth, int rectHeight, int logicalX,
@@ -2358,10 +2358,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         return patternRecipeHeight() + ENCODER_BOX_GAP;
     }
 
-    private int viewCellOffsetY() {
-        return encoderBoxOffsetY() + MODE_TAB_HEIGHT + VIEW_CELL_PANEL_GAP;
-    }
-
     private int patternPanelTotalHeight() {
         return encoderBoxOffsetY() + ENCODER_BOX_HEIGHT - PATTERN_PANEL_TOP;
     }
@@ -2371,11 +2367,11 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private int viewCellPanelY() {
-        return patternPanelY() + viewCellOffsetY();
+        return ySize - VIEW_CELL_PANEL_BOTTOM_MARGIN;
     }
 
     private void drawViewCellPanel(int offsetX, int offsetY) {
-        int left = offsetX + PATTERN_PANEL_X + VIEW_CELL_BOX_X;
+        int left = offsetX + VIEW_CELL_BOX_X;
         int top = offsetY + viewCellPanelY();
         GL11.glColor4f(1, 1, 1, 1);
         mc.getTextureManager()
