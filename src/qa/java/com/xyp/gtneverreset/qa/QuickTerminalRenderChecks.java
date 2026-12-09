@@ -22,6 +22,7 @@ import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
@@ -52,6 +53,7 @@ import com.glodblock.github.loader.ItemAndBlockHolder;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
+import com.xyp.gtneverreset.client.gui.QuickTerminalButtonTextures;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
@@ -1193,6 +1195,7 @@ public final class QuickTerminalRenderChecks {
         switch (step) {
             case 0 -> {
                 if (findFixtureStorageSlot(terminal, false) == null) return;
+                checkButtonThemeWithDarkPack();
                 screenshot("panel-layout-default");
                 int centerX = terminal.getGuiLeft();
                 int centerY = terminal.getGuiTop();
@@ -1359,8 +1362,74 @@ public final class QuickTerminalRenderChecks {
                 screenshot("panel-layout-reopened");
                 System.out.println(
                     "[quick-terminal-render-qa] PASS panel zoom, central search, insertion, scrolled hitboxes and reopen");
+                var config = ClientConfig.wirelessTerminal;
+                config.patternPanel.positioned = false;
+                config.patternPanel.scalePercent = 100;
+                config.interfacePanelScalePercent = 100;
+                minecraft.gameSettings.guiScale = 4;
+                minecraft.resize(minecraft.displayWidth, minecraft.displayHeight);
+                step++;
+            }
+            case 14 -> {
+                var tab = (GuiButton) field(QuickEncodingTerminalGui.class, "craftingModeButton").get(terminal);
+                clickAt(terminal, mapPanelPoint(patternPanel, tab.xPosition + 8, tab.yPosition + 8));
+                step++;
+            }
+            case 15 -> {
+                if (terminal.isCraftingEncodingMode()) {
+                    throw new AssertionError("the narrow terminal did not switch to processing mode");
+                }
+                assertNarrowProcessingLayout(terminal, patternPanel, interfacePanel);
+                screenshot("panel-layout-narrow-processing");
+                float initialScale = panelScale(patternPanel);
+                zoomPanel(terminal, patternPanel, -1);
+                if (panelScale(patternPanel) >= initialScale || ClientConfig.wirelessTerminal.patternPanel.positioned) {
+                    throw new AssertionError("zooming the default processing panel did not keep it docked");
+                }
+                zoomPanel(terminal, patternPanel, 1);
+                assertNarrowProcessingLayout(terminal, patternPanel, interfacePanel);
+                System.out.println("[quick-terminal-render-qa] PASS narrow 4x4 processing layout and zoom");
                 finish(null);
             }
+        }
+    }
+
+    private static void checkButtonThemeWithDarkPack() {
+        var config = ClientConfig.wirelessTerminal;
+        String original = config.buttonTheme;
+        try {
+            config.buttonTheme = "auto";
+            QuickTerminalButtonTextures.refresh();
+            if (!QuickTerminalButtonTextures.isDark() || !"appliedenergistics2:textures/guis/states.png".equals(
+                QuickTerminalButtonTextures.states()
+                    .toString())) {
+                throw new AssertionError("auto did not pick up the fixture's dark AE2 atlas");
+            }
+            config.buttonTheme = "light";
+            if (QuickTerminalButtonTextures.isDark() || !"gtneverreset:textures/gui/quick_terminal/states.png".equals(
+                QuickTerminalButtonTextures.states()
+                    .toString())) {
+                throw new AssertionError("explicit light did not use the bundled light atlas over the dark pack");
+            }
+        } finally {
+            config.buttonTheme = original;
+        }
+        System.out.println("[quick-terminal-render-qa] PASS explicit light theme with a dark AE2 resource pack");
+    }
+
+    private static void assertNarrowProcessingLayout(QuickEncodingTerminalGui terminal, Object patternPanel,
+        Object interfacePanel) throws Exception {
+        int interfaceWidth = field(GuiContainer.class, "xSize").getInt(terminal);
+        int interfaceRight = mapPanelPoint(interfacePanel, terminal.getGuiLeft() + interfaceWidth, 0).x;
+        int patternRight = (int) method(patternPanel.getClass(), "right").invoke(patternPanel);
+        if (terminal.width != 480 || panelLayout(patternPanel).x() < interfaceRight || patternRight > terminal.width) {
+            throw new AssertionError("the 4x4 panel escaped its right gutter at GUI width " + terminal.width);
+        }
+        var search = (MEGuiTextField) field(GuiInterfaceTerminal.class, "searchFieldOutputs")
+            .get(embeddedInterface(terminal));
+        var searchPoint = mapPanelPoint(interfacePanel, search.xPos() + search.getWidth() - 3, search.yPos() + 4);
+        if (!terminal.isOverTextField(searchPoint.x, searchPoint.y)) {
+            throw new AssertionError("the narrow processing panel intercepted the output search box");
         }
     }
 
