@@ -30,7 +30,7 @@ import cpw.mods.fml.common.event.FMLServerStoppingEvent;
         + ModList.ModIds.AE2_FLUID_CRAFT
         + ";required-after:"
         + ModList.ModIds.BAUBLES
-        + ";required-after:endlessids;required-after:postea;after:EnderIO;after:miscutils;after:dreamcraft;",
+        + ";required-after:endlessids;required-after:postea;after:EnderIO;after:bartworks;after:miscutils;after:dreamcraft;",
     acceptedMinecraftVersions = "[1.7.10]",
     guiFactory = "com.xyp.gtneverreset.config.ConfigGuiFactory")
 public class GTNeverReset {

@@ -14,7 +14,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import net.minecraft.client.Minecraft;
@@ -26,6 +25,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
@@ -38,10 +38,12 @@ import com.xyp.gtneverreset.common.machine.hatch.FragmentDimensionHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeFragmentWorldCollector;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes.OreWeights;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
+import bwcrossmod.galacticgreg.VoidMinerRecipes;
 import bwcrossmod.galacticgreg.VoidMinerUtility;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.Recipe.RecipeId;
@@ -50,7 +52,6 @@ import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
-import galacticgreg.api.enums.DimensionDef.DimNames;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
@@ -60,10 +61,12 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
+import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
+import gregtech.common.ores.OreManager;
 import gregtech.nei.GTNEIDefaultHandler;
 import gregtech.nei.GTNEIDefaultHandler.CachedDefaultRecipe;
 
@@ -81,13 +84,16 @@ public final class FragmentDimensionHatchChecks {
     private static final int[] GAS_MULTIPLIERS = { 4, 8, 16, 64 };
     private static final int OUTPUT_COLUMNS = 5;
     private static final int MAX_OUTPUTS = OUTPUT_COLUMNS * OUTPUT_COLUMNS;
-    private static final int LEGACY_OVERWORLD_VEIN_OUTPUTS = 9;
+    private static final int ORE_BATCH_SIZE = 16;
+    private static final int FULL_CHANCE = 10_000;
     private static final String SCREENSHOT = "fragment-dimension-hatch.png";
     private static final String NEI_SCREENSHOT = "fragment-deep-dark-nei.png";
     private static final String GROUPED_NEI_SCREENSHOT = "fragment-overworld-group-nei.png";
+    private static final String METEORIC_IRON_SCREENSHOT = "fragment-moon-meteoric-iron-nei.png";
     private static final String MACHINE_SCREENSHOT = "fragment-singleblock.png";
 
     private final StringBuilder report = new StringBuilder();
+    private final Map<GTRecipe, int[]> savedOreOutputChances = new HashMap<>();
     private BaseMetaTileEntity controller;
     private BaseMetaTileEntity energy;
     private BaseMetaTileEntity input;
@@ -105,6 +111,7 @@ public final class FragmentDimensionHatchChecks {
     private NBTTagCompound idleCollector;
     private ItemStack overworld;
     private ItemStack moon;
+    private ItemStack moonMeteoricIron;
     private ItemStack drill;
     private List<GTRecipe> steelFluidRecipes;
     private int normalWearChance;
@@ -116,6 +123,7 @@ public final class FragmentDimensionHatchChecks {
     private boolean launched;
     private boolean openedNei;
     private boolean capturedDeepDark;
+    private boolean capturedOverworld;
     private volatile boolean smallCaptured;
     private volatile boolean ready;
     private volatile boolean finished;
@@ -200,7 +208,9 @@ public final class FragmentDimensionHatchChecks {
                 }
                 case 2 -> {
                     var circuits = matchingCircuits(tasks, normalRecipes(moon));
-                    require(circuits.size() >= 2, "changing to Moon starts different Moon ore circuits: " + circuits);
+                    require(
+                        circuits.size() >= Math.min(2, normalRecipes(moon).size()),
+                        "changing to Moon starts its ore circuits: " + circuits);
                     setTrial(overworld, drill);
                 }
                 case 3 -> {
@@ -256,7 +266,7 @@ public final class FragmentDimensionHatchChecks {
                     var overworldCircuits = matchingCircuits(tasks, overworldRecipes, moonRecipes);
                     var moonCircuits = matchingCircuits(tasks, moonRecipes, overworldRecipes);
                     require(
-                        overworldCircuits.size() >= 2 && moonCircuits.size() >= 2,
+                        overworldCircuits.size() >= 2 && moonCircuits.size() >= Math.min(2, moonRecipes.size()),
                         "concurrent ore tasks use distinct circuits for both dimensions: Overworld " + overworldCircuits
                             + ", Moon "
                             + moonCircuits);
@@ -296,6 +306,7 @@ public final class FragmentDimensionHatchChecks {
                     require(
                         !tasks.isEmpty(),
                         "a collector without dimension hatches still runs an ordinary bus recipe");
+                    restoreOreOutputChances();
                     prepareHatchAtCasing(player);
                 }
                 case 11 -> {
@@ -380,7 +391,8 @@ public final class FragmentDimensionHatchChecks {
                 selectLargestOreRecipe(
                     (GuiCraftingRecipe) mc.currentScreen,
                     ModsItemlist.DimensionDeepDark.get(1),
-                    "Deep Dark");
+                    "Deep Dark",
+                    null);
                 openedNei = true;
                 frames = 0;
                 return;
@@ -388,21 +400,33 @@ public final class FragmentDimensionHatchChecks {
             require(mc.currentScreen instanceof GuiCraftingRecipe, "NEI remains open on the collection recipes");
             if (!capturedDeepDark) {
                 screenshot(mc, NEI_SCREENSHOT);
-                selectLargestOreRecipe((GuiCraftingRecipe) mc.currentScreen, overworld, "Overworld");
+                selectLargestOreRecipe((GuiCraftingRecipe) mc.currentScreen, overworld, "Overworld", null);
                 capturedDeepDark = true;
                 frames = 0;
                 return;
             }
-            screenshot(mc, GROUPED_NEI_SCREENSHOT);
+            if (!capturedOverworld) {
+                screenshot(mc, GROUPED_NEI_SCREENSHOT);
+                selectLargestOreRecipe(
+                    (GuiCraftingRecipe) mc.currentScreen,
+                    moon,
+                    "Moon meteoric iron",
+                    moonMeteoricIron);
+                capturedOverworld = true;
+                frames = 0;
+                return;
+            }
+            screenshot(mc, METEORIC_IRON_SCREENSHOT);
             finish(null);
         } catch (Throwable error) {
             finish(error);
         }
     }
 
-    private void selectLargestOreRecipe(GuiCraftingRecipe screen, ItemStack marker, String dimension) {
+    private void selectLargestOreRecipe(GuiCraftingRecipe screen, ItemStack marker, String name, ItemStack output) {
         var handler = (GTNEIDefaultHandler) screen.getHandler();
-        int count = normalRecipes(marker).stream()
+        int count = oreRecipes(marker).stream()
+            .filter(recipe -> output == null || contains(recipe.mOutputs, output))
             .mapToInt(recipe -> recipe.mOutputs.length)
             .max()
             .orElseThrow();
@@ -410,16 +434,32 @@ public final class FragmentDimensionHatchChecks {
             .filter(i -> {
                 var recipe = (CachedDefaultRecipe) handler.arecipes.get(i);
                 return recipe.mOutputs.size() == count && recipe.mRecipe.mFluidOutputs.length == 0
-                    && contains(recipe.mRecipe.mInputs, marker);
+                    && contains(recipe.mRecipe.mInputs, marker)
+                    && (output == null || contains(recipe.mRecipe.mOutputs, output));
             })
             .findFirst()
-            .orElseThrow(() -> new AssertionError("NEI has no " + dimension + " page with " + count + " outputs"));
+            .orElseThrow(() -> new AssertionError("NEI has no " + name + " page with " + count + " outputs"));
         screen.openTargetRecipe(RecipeId.of(handler, index));
         require(
             screen.getRecipeIndices()
                 .contains(index),
-            "NEI selected a " + count + "-output " + dimension + " recipe");
-        var outputs = ((CachedDefaultRecipe) handler.arecipes.get(index)).mOutputs;
+            "NEI selected a " + count + "-output " + name + " recipe");
+        var cachedRecipe = (CachedDefaultRecipe) handler.arecipes.get(index);
+        if (output != null) {
+            var tooltip = GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getFrontend()
+                .handleNEIItemTooltip(output, new ArrayList<>(), cachedRecipe);
+            String key = "gtnr.nei.fragment_world_collection.ore_weight";
+            require(StatCollector.canTranslate(key), "the ore weight tooltip is localized");
+            require(
+                StatCollector.canTranslate("gtnr.nei.fragment_world_collection.total_weight"),
+                "the dimension total weight is localized");
+            String expected = StatCollector.translateToLocalFormatted(key, "8");
+            require(
+                tooltip.stream()
+                    .anyMatch(line -> line.endsWith(expected)),
+                "NEI shows meteoric iron weight 8");
+        }
+        var outputs = cachedRecipe.mOutputs;
         require(
             outputs.stream()
                 .mapToInt(stack -> stack.relx)
@@ -433,7 +473,7 @@ public final class FragmentDimensionHatchChecks {
                     .map(stack -> List.of(stack.relx, stack.rely))
                     .distinct()
                     .count() == count,
-            "NEI positions all " + count + " " + dimension + " outputs in distinct cells of a 5 by 5 grid");
+            "NEI positions all " + count + " " + name + " outputs in distinct cells of a 5 by 5 grid");
     }
 
     private void screenshot(Minecraft mc, String name) {
@@ -515,6 +555,7 @@ public final class FragmentDimensionHatchChecks {
             .toList();
         require(!steelFluidRecipes.isEmpty(), "the Overworld has steel drill recipes");
         verifyRegisteredRecipes();
+        guaranteeOreOutputsForTrials();
         var backend = GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getBackend();
         report.append("Indexed recipes: Overworld ")
             .append(
@@ -546,8 +587,7 @@ public final class FragmentDimensionHatchChecks {
             ItemList.Hatch_Input_Bus_LV.get(1)
                 .getItemDamage());
         require(collector.checkStructure(true, controller), "the original input bus layout still forms");
-        GTRecipe recipe = normalRecipes(overworld).stream()
-            .filter(candidate -> candidate.mOutputs.length > LEGACY_OVERWORLD_VEIN_OUTPUTS)
+        GTRecipe recipe = oreRecipes(overworld).stream()
             .findFirst()
             .orElseThrow();
         verifyNobleGasBoosts(ordinaryInput, recipe);
@@ -724,7 +764,7 @@ public final class FragmentDimensionHatchChecks {
             return;
         }
         int guaranteedSlot = IntStream.range(0, recipe.mOutputs.length)
-            .filter(slot -> recipe.getOutputChance(slot) == 10_000)
+            .filter(slot -> recipe.getOutputChance(slot) == FULL_CHANCE)
             .findFirst()
             .orElseThrow();
         var ore = recipe.mOutputs[guaranteedSlot];
@@ -778,14 +818,19 @@ public final class FragmentDimensionHatchChecks {
         tile.setInventorySlotContents(19, null);
         smallCollector.mOutputItems[11] = null;
 
-        var recipe = normalRecipes(overworld).get(0);
+        var recipe = oreRecipes(moon).stream()
+            .filter(candidate -> contains(candidate.mOutputs, moonMeteoricIron))
+            .findFirst()
+            .orElseThrow();
         int firstInput = smallCollector.getInputSlot();
-        tile.setInventorySlotContents(firstInput, overworld.copy());
+        tile.setInventorySlotContents(firstInput, moon.copy());
         tile.setInventorySlotContents(smallCollector.getCircuitSlot(), GTUtility.copyAmount(1, recipeCircuit(recipe)));
         require(
             smallCollector.fill(new FluidStack(VoidMinerUtility.NOBLE_GASSES[0].getFluid(), GAS_SUPPLY), true) == 0,
             "the singleblock collector rejects noble gas");
-        require(smallCollector.checkRecipe() == 2, "the singleblock collector starts with just the marker and circuit");
+        require(
+            smallCollector.checkRecipe() == 2,
+            "the singleblock collector starts the weighted Moon meteoric iron recipe with its marker and circuit");
     }
 
     private void setTrial(ItemStack marker, ItemStack tool) {
@@ -900,41 +945,34 @@ public final class FragmentDimensionHatchChecks {
             !recipes(ModsItemlist.DimensionBarnardC.get(1)).isEmpty(),
             "the Barnard C marker still selects recipes");
 
-        var deepDark = recipes(ModsItemlist.DimensionDeepDark.get(1));
-        var expectedDrops = VoidMinerUtility.dropMapsByDimName.get(DimNames.DEEPDARK)
-            .getInternalMap()
-            .entrySet()
-            .stream()
-            .filter(entry -> entry.getValue() > 0)
-            .map(Map.Entry::getKey)
-            .collect(Collectors.toSet());
-        var registeredDrops = deepDark.stream()
-            .flatMap(recipe -> Arrays.stream(recipe.mOutputs))
-            .map(GTUtility.ItemId::createNoCopy)
-            .toList();
+        var nativeTables = RecipeMaps.voidMinerRecipes.getAllRecipes();
+        require(!nativeTables.isEmpty(), "the test instance has native Void Miner ore tables");
+        for (var table : nativeTables) verifyVoidMinerTable(table);
+        report.append("Verified item IDs and chances against ")
+            .append(nativeTables.size())
+            .append(" native Void Miner ore tables\n");
+
+        var moonTable = nativeTables.stream()
+            .filter(table -> contains(table.mInputs, moon))
+            .findFirst()
+            .orElseThrow();
+        moonMeteoricIron = Arrays.stream(moonTable.mOutputs)
+            .filter(FragmentDimensionHatchChecks::isNormalMeteoricIron)
+            .findFirst()
+            .orElseThrow();
+        var moonWeights = (VoidMinerRecipes.Weights) moonTable.mSpecialItems;
         require(
-            registeredDrops.size() == expectedDrops.size() && Set.copyOf(registeredDrops)
-                .equals(expectedDrops),
-            "the Deep Dark recipes preserve all " + expectedDrops.size() + " registered positive-weight drops");
-        int lowestCircuitCount = (expectedDrops.size() + MAX_OUTPUTS - 1) / MAX_OUTPUTS;
+            moonWeights.getWeight(moonMeteoricIron) == 8,
+            "Moon meteoric iron carries weight 8 from small ore generation");
         require(
-            deepDark.size() <= Math.max(9, lowestCircuitCount),
-            "Deep Dark uses " + deepDark.size() + " circuits for " + expectedDrops.size() + " outputs");
+            oreRecipes(overworld).stream()
+                .flatMap(recipe -> Arrays.stream(recipe.mOutputs))
+                .noneMatch(FragmentDimensionHatchChecks::isNormalMeteoricIron),
+            "the Moon's meteoric iron is not collected from the Overworld");
         require(
-            !deepDark.isEmpty() && deepDark.stream()
-                .allMatch(recipe -> recipe.mInputs.length == 2),
-            "Deep Dark recipes use only the marker and circuit");
-        long circuits = deepDark.stream()
-            .flatMap(recipe -> Arrays.stream(recipe.mInputs))
-            .filter(GTUtility::isAnyIntegratedCircuit)
-            .mapToInt(ItemStack::getItemDamage)
-            .distinct()
-            .count();
-        require(circuits == deepDark.size(), "one numbered circuit uniquely selects each Deep Dark recipe");
-        require(
-            deepDark.stream()
-                .allMatch(recipe -> recipe.mOutputs.length <= MAX_OUTPUTS),
-            "Deep Dark drop groups fit in " + MAX_OUTPUTS + " outputs per recipe");
+            !oreRecipes(ModsItemlist.DimensionAsteroids.get(1)).isEmpty(),
+            "Asteroids retain collection recipes although the Void Miner omits this dimension");
+
         require(
             GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getAllRecipes()
                 .stream()
@@ -944,6 +982,76 @@ public final class FragmentDimensionHatchChecks {
                         .anyMatch(input::isFluidEqual)),
             "noble gas remains optional for every registered recipe");
         verifyCircuitRanges();
+    }
+
+    private void verifyVoidMinerTable(GTRecipe table) {
+        var marker = table.mInputs[0];
+        var weights = (VoidMinerRecipes.Weights) table.mSpecialItems;
+        var recipes = oreRecipes(marker);
+        require(
+            recipes.size() == (table.mOutputs.length + MAX_OUTPUTS - 1) / MAX_OUTPUTS,
+            marker + " splits weighted ores into full groups of up to " + MAX_OUTPUTS,
+            false);
+        Set<GTUtility.ItemId> seen = new HashSet<>();
+        for (var recipe : recipes) {
+            var collectorWeights = (OreWeights) recipe.mSpecialItems;
+            require(
+                collectorWeights.totalWeight() == weights.getTotalWeight(),
+                marker + " uses the dimension's total weight",
+                false);
+            require(
+                recipe.mInputs.length == 2 && recipe.mInputs[0].stackSize == 0
+                    && recipe.mEUt == 8
+                    && recipe.mDuration == 200,
+                marker + " ore group uses a reusable marker and circuit at 8 EU/t for 200 ticks",
+                false);
+            for (int slot = 0; slot < recipe.mOutputs.length; slot++) {
+                var ore = recipe.mOutputs[slot];
+                float weight = weights.getWeight(ore);
+                require(weight > 0, marker + " includes unexpected ore " + ore, false);
+                var id = GTUtility.ItemId.createNoCopy(ore);
+                require(seen.add(id), marker + " repeats ore " + ore, false);
+                require(
+                    collectorWeights.weights()
+                        .getOrDefault(id, 0f) == weight,
+                    marker + " retains weight for " + ore,
+                    false);
+                int chance = Math.max(1, Math.round(FULL_CHANCE * weight / weights.getTotalWeight()));
+                require(
+                    ore.stackSize == ORE_BATCH_SIZE && recipe.getOutputChance(slot) == chance,
+                    marker + " gives "
+                        + ore
+                        + " a chance of "
+                        + chance
+                        + "/10000 according to the dimension's total weight",
+                    false);
+            }
+        }
+        require(seen.size() == table.mOutputs.length, marker + " retains every native weighted ore output", false);
+    }
+
+    private static boolean isNormalMeteoricIron(ItemStack stack) {
+        try (var ore = OreManager.getOreInfo(stack)) {
+            return ore != null && ore.material == Materials.MeteoricIron && !ore.isSmall;
+        }
+    }
+
+    private void guaranteeOreOutputsForTrials() {
+        // The isolated scheduling and gas checks identify threads by their outputs.
+        // The real chance for each slot was verified before replacing the rolls.
+        for (var marker : List.of(overworld, moon)) {
+            for (var recipe : oreRecipes(marker)) {
+                savedOreOutputChances.put(recipe, recipe.mOutputChances);
+                var guaranteed = new int[recipe.mOutputs.length];
+                Arrays.fill(guaranteed, FULL_CHANCE);
+                recipe.mOutputChances = guaranteed;
+            }
+        }
+    }
+
+    private void restoreOreOutputChances() {
+        savedOreOutputChances.forEach((recipe, chances) -> recipe.mOutputChances = chances);
+        savedOreOutputChances.clear();
     }
 
     private void verifyCircuitRanges() {
@@ -976,9 +1084,9 @@ public final class FragmentDimensionHatchChecks {
             .append(oreCircuits.size())
             .append(" dimensions without colored glass; drilling uses circuits 15–24\n");
         require(
-            normalRecipes(overworld).stream()
-                .anyMatch(recipe -> recipe.mOutputs.length > LEGACY_OVERWORLD_VEIN_OUTPUTS),
-            "the Overworld exposes a grouped vein recipe in the test instance");
+            oreRecipes(overworld).stream()
+                .anyMatch(recipe -> recipe.mOutputs.length == MAX_OUTPUTS),
+            "the Overworld fills the recipe output grid with weighted ores");
     }
 
     private static ItemStack recipeCircuit(GTRecipe recipe) {
@@ -994,6 +1102,12 @@ public final class FragmentDimensionHatchChecks {
             .toList();
     }
 
+    private static List<GTRecipe> oreRecipes(ItemStack marker) {
+        return normalRecipes(marker).stream()
+            .filter(recipe -> recipe.mSpecialItems instanceof OreWeights)
+            .toList();
+    }
+
     private static List<Integer> matchingCircuits(List<RecipeThreadTask> tasks, List<GTRecipe> candidates) {
         return matchingCircuits(tasks, candidates, List.of());
     }
@@ -1005,7 +1119,7 @@ public final class FragmentDimensionHatchChecks {
             var outputs = new ArrayList<ItemStack>();
             task.getOutputs()
                 .appendDisplayItems(outputs);
-            if (otherDimension.stream()
+            if (outputs.isEmpty() || otherDimension.stream()
                 .anyMatch(recipe -> matchesOutputs(recipe, outputs))) continue;
             var matching = candidates.stream()
                 .filter(recipe -> matchesOutputs(recipe, outputs))
@@ -1024,7 +1138,7 @@ public final class FragmentDimensionHatchChecks {
             .allMatch(output -> contains(recipe.mOutputs, output))) return false;
         for (int index = 0; index < recipe.mOutputs.length; index++) {
             ItemStack item = recipe.mOutputs[index];
-            if (item != null && recipe.getOutputChance(index) >= 10000 && !contains(outputs, item)) return false;
+            if (item != null && recipe.getOutputChance(index) >= FULL_CHANCE && !contains(outputs, item)) return false;
         }
         return true;
     }

@@ -175,8 +175,8 @@ public final class FragmentWorldCollector extends MTEBasicMachine {
             // # zh_CN 不消耗维度方块，可在任意维度运行
             StatCollector.translateToLocal("gtnr.tooltip.fragment_world_collector.dimension"),
             // #tr gtnr.tooltip.fragment_world_collector.item_circuits
-            // # Programmed circuits 1–%s select ore groups. Circuit 0 selects special recipes
-            // # zh_CN 编程电路 1–%s 档选择矿脉分组，0 档选择特殊配方
+            // # Programmed circuits 1–%s select weighted ore groups. Circuit 0 selects special recipes
+            // # zh_CN 编程电路 1–%s 档选择加权矿石分组，0 档选择特殊配方
             StatCollector.translateToLocalFormatted(
                 "gtnr.tooltip.fragment_world_collector.item_circuits",
                 FragmentWorldCollectorRecipes.FIRST_FLUID_CIRCUIT - 1),
