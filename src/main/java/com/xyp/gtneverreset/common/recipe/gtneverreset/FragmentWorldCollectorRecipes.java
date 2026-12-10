@@ -69,7 +69,8 @@ public final class FragmentWorldCollectorRecipes {
     private static final int[] FLUID_MULTIPLIERS = { 1, 16, 128, 1024 };
     private static final int OVERWORLD_ORGANIC_CIRCUIT = 1;
     private static final int TWILIGHT_DAMASCUS_CIRCUIT = 10;
-    private static final int ORE_OUTPUT_AMOUNT = 16;
+    private static final int ORE_OUTPUT_MULTIPLIER = 256;
+    private static final int MAX_ORE_STACK_SIZE = 64;
     private static final int MARKER_OUTPUT_CHANCE = 10;
     private static final String DIMENSION_TIER_KEY_PREFIX = "gtnop.tier.";
     private static final Set<String> unavailable = new LinkedHashSet<>();
@@ -143,11 +144,11 @@ public final class FragmentWorldCollectorRecipes {
                 Outputs outputs = new Outputs();
                 for (int index = start; index < Math.min(start + MAX_ITEM_OUTPUTS, drops.size()); index++) {
                     var drop = drops.get(index);
-                    int chance = Math.max(1, Math.round(10_000 * drop.getValue() / totalWeight));
-                    outputs.add(
-                        drop.getKey()
-                            .getItemStack(ORE_OUTPUT_AMOUNT),
-                        chance);
+                    ItemStack ore = drop.getKey()
+                        .getItemStack();
+                    int amount = Math.round(ORE_OUTPUT_MULTIPLIER * drop.getValue() / totalWeight);
+                    ore.stackSize = Math.clamp(amount, 1, Math.min(MAX_ORE_STACK_SIZE, ore.getMaxStackSize()));
+                    outputs.add(ore, 10_000);
                 }
                 outputs.apply(collectionRecipe(markerStack, circuit))
                     .special(oreWeights)
