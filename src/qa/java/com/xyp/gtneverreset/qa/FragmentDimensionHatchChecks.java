@@ -450,8 +450,14 @@ public final class FragmentDimensionHatchChecks {
             String key = "gtnr.nei.fragment_world_collection.ore_weight";
             require(StatCollector.canTranslate(key), "the ore weight tooltip is localized");
             require(
-                StatCollector.canTranslate("gtnr.nei.fragment_world_collection.total_weight"),
-                "the dimension total weight is localized");
+                StatCollector.canTranslate("gtnr.nei.fragment_world_collection.page_base_output"),
+                "the page's base output total is localized");
+            int baseOutput = Arrays.stream(cachedRecipe.mRecipe.mOutputs)
+                .mapToInt(stack -> stack.stackSize)
+                .sum();
+            report.append("Moon NEI page base output: ")
+                .append(baseOutput)
+                .append('\n');
             String expected = StatCollector.translateToLocalFormatted(key, "8");
             require(
                 tooltip.stream()

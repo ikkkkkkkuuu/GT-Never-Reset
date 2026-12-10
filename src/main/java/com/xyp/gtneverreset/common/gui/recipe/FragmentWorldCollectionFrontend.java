@@ -72,14 +72,18 @@ public final class FragmentWorldCollectionFrontend extends RecipeMapFrontend {
     @Override
     protected void drawSpecialInfo(RecipeDisplayInfo recipeInfo) {
         super.drawSpecialInfo(recipeInfo);
-        if (recipeInfo.recipe.mSpecialItems instanceof OreWeights weights) {
+        if (recipeInfo.recipe.mSpecialItems instanceof OreWeights) {
+            int baseOutput = 0;
+            for (ItemStack output : recipeInfo.recipe.mOutputs) {
+                if (output != null) baseOutput += output.stackSize;
+            }
             recipeInfo.drawText(
                 StatCollector.translateToLocalFormatted(
-                    // #tr gtnr.nei.fragment_world_collection.total_weight
-                    // # Dimension total weight: %s
-                    // # zh_CN 维度总权重：%s
-                    "gtnr.nei.fragment_world_collection.total_weight",
-                    formatWeight(weights.totalWeight())));
+                    // #tr gtnr.nei.fragment_world_collection.page_base_output
+                    // # Base output on this page: %s
+                    // # zh_CN 本页基础总产量：%s 个
+                    "gtnr.nei.fragment_world_collection.page_base_output",
+                    formatNumber(baseOutput)));
         }
     }
 
