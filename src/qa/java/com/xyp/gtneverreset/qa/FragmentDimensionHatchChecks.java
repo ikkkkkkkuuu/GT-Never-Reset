@@ -84,7 +84,8 @@ public final class FragmentDimensionHatchChecks {
     private static final int[] GAS_MULTIPLIERS = { 4, 8, 16, 64 };
     private static final int OUTPUT_COLUMNS = 5;
     private static final int MAX_OUTPUTS = OUTPUT_COLUMNS * OUTPUT_COLUMNS;
-    private static final int ORE_BATCH_SIZE = 16;
+    private static final int ORE_OUTPUT_SCALE = 256;
+    private static final int MAX_ORE_STACK_SIZE = 64;
     private static final int FULL_CHANCE = 10_000;
     private static final String SCREENSHOT = "fragment-dimension-hatch.png";
     private static final String NEI_SCREENSHOT = "fragment-deep-dark-nei.png";
@@ -93,7 +94,6 @@ public final class FragmentDimensionHatchChecks {
     private static final String MACHINE_SCREENSHOT = "fragment-singleblock.png";
 
     private final StringBuilder report = new StringBuilder();
-    private final Map<GTRecipe, int[]> savedOreOutputChances = new HashMap<>();
     private BaseMetaTileEntity controller;
     private BaseMetaTileEntity energy;
     private BaseMetaTileEntity input;
@@ -306,7 +306,6 @@ public final class FragmentDimensionHatchChecks {
                     require(
                         !tasks.isEmpty(),
                         "a collector without dimension hatches still runs an ordinary bus recipe");
-                    restoreOreOutputChances();
                     prepareHatchAtCasing(player);
                 }
                 case 11 -> {
@@ -451,8 +450,14 @@ public final class FragmentDimensionHatchChecks {
             String key = "gtnr.nei.fragment_world_collection.ore_weight";
             require(StatCollector.canTranslate(key), "the ore weight tooltip is localized");
             require(
-                StatCollector.canTranslate("gtnr.nei.fragment_world_collection.total_weight"),
-                "the dimension total weight is localized");
+                StatCollector.canTranslate("gtnr.nei.fragment_world_collection.page_base_output"),
+                "the page's base output total is localized");
+            int baseOutput = Arrays.stream(cachedRecipe.mRecipe.mOutputs)
+                .mapToInt(stack -> stack.stackSize)
+                .sum();
+            report.append("Moon NEI page base output: ")
+                .append(baseOutput)
+                .append('\n');
             String expected = StatCollector.translateToLocalFormatted(key, "8");
             require(
                 tooltip.stream()
@@ -555,7 +560,6 @@ public final class FragmentDimensionHatchChecks {
             .toList();
         require(!steelFluidRecipes.isEmpty(), "the Overworld has steel drill recipes");
         verifyRegisteredRecipes();
-        guaranteeOreOutputsForTrials();
         var backend = GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getBackend();
         report.append("Indexed recipes: Overworld ")
             .append(
@@ -831,6 +835,11 @@ public final class FragmentDimensionHatchChecks {
         require(
             smallCollector.checkRecipe() == 2,
             "the singleblock collector starts the weighted Moon meteoric iron recipe with its marker and circuit");
+        int meteoricIronAmount = Arrays.stream(smallCollector.mOutputItems)
+            .filter(stack -> stack != null && moonMeteoricIron.isItemEqual(stack))
+            .mapToInt(stack -> stack.stackSize)
+            .sum();
+        require(meteoricIronAmount == 3, "the singleblock collector queues all 3 Moon meteoric iron items");
     }
 
     private void setTrial(ItemStack marker, ItemStack tool) {
@@ -948,7 +957,7 @@ public final class FragmentDimensionHatchChecks {
         var nativeTables = RecipeMaps.voidMinerRecipes.getAllRecipes();
         require(!nativeTables.isEmpty(), "the test instance has native Void Miner ore tables");
         for (var table : nativeTables) verifyVoidMinerTable(table);
-        report.append("Verified item IDs and chances against ")
+        report.append("Verified guaranteed ore amounts against ")
             .append(nativeTables.size())
             .append(" native Void Miner ore tables\n");
 
@@ -1016,14 +1025,12 @@ public final class FragmentDimensionHatchChecks {
                         .getOrDefault(id, 0f) == weight,
                     marker + " retains weight for " + ore,
                     false);
-                int chance = Math.max(1, Math.round(FULL_CHANCE * weight / weights.getTotalWeight()));
+                int stackLimit = Math.min(MAX_ORE_STACK_SIZE, ore.getMaxStackSize());
+                int weightedAmount = Math.round(ORE_OUTPUT_SCALE * weight / weights.getTotalWeight());
+                int expectedAmount = Math.max(1, Math.min(stackLimit, weightedAmount));
                 require(
-                    ore.stackSize == ORE_BATCH_SIZE && recipe.getOutputChance(slot) == chance,
-                    marker + " gives "
-                        + ore
-                        + " a chance of "
-                        + chance
-                        + "/10000 according to the dimension's total weight",
+                    ore.stackSize == expectedAmount && recipe.getOutputChance(slot) == FULL_CHANCE,
+                    marker + " always gives " + expectedAmount + " of " + ore + " according to the dimension's weight",
                     false);
             }
         }
@@ -1034,24 +1041,6 @@ public final class FragmentDimensionHatchChecks {
         try (var ore = OreManager.getOreInfo(stack)) {
             return ore != null && ore.material == Materials.MeteoricIron && !ore.isSmall;
         }
-    }
-
-    private void guaranteeOreOutputsForTrials() {
-        // The isolated scheduling and gas checks identify threads by their outputs.
-        // The real chance for each slot was verified before replacing the rolls.
-        for (var marker : List.of(overworld, moon)) {
-            for (var recipe : oreRecipes(marker)) {
-                savedOreOutputChances.put(recipe, recipe.mOutputChances);
-                var guaranteed = new int[recipe.mOutputs.length];
-                Arrays.fill(guaranteed, FULL_CHANCE);
-                recipe.mOutputChances = guaranteed;
-            }
-        }
-    }
-
-    private void restoreOreOutputChances() {
-        savedOreOutputChances.forEach((recipe, chances) -> recipe.mOutputChances = chances);
-        savedOreOutputChances.clear();
     }
 
     private void verifyCircuitRanges() {
