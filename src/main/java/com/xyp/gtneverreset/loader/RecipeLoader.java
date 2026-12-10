@@ -85,7 +85,7 @@ public final class RecipeLoader implements IContentLoader {
         PlatinumProcessingRecipes.register();
         PetrochemicalPlantRecipes.register();
         WoodChemicalPlantRecipes.register();
-        FragmentWorldCollectorRecipes.scheduleRecipes();
+        FragmentWorldCollectorRecipes.loadRecipes();
         DisassemblerRecipes.register();
     }
 }

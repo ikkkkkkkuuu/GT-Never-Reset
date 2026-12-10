@@ -1,24 +1,32 @@
 package com.xyp.gtneverreset.common.gui.recipe;
 
+import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
 import static com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes.DRILL_CONSUMPTION_CHANCE;
 import static com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes.DRILL_CONSUMPTION_SCALE;
 import static com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes.DRILL_INPUT_INDEX;
 import static gregtech.common.gui.modularui.UIHelper.getGridPositions;
 
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.StatCollector;
 
+import com.gtnewhorizon.gtnhlib.util.numberformatting.options.FormatOptions;
 import com.gtnewhorizons.modularui.api.math.Pos2d;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes.OreWeights;
 
 import codechicken.nei.NEIClientUtils;
 import gregtech.api.recipe.BasicUIPropertiesBuilder;
 import gregtech.api.recipe.NEIRecipePropertiesBuilder;
 import gregtech.api.recipe.RecipeMapFrontend;
+import gregtech.api.util.GTUtility;
 import gregtech.nei.GTNEIDefaultHandler.CachedDefaultRecipe;
 import gregtech.nei.GTNEIDefaultHandler.FixedPositionedStack;
+import gregtech.nei.RecipeDisplayInfo;
 
 public final class FragmentWorldCollectionFrontend extends RecipeMapFrontend {
 
@@ -59,5 +67,43 @@ public final class FragmentWorldCollectionFrontend extends RecipeMapFrontend {
                 return;
             }
         }
+    }
+
+    @Override
+    protected void drawSpecialInfo(RecipeDisplayInfo recipeInfo) {
+        super.drawSpecialInfo(recipeInfo);
+        if (recipeInfo.recipe.mSpecialItems instanceof OreWeights weights) {
+            recipeInfo.drawText(
+                StatCollector.translateToLocalFormatted(
+                    // #tr gtnr.nei.fragment_world_collection.total_weight
+                    // # Dimension total weight: %s
+                    // # zh_CN 维度总权重：%s
+                    "gtnr.nei.fragment_world_collection.total_weight",
+                    formatWeight(weights.totalWeight())));
+        }
+    }
+
+    @Override
+    protected List<String> handleNEIItemOutputTooltip(List<String> tooltip, FixedPositionedStack stack) {
+        if (stack.recipe.mRecipe.mSpecialItems instanceof OreWeights weights) {
+            // The original output precedes any ore dictionary alternatives shown in this slot.
+            Float weight = weights.weights()
+                .get(GTUtility.ItemId.createNoCopy(stack.items[0]));
+            if (weight != null) {
+                tooltip.add(
+                    EnumChatFormatting.GRAY + StatCollector.translateToLocalFormatted(
+                        // #tr gtnr.nei.fragment_world_collection.ore_weight
+                        // # Ore weight: %s
+                        // # zh_CN 矿石权重：%s
+                        "gtnr.nei.fragment_world_collection.ore_weight",
+                        formatWeight(weight)));
+            }
+        }
+        return tooltip;
+    }
+
+    private static String formatWeight(float weight) {
+        BigDecimal decimal = new BigDecimal(Float.toString(weight)).stripTrailingZeros();
+        return formatNumber(decimal, new FormatOptions().setDecimalPlaces(Math.max(0, decimal.scale())));
     }
 }
