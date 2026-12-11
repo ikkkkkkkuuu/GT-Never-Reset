@@ -85,7 +85,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     private static final String STRUCTURE_PIECE = "main";
     private static final int HORIZONTAL_OFFSET = 7, VERTICAL_OFFSET = 12, DEPTH_OFFSET = 0;
     private static final int MUFFLER_COUNT = 3;
-    private static final int RECIPE_THREADS = 5;
+    private static final int RECIPE_THREADS = 15;
     private static final int BASE_PARALLELS = 512;
     private static final int CUPRONICKEL_CRACKING_DISCOUNT_PERCENT = 10;
     private static final int COAL_TAR_STATION = 0;
@@ -129,7 +129,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
             .build();
     }
 
-    private final PetrochemicalFluidBuffer intermediates = new PetrochemicalFluidBuffer(this::getMaxParallelRecipes);
+    private final PetrochemicalFluidBuffer intermediates = new PetrochemicalFluidBuffer();
 
     public PetrochemicalPlantController(int id, String name, String regionalName) {
         super(id, name, regionalName);

@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntFunction;
-import java.util.function.IntSupplier;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -21,23 +20,14 @@ import gregtech.api.enums.Materials;
 
 public final class PetrochemicalFluidBuffer implements FluidOutputRouter {
 
-    private static final long CAPACITY_PER_PARALLEL = 64_000L;
+    private static final int CAPACITY_PER_FLUID = Integer.MAX_VALUE;
     private static final int BUFFER_LIGHT_FUEL = 1;
     private static final int BUFFER_HEAVY_FUEL = 2;
     private static final int BUFFER_BOTH_FUELS = BUFFER_LIGHT_FUEL | BUFFER_HEAVY_FUEL;
 
-    private final IntSupplier maxParallelSupplier;
     private final Map<Fluid, FluidStack> fluids = new LinkedHashMap<>();
     private final FluidOutputRouter[] fuelRouters = { this, new FuelOutputs(BUFFER_LIGHT_FUEL),
         new FuelOutputs(BUFFER_HEAVY_FUEL), new FuelOutputs(BUFFER_BOTH_FUELS) };
-
-    public PetrochemicalFluidBuffer() {
-        this(() -> 1);
-    }
-
-    public PetrochemicalFluidBuffer(IntSupplier maxParallelSupplier) {
-        this.maxParallelSupplier = maxParallelSupplier;
-    }
 
     public FluidOutputRouter outputsForStation(int station) {
         return station > 0 && station <= BUFFER_BOTH_FUELS ? fuelRouters[station] : this;
@@ -143,14 +133,8 @@ public final class PetrochemicalFluidBuffer implements FluidOutputRouter {
     }
 
     private int freeSpace(Fluid fluid) {
-        int capacity = capacityPerFluid();
         FluidStack stored = fluids.get(fluid);
-        return stored == null ? capacity : Math.max(0, capacity - stored.amount);
-    }
-
-    private int capacityPerFluid() {
-        long parallels = Math.max(1L, maxParallelSupplier.getAsInt());
-        return (int) Math.min(Integer.MAX_VALUE, parallels * CAPACITY_PER_PARALLEL);
+        return stored == null || stored.amount <= 0 ? CAPACITY_PER_FLUID : CAPACITY_PER_FLUID - stored.amount;
     }
 
     private static final class DieselFeeds {
