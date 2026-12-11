@@ -310,19 +310,21 @@ public final class RadialWheelRenderer {
         GL11.glPopMatrix();
 
         int textAlpha = Math.round(255 * reveal);
-        if (textAlpha < MIN_TEXT_ALPHA || radius < 14.0) {
+        boolean labelBelowHeader = maxRadius < 14.0;
+        if (textAlpha < MIN_TEXT_ALPHA || (!labelBelowHeader && radius < 14.0)) {
             return;
         }
 
         FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-        int wrapWidth = (int) Math.floor(radius * 1.62);
+        int labelY = labelBelowHeader ? HeaderLayout.TOP + HeaderLayout.HEIGHT + font.FONT_HEIGHT + 9 : centerY;
+        int wrapWidth = labelBelowHeader ? Math.max(1, (int) screenSize[0] - 12) : (int) Math.floor(radius * 1.62);
 
         if (centerEditFocus) {
             // #tr gtnr.radialmenu.wheel.menu_settings
             // # Menu settings
             // # zh_CN 菜单设置
             String settingsLabel = I18n.format("gtnr.radialmenu.wheel.menu_settings");
-            drawHubEditSettings(font, centerX, centerY, radius, wrapWidth, settingsLabel, reveal);
+            drawHubEditSettings(font, centerX, labelY, radius, wrapWidth, settingsLabel, reveal);
             return;
         }
 
@@ -331,12 +333,12 @@ public final class RadialWheelRenderer {
             // # Add slot
             // # zh_CN 添加槽位
             String addLabel = I18n.format("gtnr.radialmenu.wheel.add_slot");
-            drawHubCenteredText(font, centerX, centerY, wrapWidth, addLabel, Colors.withAlpha(TEXT_EDIT, textAlpha), 2);
+            drawHubCenteredText(font, centerX, labelY, wrapWidth, addLabel, Colors.withAlpha(TEXT_EDIT, textAlpha), 2);
             return;
         }
 
         if (hovered != null) {
-            drawHubHoveredSlot(font, centerX, centerY, radius, wrapWidth, hovered, canEdit, reveal);
+            drawHubHoveredSlot(font, centerX, labelY, radius, wrapWidth, hovered, canEdit, labelBelowHeader, reveal);
             return;
         }
 
@@ -345,7 +347,7 @@ public final class RadialWheelRenderer {
         if (idleTitle == null || idleTitle.isEmpty()) {
             return;
         }
-        if (canGoBack && radius >= 22.0) {
+        if (canGoBack && (radius >= 22.0 || labelBelowHeader)) {
             // #tr gtnr.radialmenu.wheel.back_hint
             // # Right-click back
             // # zh_CN 右键返回
@@ -353,17 +355,18 @@ public final class RadialWheelRenderer {
             drawHubTitleAndSub(
                 font,
                 centerX,
-                centerY,
+                labelY,
                 wrapWidth,
                 idleTitle,
                 Colors.withAlpha(TEXT_PRIMARY, Math.round(0xEC * reveal)),
                 backHint,
-                Colors.withAlpha(TEXT_MUTED, Math.round(0xDC * reveal)));
+                Colors.withAlpha(TEXT_MUTED, Math.round(0xDC * reveal)),
+                labelBelowHeader);
         } else {
             drawHubCenteredText(
                 font,
                 centerX,
-                centerY,
+                labelY,
                 wrapWidth,
                 idleTitle,
                 Colors.withAlpha(TEXT_SECONDARY, Math.round(0xE8 * reveal)),
@@ -374,6 +377,8 @@ public final class RadialWheelRenderer {
     public static final class HeaderLayout {
 
         private static final String SEPARATOR = " \u203A ";
+        private static final int TOP = 9;
+        private static final int HEIGHT = 19;
         private static final int PAD_X = 11;
         private static final int DOT_SIZE = 4;
         private static final int DOT_GAP = 6;
@@ -443,9 +448,9 @@ public final class RadialWheelRenderer {
 
         boolean hasRoot = !rootLabel.isEmpty();
         int badgeWidth = header.badgeWidth;
-        int pillHeight = 19;
+        int pillHeight = HeaderLayout.HEIGHT;
         double pillLeft = header.left;
-        double pillTop = 9.0 - (1.0 - reveal) * 3.0;
+        double pillTop = HeaderLayout.TOP - (1.0 - reveal) * 3.0;
         double pillRight = header.right;
         double pillBottom = pillTop + pillHeight;
         double pillRadius = pillHeight * 0.5;
@@ -660,7 +665,7 @@ public final class RadialWheelRenderer {
     }
 
     private static void drawHubHoveredSlot(FontRenderer font, int centerX, int centerY, double radius, int wrapWidth,
-        MenuNode hovered, boolean canEdit, float reveal) {
+        MenuNode hovered, boolean canEdit, boolean labelBelowHeader, float reveal) {
         int textAlpha = Math.round(255 * reveal);
         String title = hovered.title == null ? "" : hovered.title;
         boolean showIcon = hovered.icon != null && radius >= 22.0;
@@ -674,7 +679,7 @@ public final class RadialWheelRenderer {
             // # zh_CN 点击编辑
             sub = I18n.format("gtnr.radialmenu.wheel.edit_slot_hint");
             subColor = Colors.withAlpha(TEXT_EDIT, Math.round(0xE8 * reveal));
-        } else if (hovered.isCategory() && radius >= 26.0) {
+        } else if (hovered.isCategory() && (radius >= 26.0 || labelBelowHeader)) {
             // #tr gtnr.radialmenu.wheel.submenu_hint
             // # Submenu
             // # zh_CN 子菜单
@@ -684,7 +689,7 @@ public final class RadialWheelRenderer {
 
         List<String> lines = title.isEmpty() ? Collections.<String>emptyList() : wrapText(font, title, wrapWidth, 2);
         int textHeight = lines.size() * font.FONT_HEIGHT;
-        int subHeight = sub != null && radius >= 28.0 ? 7 : 0;
+        int subHeight = sub != null && (radius >= 28.0 || labelBelowHeader) ? 7 : 0;
         int iconBlock = showIcon ? iconSize + (lines.isEmpty() ? 0 : 3) : 0;
         int totalHeight = iconBlock + textHeight + (subHeight > 0 ? subHeight + 2 : 0);
 
@@ -701,7 +706,7 @@ public final class RadialWheelRenderer {
         }
 
         if (subHeight > 0) {
-            drawScaledCenteredText(font, sub, centerX, y + 2, 0.75F, subColor);
+            drawScaledCenteredText(font, sub, centerX, y + 2, 0.75F, subColor, labelBelowHeader);
         }
     }
 
@@ -732,7 +737,7 @@ public final class RadialWheelRenderer {
     }
 
     private static void drawHubTitleAndSub(FontRenderer font, int centerX, int centerY, int wrapWidth, String title,
-        int titleColor, String sub, int subColor) {
+        int titleColor, String sub, int subColor, boolean labelBelowHeader) {
         List<String> lines = wrapText(font, title, wrapWidth, 2);
         int textHeight = lines.size() * font.FONT_HEIGHT;
         int totalHeight = textHeight + 9;
@@ -741,7 +746,7 @@ public final class RadialWheelRenderer {
             font.drawStringWithShadow(line, centerX - font.getStringWidth(line) / 2, y, titleColor);
             y += font.FONT_HEIGHT;
         }
-        drawScaledCenteredText(font, sub, centerX, y + 2, 0.75F, subColor);
+        drawScaledCenteredText(font, sub, centerX, y + 2, 0.75F, subColor, labelBelowHeader);
     }
 
     private static void drawHubCenteredText(FontRenderer font, int centerX, int centerY, int wrapWidth, String text,
@@ -755,14 +760,14 @@ public final class RadialWheelRenderer {
     }
 
     private static void drawScaledCenteredText(FontRenderer font, String text, int centerX, int y, float scale,
-        int color) {
+        int color, boolean shadow) {
         if (text == null || text.isEmpty() || ((color >>> 24) & 0xFF) < MIN_TEXT_ALPHA) {
             return;
         }
         GL11.glPushMatrix();
         GL11.glTranslatef(centerX, y, 0.0F);
         GL11.glScalef(scale, scale, 1.0F);
-        font.drawString(text, -font.getStringWidth(text) / 2, 0, color);
+        font.drawString(text, -font.getStringWidth(text) / 2, 0, color, shadow);
         GL11.glPopMatrix();
     }
 
