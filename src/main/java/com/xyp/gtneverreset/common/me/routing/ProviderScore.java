@@ -47,6 +47,9 @@ public final class ProviderScore {
     boolean chamberPoolRestricted;
     /** Fits, but also holds circuits/molds this recipe doesn't use (multi-circuit setups). */
     boolean hasSpareSetup;
+    boolean exactName;
+    int rememberedOrder = Integer.MAX_VALUE;
+    int encounterOrder;
     final List<Integer> sameOutputSlots = new ArrayList<>();
 
     ProviderScore(IInterfaceViewable view) {

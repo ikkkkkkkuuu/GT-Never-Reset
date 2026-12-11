@@ -137,6 +137,34 @@ final class ActivePatternSlotChecks {
                 "native fallback must skip mirrors whose slots were already checked");
             scheduler.endPass();
         }
+        // Simulate a one-attempt budget. The second slice sees a reversed, freshly enumerated mirror.
+        scheduler.beginPass(List.of(hatch), true);
+        require(scheduler.selectNext(), "first slice selects a pattern");
+        scheduler.finishSelection(false, CheckRecipeResultRegistry.NO_RECIPE);
+        scheduler.yieldPass();
+        require(!scheduler.inPass(), "yield releases live pattern inventories");
+        scheduler.beginPass(List.of(mirror), true);
+        require(scheduler.selectNext(), "second slice selects the remaining attempt");
+        scheduler.finishSelection(false, CheckRecipeResultRegistry.NO_RECIPE);
+        scheduler.yieldPass();
+        scheduler.beginPass(List.of(mirror), true);
+        require(!scheduler.selectNext(), "failed pattern slices must give native inputs a turn");
+        require(!scheduler.alreadyChecked(mirror), "a changed snapshot must remain available to native checking");
+        scheduler.yieldPass();
+
+        scheduler.beginPass(List.of(hatch), true);
+        require(scheduler.selectNext(), "native turn permits a fresh pattern scan on the next slice");
+        scheduler.finishSelection(false, CheckRecipeResultRegistry.NO_RECIPE);
+        scheduler.yieldPass();
+        scheduler.endPass();
+        scheduler.beginPass(List.of(hatch), true);
+        int freshSelections = 0;
+        while (scheduler.selectNext()) {
+            scheduler.finishSelection(false, CheckRecipeResultRegistry.NO_RECIPE);
+            freshSelections++;
+        }
+        require(freshSelections == 2 && scheduler.alreadyChecked(hatch), "stopping discards the suspended scan");
+        scheduler.endPass();
     }
 
     private static void verifyWildcard(World world, SuperMTEHatchCraftingInputME hatch, GTNRMachineID hatchId)

@@ -1,7 +1,9 @@
 package com.xyp.gtneverreset.common.me.routing.recipe;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.FurnaceRecipes;
@@ -30,6 +32,10 @@ public final class PatternContents {
     private final List<ItemStack> virtualSetup = new ArrayList<>();
     private final List<ItemStack> itemOutputs = new ArrayList<>();
     private final List<FluidStack> fluidOutputs = new ArrayList<>();
+    private final Map<RecipeMap<?>, Boolean> possibleOutputs = new IdentityHashMap<>();
+    private final Map<RecipeMap<?>, GTRecipe> unassistedRecipes = new IdentityHashMap<>();
+    private final Map<RecipeMap<?>, Boolean> unassistedConflicts = new IdentityHashMap<>();
+    private PatternContents withSetup;
     private RecipeMap<?> explicitMap;
     private ItemStack outItem;
     private FluidStack outFluid;
@@ -99,6 +105,7 @@ public final class PatternContents {
 
     public PatternContents withVirtualSetup() {
         if (virtualSetup.isEmpty()) return this;
+        if (withSetup != null) return withSetup;
         PatternContents pc = withOutputItem(outItem);
         pc.explicitMap = explicitMap;
         pc.outFluid = outFluid;
@@ -106,6 +113,7 @@ public final class PatternContents {
         pc.itemOutputs.addAll(itemOutputs);
         pc.fluidOutputs.addAll(fluidOutputs);
         for (ItemStack tool : virtualSetup) if (!pc.hasItemInput(tool)) pc.items.add(tool);
+        withSetup = pc;
         return pc;
     }
 
@@ -146,8 +154,26 @@ public final class PatternContents {
         return (items.isEmpty() && fluids.isEmpty()) || (outItem == null && outFluid == null);
     }
 
+    /** The same pattern can be scored against many machines in one routing query. */
+    public boolean canMake(RecipeMap<?> map) {
+        return possibleOutputs.computeIfAbsent(map, m -> {
+            try {
+                var recipes = m.getAllRecipes();
+                if (recipes.isEmpty()) return true;
+                for (GTRecipe recipe : recipes) if (producedBy(recipe)) return true;
+            } catch (Throwable ignored) {}
+            return false;
+        });
+    }
+
     /** A recipe in the map made from these inputs (plus machine contents) with the same output, or null. */
     public GTRecipe recipeIn(RecipeMap<?> map, List<ItemStack> held) {
+        if (!held.isEmpty()) return findRecipe(map, held);
+        if (!unassistedRecipes.containsKey(map)) unassistedRecipes.put(map, findRecipe(map, held));
+        return unassistedRecipes.get(map);
+    }
+
+    private GTRecipe findRecipe(RecipeMap<?> map, List<ItemStack> held) {
         try {
             return map.findRecipeQuery()
                 .items(queryItems(held))
@@ -164,6 +190,11 @@ public final class PatternContents {
 
     /** These inputs plus machine contents satisfy the inputs for a full batch of a recipe with another output. */
     public boolean startsOtherRecipe(RecipeMap<?> map, List<ItemStack> held) {
+        if (!held.isEmpty()) return findOtherRecipe(map, held);
+        return unassistedConflicts.computeIfAbsent(map, m -> findOtherRecipe(m, held));
+    }
+
+    private boolean findOtherRecipe(RecipeMap<?> map, List<ItemStack> held) {
         try {
             ItemStack[] availableItems = queryItems(held);
             FluidStack[] availableFluids = queryFluids();

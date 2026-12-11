@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.common.machine.multiMachineBase.processing;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -33,6 +34,7 @@ public final class RecipeThreadOutputs {
 
     public RecipeThreadOutputs(ItemStack[] items, FluidStack[] fluids, int multiplier,
         @Nullable ItemStack unscaledItem) {
+        multiplier = Math.max(0, multiplier);
         this.items = items == null ? new ItemStack[0] : new ItemStack[items.length];
         this.fluids = fluids == null ? new FluidStack[0] : new FluidStack[fluids.length];
         itemAmounts = new BigInteger[this.items.length];
@@ -85,9 +87,10 @@ public final class RecipeThreadOutputs {
     }
 
     private static BigInteger scaledAmount(long amount, BigInteger scale, int bonusPercent) {
+        if (amount <= 0 || scale.signum() <= 0) return BigInteger.ZERO;
         BigInteger total = BigInteger.valueOf(amount)
             .multiply(scale);
-        if (bonusPercent <= 0 || total.signum() <= 0) return total;
+        if (bonusPercent <= 0) return total;
         return total.add(
             total.multiply(BigInteger.valueOf(bonusPercent))
                 .divide(BigInteger.valueOf(100)));
@@ -157,10 +160,10 @@ public final class RecipeThreadOutputs {
     public boolean flush(MTEMultiBlockBase machine, @Nullable FluidOutputRouter router) {
         BigInteger largest = largest();
         if (largest.signum() == 0) return true;
-        int high = largest.min(BigInteger.valueOf(Integer.MAX_VALUE))
-            .intValueExact();
+        boolean whole = largest.bitLength() <= 31;
+        int high = whole ? largest.intValue() : Integer.MAX_VALUE;
         // transfer stages both channels and only commits after the entire slice fits.
-        if (transfer(machine, router, largest, high, true)) return largest().signum() == 0;
+        if (transfer(machine, router, largest, high, true)) return whole;
         if (high == 1 || !transfer(machine, router, largest, 1, false)) return false;
         int low = 1;
         high--;
@@ -175,6 +178,7 @@ public final class RecipeThreadOutputs {
 
     private static int slice(BigInteger amount, BigInteger largest, int units) {
         if (amount.signum() == 0) return 0;
+        if (amount.equals(largest)) return units;
         return amount.multiply(BigInteger.valueOf(units))
             .divide(largest)
             .max(BigInteger.ONE)
@@ -183,22 +187,23 @@ public final class RecipeThreadOutputs {
 
     private boolean transfer(MTEMultiBlockBase machine, @Nullable FluidOutputRouter router, BigInteger largest,
         int units, boolean commit) {
-        ItemEjectionHelper itemHelper = new ItemEjectionHelper(machine.getOutputBusses(), machine.protectsExcessItem());
-        FluidEjectionHelper fluidHelper = new FluidEjectionHelper(
-            machine.getOutputHatches(),
-            machine.protectsExcessFluid());
+        ItemEjectionHelper itemHelper = items.length == 0 ? null
+            : new ItemEjectionHelper(machine.getOutputBusses(), machine.protectsExcessItem());
+        FluidEjectionHelper fluidHelper = fluids.length == 0 ? null
+            : new FluidEjectionHelper(machine.getOutputHatches(), machine.protectsExcessFluid());
+        boolean whole = largest.bitLength() <= 31 && units == largest.intValue();
         int[] itemSlice = new int[items.length];
         int[] fluidSlice = new int[fluids.length];
         List<FluidStack> routed = router == null ? Collections.emptyList() : new ArrayList<>();
         List<FluidStack> external = router == null ? Collections.emptyList() : new ArrayList<>();
         for (int i = 0; i < items.length; i++) {
-            itemSlice[i] = slice(itemAmounts[i], largest, units);
+            itemSlice[i] = whole ? itemAmounts[i].intValue() : slice(itemAmounts[i], largest, units);
             if (itemSlice[i] > 0
                 && itemHelper.ejectItems(Collections.singletonList(items[i]), itemSlice[i]) != itemSlice[i])
                 return false;
         }
         for (int i = 0; i < fluids.length; i++) {
-            fluidSlice[i] = slice(fluidAmounts[i], largest, units);
+            fluidSlice[i] = whole ? fluidAmounts[i].intValue() : slice(fluidAmounts[i], largest, units);
             if (fluidSlice[i] == 0) continue;
             if (router != null) {
                 FluidStack stack = fluids[i].copy();
@@ -213,13 +218,18 @@ public final class RecipeThreadOutputs {
             if (!external.isEmpty() && fluidHelper.ejectFluids(external, 1) != 1) return false;
         }
         if (commit) {
-            itemHelper.commit();
-            fluidHelper.commit();
+            if (itemHelper != null) itemHelper.commit();
+            if (fluidHelper != null) fluidHelper.commit();
             if (router != null && !routed.isEmpty()) router.store(routed);
-            for (int i = 0; i < items.length; i++)
-                itemAmounts[i] = itemAmounts[i].subtract(BigInteger.valueOf(itemSlice[i]));
-            for (int i = 0; i < fluids.length; i++)
-                fluidAmounts[i] = fluidAmounts[i].subtract(BigInteger.valueOf(fluidSlice[i]));
+            if (whole) {
+                Arrays.fill(itemAmounts, BigInteger.ZERO);
+                Arrays.fill(fluidAmounts, BigInteger.ZERO);
+            } else {
+                for (int i = 0; i < items.length; i++)
+                    itemAmounts[i] = itemAmounts[i].subtract(BigInteger.valueOf(itemSlice[i]));
+                for (int i = 0; i < fluids.length; i++)
+                    fluidAmounts[i] = fluidAmounts[i].subtract(BigInteger.valueOf(fluidSlice[i]));
+            }
             machine.markDirty();
         }
         return true;

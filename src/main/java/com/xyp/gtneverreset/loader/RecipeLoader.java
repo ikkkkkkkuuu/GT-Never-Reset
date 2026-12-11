@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.loader;
 
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeCandidateCache;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadFillBudget;
 import com.xyp.gtneverreset.common.machine.multiblock.bee.BeeBreedingTiers;
 import com.xyp.gtneverreset.common.recipe.CraftingTableRecipes;
 import com.xyp.gtneverreset.common.recipe.FurnaceRecipes;
@@ -25,6 +26,7 @@ import com.xyp.gtneverreset.common.recipe.gtneverreset.WoodChemicalPlantRecipes;
 import com.xyp.gtneverreset.compat.etfuturum.EtFuturumCompat;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import gregtech.api.GregTechAPI;
@@ -54,10 +56,17 @@ public final class RecipeLoader implements IContentLoader {
     @Override
     public void serverStarting(FMLServerStartingEvent event) {
         RecipeCandidateCache.start();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(RecipeThreadFillBudget.INSTANCE);
     }
 
     @Override
     public void serverStopping() {
+        FMLCommonHandler.instance()
+            .bus()
+            .unregister(RecipeThreadFillBudget.INSTANCE);
+        RecipeThreadFillBudget.INSTANCE.clear();
         RecipeCandidateCache.stop();
     }
 

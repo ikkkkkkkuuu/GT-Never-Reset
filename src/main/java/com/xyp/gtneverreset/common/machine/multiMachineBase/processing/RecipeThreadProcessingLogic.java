@@ -35,6 +35,9 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
         return true;
     }
 
+    /** Called around a contiguous series of starts on this controller's server tick. */
+    public void setRecipeFillPassActive(boolean active) {}
+
     public void prepareRecipe(long power) {
         preparing = true;
         availablePower = Math.max(0, power);

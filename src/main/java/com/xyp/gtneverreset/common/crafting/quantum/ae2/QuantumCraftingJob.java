@@ -280,22 +280,25 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     @Override
     public boolean simulateFor(int milli) {
         if (isCancelledMatrixJob()) return false;
-        if (this.completion.getCount() > 0) {
-            // The calculation only gets time once its thread is waiting for it
-            if (!this.started) {
-                return true;
-            }
-            if (this.calculation.simulateFor((int) Math.min(Integer.MAX_VALUE, milli * 1000L))) {
-                return true;
-            }
-            awaitCompletion();
+        if (this.completion.getCount() != 0) {
+            // Byte accounting can still be running after the solver releases the stepping thread.
+            if (needsCalculationSlice(milli) || this.completion.getCount() != 0) return true;
+            // Give a native fallback its own tick budget after the last matrix slice.
             if (this.nativeJobFactory != null && this.plan == null && !this.cancelled) return true;
         }
-
         return publishResult(milli);
     }
 
-    private synchronized boolean publishResult(int milli) {
+    private boolean needsCalculationSlice(int milli) {
+        return this.completion.getCount() != 0
+            && (!this.started || this.calculation.simulateFor((int) Math.min(Integer.MAX_VALUE, milli * 1000L)));
+    }
+
+    private boolean publishResult(int milli) {
+        return publishResult(milli, 0L);
+    }
+
+    private synchronized boolean publishResult(int milli, long deadline) {
         if (this.completedJob != null) return false;
         ICraftingJob<StackType> completed = this;
         if (this.nativeJobFactory != null) {
@@ -303,8 +306,14 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
             if (this.plan == null) {
                 // TickHandler is already iterating its jobs. Drive the original job in this slot
                 // instead of scheduling another entry from within the active iteration.
+                if (deadline != 0L && deadline - System.nanoTime() <= 0) return true;
                 if (this.nativeJob == null) this.nativeJob = this.nativeJobFactory.get();
                 if (this.cancelled) return false;
+                // A timed get shares one budget between the solver, byte accounting and native fallback.
+                if (deadline != 0L) {
+                    milli = remainingSlice(deadline);
+                    if (milli == 0) return true;
+                }
                 if (this.nativeJob.simulateFor(milli)) return !this.cancelled;
                 if (this.cancelled) return false;
                 completed = this.nativeJob;
@@ -313,16 +322,6 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
         this.completedJob = completed;
         if (this.callback != null) this.callback.calculationComplete(completed);
         return false;
-    }
-
-    private void awaitCompletion() {
-        // The calculation reports itself done just before its thread publishes the plan
-        try {
-            this.completion.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread()
-                .interrupt();
-        }
     }
 
     @Override
@@ -501,9 +500,10 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     @Override
     public ICraftingJob<StackType> get() throws InterruptedException, ExecutionException {
         while (!isDone() && !this.cancelled) {
-            if (!simulateFor(Integer.MAX_VALUE / 1000)) {
-                break;
-            }
+            if (needsCalculationSlice(Integer.MAX_VALUE / 1000)) continue;
+            if (isCancelledMatrixJob()) break;
+            this.completion.await();
+            if (!publishResult(Integer.MAX_VALUE / 1000)) break;
         }
         if (!isCancelledMatrixJob()) this.completion.await();
         return getCompletedResult();
@@ -514,19 +514,26 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
         throws InterruptedException, ExecutionException, TimeoutException {
         final long deadline = System.nanoTime() + unit.toNanos(timeout);
         while (!isDone() && !this.cancelled) {
-            final long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
-            if (remaining <= 0) {
+            int slice = remainingSlice(deadline);
+            if (slice == 0) throw new TimeoutException();
+            if (needsCalculationSlice(slice)) continue;
+            if (isCancelledMatrixJob()) break;
+            if (!this.completion.await(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
                 throw new TimeoutException();
             }
-            if (!simulateFor((int) Math.min(remaining, Integer.MAX_VALUE / 1000))) {
-                break;
-            }
+            if (!publishResult(slice, deadline)) break;
         }
         if (!isCancelledMatrixJob()
             && !this.completion.await(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
             throw new TimeoutException();
         }
         return getCompletedResult();
+    }
+
+    private static int remainingSlice(long deadline) {
+        long nanos = deadline - System.nanoTime();
+        if (nanos <= 0) return 0;
+        return (int) Math.min(Integer.MAX_VALUE / 1000, Math.max(1L, TimeUnit.NANOSECONDS.toMillis(nanos)));
     }
 
     private boolean isCancelledMatrixJob() {

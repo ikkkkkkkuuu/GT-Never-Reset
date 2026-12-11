@@ -23,6 +23,15 @@ public final class GregTechConfig {
     @Config.Ignore
     public static final int MAX_MODERN_FLUID_TANK_MULTIPLIER = 200;
 
+    // #tr gtneverreset.gui.config.general.gregtech.recipeThreadFillBudgetMicros
+    // # Shared multiblock recipe launch budget per server tick (microseconds)
+    // # zh_CN 多方块共用的每服务端刻配方启动预算（微秒）
+    @Sync
+    @Comment("所有维度的 GTNR 配方线程机器每服务端刻共用的启动时间，单位为微秒（1000 微秒 = 1 毫秒）。预算用尽后轮流续跑，已开始的单次配方检查和扣料会完整执行。")
+    @DefaultInt(1000)
+    @RangeInt(min = 1, max = 50000)
+    public static int recipeThreadFillBudgetMicros = 1000;
+
     @Sync
     @RequiresMcRestart
     @Comment("开启后，砖高炉控制器各面支持自动输入原料和输出产物；关闭恢复原版手动上下料")

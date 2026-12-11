@@ -52,12 +52,6 @@ public class SuperRequestableMEInputHatch extends SuperAdvancedMEInputHatch {
     }
 
     @Override
-    protected boolean shouldRefreshStorage(IGregTechTileEntity tile, long timer) {
-        int phase = 73 * tile.getXCoord() + 151 * tile.getZCoord() + 199 * tile.getYCoord();
-        return Math.floorMod(timer + phase, getAutoPullRefreshTime()) == 0;
-    }
-
-    @Override
     public void onDisableWorking() {
         disconnectRequests();
         super.onDisableWorking();

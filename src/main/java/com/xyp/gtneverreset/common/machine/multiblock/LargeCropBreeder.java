@@ -99,9 +99,8 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
     private IStructureDefinition<LargeCropBreeder> structureDefinition;
     private int casingCount;
     private int revision;
-    private boolean planDirty = true;
     private boolean targetValid = true;
-    private CropBreedingPlanner.Plan plan;
+    private CropBreedingPlanner.Routes routes;
 
     public LargeCropBreeder(int id, String name, String regionalName) {
         super(id, name, regionalName);
@@ -416,6 +415,7 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
 
     @Override
     protected void outputAfterRecipe() {
+        boolean addedSpecies = false;
         if (activeWashStat != 0) {
             ArchivedSeedStats previous = archive.get(activeCrop);
             if (previous != null) archive.put(
@@ -427,13 +427,15 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
                     true));
         } else if (activeSeed != null) {
             ICropCard crop = CropRegistry.instance.get(activeSeed, false);
-            if (crop != null) archive.putIfAbsent(crop.getId(), ArchivedSeedStats.fromTag(activeSeed.getTagCompound()));
+            if (crop != null)
+                addedSpecies = archive.putIfAbsent(crop.getId(), ArchivedSeedStats.fromTag(activeSeed.getTagCompound()))
+                    == null;
         }
         super.outputAfterRecipe();
         activeWashStat = 0;
         activeSeed = null;
         activeCrop = "";
-        markChanged(true);
+        markChanged(addedSpecies);
     }
 
     private void collectSamples() {
@@ -522,7 +524,7 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
         targetValid = id.isEmpty() || CropRegistry.instance.get(id) != null;
         if (!targetValid || targetCrop.equals(id)) return;
         targetCrop = id;
-        markChanged(true);
+        markChanged(false);
     }
 
     public String getTargetCrop() {
@@ -552,11 +554,9 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
     }
 
     public CropBreedingPlanner.Plan getPlan() {
-        if (planDirty || plan == null) {
-            plan = CropBreedingPlanner.plan(targetCrop, archive.keySet());
-            planDirty = false;
-        }
-        return plan;
+        if (routes == null || !routes.isCurrent()) routes = CropBreedingPlanner.registered()
+            .routes(archive.keySet());
+        return routes.forTarget(targetCrop);
     }
 
     public int getSuccessChance() {
@@ -617,7 +617,7 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
             : CropBreedingChance.percent(CropRegistry.instance.get(activeCrop));
         activeSeed = tag.hasKey("cropActiveSeed") ? ItemStack.loadItemStackFromNBT(tag.getCompoundTag("cropActiveSeed"))
             : null;
-        planDirty = true;
+        routes = null;
         revision++;
     }
 
@@ -705,8 +705,8 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
         return true;
     }
 
-    private void markChanged(boolean replan) {
-        planDirty |= replan;
+    private void markChanged(boolean addedSpecies) {
+        if (addedSpecies) routes = null;
         revision++;
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (tile != null) tile.markDirty();

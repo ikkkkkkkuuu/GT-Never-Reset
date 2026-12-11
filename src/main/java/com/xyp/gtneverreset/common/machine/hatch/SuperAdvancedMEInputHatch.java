@@ -222,31 +222,42 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     }
 
     protected boolean shouldRefreshStorage(IGregTechTileEntity tile, long timer) {
-        return timer % refreshTime == 0;
+        long phase = 73L * tile.getXCoord() + 151L * tile.getZCoord() + 199L * tile.getYCoord();
+        return Math.floorMod(timer + phase, refreshTime) == 0;
     }
 
     private void refreshFluidList() {
         if (!isAllowedToWork()) return;
         try {
-            Slot[] refreshed = new Slot[slots.length];
-            FluidPolicy[] refreshedPolicies = new FluidPolicy[slots.length];
-            long[] refreshedAmounts = new long[slots.length];
-            Map<GTUtility.FluidId, Integer> previousSlots = new HashMap<>();
-            for (int old = configuredSlots.nextSetBit(0); old >= 0; old = configuredSlots.nextSetBit(old + 1)) {
-                previousSlots.putIfAbsent(GTUtility.FluidId.create(slots[old].config), old);
-            }
+            Slot[] refreshed = slots;
+            FluidPolicy[] refreshedPolicies = policies;
+            Map<GTUtility.FluidId, Integer> previousSlots = null;
             int index = 0;
             boolean newFluids = false;
             for (IAEFluidStack stack : getProxy().getStorage()
                 .getFluidInventory()
                 .getStorageList()) {
                 if (stack.getStackSize() < minAutoPullAmount) continue;
-                FluidStack config = GTUtility.copyAmount(1, stack.getFluidStack());
+                FluidStack config = stack.getFluidStack();
+                config.amount = 1;
                 if (!matchesFluidFilter(config)) continue;
-                Integer old = previousSlots.get(GTUtility.FluidId.create(config));
-                Slot slot = old == null ? null : slots[old];
-                FluidPolicy policy = old == null ? null : policies[old];
-                if (slot == null) slot = new Slot(config);
+                Slot slot = slots[index];
+                FluidPolicy policy = policies[index];
+                if (slot == null || !GTUtility.areFluidsEqual(config, slot.config)) {
+                    // Preserve the old ordering only when a mark moves, so its policy follows the resource.
+                    if (previousSlots == null) {
+                        refreshed = slots.clone();
+                        refreshedPolicies = policies.clone();
+                        previousSlots = new HashMap<>();
+                        for (int old = configuredSlots.nextSetBit(0); old
+                            >= 0; old = configuredSlots.nextSetBit(old + 1)) {
+                            previousSlots.putIfAbsent(GTUtility.FluidId.create(slots[old].config), old);
+                        }
+                    }
+                    Integer old = previousSlots.get(GTUtility.FluidId.create(config));
+                    slot = old == null ? new Slot(config) : slots[old];
+                    policy = old == null ? null : policies[old];
+                }
                 if (policy == null) policy = new FluidPolicy();
                 long offered = policy.offeredLong(stack.getStackSize());
                 int amount = (int) Math.min(Integer.MAX_VALUE, offered);
@@ -255,16 +266,17 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
                 slot.extractedAmount = amount;
                 refreshed[index] = slot;
                 refreshedPolicies[index] = policy;
-                refreshedAmounts[index] = offered;
+                recipeAvailableAmounts[index] = offered;
                 if (++index == slots.length) break;
             }
-            boolean changed = configuredSlots.cardinality() != index;
-            for (int i = 0; !changed && i < index; i++) {
-                changed = slots[i] != refreshed[i];
+            boolean changed = refreshed != slots || configuredSlots.cardinality() != index;
+            if (refreshed != slots) {
+                System.arraycopy(refreshed, 0, slots, 0, index);
+                System.arraycopy(refreshedPolicies, 0, policies, 0, index);
             }
-            System.arraycopy(refreshed, 0, slots, 0, slots.length);
-            System.arraycopy(refreshedPolicies, 0, policies, 0, policies.length);
-            System.arraycopy(refreshedAmounts, 0, recipeAvailableAmounts, 0, recipeAvailableAmounts.length);
+            Arrays.fill(slots, index, slots.length, null);
+            Arrays.fill(policies, index, policies.length, null);
+            Arrays.fill(recipeAvailableAmounts, index, recipeAvailableAmounts.length, 0);
             if (changed) {
                 configuredSlots.clear();
                 configuredSlots.set(0, index);

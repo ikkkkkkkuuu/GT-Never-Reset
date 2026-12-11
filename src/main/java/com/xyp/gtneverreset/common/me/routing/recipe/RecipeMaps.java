@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
@@ -21,8 +20,6 @@ import gregtech.api.util.GTRecipe;
 /** GT recipe maps: by NEI category, and what their recipes make and keep. */
 public final class RecipeMaps {
 
-    /** Per request: does this recipe map have any recipe with the pattern's output (one scan per map). */
-    private static final Map<PatternContents, Map<RecipeMap<?>, Boolean>> CAN_MAKE = new WeakHashMap<>();
     /** Per recipe map: items that some recipe uses without consuming them (stack size 0). */
     private static final Map<RecipeMap<?>, Set<String>> NON_CONSUMABLES = new HashMap<>();
 
@@ -57,21 +54,6 @@ public final class RecipeMaps {
         return "";
     }
 
-    public static boolean canMake(RecipeMap<?> map, PatternContents contents) {
-        return CAN_MAKE.computeIfAbsent(contents, ignored -> new HashMap<>())
-            .computeIfAbsent(map, m -> {
-                try {
-                    Collection<GTRecipe> all = m.getAllRecipes();
-                    // Furnace, microwave and other non-GT maps keep no recipe list: they build a recipe on request
-                    // (vanilla smelting), so only the lookup itself can tell. Without this the Multi Smelter never
-                    // fits.
-                    if (all.isEmpty()) return true;
-                    for (GTRecipe r : all) if (contents.producedBy(r)) return true;
-                } catch (Throwable ignored) {}
-                return false;
-            });
-    }
-
     /** Some recipe of these maps uses the item without consuming it (circuit, mold, lens). */
     public static boolean isNonConsumable(ItemStack stack, Collection<RecipeMap<?>> maps) {
         String exact = RoutingItems.idAndDamage(stack);
@@ -94,8 +76,4 @@ public final class RecipeMaps {
         return kinds;
     }
 
-    /** End of a request: the output checks belong to its pattern. */
-    public static void endLookup() {
-        CAN_MAKE.clear();
-    }
 }

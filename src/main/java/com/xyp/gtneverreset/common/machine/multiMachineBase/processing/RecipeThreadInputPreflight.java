@@ -50,8 +50,7 @@ public final class RecipeThreadInputPreflight {
         Requests<IAEItemStack> items = new Requests<>();
         Requests<IAEFluidStack> fluids = new Requests<>();
         Map<IEnergyGrid, Long> energy = new IdentityHashMap<>();
-        Set<ItemStack> seenItems = Collections.newSetFromMap(new IdentityHashMap<>());
-        Set<FluidStack> seenFluids = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Object> seenStacks = Collections.newSetFromMap(new IdentityHashMap<>());
         try {
             for (var input : validMTEList(machine.mInputBusses)) if (input instanceof MTEHatchInputBusME stocking) {
                 Class<?> busType = stocking.getClass();
@@ -60,18 +59,16 @@ public final class RecipeThreadInputPreflight {
                     || busType == SuperRequestableMEInputAssembly.class;
                 // Some subclasses replace the recipe snapshot on read. Let their own processing hook debit it.
                 if (busType != MTEHatchInputBusME.class && !expandedBus) continue;
-                int slots = expandedBus ? ((SuperAdvancedMEInputBus) stocking).getStorageSlotCount()
-                    : MTEHatchInputBusME.SLOT_COUNT;
                 AENetworkProxy proxy = stocking.getProxy();
                 if (!proxy.isReady()) proxy.onReady();
                 IMEMonitor<IAEItemStack> inventory = proxy.getStorage()
                     .getItemInventory();
                 IEnergyGrid grid = proxy.getEnergy();
-                for (int slot = 0; slot < slots; slot++) {
+                for (int slot = nextItemSlot(stocking, 0); slot >= 0; slot = nextItemSlot(stocking, slot + 1)) {
                     ItemStack stack = stocking.getStackInSlot(slot);
-                    if (stack == null || !seenItems.add(stack)) continue;
+                    if (stack == null) continue;
                     int amount = logic.getPlannedConsumption(stack);
-                    if (amount <= 0) continue;
+                    if (amount <= 0 || !seenStacks.add(stack)) continue;
                     if (!(stocking.getBaseMetaTileEntity() instanceof IActionHost host))
                         return CheckRecipeResultRegistry.INTERNAL_ERROR;
                     IAEItemStack request = AEItemStack.create(stack)
@@ -88,7 +85,7 @@ public final class RecipeThreadInputPreflight {
                     .getFluidInventory();
                 IEnergyGrid grid = proxy.getEnergy();
                 for (FluidStack stack : stocking.getStoredFluids()) {
-                    if (stack == null || !seenFluids.add(stack)) continue;
+                    if (stack == null || !seenStacks.add(stack)) continue;
                     long amount = logic.getPlannedConsumption(stack);
                     if (amount <= 0) continue;
                     if (!(stocking.getBaseMetaTileEntity() instanceof IActionHost host))
@@ -121,6 +118,11 @@ public final class RecipeThreadInputPreflight {
         }
     }
 
+    private static int nextItemSlot(MTEHatchInputBusME bus, int fromIndex) {
+        if (bus instanceof SuperAdvancedMEInputBus expanded) return expanded.nextConfiguredStorageSlot(fromIndex);
+        return fromIndex < MTEHatchInputBusME.SLOT_COUNT ? fromIndex : -1;
+    }
+
     static boolean hasSufficientEnergy(double available, long required) {
         // AE multiplies and divides by the configured ratio even for an infinite energy grid.
         // Allow only rounding error from that conversion, not a missing item unit of energy.
@@ -150,7 +152,9 @@ public final class RecipeThreadInputPreflight {
 
     private static final class Requests<T extends IAEStack<T>> {
 
-        private final Map<IMEMonitor<T>, Map<T, Request<T>>> inventories = new IdentityHashMap<>();
+        private IMEMonitor<T> firstInventory;
+        private Request<T> first;
+        private Map<IMEMonitor<T>, Map<T, Request<T>>> others;
 
         private CheckRecipeResult add(IMEMonitor<T> inventory, IEnergyGrid grid, T stack, BaseActionSource source,
             Map<IEnergyGrid, Long> energy, boolean fluid) {
@@ -161,20 +165,29 @@ public final class RecipeThreadInputPreflight {
             // Match Platform.poweredExtraction's conversion from AE power to extractable units.
             if ((long) (power * stack.getAmountPerUnit() + 0.9) < stack.getStackSize()) return energyUnavailable();
             energy.put(grid, Math.addExact(energy.getOrDefault(grid, 0L), units));
-            Map<T, Request<T>> requests = inventories.computeIfAbsent(inventory, ignored -> new HashMap<>());
-            Request<T> request = requests.get(stack);
-            if (request == null) requests.put(stack, new Request<>(stack.copy(), source));
-            else request.stack.setStackSize(Math.addExact(request.stack.getStackSize(), stack.getStackSize()));
+            // Most starts debit just one item type. Allocate grouping maps only for further inventory/key pairs.
+            if (first == null) {
+                firstInventory = inventory;
+                first = new Request<>(stack.copy(), source);
+            } else if (inventory == firstInventory && first.stack.equals(stack)) {
+                first.add(stack.getStackSize());
+            } else {
+                if (others == null) others = new IdentityHashMap<>();
+                Map<T, Request<T>> requests = others.computeIfAbsent(inventory, ignored -> new HashMap<>());
+                Request<T> request = requests.get(stack);
+                if (request == null) requests.put(stack, new Request<>(stack.copy(), source));
+                else request.add(stack.getStackSize());
+            }
             return CheckRecipeResultRegistry.SUCCESSFUL;
         }
 
         private boolean available() {
-            for (Map.Entry<IMEMonitor<T>, Map<T, Request<T>>> inventory : inventories.entrySet()) {
+            if (first != null && !first.available(firstInventory)) return false;
+            if (others == null) return true;
+            for (Map.Entry<IMEMonitor<T>, Map<T, Request<T>>> inventory : others.entrySet()) {
                 for (Request<T> request : inventory.getValue()
                     .values()) {
-                    T simulated = inventory.getKey()
-                        .extractItems(request.stack.copy(), Actionable.SIMULATE, request.source);
-                    if (simulated == null || simulated.getStackSize() != request.stack.getStackSize()) return false;
+                    if (!request.available(inventory.getKey())) return false;
                 }
             }
             return true;
@@ -189,6 +202,15 @@ public final class RecipeThreadInputPreflight {
         private Request(T stack, BaseActionSource source) {
             this.stack = stack;
             this.source = source;
+        }
+
+        private void add(long amount) {
+            stack.setStackSize(Math.addExact(stack.getStackSize(), amount));
+        }
+
+        private boolean available(IMEMonitor<T> inventory) {
+            T simulated = inventory.extractItems(stack.copy(), Actionable.SIMULATE, source);
+            return simulated != null && simulated.getStackSize() == stack.getStackSize();
         }
     }
 }

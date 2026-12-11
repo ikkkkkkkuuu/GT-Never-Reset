@@ -159,6 +159,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     private int recipePoolRequestId;
     private int recipePoolSnapshotId;
     private RecipePoolMatches recipePoolMatches;
+    private int incomingRecipePoolSnapshotId;
     private final List<Machine> incomingRecipePoolMatches = new ArrayList<>();
     private RecipePoolSearch recipePoolSearch;
 
@@ -495,6 +496,10 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
 
     private void receiveRecipePoolMatches(Batch batch) {
         if (batch.requestId() != recipePoolRequestId) return;
+        if (incomingRecipePoolSnapshotId != batch.snapshotId()) {
+            incomingRecipePoolMatches.clear();
+            incomingRecipePoolSnapshotId = batch.snapshotId();
+        }
         RecipePoolMatches result = batch.result();
         incomingRecipePoolMatches.addAll(result.machines());
         if (batch.last()) {
@@ -932,80 +937,128 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     private void queueRecipePoolMatches(Query query, Status outcome) {
         if (!(getPlayerInv().player instanceof EntityPlayerMP player)) return;
         recipePoolSearch = null;
-        RecipeRoutingTasks
-            .submit(player, () -> { if (player.openContainer == this) sendRecipePoolMatches(query, outcome); });
+        var lookup = new PendingRecipePoolSearch(player, query, outcome, ++recipePoolSnapshotId);
+        RecipeRoutingTasks.submit(player, lookup::advance);
     }
 
-    private void sendRecipePoolMatches(Query query, Status outcome) {
-        int requestId = query.requestId();
-        int snapshotId = ++recipePoolSnapshotId;
-        ItemStack pattern = encodedPatternSlot.getStack();
-        IGrid grid = recipePoolGrid();
-        if (outcome.isUploaded() || grid == null
-            || pattern == null
-            || !(pattern.getItem() instanceof ItemEncodedPattern)) {
-            Status status = outcome.isUploaded() ? outcome
-                : pattern == null ? Status.NO_PATTERN : Status.TARGET_UNAVAILABLE;
-            sendRecipePoolResult(requestId, snapshotId, new RecipePoolMatches("", List.of(), false, status));
-            return;
-        }
-        EntityPlayerMP player = (EntityPlayerMP) getPlayerInv().player;
-        String localizedCategory = query.localizedCategory()
-            .length() <= 256 && query.poolId()
-                .equals(PatternRecipeMap.name(pattern)) ? query.localizedCategory() : "";
-        RecipeRoutingTasks.record(player, grid, pattern, localizedCategory);
-        RecipeRoutingSearch.Result result = RecipeRoutingSearch
-            .find(player, grid, pattern, localizedCategory, getDualTerminal());
-        var conflicts = result.conflicts()
-            .stream()
-            .limit(RecipePoolMatches.MAX_CONFLICTS)
-            .toList();
-        recipePoolSearch = new RecipePoolSearch(query, snapshotId, pattern, pattern.copy(), grid, result, conflicts);
-        var rows = result.rows()
-            .stream()
-            .map(
-                row -> new Machine(
-                    row.name(),
-                    row.providerName(),
-                    row.icon(),
-                    row.voltage(),
-                    row.dimension(),
-                    row.x(),
-                    row.y(),
-                    row.z(),
-                    row.available(),
-                    row.full(),
-                    row.freeSlots(),
-                    row.flags(),
-                    row.reason(),
-                    row.setup()))
-            .toList();
-        var conflictRows = conflicts.stream()
-            .map(conflict -> new RecipePoolMatches.Conflict(conflict.name(), conflict.icon(), conflict.samePattern()))
-            .toList();
-        Status status = outcome == Status.READY && rows.isEmpty() && result.unformed() ? Status.UNFORMED : outcome;
-        sendRecipePoolResult(
-            requestId,
-            snapshotId,
-            new RecipePoolMatches(result.pool(), rows, conflictRows, result.truncated(), status));
-    }
+    private final class PendingRecipePoolSearch {
 
-    private void sendRecipePoolResult(int requestId, int snapshotId, RecipePoolMatches result) {
-        List<Machine> machines = result.machines();
-        if (machines.isEmpty()) {
-            recipePoolMatchesAction.send(new Batch(requestId, snapshotId, result, true));
-            return;
+        private final EntityPlayerMP player;
+        private final Query query;
+        private final Status outcome;
+        private final int snapshotId;
+        private IGrid grid;
+        private ItemStack pattern;
+        private ItemStack snapshot;
+        private RecipeRoutingSearch.Search search;
+        private RecipeRoutingSearch.Result result;
+        private int offset;
+
+        private PendingRecipePoolSearch(EntityPlayerMP player, Query query, Status outcome, int snapshotId) {
+            this.player = player;
+            this.query = query;
+            this.outcome = outcome;
+            this.snapshotId = snapshotId;
         }
-        for (int offset = 0; offset < machines.size(); offset += Batch.SIZE) {
-            int end = Math.min(offset + Batch.SIZE, machines.size());
-            boolean last = end == machines.size();
-            var batch = new RecipePoolMatches(
-                result.poolId(),
-                machines.subList(offset, end),
-                last ? result.conflicts() : List.of(),
-                result.truncated(),
-                result.status());
-            recipePoolMatchesAction.send(new Batch(requestId, snapshotId, batch, last));
+
+        private boolean advance(long deadline) {
+            if (player.openContainer != QuickEncodingTerminalContainer.this || snapshotId != recipePoolSnapshotId)
+                return true;
+            ItemStack current = encodedPatternSlot.getStack();
+            IGrid currentGrid = recipePoolGrid();
+            if (outcome.isUploaded() || currentGrid == null
+                || current == null
+                || !(current.getItem() instanceof ItemEncodedPattern)
+                || search != null && (grid != currentGrid || pattern != current
+                    || !ItemStack.areItemStacksEqual(current, snapshot))) {
+                Status status = outcome.isUploaded() ? outcome
+                    : current == null ? Status.NO_PATTERN : Status.TARGET_UNAVAILABLE;
+                sendEmpty(status);
+                return true;
+            }
+            if (search == null) {
+                pattern = current;
+                snapshot = pattern.copy();
+                grid = currentGrid;
+                String category = query.localizedCategory()
+                    .length() <= 256 && query.poolId()
+                        .equals(PatternRecipeMap.name(pattern)) ? query.localizedCategory() : "";
+                RecipeRoutingTasks.record(player, grid, pattern, category);
+                search = new RecipeRoutingSearch.Search(player, grid, snapshot, category, getDualTerminal());
+            }
+            if (result == null) {
+                result = search.advance(deadline);
+                if (result == null || System.nanoTime() >= deadline) return false;
+            }
+            var permitted = GridAccess.permittedNetworks(GridAccess.linkedGrids(grid), player);
+            do {
+                int end = Math.min(
+                    offset + Batch.SIZE,
+                    result.rows()
+                        .size());
+                List<Machine> rows = new ArrayList<>(end - offset);
+                for (; offset < end; offset++) {
+                    var row = result.rows()
+                        .get(offset);
+                    if (!GridAccess.activeOn(row.provider(), permitted)) {
+                        sendEmpty(Status.TARGET_UNAVAILABLE);
+                        return true;
+                    }
+                    rows.add(
+                        new Machine(
+                            row.name(),
+                            row.providerName(),
+                            row.icon(),
+                            row.voltage(),
+                            row.dimension(),
+                            row.x(),
+                            row.y(),
+                            row.z(),
+                            row.available(),
+                            row.full(),
+                            row.freeSlots(),
+                            row.flags(),
+                            row.reason(),
+                            row.setup()));
+                }
+                boolean last = offset == result.rows()
+                    .size();
+                List<RecipePoolMatches.Conflict> conflictRows = List.of();
+                if (last) {
+                    var conflicts = result.conflicts()
+                        .stream()
+                        .limit(RecipePoolMatches.MAX_CONFLICTS)
+                        .filter(conflict -> GridAccess.activeOn(conflict.provider(), permitted))
+                        .toList();
+                    conflictRows = conflicts.stream()
+                        .map(
+                            conflict -> new RecipePoolMatches.Conflict(
+                                conflict.name(),
+                                conflict.icon(),
+                                conflict.samePattern()))
+                        .toList();
+                    recipePoolSearch = new RecipePoolSearch(
+                        query,
+                        snapshotId,
+                        pattern,
+                        snapshot,
+                        grid,
+                        result,
+                        conflicts);
+                }
+                Status status = outcome == Status.READY && result.rows()
+                    .isEmpty() && result.unformed() ? Status.UNFORMED : outcome;
+                var batch = new RecipePoolMatches(result.pool(), rows, conflictRows, result.truncated(), status);
+                recipePoolMatchesAction.send(new Batch(query.requestId(), snapshotId, batch, last));
+                if (last) return true;
+            } while (System.nanoTime() < deadline);
+            return false;
+        }
+
+        private void sendEmpty(Status status) {
+            var empty = new RecipePoolMatches("", List.of(), false, status);
+            // Discard any batches already received for a result that was invalidated during transmission.
+            recipePoolMatchesAction.send(new Batch(query.requestId(), ++recipePoolSnapshotId, empty, true));
         }
     }
 

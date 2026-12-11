@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.client.projector;
 
+import java.util.BitSet;
+
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
@@ -41,6 +43,7 @@ public class ProjectorCheck {
     public int correct, missing, wrong, unloaded, kept;
     public boolean scanned;
     public int revision;
+    private final BitSet obstacles = new BitSet();
     private World world;
     private final Long2IntOpenHashMap byPosition = new Long2IntOpenHashMap();
     private final Long2ObjectOpenHashMap<IntArrayList> byChunk = new Long2ObjectOpenHashMap<>();
@@ -63,6 +66,7 @@ public class ProjectorCheck {
         byPosition.clear();
         byChunk.clear();
         dirty.clear();
+        obstacles.clear();
         machineCells.clear();
         correct = missing = wrong = unloaded = kept = 0;
         scanned = false;
@@ -112,6 +116,10 @@ public class ProjectorCheck {
 
     public boolean isObstacle(int cell) {
         return status[cell] == WRONG || status[cell] == KEPT;
+    }
+
+    int nextObstacle(int fromCell) {
+        return obstacles.nextSetBit(fromCell);
     }
 
     public int cellAt(int x, int y, int z) {
@@ -217,6 +225,7 @@ public class ProjectorCheck {
         count(previous, -1);
         count(next, 1);
         status[cell] = next;
+        obstacles.set(cell, isObstacle(cell));
         revision++;
     }
 
