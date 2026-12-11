@@ -3,16 +3,17 @@ package com.xyp.gtneverreset.client.radialmenu.render;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 
 import com.xyp.gtneverreset.client.gui.radialmenu.RadialMenuGui.RadialWheelAnimator;
 import com.xyp.gtneverreset.client.gui.radialmenu.RadialMenuGui.RadialWheelRing;
@@ -20,6 +21,7 @@ import com.xyp.gtneverreset.client.radialmenu.MenuNode;
 import com.xyp.gtneverreset.client.radialmenu.profile.ProfileManager;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.utils.enums.SlotPlate;
+import com.xyp.gtnrlib.client.fx.screen.FxShapes;
 import com.xyp.gtnrlib.gui.wheel.RadialGeometry;
 import com.xyp.gtnrlib.gui.wheel.RevealAnimation;
 import com.xyp.gtnrlib.gui.wheel.StyleResolver;
@@ -32,159 +34,935 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 public final class RadialWheelRenderer {
 
-    private static final int MIN_LABEL_WIDTH = 48;
+    private static final int MIN_TEXT_ALPHA = 12;
 
-    private static final double FEATHER = 1.0;
+    private static final double REF_OUTER_RADIUS = 146.0;
+
+    private static final double REF_CORNER_RADIUS = 9.0;
+
+    private static final double HUB_GAP = 4.0;
+
+    private static final float GLOW_STRENGTH = 0.45F;
+
+    private static final float GLINT_INTENSITY = 0.50F;
+
+    private static final int EDIT_ACCENT_RGB = 0xF5B544;
+
+    private static final int SCRIPT_ACCENT_RGB = 0x56C2F0;
+
+    private static final int TEXT_PRIMARY = 0xFFF4F7FC;
+
+    private static final int TEXT_SECONDARY = 0xFFA2ACB9;
+
+    private static final int TEXT_MUTED = 0xFF727C8E;
+
+    private static final int TEXT_EDIT = 0xFFF9CD70;
+
+    private static final int TEXT_SCRIPT = 0xFF81DCFA;
+
+    private static final int CORNER_SEGMENTS = 6;
 
     private static final ResourceLocation INVENTORY = new ResourceLocation("textures/gui/container/inventory.png");
 
     private static final ResourceLocation WIDGETS = new ResourceLocation("textures/gui/widgets.png");
 
     public static WheelColors colorsFor(MenuNode menu, boolean editMode) {
-        WheelColors colors = StyleResolver
+        WheelColors resolved = StyleResolver
             .resolve(ClientConfig.radialMenu.colors.defaultColors(), ProfileManager.active().style, menu.style);
 
         if (!editMode) {
-            return colors;
+            return resolved;
         }
 
         return new WheelColors(
-            Colors.blendRgb(colors.ring, 0xFFAA00, 0.25F),
-            Colors.blendRgb(colors.highlight, 0xFFAA00, 0.45F),
-            colors.border,
-            colors.highlightBorder,
-            colors.background,
-            colors.icon);
+            resolved.ring,
+            Colors.blendRgb(resolved.highlight, EDIT_ACCENT_RGB, 0.45F),
+            resolved.border,
+            resolved.highlightBorder,
+            resolved.background,
+            resolved.icon);
     }
 
     public static void drawRing(RadialWheelRing ring, WheelColors colors, int centerX, int centerY, int hoveredSlot,
-        RadialWheelAnimator animator) {
+        RadialWheelAnimator animator, boolean editMode, Set<MenuNode> expanded, int blurTexture) {
         MenuNode menu = ring.menu;
         int slotCount = ring.slotCount;
         if (slotCount <= 0) {
             return;
         }
 
-        double outer = ring.outer;
-        double inner = ring.inner;
-
         boolean grows = ClientConfig.radialMenu.animation.revealAnimation != RevealAnimation.FADE;
-        double gap = Math.max(0.0, ClientConfig.radialMenu.wheel.sectorGap);
-        double width = Math.max(1, ClientConfig.radialMenu.wheel.borderWidth);
+        double rootOuter = ClientConfig.radialMenu.wheel.outerRadius;
+        double radiusScale = Math.max(0.45, rootOuter / REF_OUTER_RADIUS);
+        double visualGap = ClientConfig.radialMenu.wheel.sectorGap;
+        double cornerR = REF_CORNER_RADIUS * radiusScale;
+        int border = ClientConfig.radialMenu.wheel.drawOutline ? colors.border : transparent(colors.highlightBorder);
+        int highlightBorder = ClientConfig.radialMenu.wheel.drawHighlightOutline ? colors.highlightBorder : 0;
+        boolean softGlowIcons = ClientConfig.radialMenu.wheel.slotPlate == null
+            || ClientConfig.radialMenu.wheel.slotPlate == SlotPlate.NONE;
 
-        boolean outline = (colors.border >>> 24) != 0 && ClientConfig.radialMenu.wheel.drawOutline;
-        boolean smooth = ClientConfig.radialMenu.wheel.smoothEdges;
+        int accentRgb = colors.highlight & 0x00FFFFFF;
+        int accentBrightRgb = Colors.mixWhite(accentRgb, 0.42F);
 
-        double sideWidth = gap > 0.0 ? width : width / 2.0;
-
-        beginShapes();
-
+        double[] screenSize = scaledScreenSize();
         double span = ring.slotSpan();
+
+        GL11.glPushMatrix();
+        FxShapes.prepareState();
+
         for (int slot = 0; slot < slotCount; slot++) {
             float reveal = animator.reveal(slot, slotCount);
-            if (reveal <= 0.01f) {
+            if (reveal <= 0.01F) {
                 continue;
             }
-            double sectorInner = sectorRadius(inner, reveal, grows, animator.push(slot));
-            double sectorOuter = sectorRadius(outer, reveal, grows, animator.push(slot));
+            float hover = animator.hover(slot);
+            MenuNode child = menu.childAt(slot);
+            boolean filled = child != null;
+            boolean isExpanded = filled && expanded != null && expanded.contains(child);
 
-            boolean filled = menu.childAt(slot) != null;
-            int color = slot == hoveredSlot ? colors.highlight : colors.ring;
-            if (!filled) {
-
-                color = Colors.fadeAlpha(color, 0.35F);
-            }
-            color = Colors.fadeAlpha(color, reveal);
-            int lineColor = Colors.fadeAlpha(colors.border, reveal);
+            double push = animator.push(slot) * (filled ? 1.0 : 0.45);
+            double rIn = sectorRadius(ring.inner, reveal, grows, push);
+            double rOut = sectorRadius(ring.outer, reveal, grows, push);
             double start = ring.slotStart(slot);
+            double end = start + span;
+            double midAngle = start + span * 0.5;
+            double midR = (rIn + rOut) * 0.5;
+            int surface = Colors.scaleAlpha(lerpArgb(colors.ring, colors.highlight, hover), reveal);
 
-            fillSector(centerX, centerY, sectorInner, sectorOuter, start, span, gap, color);
-
-            if (outline) {
-                outlineSector(
+            if (!filled && !editMode) {
+                drawEmptyDot(
                     centerX,
                     centerY,
-                    sectorInner,
-                    sectorOuter,
+                    midAngle,
+                    midR,
+                    accentRgb,
+                    accentBrightRgb,
+                    hover,
+                    (surface >>> 24) / 255F);
+                continue;
+            }
+
+            PetalMesh mesh = PetalMesh.build(centerX, centerY, rIn, rOut, start, end, visualGap, cornerR);
+            if (mesh == null) {
+                continue;
+            }
+            int outline = (highlightBorder >>> 24) == 0 ? border : lerpArgb(border, highlightBorder, hover);
+            outline = Colors.scaleAlpha(outline, reveal);
+
+            if (filled) {
+                drawFilledPetal(
+                    mesh,
+                    centerX,
+                    centerY,
+                    rIn,
+                    rOut,
                     start,
-                    span,
-                    gap,
-                    width,
-                    sideWidth,
-                    lineColor);
-            }
+                    end,
+                    visualGap,
+                    surface,
+                    accentBrightRgb,
+                    hover,
+                    reveal,
+                    outline,
+                    highlightBorder,
+                    child.isCategory(),
+                    isExpanded,
+                    blurTexture,
+                    screenSize[0],
+                    screenSize[1]);
 
-            if (smooth) {
-
-                featherArcs(centerX, centerY, sectorInner, sectorOuter, start, span, gap, outline ? lineColor : color);
-
-                if (gap > 0.0) {
-                    featherSides(
-                        centerX,
-                        centerY,
-                        sectorInner,
-                        sectorOuter,
-                        start,
-                        span,
-                        gap,
-                        outline ? lineColor : color);
+                if (softGlowIcons && hover > 0.02F && arrived(animator, slot, slotCount)) {
+                    double gx = centerX + RadialGeometry.offsetX(midAngle, midR);
+                    double gy = centerY + RadialGeometry.offsetY(midAngle, midR);
+                    float glowR = Math.max(12.0F, ClientConfig.radialMenu.wheel.effectiveIconSize() * 0.95F);
+                    FxShapes.glow(
+                        (float) gx,
+                        (float) gy,
+                        glowR,
+                        Colors.withAlpha(
+                            accentBrightRgb,
+                            Math.round((colors.highlight >>> 24) * 0.34F * hover * reveal)));
                 }
+            } else {
+                drawEditEmptyPetal(
+                    mesh,
+                    centerX,
+                    centerY,
+                    midAngle,
+                    midR,
+                    surface,
+                    accentBrightRgb,
+                    outline,
+                    hover,
+                    reveal,
+                    !menu.isBuiltIn(),
+                    blurTexture,
+                    screenSize[0],
+                    screenSize[1]);
             }
         }
 
-        if (ClientConfig.radialMenu.wheel.drawHighlightOutline && (colors.highlightBorder >>> 24) != 0
-            && hoveredSlot >= 0
-            && hoveredSlot < slotCount) {
-            float reveal = animator.reveal(hoveredSlot, slotCount);
-            double start = ring.slotStart(hoveredSlot);
-            outlineSector(
-                centerX,
-                centerY,
-                sectorRadius(inner, reveal, grows, animator.push(hoveredSlot)),
-                sectorRadius(outer, reveal, grows, animator.push(hoveredSlot)),
-                start,
-                span,
-                gap,
-                width,
-                width,
-                Colors.fadeAlpha(colors.highlightBorder, reveal));
-        }
-
-        endShapes();
+        restoreStateFromFx();
+        GL11.glPopMatrix();
 
         drawPlates(ring, centerX, centerY, hoveredSlot, grows, animator);
         drawIcons(ring, centerX, centerY, grows, animator);
     }
 
-    private static double sectorRadius(double radius, float reveal, boolean grows, double push) {
-        return (grows ? radius * reveal : radius) + push;
-    }
+    public static void drawCenterHub(MenuNode rootMenu, MenuNode hovered, int focusSlot, WheelColors colors,
+        int centerX, int centerY, float reveal, float hoveredWeight, double pointerArcAngle, float pointerArcAlpha,
+        boolean editMode, boolean canEdit, boolean canGoBack, String profileName, int blurTexture) {
+        if (reveal <= 0.02F) {
+            return;
+        }
 
-    private static void beginShapes() {
+        double innerRadius = ClientConfig.radialMenu.wheel.effectiveInnerRadius();
+        double maxRadius = innerRadius - HUB_GAP;
+        double scale = 0.86 + 0.14 * reveal;
+        double radius = maxRadius * scale;
+
+        boolean centerEditFocus = canEdit && focusSlot == RadialGeometry.NO_SLOT;
+        boolean emptySlotFocus = canEdit && focusSlot != RadialGeometry.NO_SLOT && hovered == null;
+
+        int surfaceRgb = colors.ring & 0x00FFFFFF;
+        float surfaceAlpha = (colors.ring >>> 24) / 255F * reveal;
+        int accentRgb = editMode ? EDIT_ACCENT_RGB : (colors.highlight & 0x00FFFFFF);
+        int accentBrightRgb = Colors.mixWhite(accentRgb, 0.42F);
+
+        double[] screenSize = scaledScreenSize();
+
         GL11.glPushMatrix();
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-        GL11.glDisable(GL11.GL_ALPHA_TEST);
-        GL11.glDisable(GL11.GL_CULL_FACE);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        FxShapes.prepareState();
+
+        if (blurTexture >= 0 && surfaceAlpha > 0) {
+            drawBlurredDisc(centerX, centerY, radius, blurTexture, screenSize[0], screenSize[1], surfaceAlpha);
+        }
+
+        int centerArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 1.15F), Math.round(255 * surfaceAlpha));
+        int edgeArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 0.78F), Math.round(255 * surfaceAlpha));
+        fillDiscGradient(centerX, centerY, radius, centerArgb, edgeArgb);
+
+        float coreGlowStrength = centerEditFocus ? 0.45F : hoveredWeight * 0.35F;
+        if (coreGlowStrength > 0.02F) {
+            FxShapes.glow(
+                centerX,
+                centerY,
+                (float) (radius * 0.92),
+                Colors.withAlpha(accentRgb, Math.round(255 * coreGlowStrength * surfaceAlpha)));
+        }
+
+        if (radius >= 14.0) {
+            int sheenPeak = Colors.withAlpha(0xF5FAFF, Math.round(255 * 0.14F * GLINT_INTENSITY * surfaceAlpha));
+            arcBandDouble(centerX, centerY, radius * 0.46, radius - 0.6, -54.0, 54.0, 0x00F5FAFF, sheenPeak);
+        }
+
+        int rimColor;
+        if (centerEditFocus) {
+            rimColor = Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.85F * reveal));
+        } else {
+            int idleRim = Colors.withAlpha(0xDEEAF9, Math.round(255 * 0.28F));
+            int activeRim = Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.78F));
+            rimColor = Colors.fadeAlpha(lerpArgb(idleRim, activeRim, hoveredWeight), reveal);
+        }
+        FxShapes.ring(centerX, centerY, (float) Math.max(1.0, radius - 1.35), (float) radius, rimColor);
+
+        if (radius >= 16.0) {
+            double innerTrack = radius - 3.2;
+            FxShapes.ring(
+                centerX,
+                centerY,
+                (float) Math.max(1.0, innerTrack - 0.75),
+                (float) innerTrack,
+                Colors.withAlpha(0xDCE8FA, Math.round(255 * 0.16F * reveal)));
+
+            int tickColor = Colors.withAlpha(0xD7E4F8, Math.round(255 * 0.26F * reveal));
+            double tickOuter = innerTrack - 1.0;
+            for (int i = 0; i < 24; i++) {
+                double a = i * 15.0;
+                double tLen = (i % 6 == 0) ? 2.6 : 1.4;
+                if (tickOuter - tLen > 4.0) {
+                    drawRadialTick(centerX, centerY, a, tickOuter - tLen, tickOuter, 0.75, tickColor);
+                }
+            }
+        }
+
+        if (!Double.isNaN(pointerArcAngle) && pointerArcAlpha > 0.02F) {
+            float pa = pointerArcAlpha * reveal;
+            drawTaperedArc(
+                centerX,
+                centerY,
+                Math.max(1.0, radius - 1.4),
+                radius + 0.8,
+                pointerArcAngle,
+                42.0,
+                Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.95F * pa)));
+            drawTaperedArc(
+                centerX,
+                centerY,
+                radius - 0.4,
+                radius + 3.2,
+                pointerArcAngle,
+                36.0,
+                Colors.withAlpha(accentRgb, Math.round(255 * 0.35F * GLOW_STRENGTH * pa)));
+        }
+
+        restoreStateFromFx();
+        GL11.glPopMatrix();
+
+        int textAlpha = Math.round(255 * reveal);
+        boolean labelBelowHeader = maxRadius < 14.0;
+        if (textAlpha < MIN_TEXT_ALPHA || (!labelBelowHeader && radius < 14.0)) {
+            return;
+        }
+
+        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+        int labelY = labelBelowHeader ? HeaderLayout.TOP + HeaderLayout.HEIGHT + font.FONT_HEIGHT + 9 : centerY;
+        int wrapWidth = labelBelowHeader ? Math.max(1, (int) screenSize[0] - 12) : (int) Math.floor(radius * 1.62);
+
+        if (centerEditFocus) {
+            // #tr gtnr.radialmenu.wheel.menu_settings
+            // # Menu settings
+            // # zh_CN 菜单设置
+            String settingsLabel = I18n.format("gtnr.radialmenu.wheel.menu_settings");
+            drawHubEditSettings(font, centerX, labelY, radius, wrapWidth, settingsLabel, reveal);
+            return;
+        }
+
+        if (emptySlotFocus) {
+            // #tr gtnr.radialmenu.wheel.add_slot
+            // # Add slot
+            // # zh_CN 添加槽位
+            String addLabel = I18n.format("gtnr.radialmenu.wheel.add_slot");
+            drawHubCenteredText(font, centerX, labelY, wrapWidth, addLabel, Colors.withAlpha(TEXT_EDIT, textAlpha), 2);
+            return;
+        }
+
+        if (hovered != null) {
+            drawHubHoveredSlot(font, centerX, labelY, radius, wrapWidth, hovered, canEdit, labelBelowHeader, reveal);
+            return;
+        }
+
+        String idleTitle = rootMenu != null && rootMenu.title != null && !rootMenu.title.isEmpty() ? rootMenu.title
+            : profileName;
+        if (idleTitle == null || idleTitle.isEmpty()) {
+            return;
+        }
+        if (canGoBack && (radius >= 22.0 || labelBelowHeader)) {
+            // #tr gtnr.radialmenu.wheel.back_hint
+            // # Right-click back
+            // # zh_CN 右键返回
+            String backHint = I18n.format("gtnr.radialmenu.wheel.back_hint");
+            drawHubTitleAndSub(
+                font,
+                centerX,
+                labelY,
+                wrapWidth,
+                idleTitle,
+                Colors.withAlpha(TEXT_PRIMARY, Math.round(0xEC * reveal)),
+                backHint,
+                Colors.withAlpha(TEXT_MUTED, Math.round(0xDC * reveal)),
+                labelBelowHeader);
+        } else {
+            drawHubCenteredText(
+                font,
+                centerX,
+                labelY,
+                wrapWidth,
+                idleTitle,
+                Colors.withAlpha(TEXT_SECONDARY, Math.round(0xE8 * reveal)),
+                2);
+        }
     }
 
-    private static void endShapes() {
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        GL11.glDisable(GL11.GL_BLEND);
-        GL11.glEnable(GL11.GL_CULL_FACE);
-        GL11.glEnable(GL11.GL_ALPHA_TEST);
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
+    public static final class HeaderLayout {
+
+        private static final String SEPARATOR = " \u203A ";
+        private static final int TOP = 9;
+        private static final int HEIGHT = 19;
+        private static final int PAD_X = 11;
+        private static final int DOT_SIZE = 4;
+        private static final int DOT_GAP = 6;
+        private final String rootLabel;
+        private final List<String> path;
+        private final String badgeText;
+        private final int badgeWidth;
+        private final int separatorWidth;
+        private final int width;
+        public final float left;
+        public final float right;
+
+        public HeaderLayout(int screenWidth, String profileName, List<String> segments, boolean editMode,
+            boolean scripted) {
+            FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+            rootLabel = profileName == null ? "" : profileName;
+            path = segments;
+            if (editMode) {
+                // #tr gtnr.radialmenu.wheel.editing
+                // # EDIT
+                // # zh_CN 编辑中
+                badgeText = I18n.format("gtnr.radialmenu.wheel.editing");
+            } else if (scripted) {
+                // #tr gtnr.radialmenu.wheel.scripted
+                // # SCRIPT
+                // # zh_CN 脚本
+                badgeText = I18n.format("gtnr.radialmenu.wheel.scripted");
+            } else {
+                badgeText = null;
+            }
+            badgeWidth = badgeText == null ? 0 : font.getStringWidth(badgeText) + 10;
+            separatorWidth = font.getStringWidth(SEPARATOR);
+            int contentWidth = DOT_SIZE + DOT_GAP + font.getStringWidth(rootLabel);
+            for (int i = 0; i < path.size(); i++) {
+                if (!rootLabel.isEmpty() || i > 0) contentWidth += separatorWidth;
+                contentWidth += font.getStringWidth(path.get(i));
+            }
+            if (badgeText != null) contentWidth += 7 + badgeWidth;
+            width = Math.max(50, contentWidth + PAD_X * 2);
+            left = (screenWidth - width) * 0.5F;
+            right = left + width;
+        }
+    }
+
+    public static void drawHeader(HeaderLayout header, WheelColors colors, boolean editMode, boolean scripted,
+        float reveal, int blurTexture) {
+        if (reveal <= 0.02F) {
+            return;
+        }
+
+        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+        String rootLabel = header.rootLabel;
+        List<String> path = header.path;
+        String badgeText = header.badgeText;
+        int badgeBg = 0;
+        int badgeBorder = 0;
+        int badgeFg = 0;
+        if (editMode) {
+            badgeBg = Colors.withAlpha(EDIT_ACCENT_RGB, Math.round(255 * 0.24F * reveal));
+            badgeBorder = Colors.withAlpha(Colors.mixWhite(EDIT_ACCENT_RGB, 0.35F), Math.round(255 * 0.55F * reveal));
+            badgeFg = TEXT_EDIT;
+        } else if (scripted) {
+            badgeBg = Colors.withAlpha(SCRIPT_ACCENT_RGB, Math.round(255 * 0.24F * reveal));
+            badgeBorder = Colors.withAlpha(Colors.mixWhite(SCRIPT_ACCENT_RGB, 0.35F), Math.round(255 * 0.55F * reveal));
+            badgeFg = TEXT_SCRIPT;
+        }
+
+        boolean hasRoot = !rootLabel.isEmpty();
+        int badgeWidth = header.badgeWidth;
+        int pillHeight = HeaderLayout.HEIGHT;
+        double pillLeft = header.left;
+        double pillTop = HeaderLayout.TOP - (1.0 - reveal) * 3.0;
+        double pillRight = header.right;
+        double pillBottom = pillTop + pillHeight;
+        double pillRadius = pillHeight * 0.5;
+
+        int surfaceRgb = colors.ring & 0x00FFFFFF;
+        float surfaceAlpha = (colors.ring >>> 24) / 255F * reveal;
+        int accentRgb = editMode ? EDIT_ACCENT_RGB : scripted ? SCRIPT_ACCENT_RGB : (colors.highlight & 0x00FFFFFF);
+        int accentBrightRgb = Colors.mixWhite(accentRgb, 0.42F);
+
+        int pillBg = Colors.withAlpha(surfaceRgb, Math.round(255 * surfaceAlpha));
+        int pillBorder = editMode ? Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.65F * reveal))
+            : scripted ? Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.65F * reveal))
+                : Colors.withAlpha(0xDEEAF9, Math.round(255 * 0.24F * reveal));
+
+        double[] screenSize = scaledScreenSize();
+
+        GL11.glPushMatrix();
+        FxShapes.prepareState();
+
+        if (blurTexture >= 0 && surfaceAlpha > 0) {
+            drawBlurredRoundedRect(
+                pillLeft,
+                pillTop,
+                pillRight,
+                pillBottom,
+                pillRadius,
+                blurTexture,
+                screenSize[0],
+                screenSize[1],
+                surfaceAlpha);
+        }
+
+        fillRoundedRect(pillLeft, pillTop, pillRight, pillBottom, pillRadius, pillBg);
+        outlineRoundedRect(pillLeft, pillTop, pillRight, pillBottom, pillRadius, 0.95, pillBorder);
+
+        double pillCenterX = (pillLeft + pillRight) * 0.5;
+        double pillMidY = (pillTop + pillBottom) * 0.5;
+        double glowHalf = Math.max(10.0, (header.width - pillHeight) * 0.45);
+        drawHorizontalGlowLine(
+            pillCenterX - glowHalf,
+            pillCenterX + glowHalf,
+            pillBottom - 1.3,
+            1.2,
+            Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.85F * reveal)));
+
+        double dotCenterX = pillLeft + HeaderLayout.PAD_X + HeaderLayout.DOT_SIZE * 0.5;
+        FxShapes.glow(
+            (float) dotCenterX,
+            (float) pillMidY,
+            5.0F,
+            Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.70F * reveal)));
+        FxShapes.disc(
+            (float) dotCenterX,
+            (float) pillMidY,
+            1.8F,
+            Colors.withAlpha(accentBrightRgb, Math.round(255 * reveal)));
+
+        double badgeLeft = pillRight - HeaderLayout.PAD_X - badgeWidth;
+        double badgeTop = pillTop + 3.5;
+        double badgeBottom = pillBottom - 3.5;
+        if (badgeText != null) {
+            double badgeRadius = (badgeBottom - badgeTop) * 0.5;
+            fillRoundedRect(badgeLeft, badgeTop, badgeLeft + badgeWidth, badgeBottom, badgeRadius, badgeBg);
+            outlineRoundedRect(
+                badgeLeft,
+                badgeTop,
+                badgeLeft + badgeWidth,
+                badgeBottom,
+                badgeRadius,
+                0.85,
+                badgeBorder);
+        }
+
+        restoreStateFromFx();
+        GL11.glPopMatrix();
+
+        int textAlpha = Math.round(255 * reveal);
+        if (textAlpha < MIN_TEXT_ALPHA) {
+            return;
+        }
+
+        int cursorX = (int) Math.round(pillLeft + HeaderLayout.PAD_X + HeaderLayout.DOT_SIZE + HeaderLayout.DOT_GAP);
+        int textY = (int) Math.round(pillTop + (pillHeight - font.FONT_HEIGHT) * 0.5 + 0.5);
+
+        if (hasRoot) {
+            int rootColor = Colors.withAlpha(path.isEmpty() ? TEXT_PRIMARY : TEXT_SECONDARY, textAlpha);
+            font.drawStringWithShadow(rootLabel, cursorX, textY, rootColor);
+            cursorX += font.getStringWidth(rootLabel);
+        }
+
+        int sepColor = Colors.withAlpha(TEXT_MUTED, textAlpha);
+        for (int i = 0; i < path.size(); i++) {
+            if (hasRoot || i > 0) {
+                font.drawString(HeaderLayout.SEPARATOR, cursorX, textY, sepColor);
+                cursorX += header.separatorWidth;
+            }
+            boolean isCurrent = i == path.size() - 1;
+            int segColor = Colors.withAlpha(isCurrent ? TEXT_PRIMARY : TEXT_SECONDARY, textAlpha);
+            String segment = path.get(i);
+            font.drawStringWithShadow(segment, cursorX, textY, segColor);
+            cursorX += font.getStringWidth(segment);
+        }
+
+        if (badgeText != null) {
+            int badgeTextX = (int) Math.round(badgeLeft + (badgeWidth - font.getStringWidth(badgeText)) * 0.5);
+            font.drawStringWithShadow(badgeText, badgeTextX, textY, Colors.withAlpha(badgeFg, textAlpha));
+        }
+    }
+
+    private static void drawEmptyDot(int centerX, int centerY, double midAngle, double midR, int accentRgb,
+        int accentBrightRgb, float hover, float reveal) {
+        double px = centerX + RadialGeometry.offsetX(midAngle, midR);
+        double py = centerY + RadialGeometry.offsetY(midAngle, midR);
+        float dotR = 1.8F + 1.0F * hover;
+        int dotRgb = hover > 0.05F ? Colors.lerpRgb(0xCDD9EE, accentBrightRgb, hover) : 0xCDD9EE;
+        int dotColor = Colors.withAlpha(dotRgb, Math.round(255 * (0.28F + 0.52F * hover) * reveal));
+        FxShapes.disc((float) px, (float) py, dotR, dotColor);
+
+        if (hover > 0.05F) {
+            float haloR = dotR + 3.6F * hover;
+            FxShapes.ring(
+                (float) px,
+                (float) py,
+                Math.max(0.5F, haloR - 0.85F),
+                haloR,
+                Colors.withAlpha(accentRgb, Math.round(255 * 0.35F * hover * reveal)));
+        }
+    }
+
+    private static void drawFilledPetal(PetalMesh mesh, int centerX, int centerY, double rIn, double rOut,
+        double startDeg, double endDeg, double gapPx, int surface, int accentBrightRgb, float hover, float reveal,
+        int outline, int highlightBorder, boolean isCategory, boolean isExpanded, int blurTexture, double scaledW,
+        double scaledH) {
+        if (hover > 0.02F && (highlightBorder >>> 24) != 0) {
+            int bloomColor = Colors.scaleAlpha(highlightBorder, 0.52F * GLOW_STRENGTH * hover * reveal);
+            drawLoopBloom(mesh.outlineX, mesh.outlineY, mesh.outlineCount, 6.5 * GLOW_STRENGTH + 2.0, bloomColor);
+        }
+
+        int alpha = surface >>> 24;
+        if (blurTexture >= 0 && alpha > 0) {
+            mesh.drawBlurred(blurTexture, scaledW, scaledH, alpha / 255F);
+        }
+        int innerArgb = Colors.withAlpha(Colors.scaleRgb(surface, 0.86F), alpha);
+        int outerArgb = Colors.withAlpha(Colors.scaleRgb(surface, 1.16F), alpha);
+
+        mesh.drawRadialGradient(centerX, centerY, rIn, rOut, innerArgb, outerArgb);
+
+        double insetOut = inset(rOut, gapPx, endDeg - startDeg);
+        double cornerAngleOut = Math.toDegrees(mesh.effectiveCornerR / Math.max(1.0, rOut));
+        double arcFrom = startDeg + insetOut + cornerAngleOut;
+        double arcTo = endDeg - insetOut - cornerAngleOut;
+
+        if (arcTo > arcFrom + 1.0) {
+            int sheenColor = Colors.withAlpha(0xF0F7FF, Math.round(alpha * (0.08F + 0.16F * hover) * GLINT_INTENSITY));
+            arcBandDouble(centerX, centerY, Math.max(rIn, rOut - 5.5), rOut, arcFrom, arcTo, 0x00F0F7FF, sheenColor);
+        }
+
+        drawPetalOutline(mesh, outline, outerArgb);
+
+        if ((highlightBorder >>> 24) != 0 && hover > 0.02F && arcTo > arcFrom + 1.0) {
+            double mid = (arcFrom + arcTo) * 0.5;
+            double usable = (arcTo - arcFrom) * 0.88;
+            drawTaperedArc(
+                centerX,
+                centerY,
+                Math.max(rIn, rOut - ClientConfig.radialMenu.wheel.borderWidth * 0.5),
+                rOut,
+                mid,
+                usable,
+                Colors.scaleAlpha(highlightBorder, hover * reveal));
+        }
+
+        if (isCategory) {
+            double available = Math.max(0.0, arcTo - arcFrom);
+            if (available > 3.0) {
+                double markerSpan = Math.min(13.0, available * 0.34);
+                double mid = (arcFrom + arcTo) * 0.5;
+                int markerRgb = isExpanded ? accentBrightRgb : Colors.lerpRgb(0xE2ECFC, accentBrightRgb, hover);
+                float markerAlpha = (isExpanded ? 0.95F : (0.45F + 0.50F * hover)) * reveal;
+                drawTaperedArc(
+                    centerX,
+                    centerY,
+                    Math.max(rIn, rOut - 5.0),
+                    Math.max(rIn, rOut - 3.4),
+                    mid,
+                    markerSpan,
+                    Colors.withAlpha(markerRgb, Math.round(255 * markerAlpha)));
+            }
+        }
+    }
+
+    private static void drawEditEmptyPetal(PetalMesh mesh, int centerX, int centerY, double midAngle, double midR,
+        int surface, int accentBrightRgb, int outline, float hover, float reveal, boolean showPlus, int blurTexture,
+        double scaledW, double scaledH) {
+        int fill = Colors.scaleAlpha(surface, 0.35F + 0.25F * hover);
+        if (blurTexture >= 0 && (fill >>> 24) != 0) {
+            mesh.drawBlurred(blurTexture, scaledW, scaledH, (fill >>> 24) / 255F);
+        }
+        mesh.drawRadialGradient(centerX, centerY, 0.0, 1.0, fill, fill);
+        drawPetalOutline(mesh, outline, fill);
+
+        if (showPlus) {
+            double cx = centerX + RadialGeometry.offsetX(midAngle, midR);
+            double cy = centerY + RadialGeometry.offsetY(midAngle, midR);
+            int plusRgb = Colors.lerpRgb(0xB4C0D2, accentBrightRgb, hover);
+            int plusColor = Colors.withAlpha(plusRgb, Math.round(255 * (0.65F + 0.35F * hover) * reveal));
+            double arm = 3.8 + 0.8 * hover;
+            double halfThick = 0.65;
+            fillQuad(cx - arm, cy - halfThick, cx + arm, cy + halfThick, plusColor);
+            fillQuad(cx - halfThick, cy - arm, cx + halfThick, cy + arm, plusColor);
+        }
+    }
+
+    private static void drawHubHoveredSlot(FontRenderer font, int centerX, int centerY, double radius, int wrapWidth,
+        MenuNode hovered, boolean canEdit, boolean labelBelowHeader, float reveal) {
+        int textAlpha = Math.round(255 * reveal);
+        String title = hovered.title == null ? "" : hovered.title;
+        boolean showIcon = hovered.icon != null && radius >= 22.0;
+        int iconSize = radius >= 34.0 ? 14 : 12;
+
+        String sub = null;
+        int subColor = Colors.withAlpha(TEXT_MUTED, Math.round(0xDD * reveal));
+        if (canEdit) {
+            // #tr gtnr.radialmenu.wheel.edit_slot_hint
+            // # Click to edit
+            // # zh_CN 点击编辑
+            sub = I18n.format("gtnr.radialmenu.wheel.edit_slot_hint");
+            subColor = Colors.withAlpha(TEXT_EDIT, Math.round(0xE8 * reveal));
+        } else if (hovered.isCategory() && (radius >= 26.0 || labelBelowHeader)) {
+            // #tr gtnr.radialmenu.wheel.submenu_hint
+            // # Submenu
+            // # zh_CN 子菜单
+            sub = I18n.format("gtnr.radialmenu.wheel.submenu_hint");
+            subColor = Colors.withAlpha(TEXT_SECONDARY, Math.round(0xCC * reveal));
+        }
+
+        List<String> lines = title.isEmpty() ? Collections.<String>emptyList() : wrapText(font, title, wrapWidth, 2);
+        int textHeight = lines.size() * font.FONT_HEIGHT;
+        int subHeight = sub != null && (radius >= 28.0 || labelBelowHeader) ? 7 : 0;
+        int iconBlock = showIcon ? iconSize + (lines.isEmpty() ? 0 : 3) : 0;
+        int totalHeight = iconBlock + textHeight + (subHeight > 0 ? subHeight + 2 : 0);
+
+        int y = centerY - totalHeight / 2;
+        if (showIcon) {
+            IconRenderer.draw(hovered.icon, centerX - iconSize / 2, y, iconSize);
+            y += iconSize + 3;
+        }
+
+        int titleColor = Colors.withAlpha(TEXT_PRIMARY, textAlpha);
+        for (String line : lines) {
+            font.drawStringWithShadow(line, centerX - font.getStringWidth(line) / 2, y, titleColor);
+            y += font.FONT_HEIGHT;
+        }
+
+        if (subHeight > 0) {
+            drawScaledCenteredText(font, sub, centerX, y + 2, 0.75F, subColor, labelBelowHeader);
+        }
+    }
+
+    private static void drawHubEditSettings(FontRenderer font, int centerX, int centerY, double radius, int wrapWidth,
+        String label, float reveal) {
+        int textAlpha = Math.round(255 * reveal);
+        List<String> lines = wrapText(font, label, wrapWidth, 2);
+        int textHeight = lines.size() * font.FONT_HEIGHT;
+        boolean showDot = radius >= 22.0;
+        int totalHeight = textHeight + (showDot ? 8 : 0);
+        int y = centerY - totalHeight / 2;
+
+        if (showDot) {
+            GL11.glPushMatrix();
+            FxShapes.prepareState();
+            FxShapes.glow(centerX, y + 2.5F, 5.5F, Colors.withAlpha(EDIT_ACCENT_RGB, Math.round(0x66 * reveal)));
+            FxShapes.disc(centerX, y + 2.5F, 2.0F, Colors.withAlpha(EDIT_ACCENT_RGB, Math.round(0xF5 * reveal)));
+            restoreStateFromFx();
+            GL11.glPopMatrix();
+            y += 8;
+        }
+
+        int color = Colors.withAlpha(TEXT_EDIT, textAlpha);
+        for (String line : lines) {
+            font.drawStringWithShadow(line, centerX - font.getStringWidth(line) / 2, y, color);
+            y += font.FONT_HEIGHT;
+        }
+    }
+
+    private static void drawHubTitleAndSub(FontRenderer font, int centerX, int centerY, int wrapWidth, String title,
+        int titleColor, String sub, int subColor, boolean labelBelowHeader) {
+        List<String> lines = wrapText(font, title, wrapWidth, 2);
+        int textHeight = lines.size() * font.FONT_HEIGHT;
+        int totalHeight = textHeight + 9;
+        int y = centerY - totalHeight / 2;
+        for (String line : lines) {
+            font.drawStringWithShadow(line, centerX - font.getStringWidth(line) / 2, y, titleColor);
+            y += font.FONT_HEIGHT;
+        }
+        drawScaledCenteredText(font, sub, centerX, y + 2, 0.75F, subColor, labelBelowHeader);
+    }
+
+    private static void drawHubCenteredText(FontRenderer font, int centerX, int centerY, int wrapWidth, String text,
+        int color, int maxLines) {
+        List<String> lines = wrapText(font, text, wrapWidth, maxLines);
+        int top = centerY - lines.size() * font.FONT_HEIGHT / 2;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            font.drawStringWithShadow(line, centerX - font.getStringWidth(line) / 2, top + i * font.FONT_HEIGHT, color);
+        }
+    }
+
+    private static void drawScaledCenteredText(FontRenderer font, String text, int centerX, int y, float scale,
+        int color, boolean shadow) {
+        if (text == null || text.isEmpty() || ((color >>> 24) & 0xFF) < MIN_TEXT_ALPHA) {
+            return;
+        }
+        GL11.glPushMatrix();
+        GL11.glTranslatef(centerX, y, 0.0F);
+        GL11.glScalef(scale, scale, 1.0F);
+        font.drawString(text, -font.getStringWidth(text) / 2, 0, color, shadow);
         GL11.glPopMatrix();
     }
 
-    private static void fillSector(int centerX, int centerY, double inner, double outer, double startAngle,
-        double spanDegrees, double gap, int argb) {
-        double insetInner = inset(inner, gap, spanDegrees);
-        double insetOuter = inset(outer, gap, spanDegrees);
-        int segments = RadialGeometry.arcSegments(spanDegrees);
+    private static void beginBlurredTexture(int blurTexture) {
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, blurTexture);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL13.GL_COMBINE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_COMBINE_RGB, GL11.GL_MODULATE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE0_RGB, GL11.GL_TEXTURE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE1_RGB, GL13.GL_PRIMARY_COLOR);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_COMBINE_ALPHA, GL11.GL_REPLACE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE0_ALPHA, GL13.GL_PRIMARY_COLOR);
+    }
 
-        glColor(argb);
+    private static void endBlurredTexture() {
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+    }
+
+    private static void drawBlurredDisc(double cx, double cy, double radius, int blurTexture, double scaledW,
+        double scaledH, float alpha) {
+        int segments = 48;
+        beginBlurredTexture(blurTexture);
+        int argb = Colors.withAlpha(0xFFFFFF, Math.round(255 * alpha));
+
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawing(GL11.GL_TRIANGLE_FAN);
+        vertexTextured(tessellator, cx, cy, scaledW, scaledH, argb);
+        for (int i = 0; i <= segments; i++) {
+            double a = 360.0 * i / segments;
+            double x = cx + RadialGeometry.offsetX(a, radius);
+            double y = cy + RadialGeometry.offsetY(a, radius);
+            vertexTextured(tessellator, x, y, scaledW, scaledH, argb);
+        }
+        tessellator.draw();
+        endBlurredTexture();
+    }
+
+    private static void drawBlurredRoundedRect(double left, double top, double right, double bottom, double radius,
+        int blurTexture, double scaledW, double scaledH, float alpha) {
+        double r = Math.min(radius, Math.min((right - left) * 0.5, (bottom - top) * 0.5));
+        int cornerSteps = 10;
+        double cx = (left + right) * 0.5;
+        double cy = (top + bottom) * 0.5;
+        int argb = Colors.withAlpha(0xFFFFFF, Math.round(255 * alpha));
+
+        beginBlurredTexture(blurTexture);
+
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawing(GL11.GL_TRIANGLE_FAN);
+        vertexTextured(tessellator, cx, cy, scaledW, scaledH, argb);
+
+        addCornerArcTextured(tessellator, left + r, top + r, r, 270.0, 360.0, cornerSteps, scaledW, scaledH, argb);
+        addCornerArcTextured(tessellator, right - r, top + r, r, 0.0, 90.0, cornerSteps, scaledW, scaledH, argb);
+        addCornerArcTextured(tessellator, right - r, bottom - r, r, 90.0, 180.0, cornerSteps, scaledW, scaledH, argb);
+        addCornerArcTextured(tessellator, left + r, bottom - r, r, 180.0, 270.0, cornerSteps, scaledW, scaledH, argb);
+        vertexTextured(tessellator, left, top + r, scaledW, scaledH, argb);
+
+        tessellator.draw();
+        endBlurredTexture();
+    }
+
+    private static void addCornerArcTextured(Tessellator tessellator, double cx, double cy, double r, double startDeg,
+        double endDeg, int steps, double scaledW, double scaledH, int argb) {
+        for (int i = 0; i <= steps; i++) {
+            double a = startDeg + (endDeg - startDeg) * i / steps;
+            double x = cx + RadialGeometry.offsetX(a, r);
+            double y = cy + RadialGeometry.offsetY(a, r);
+            vertexTextured(tessellator, x, y, scaledW, scaledH, argb);
+        }
+    }
+
+    private static void drawLoopBloom(double[] px, double[] py, int count, double width, int nearArgb) {
+        if (count < 3 || width <= 0.1 || ((nearArgb >>> 24) & 0xFF) == 0) {
+            return;
+        }
+        double[] nx = new double[count];
+        double[] ny = new double[count];
+        computeOutwardNormals(px, py, count, nx, ny);
+        int farArgb = transparent(nearArgb);
+
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawing(GL11.GL_QUAD_STRIP);
+        for (int i = 0; i <= count; i++) {
+            int idx = i % count;
+            vertexColored(tessellator, px[idx], py[idx], nearArgb);
+            vertexColored(tessellator, px[idx] + nx[idx] * width, py[idx] + ny[idx] * width, farArgb);
+        }
+        tessellator.draw();
+    }
+
+    private static void drawPetalOutline(PetalMesh mesh, int argb, int fill) {
+        double[] px = mesh.outlineX;
+        double[] py = mesh.outlineY;
+        int count = mesh.outlineCount;
+        boolean smoothEdges = ClientConfig.radialMenu.wheel.smoothEdges;
+        if ((argb >>> 24) == 0) {
+            if (smoothEdges) {
+                drawLoopBloom(px, py, count, 1.0, fill);
+            }
+            return;
+        }
+        if (count < 3) {
+            return;
+        }
+        double[] nx = new double[count];
+        double[] ny = new double[count];
+        computeOutwardNormals(px, py, count, nx, ny);
+
+        double half = ClientConfig.radialMenu.wheel.borderWidth * 0.5;
+        double feather = 0.55;
+        int clear = transparent(argb);
+
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawing(GL11.GL_QUAD_STRIP);
+        for (int i = 0; i <= count; i++) {
+            int idx = i % count;
+            vertexColored(tessellator, px[idx] - nx[idx] * half, py[idx] - ny[idx] * half, argb);
+            vertexColored(tessellator, px[idx] + nx[idx] * half, py[idx] + ny[idx] * half, argb);
+        }
+        tessellator.draw();
+
+        if (!smoothEdges) {
+            return;
+        }
+        tessellator.startDrawing(GL11.GL_QUAD_STRIP);
+        for (int i = 0; i <= count; i++) {
+            int idx = i % count;
+            vertexColored(tessellator, px[idx] + nx[idx] * half, py[idx] + ny[idx] * half, argb);
+            vertexColored(
+                tessellator,
+                px[idx] + nx[idx] * (half + feather),
+                py[idx] + ny[idx] * (half + feather),
+                clear);
+        }
+        tessellator.draw();
+
+        tessellator.startDrawing(GL11.GL_QUAD_STRIP);
+        for (int i = 0; i <= count; i++) {
+            int idx = i % count;
+            vertexColored(
+                tessellator,
+                px[idx] - nx[idx] * (half + feather),
+                py[idx] - ny[idx] * (half + feather),
+                clear);
+            vertexColored(tessellator, px[idx] - nx[idx] * half, py[idx] - ny[idx] * half, argb);
+        }
+        tessellator.draw();
+    }
+
+    private static void computeOutwardNormals(double[] px, double[] py, int count, double[] outNx, double[] outNy) {
+        double signedArea = 0.0;
+        for (int i = 0; i < count; i++) {
+            int j = (i + 1) % count;
+            signedArea += px[i] * py[j] - px[j] * py[i];
+        }
+        double orient = signedArea >= 0.0 ? 1.0 : -1.0;
+
+        for (int i = 0; i < count; i++) {
+            int prev = (i - 1 + count) % count;
+            int next = (i + 1) % count;
+
+            double dx1 = px[i] - px[prev];
+            double dy1 = py[i] - py[prev];
+            double l1 = Math.sqrt(dx1 * dx1 + dy1 * dy1);
+            double n1x = l1 > 1.0e-6 ? (dy1 / l1) * orient : 0.0;
+            double n1y = l1 > 1.0e-6 ? (-dx1 / l1) * orient : 0.0;
+
+            double dx2 = px[next] - px[i];
+            double dy2 = py[next] - py[i];
+            double l2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+            double n2x = l2 > 1.0e-6 ? (dy2 / l2) * orient : 0.0;
+            double n2y = l2 > 1.0e-6 ? (-dx2 / l2) * orient : 0.0;
+
+            double mx = n1x + n2x;
+            double my = n1y + n2y;
+            double ml = Math.sqrt(mx * mx + my * my);
+            if (ml > 1.0e-6) {
+                outNx[i] = mx / ml;
+                outNy[i] = my / ml;
+            } else {
+                outNx[i] = n2x;
+                outNy[i] = n2y;
+            }
+        }
+    }
+
+    private static void drawTaperedArc(double centerX, double centerY, double from, double to, double centerAngle,
+        double totalSpan, int peakArgb) {
+        if (totalSpan <= 0.1 || ((peakArgb >>> 24) & 0xFF) == 0) {
+            return;
+        }
+        double start = centerAngle - totalSpan * 0.5;
+        int segments = Math.max(12, RadialGeometry.arcSegments(totalSpan));
+        int baseAlpha = (peakArgb >>> 24) & 0xFF;
 
         Tessellator tessellator = Tessellator.instance;
         tessellator.startDrawingQuads();
@@ -192,90 +970,184 @@ public final class RadialWheelRenderer {
         for (int i = 0; i < segments; i++) {
             double t0 = (double) i / segments;
             double t1 = (double) (i + 1) / segments;
+            double w0 = Math.sin(Math.PI * t0);
+            double w1 = Math.sin(Math.PI * t1);
 
-            double innerFrom = lerpAngle(startAngle, spanDegrees, insetInner, t0);
-            double innerTo = lerpAngle(startAngle, spanDegrees, insetInner, t1);
-            double outerFrom = lerpAngle(startAngle, spanDegrees, insetOuter, t0);
-            double outerTo = lerpAngle(startAngle, spanDegrees, insetOuter, t1);
+            int c0 = (peakArgb & 0x00FFFFFF) | (Math.round(baseAlpha * (float) (w0 * w0)) << 24);
+            int c1 = (peakArgb & 0x00FFFFFF) | (Math.round(baseAlpha * (float) (w1 * w1)) << 24);
 
-            addVertex(tessellator, centerX, centerY, innerFrom, inner);
-            addVertex(tessellator, centerX, centerY, outerFrom, outer);
-            addVertex(tessellator, centerX, centerY, outerTo, outer);
-            addVertex(tessellator, centerX, centerY, innerTo, inner);
+            double a = start + totalSpan * t0;
+            double b = start + totalSpan * t1;
+
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(a, from),
+                centerY + RadialGeometry.offsetY(a, from),
+                c0);
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(a, to),
+                centerY + RadialGeometry.offsetY(a, to),
+                c0);
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(b, to),
+                centerY + RadialGeometry.offsetY(b, to),
+                c1);
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(b, from),
+                centerY + RadialGeometry.offsetY(b, from),
+                c1);
         }
         tessellator.draw();
     }
 
+    private static void drawRadialTick(double centerX, double centerY, double angle, double from, double to,
+        double thickness, int argb) {
+        double x1 = centerX + RadialGeometry.offsetX(angle, from);
+        double y1 = centerY + RadialGeometry.offsetY(angle, from);
+        double x2 = centerX + RadialGeometry.offsetX(angle, to);
+        double y2 = centerY + RadialGeometry.offsetY(angle, to);
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double len = Math.sqrt(dx * dx + dy * dy);
+        if (len <= 0.0) {
+            return;
+        }
+        double nx = -dy / len * (thickness * 0.5);
+        double ny = dx / len * (thickness * 0.5);
+
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawingQuads();
+        vertexColored(tessellator, x1 + nx, y1 + ny, argb);
+        vertexColored(tessellator, x2 + nx, y2 + ny, argb);
+        vertexColored(tessellator, x2 - nx, y2 - ny, argb);
+        vertexColored(tessellator, x1 - nx, y1 - ny, argb);
+        tessellator.draw();
+    }
+
+    private static void drawHorizontalGlowLine(double left, double right, double y, double height, int centerArgb) {
+        if (right <= left) {
+            return;
+        }
+        double mid = (left + right) * 0.5;
+        int edgeArgb = transparent(centerArgb);
+
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawingQuads();
+        vertexColored(tessellator, left, y + height, edgeArgb);
+        vertexColored(tessellator, mid, y + height, centerArgb);
+        vertexColored(tessellator, mid, y, centerArgb);
+        vertexColored(tessellator, left, y, edgeArgb);
+
+        vertexColored(tessellator, mid, y + height, centerArgb);
+        vertexColored(tessellator, right, y + height, edgeArgb);
+        vertexColored(tessellator, right, y, edgeArgb);
+        vertexColored(tessellator, mid, y, centerArgb);
+        tessellator.draw();
+    }
+
+    private static double sectorRadius(double radius, float reveal, boolean grows, double push) {
+        return (grows ? radius * reveal : radius) + push;
+    }
+
+    private static double[] scaledScreenSize() {
+        Minecraft mc = Minecraft.getMinecraft();
+        ScaledResolution res = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
+        return new double[] { Math.max(1.0, res.getScaledWidth_double()), Math.max(1.0, res.getScaledHeight_double()) };
+    }
+
+    private static void restoreStateFromFx() {
+        GL11.glShadeModel(GL11.GL_FLAT);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GL11.glDisable(GL11.GL_BLEND);
+        GL11.glEnable(GL11.GL_CULL_FACE);
+        GL11.glEnable(GL11.GL_ALPHA_TEST);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+    }
+
+    private static void fillDiscGradient(double centerX, double centerY, double radius, int centerArgb, int edgeArgb) {
+        int segments = 48;
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawing(GL11.GL_TRIANGLE_FAN);
+        vertexColored(tessellator, centerX, centerY, centerArgb);
+        for (int i = 0; i <= segments; i++) {
+            double angle = 360.0 * i / segments;
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(angle, radius),
+                centerY + RadialGeometry.offsetY(angle, radius),
+                edgeArgb);
+        }
+        tessellator.draw();
+    }
+
+    private static void fillRoundedRect(double left, double top, double right, double bottom, double radius, int argb) {
+        double r = Math.min(radius, Math.min((right - left) * 0.5, (bottom - top) * 0.5));
+        if (r <= 0.5) {
+            fillQuad(left, top, right, bottom, argb);
+            return;
+        }
+        fillQuad(left + r, top, right - r, bottom, argb);
+        fillQuad(left, top + r, left + r, bottom - r, argb);
+        fillQuad(right - r, top + r, right, bottom - r, argb);
+
+        fillCornerFan(left + r, top + r, r, 270.0, 360.0, argb);
+        fillCornerFan(right - r, top + r, r, 0.0, 90.0, argb);
+        fillCornerFan(right - r, bottom - r, r, 90.0, 180.0, argb);
+        fillCornerFan(left + r, bottom - r, r, 180.0, 270.0, argb);
+    }
+
+    private static void outlineRoundedRect(double left, double top, double right, double bottom, double radius,
+        double width, int argb) {
+        double r = Math.min(radius, Math.min((right - left) * 0.5, (bottom - top) * 0.5));
+        double innerR = Math.max(0.0, r - width);
+
+        fillQuad(left + r, top, right - r, top + width, argb);
+        fillQuad(left + r, bottom - width, right - r, bottom, argb);
+        if (bottom - top > r * 2.0) {
+            fillQuad(left, top + r, left + width, bottom - r, argb);
+            fillQuad(right - width, top + r, right, bottom - r, argb);
+        }
+
+        arcBandDouble(left + r, top + r, innerR, r, 270.0, 360.0, argb, argb);
+        arcBandDouble(right - r, top + r, innerR, r, 0.0, 90.0, argb, argb);
+        arcBandDouble(right - r, bottom - r, innerR, r, 90.0, 180.0, argb, argb);
+        arcBandDouble(left + r, bottom - r, innerR, r, 180.0, 270.0, argb, argb);
+    }
+
+    private static void fillCornerFan(double cx, double cy, double r, double startAngle, double endAngle, int argb) {
+        int segments = 12;
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawing(GL11.GL_TRIANGLE_FAN);
+        vertexColored(tessellator, cx, cy, argb);
+        for (int i = 0; i <= segments; i++) {
+            double a = startAngle + (endAngle - startAngle) * i / segments;
+            vertexColored(tessellator, cx + RadialGeometry.offsetX(a, r), cy + RadialGeometry.offsetY(a, r), argb);
+        }
+        tessellator.draw();
+    }
+
+    private static void fillQuad(double left, double top, double right, double bottom, int argb) {
+        if (right <= left || bottom <= top) {
+            return;
+        }
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawingQuads();
+        vertexColored(tessellator, left, bottom, argb);
+        vertexColored(tessellator, right, bottom, argb);
+        vertexColored(tessellator, right, top, argb);
+        vertexColored(tessellator, left, top, argb);
+        tessellator.draw();
+    }
+
     private static double inset(double radius, double gap, double spanDegrees) {
-        return Math.min(RadialGeometry.gapInsetDegrees(radius, gap), spanDegrees / 2.0);
+        return Math.min(RadialGeometry.gapInsetDegrees(radius, gap), spanDegrees * 0.42);
     }
 
-    private static double lerpAngle(double startAngle, double spanDegrees, double inset, double fraction) {
-        double from = startAngle + inset;
-        double to = startAngle + spanDegrees - inset;
-        return from + (to - from) * fraction;
-    }
-
-    private static void featherArcs(int centerX, int centerY, double inner, double outer, double startAngle,
-        double spanDegrees, double gap, int argb) {
-        double insetInner = inset(inner, gap, spanDegrees);
-        double insetOuter = inset(outer, gap, spanDegrees);
-
-        arcBand(
-            centerX,
-            centerY,
-            outer,
-            outer + FEATHER,
-            startAngle + insetOuter,
-            startAngle + spanDegrees - insetOuter,
-            argb,
-            transparent(argb));
-        arcBand(
-            centerX,
-            centerY,
-            inner - FEATHER,
-            inner,
-            startAngle + insetInner,
-            startAngle + spanDegrees - insetInner,
-            transparent(argb),
-            argb);
-    }
-
-    private static void featherSides(int centerX, int centerY, double inner, double outer, double startAngle,
-        double spanDegrees, double gap, int argb) {
-        sideBand(centerX, centerY, inner, outer, startAngle, spanDegrees, gap, FEATHER, true, argb);
-        sideBand(centerX, centerY, inner, outer, startAngle, spanDegrees, gap, FEATHER, false, argb);
-    }
-
-    private static void outlineSector(int centerX, int centerY, double inner, double outer, double startAngle,
-        double spanDegrees, double gap, double width, double sideWidth, int argb) {
-        double insetInner = inset(inner, gap, spanDegrees);
-        double insetOuter = inset(outer, gap, spanDegrees);
-
-        arcBand(
-            centerX,
-            centerY,
-            outer - width,
-            outer,
-            startAngle + insetOuter,
-            startAngle + spanDegrees - insetOuter,
-            argb,
-            argb);
-        arcBand(
-            centerX,
-            centerY,
-            inner,
-            inner + width,
-            startAngle + insetInner,
-            startAngle + spanDegrees - insetInner,
-            argb,
-            argb);
-        sideBand(centerX, centerY, inner, outer, startAngle, spanDegrees, gap, -sideWidth, true, argb);
-        sideBand(centerX, centerY, inner, outer, startAngle, spanDegrees, gap, -sideWidth, false, argb);
-    }
-
-    private static void arcBand(int centerX, int centerY, double from, double to, double fromAngle, double toAngle,
-        int fromArgb, int toArgb) {
+    private static void arcBandDouble(double centerX, double centerY, double from, double to, double fromAngle,
+        double toAngle, int fromArgb, int toArgb) {
         double sweep = toAngle - fromAngle;
         int segments = RadialGeometry.arcSegments(Math.abs(sweep));
 
@@ -286,72 +1158,28 @@ public final class RadialWheelRenderer {
             double a = fromAngle + sweep * i / segments;
             double b = fromAngle + sweep * (i + 1) / segments;
 
-            vertexColored(tessellator, centerX, centerY, a, from, fromArgb);
-            vertexColored(tessellator, centerX, centerY, a, to, toArgb);
-            vertexColored(tessellator, centerX, centerY, b, to, toArgb);
-            vertexColored(tessellator, centerX, centerY, b, from, fromArgb);
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(a, from),
+                centerY + RadialGeometry.offsetY(a, from),
+                fromArgb);
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(a, to),
+                centerY + RadialGeometry.offsetY(a, to),
+                toArgb);
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(b, to),
+                centerY + RadialGeometry.offsetY(b, to),
+                toArgb);
+            vertexColored(
+                tessellator,
+                centerX + RadialGeometry.offsetX(b, from),
+                centerY + RadialGeometry.offsetY(b, from),
+                fromArgb);
         }
         tessellator.draw();
-    }
-
-    private static void sideBand(int centerX, int centerY, double inner, double outer, double startAngle,
-        double spanDegrees, double gap, double width, boolean leading, int argb) {
-        double insetInner = inset(inner, gap, spanDegrees);
-        double insetOuter = inset(outer, gap, spanDegrees);
-
-        double innerAngle = leading ? startAngle + insetInner : startAngle + spanDegrees - insetInner;
-        double outerAngle = leading ? startAngle + insetOuter : startAngle + spanDegrees - insetOuter;
-
-        double x1 = centerX + RadialGeometry.offsetX(innerAngle, inner);
-        double y1 = centerY + RadialGeometry.offsetY(innerAngle, inner);
-        double x2 = centerX + RadialGeometry.offsetX(outerAngle, outer);
-        double y2 = centerY + RadialGeometry.offsetY(outerAngle, outer);
-
-        double dx = x2 - x1;
-        double dy = y2 - y1;
-        double length = Math.sqrt(dx * dx + dy * dy);
-        if (length <= 0.0) {
-            return;
-        }
-
-        double nx = dy / length;
-        double ny = -dx / length;
-        double midAngle = startAngle + spanDegrees / 2.0;
-        double midX = centerX + RadialGeometry.offsetX(midAngle, (inner + outer) / 2.0);
-        double midY = centerY + RadialGeometry.offsetY(midAngle, (inner + outer) / 2.0);
-        if (nx * ((x1 + x2) / 2.0 - midX) + ny * ((y1 + y2) / 2.0 - midY) < 0.0) {
-            nx = -nx;
-            ny = -ny;
-        }
-
-        boolean fade = width > 0.0;
-        double offset = Math.abs(width) * (fade ? 1.0 : -1.0);
-        int nearArgb = argb;
-        int farArgb = fade ? transparent(argb) : argb;
-
-        Tessellator tessellator = Tessellator.instance;
-        tessellator.startDrawingQuads();
-        vertexColored(tessellator, x1, y1, nearArgb);
-        vertexColored(tessellator, x2, y2, nearArgb);
-        vertexColored(tessellator, x2 + nx * offset, y2 + ny * offset, farArgb);
-        vertexColored(tessellator, x1 + nx * offset, y1 + ny * offset, farArgb);
-        tessellator.draw();
-    }
-
-    private static void addVertex(Tessellator tessellator, int centerX, int centerY, double angle, double radius) {
-        tessellator.addVertex(
-            centerX + RadialGeometry.offsetX(angle, radius),
-            centerY + RadialGeometry.offsetY(angle, radius),
-            0.0);
-    }
-
-    private static void vertexColored(Tessellator tessellator, int centerX, int centerY, double angle, double radius,
-        int argb) {
-        vertexColored(
-            tessellator,
-            centerX + RadialGeometry.offsetX(angle, radius),
-            centerY + RadialGeometry.offsetY(angle, radius),
-            argb);
     }
 
     private static void vertexColored(Tessellator tessellator, double x, double y, int argb) {
@@ -359,16 +1187,36 @@ public final class RadialWheelRenderer {
         tessellator.addVertex(x, y, 0.0);
     }
 
+    private static void vertexTextured(Tessellator tessellator, double x, double y, double scaledW, double scaledH,
+        int argb) {
+        tessellator.setColorRGBA((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF);
+        tessellator.addVertexWithUV(x, y, 0.0, x / scaledW, 1.0 - y / scaledH);
+    }
+
     private static int transparent(int argb) {
         return argb & 0x00FFFFFF;
     }
 
-    private static void glColor(int argb) {
-        GL11.glColor4f(
-            ((argb >> 16) & 0xFF) / 255.0F,
-            ((argb >> 8) & 0xFF) / 255.0F,
-            (argb & 0xFF) / 255.0F,
-            ((argb >>> 24) & 0xFF) / 255.0F);
+    private static int lerpArgb(int from, int to, float t) {
+        if (t <= 0.0F) {
+            return from;
+        }
+        if (t >= 1.0F) {
+            return to;
+        }
+        int a0 = (from >>> 24) & 0xFF;
+        int r0 = (from >> 16) & 0xFF;
+        int g0 = (from >> 8) & 0xFF;
+        int b0 = from & 0xFF;
+        int a1 = (to >>> 24) & 0xFF;
+        int r1 = (to >> 16) & 0xFF;
+        int g1 = (to >> 8) & 0xFF;
+        int b1 = to & 0xFF;
+        int a = Math.round(a0 + (a1 - a0) * t);
+        int r = Math.round(r0 + (r1 - r0) * t);
+        int g = Math.round(g0 + (g1 - g0) * t);
+        int b = Math.round(b0 + (b1 - b0) * t);
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     private static void drawPlates(RadialWheelRing ring, int centerX, int centerY, int hoveredSlot, boolean grows,
@@ -459,136 +1307,293 @@ public final class RadialWheelRenderer {
     }
 
     private static boolean arrived(RadialWheelAnimator animator, int slot, int slotCount) {
-        return animator.reveal(slot, slotCount) > 0.5f;
+        return animator.reveal(slot, slotCount) > 0.5F;
     }
 
     private static void drawIcons(RadialWheelRing ring, int centerX, int centerY, boolean grows,
         RadialWheelAnimator animator) {
+        int iconSize = ClientConfig.radialMenu.wheel.effectiveIconSize();
         for (int slot = 0; slot < ring.slotCount; slot++) {
             MenuNode child = ring.childAt(slot);
             if (child == null || child.icon == null || !arrived(animator, slot, ring.slotCount)) {
                 continue;
             }
             double iconRadius = iconRadius(ring, slot, grows, animator);
-            IconRenderer.draw(
-                child.icon,
-                iconLeft(centerX, ring, slot, iconRadius),
-                iconTop(centerY, ring, slot, iconRadius),
-                ClientConfig.radialMenu.wheel.effectiveIconSize());
+            int left = iconLeft(centerX, ring, slot, iconRadius);
+            int top = iconTop(centerY, ring, slot, iconRadius);
+            float hover = animator.hover(slot);
+            if (hover > 0.02F) {
+                float scale = 1.0F + 0.10F * hover;
+                float cx = left + iconSize * 0.5F;
+                float cy = top + iconSize * 0.5F;
+                GL11.glPushMatrix();
+                GL11.glTranslatef(cx, cy, 0.0F);
+                GL11.glScalef(scale, scale, 1.0F);
+                GL11.glTranslatef(-cx, -cy, 0.0F);
+                IconRenderer.draw(child.icon, left, top, iconSize);
+                GL11.glPopMatrix();
+            } else {
+                IconRenderer.draw(child.icon, left, top, iconSize);
+            }
         }
     }
 
-    private static List<String> labelLines(MenuNode menu, int hoveredSlot) {
-        MenuNode hovered = menu.childAt(hoveredSlot);
-        String text = hovered == null ? null : hovered.title;
-        if (text == null || text.isEmpty()) {
+    private static List<String> wrapText(FontRenderer font, String text, int maxWidth, int maxLines) {
+        if (text == null || text.isEmpty() || maxLines <= 0) {
             return Collections.emptyList();
         }
-        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-
-        int wrapWidth = Math.max(MIN_LABEL_WIDTH, ClientConfig.radialMenu.wheel.effectiveInnerRadius() * 2 - 8);
-        return wrapWords(font, text, wrapWidth);
-    }
-
-    public static void drawLabel(MenuNode menu, int centerX, int centerY, int hoveredSlot) {
-        MenuNode hovered = menu.childAt(hoveredSlot);
-        String text = hovered == null ? null : hovered.title;
-        if (text == null || text.isEmpty()) {
-            return;
+        if (font.getStringWidth(text) <= maxWidth) {
+            return Collections.singletonList(text);
         }
 
-        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-        List<String> lines = labelLines(menu, hoveredSlot);
-        int top = centerY - lines.size() * font.FONT_HEIGHT / 2;
-
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            font.drawStringWithShadow(
-                line,
-                centerX - font.getStringWidth(line) / 2,
-                top + i * font.FONT_HEIGHT,
-                0xFFFFFFFF);
-        }
-    }
-
-    private static List<String> wrapWords(FontRenderer font, String text, int width) {
         List<String> lines = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
+        String remaining = text.trim();
+        int ellipsisWidth = font.getStringWidth("...");
 
-        for (String word : text.split(" ")) {
-            if (word.isEmpty()) {
-                continue;
+        while (!remaining.isEmpty() && lines.size() < maxLines) {
+            boolean lastLine = lines.size() == maxLines - 1;
+            if (font.getStringWidth(remaining) <= maxWidth) {
+                lines.add(remaining);
+                break;
             }
-            if (line.length() == 0) {
-                line.append(word);
-                continue;
+            if (lastLine) {
+                String trimmed = font.trimStringToWidth(remaining, Math.max(0, maxWidth - ellipsisWidth))
+                    .trim();
+                lines.add(trimmed + "...");
+                break;
             }
-            if (font.getStringWidth(line + " " + word) <= width) {
-                line.append(' ')
-                    .append(word);
-                continue;
+            String fit = font.trimStringToWidth(remaining, maxWidth);
+            if (fit.isEmpty()) {
+                fit = remaining.substring(0, 1);
+            } else {
+                int split = fit.lastIndexOf(' ');
+                if (split > 0 && split >= fit.length() / 2) {
+                    fit = fit.substring(0, split);
+                }
             }
-            lines.add(line.toString());
-            line.setLength(0);
-            line.append(word);
-        }
-
-        if (line.length() > 0) {
-            lines.add(line.toString());
+            lines.add(fit.trim());
+            remaining = remaining.substring(fit.length())
+                .trim();
         }
         return lines;
     }
 
-    public static void drawHeader(int screenWidth, String profileName, String breadcrumb, boolean editMode,
-        boolean scripted) {
-        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+    private static final class PetalMesh {
 
-        String left = EnumChatFormatting.GRAY + profileName;
-        String path = breadcrumb == null || breadcrumb.isEmpty() ? "" : EnumChatFormatting.WHITE + breadcrumb;
+        final double[] outerX;
+        final double[] outerY;
+        final double[] innerX;
+        final double[] innerY;
+        final int stripCount;
+        final double[] outlineX;
+        final double[] outlineY;
+        final int outlineCount;
+        final double effectiveCornerR;
 
-        StringBuilder line = new StringBuilder(left);
-        if (!path.isEmpty()) {
-            line.append(EnumChatFormatting.DARK_GRAY)
-                .append("  >  ")
-                .append(path);
-        }
-        if (editMode) {
-            line.append("   ")
-                .append(EnumChatFormatting.GOLD)
-                .append(EnumChatFormatting.BOLD)
-                // #tr gtnr.radialmenu.wheel.editing
-                // # EDIT
-                // # zh_CN 编辑中
-                .append(I18n.format("gtnr.radialmenu.wheel.editing"));
-        } else if (scripted) {
-            line.append("   ")
-                .append(EnumChatFormatting.AQUA)
-                .append(EnumChatFormatting.BOLD)
-                // #tr gtnr.radialmenu.wheel.scripted
-                // # SCRIPT
-                // # zh_CN 脚本
-                .append(I18n.format("gtnr.radialmenu.wheel.scripted"));
+        private PetalMesh(double[] outerX, double[] outerY, double[] innerX, double[] innerY, int stripCount,
+            double[] outlineX, double[] outlineY, int outlineCount, double effectiveCornerR) {
+            this.outerX = outerX;
+            this.outerY = outerY;
+            this.innerX = innerX;
+            this.innerY = innerY;
+            this.stripCount = stripCount;
+            this.outlineX = outlineX;
+            this.outlineY = outlineY;
+            this.outlineCount = outlineCount;
+            this.effectiveCornerR = effectiveCornerR;
         }
 
-        String text = line.toString();
-        int width = font.getStringWidth(text);
-        int x = screenWidth / 2 - width / 2;
+        static PetalMesh build(double cx, double cy, double rIn, double rOut, double startDeg, double endDeg,
+            double gapPx, double cornerR) {
+            double span = endDeg - startDeg;
+            if (span <= 0.5 || rOut <= rIn + 1.0) {
+                return null;
+            }
+            double insetIn = inset(rIn, gapPx, span);
+            double insetOut = inset(rOut, gapPx, span);
+            double aIn0 = startDeg + insetIn;
+            double aIn1 = endDeg - insetIn;
+            double aOut0 = startDeg + insetOut;
+            double aOut1 = endDeg - insetOut;
+            if (aIn1 <= aIn0 + 0.5 || aOut1 <= aOut0 + 0.5) {
+                return null;
+            }
 
-        Gui.drawRect(x - 6, 4, x + width + 6, 20, 0x80000000);
-        font.drawStringWithShadow(text, x, 8, 0xFFFFFFFF);
+            double innerArcLen = Math.toRadians(aIn1 - aIn0) * rIn;
+            double maxR = Math.min(cornerR, Math.min((rOut - rIn) * 0.42, innerArcLen * 0.42));
+            if (maxR < 0.8) {
+                maxR = 0.0;
+            }
+
+            double dOutDeg = Math.toDegrees(maxR / Math.max(1.0, rOut));
+            double dInDeg = Math.toDegrees(maxR / Math.max(1.0, rIn));
+
+            double pOutStartX = cx + RadialGeometry.offsetX(aOut0, rOut);
+            double pOutStartY = cy + RadialGeometry.offsetY(aOut0, rOut);
+            double pOutEndX = cx + RadialGeometry.offsetX(aOut1, rOut);
+            double pOutEndY = cy + RadialGeometry.offsetY(aOut1, rOut);
+            double pInStartX = cx + RadialGeometry.offsetX(aIn0, rIn);
+            double pInStartY = cy + RadialGeometry.offsetY(aIn0, rIn);
+            double pInEndX = cx + RadialGeometry.offsetX(aIn1, rIn);
+            double pInEndY = cy + RadialGeometry.offsetY(aIn1, rIn);
+
+            double dirLx = pOutStartX - pInStartX;
+            double dirLy = pOutStartY - pInStartY;
+            double lenL = Math.sqrt(dirLx * dirLx + dirLy * dirLy);
+            double uxL = lenL > 1.0e-6 ? dirLx / lenL : 0.0;
+            double uyL = lenL > 1.0e-6 ? dirLy / lenL : 0.0;
+
+            double dirRx = pOutEndX - pInEndX;
+            double dirRy = pOutEndY - pInEndY;
+            double lenR = Math.sqrt(dirRx * dirRx + dirRy * dirRy);
+            double uxR = lenR > 1.0e-6 ? dirRx / lenR : 0.0;
+            double uyR = lenR > 1.0e-6 ? dirRy / lenR : 0.0;
+
+            double midLeftX = (pOutStartX + pInStartX) * 0.5;
+            double midLeftY = (pOutStartY + pInStartY) * 0.5;
+            double midRightX = (pOutEndX + pInEndX) * 0.5;
+            double midRightY = (pOutEndY + pInEndY) * 0.5;
+
+            double oArc0 = aOut0 + dOutDeg;
+            double oArc1 = aOut1 - dOutDeg;
+            double iArc0 = aIn0 + dInDeg;
+            double iArc1 = aIn1 - dInDeg;
+
+            double oArc0X = cx + RadialGeometry.offsetX(oArc0, rOut);
+            double oArc0Y = cy + RadialGeometry.offsetY(oArc0, rOut);
+            double oArc1X = cx + RadialGeometry.offsetX(oArc1, rOut);
+            double oArc1Y = cy + RadialGeometry.offsetY(oArc1, rOut);
+            double iArc0X = cx + RadialGeometry.offsetX(iArc0, rIn);
+            double iArc0Y = cy + RadialGeometry.offsetY(iArc0, rIn);
+            double iArc1X = cx + RadialGeometry.offsetX(iArc1, rIn);
+            double iArc1Y = cy + RadialGeometry.offsetY(iArc1, rIn);
+
+            double tlStartX = pOutStartX - uxL * maxR;
+            double tlStartY = pOutStartY - uyL * maxR;
+            double blStartX = pInStartX + uxL * maxR;
+            double blStartY = pInStartY + uyL * maxR;
+            double trEndX = pOutEndX - uxR * maxR;
+            double trEndY = pOutEndY - uyR * maxR;
+            double brEndX = pInEndX + uxR * maxR;
+            double brEndY = pInEndY + uyR * maxR;
+
+            int arcSteps = Math.max(10, RadialGeometry.arcSegments(Math.max(1.0, oArc1 - oArc0)));
+            int total = 3 + CORNER_SEGMENTS * 2 + arcSteps;
+            double[] ox = new double[total];
+            double[] oy = new double[total];
+            double[] ix = new double[total];
+            double[] iy = new double[total];
+            int k = 0;
+
+            ox[k] = midLeftX;
+            oy[k] = midLeftY;
+            ix[k] = midLeftX;
+            iy[k] = midLeftY;
+            k++;
+
+            for (int i = 0; i <= CORNER_SEGMENTS; i++) {
+                double t = (double) i / CORNER_SEGMENTS;
+                ox[k] = quadBezier(tlStartX, pOutStartX, oArc0X, t);
+                oy[k] = quadBezier(tlStartY, pOutStartY, oArc0Y, t);
+                ix[k] = quadBezier(blStartX, pInStartX, iArc0X, t);
+                iy[k] = quadBezier(blStartY, pInStartY, iArc0Y, t);
+                k++;
+            }
+
+            for (int i = 1; i < arcSteps; i++) {
+                double t = (double) i / arcSteps;
+                double oa = oArc0 + (oArc1 - oArc0) * t;
+                double ia = iArc0 + (iArc1 - iArc0) * t;
+                ox[k] = cx + RadialGeometry.offsetX(oa, rOut);
+                oy[k] = cy + RadialGeometry.offsetY(oa, rOut);
+                ix[k] = cx + RadialGeometry.offsetX(ia, rIn);
+                iy[k] = cy + RadialGeometry.offsetY(ia, rIn);
+                k++;
+            }
+
+            for (int i = 0; i <= CORNER_SEGMENTS; i++) {
+                double t = (double) i / CORNER_SEGMENTS;
+                ox[k] = quadBezier(oArc1X, pOutEndX, trEndX, t);
+                oy[k] = quadBezier(oArc1Y, pOutEndY, trEndY, t);
+                ix[k] = quadBezier(iArc1X, pInEndX, brEndX, t);
+                iy[k] = quadBezier(iArc1Y, pInEndY, brEndY, t);
+                k++;
+            }
+
+            ox[k] = midRightX;
+            oy[k] = midRightY;
+            ix[k] = midRightX;
+            iy[k] = midRightY;
+            k++;
+
+            double[] outlineX = new double[k * 2];
+            double[] outlineY = new double[k * 2];
+            int oc = 0;
+            for (int i = 0; i < k; i++) {
+                oc = appendUnique(outlineX, outlineY, oc, ox[i], oy[i]);
+            }
+            for (int i = k - 1; i >= 0; i--) {
+                oc = appendUnique(outlineX, outlineY, oc, ix[i], iy[i]);
+            }
+            if (oc > 2 && distSq(outlineX[0], outlineY[0], outlineX[oc - 1], outlineY[oc - 1]) < 1.0e-4) {
+                oc--;
+            }
+
+            return new PetalMesh(ox, oy, ix, iy, k, outlineX, outlineY, oc, maxR);
+        }
+
+        void drawBlurred(int blurTexture, double scaledW, double scaledH, float alpha) {
+            beginBlurredTexture(blurTexture);
+            int argb = Colors.withAlpha(0xFFFFFF, Math.round(255 * alpha));
+
+            Tessellator tessellator = Tessellator.instance;
+            tessellator.startDrawing(GL11.GL_QUAD_STRIP);
+            for (int i = 0; i < stripCount; i++) {
+                vertexTextured(tessellator, outerX[i], outerY[i], scaledW, scaledH, argb);
+                vertexTextured(tessellator, innerX[i], innerY[i], scaledW, scaledH, argb);
+            }
+            tessellator.draw();
+            endBlurredTexture();
+        }
+
+        void drawRadialGradient(double cx, double cy, double rIn, double rOut, int innerArgb, int outerArgb) {
+            double rSpan = Math.max(1.0, rOut - rIn);
+            Tessellator tessellator = Tessellator.instance;
+            tessellator.startDrawing(GL11.GL_QUAD_STRIP);
+            for (int i = 0; i < stripCount; i++) {
+                int cOut = innerArgb == outerArgb ? outerArgb
+                    : lerpArgb(innerArgb, outerArgb, radialFraction(outerX[i] - cx, outerY[i] - cy, rIn, rSpan));
+                int cIn = innerArgb == outerArgb ? innerArgb
+                    : lerpArgb(innerArgb, outerArgb, radialFraction(innerX[i] - cx, innerY[i] - cy, rIn, rSpan));
+                vertexColored(tessellator, outerX[i], outerY[i], cOut);
+                vertexColored(tessellator, innerX[i], innerY[i], cIn);
+            }
+            tessellator.draw();
+        }
+
+        private static float radialFraction(double dx, double dy, double rIn, double rSpan) {
+            double r = Math.sqrt(dx * dx + dy * dy);
+            return (float) Math.max(0.0, Math.min(1.0, (r - rIn) / rSpan));
+        }
+
+        private static double quadBezier(double p0, double p1, double p2, double t) {
+            double u = 1.0 - t;
+            return u * u * p0 + 2.0 * u * t * p1 + t * t * p2;
+        }
+
+        private static int appendUnique(double[] xs, double[] ys, int count, double x, double y) {
+            if (count > 0 && distSq(xs[count - 1], ys[count - 1], x, y) < 1.0e-4) {
+                return count;
+            }
+            xs[count] = x;
+            ys[count] = y;
+            return count + 1;
+        }
+
+        private static double distSq(double x0, double y0, double x1, double y1) {
+            double dx = x1 - x0;
+            double dy = y1 - y0;
+            return dx * dx + dy * dy;
+        }
     }
-
-    public static void drawCenterHint(MenuNode menu, int centerX, int centerY, int hoveredSlot) {
-        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-        // #tr gtnr.radialmenu.wheel.menu_settings
-        // # Menu settings
-        // # zh_CN 菜单设置
-        String text = I18n.format("gtnr.radialmenu.wheel.menu_settings");
-
-        int lines = labelLines(menu, hoveredSlot).size();
-        int y = lines == 0 ? centerY - font.FONT_HEIGHT / 2 : centerY + lines * font.FONT_HEIGHT / 2 + 1;
-
-        font.drawStringWithShadow(text, centerX - font.getStringWidth(text) / 2, y, 0xFFFFAA00);
-    }
-
 }
