@@ -79,7 +79,7 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
     private boolean patternsDirty = true;
     private int terminalRows = -1;
     private String customName = "";
-    private boolean autoReturn;
+    private boolean autoReturn = true;
     private boolean networkEssentia;
     private int essentiaSpeed = 8;
     private String essentiaIdentity = UUID.randomUUID()
@@ -674,7 +674,7 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
                         ItemStack.loadItemStackFromNBT(entry.getCompoundTag("Pattern"))));
             }
         }
-        autoReturn = tag.getBoolean("AutoReturn");
+        autoReturn = !tag.hasKey("AutoReturn") || tag.getBoolean("AutoReturn");
         networkEssentia = tag.getBoolean("NetworkEssentia");
         essentiaSpeed = tag.hasKey("EssentiaSpeed")
             ? Integer.highestOneBit(Math.max(1, Math.min(32, tag.getInteger("EssentiaSpeed"))))

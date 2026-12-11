@@ -13,6 +13,7 @@ import com.xyp.gtneverreset.common.block.blocks.BlockOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockStockIOInterface;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockFluxConnector;
+import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockStockIOInterface;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityFluxPlug;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityFluxPoint;
@@ -47,7 +48,8 @@ public final class BlockLoader {
         GTNRItemList.StockIOInterface.set(new ItemStack(stockInterface));
         stockInterface.setCreativeTab(GTNRCreativeTabs.BLOCKS);
         BlockPackagedProvider packagedProvider = new BlockPackagedProvider();
-        GameRegistry.registerBlock(packagedProvider, "wireless_packaged_pattern_provider");
+        GameRegistry
+            .registerBlock(packagedProvider, ItemBlockPackagedProvider.class, "wireless_packaged_pattern_provider");
         GameRegistry.registerTileEntity(
             TileEntityPackagedProvider.class,
             ModList.GTNeverReset.getResourcePath("wireless_packaged_pattern_provider"));

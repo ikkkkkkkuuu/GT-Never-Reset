@@ -4,124 +4,124 @@ package com.xyp.gtneverreset.utils.enums;
 public enum AltarStatus {
 
     // #tr gtnr.gui.packaged.altar_idle
-    // # Altar: idle
-    // # zh_CN 祭坛：空闲
+    // # Status: idle
+    // # zh_CN 状态：空闲，等待派单
     Idle("gtnr.gui.packaged.altar_idle"),
     // #tr gtnr.gui.packaged.altar_running
-    // # Altar: active job or waiting for return
-    // # zh_CN 祭坛：任务进行中或等待回收
+    // # Status: job running or waiting for output
+    // # zh_CN 状态：任务进行中，等待成品回收
     Running("gtnr.gui.packaged.altar_running"),
     // #tr gtnr.gui.packaged.altar_essentia
-    // # Altar: waiting for AE essentia, power or channel
-    // # zh_CN 祭坛：等待 AE 源质、电力或频道
+    // # Infusion Altar: waiting for ME essentia, power, or channel
+    // # zh_CN 注魔祭坛：等待 ME 源质、供电或 ME 频道
     Essentia("gtnr.gui.packaged.altar_essentia"),
     // #tr gtnr.gui.packaged.altar_inactive
-    // # Altar: activate the structure with a wand first
-    // # zh_CN 祭坛：请先使用法杖激活结构
+    // # Infusion Altar: activate the Runic Matrix with a wand first
+    // # zh_CN 注魔祭坛：请先用法杖激活符文矩阵
     Inactive("gtnr.gui.packaged.altar_inactive"),
     // #tr gtnr.gui.packaged.altar_owner
-    // # Altar: owner must be online in this dimension
-    // # zh_CN 祭坛：放置者须在本维度在线
+    // # Blocked: provider placer must be online in this dimension with permission
+    // # zh_CN 目标受限：供应器放置者须在本维度在线且有交互权限
     Owner("gtnr.gui.packaged.altar_owner"),
     // #tr gtnr.gui.packaged.altar_unloaded
-    // # Altar: waiting for loaded chunks
-    // # zh_CN 祭坛：等待区块加载
+    // # Unloaded: keep target and structure chunks loaded
+    // # zh_CN 目标未加载：请确保目标及结构所在区块已加载
     Unloaded("gtnr.gui.packaged.altar_unloaded"),
     // #tr gtnr.gui.packaged.altar_occupied
-    // # Altar: structure or pedestal contents prevent dispatch
-    // # zh_CN 祭坛：结构或基座物品阻止派单
+    // # Occupied: check structure integrity and clear items from pedestals or altar
+    // # zh_CN 祭坛被占用：请检查结构完整性并清空基座或坛内物品
     Occupied("gtnr.gui.packaged.altar_occupied"),
     // #tr gtnr.gui.packaged.altar_recipe
-    // # Altar: check research, ingredients and the encoded output
-    // # zh_CN 祭坛：请检查研究、材料与样板产物
+    // # Infusion Altar: recipe mismatch; check research, inputs, and pattern output
+    // # zh_CN 注魔祭坛：配方不匹配，请检查研究、材料和样板产物
     Recipe("gtnr.gui.packaged.altar_recipe"),
     // #tr gtnr.gui.packaged.altar_interrupted
-    // # Altar stopped without the expected result. Inspect the altar before releasing its job.
-    // # zh_CN 祭坛已停止且缺少预期产物，检查祭坛后再释放任务。
+    // # Interrupted: altar stopped without expected output; inspect before releasing job
+    // # zh_CN 任务中断：祭坛已停但缺少预期成品，请检查后再 Shift+右键释放任务
     Interrupted("gtnr.gui.packaged.altar_interrupted"),
     // #tr gtnr.gui.packaged.returns_full
-    // # Return slots full. The result remains in the altar.
-    // # zh_CN 回收槽已满，产物保留在祭坛中。
+    // # Return inventory full: free return slots or ME storage space
+    // # zh_CN 回收栏已满：请腾出供应器回收栏或 ME 存储空间
     ReturnsFull("gtnr.gui.packaged.returns_full"),
     // #tr gtnr.gui.packaged.blood_recipe
-    // # Blood Altar: check tier, single-step ingredients and output.
-    // # zh_CN 血祭坛：请检查等级、单步配方材料与产物。
+    // # Blood Altar: recipe mismatch; check altar tier, single-step input, and output
+    // # zh_CN 血祭坛：配方不匹配，请检查祭坛等级、单步原料和样板产物
     BloodRecipe("gtnr.gui.packaged.blood_recipe"),
     // #tr gtnr.gui.packaged.arcane_owner
-    // # Workbench: owner must be online here and allowed to use the target.
-    // # zh_CN 工作台：所有者须在本维度在线且有权使用目标。
+    // # Arcane Workbench: provider placer must be online here with permission
+    // # zh_CN 奥术工作台：供应器放置者须在本维度在线且有交互权限
     ArcaneOwner("gtnr.gui.packaged.arcane_owner"),
     // #tr gtnr.gui.packaged.arcane_occupied
-    // # Workbench: clear the grid and close its screen.
-    // # zh_CN 工作台：请清空九宫格并关闭其界面。
+    // # Arcane Workbench: clear the 3x3 grid and close its GUI
+    // # zh_CN 奥术工作台：请清空九宫格并关闭工作台界面
     ArcaneOccupied("gtnr.gui.packaged.arcane_occupied"),
     // #tr gtnr.gui.packaged.arcane_wand
-    // # Workbench: insert a crafting wand or sceptre.
-    // # zh_CN 工作台：请放入可合成的法杖或权杖。
+    // # Arcane Workbench: insert a crafting wand or sceptre (no staves)
+    // # zh_CN 奥术工作台：请在法杖槽放入可合成的法杖或权杖（不可用手杖）
     ArcaneWand("gtnr.gui.packaged.arcane_wand"),
     // #tr gtnr.gui.packaged.arcane_recipe
-    // # Workbench: check recorded grid, research, exact inputs and output.
-    // # zh_CN 工作台：请检查录入的九宫格、研究、材料及产物。
+    // # Arcane Workbench: recipe mismatch; check recorded 3x3 grid, research, inputs, and output
+    // # zh_CN 奥术工作台：配方不匹配，请检查已录入的九宫格、研究、材料与产物
     ArcaneRecipe("gtnr.gui.packaged.arcane_recipe"),
     // #tr gtnr.gui.packaged.arcane_capacity
-    // # Workbench: the recipe exceeds this wand's capacity.
-    // # zh_CN 工作台：配方所需 Vis 超过法杖容量。
+    // # Arcane Workbench: recipe Vis cost exceeds the wand's capacity
+    // # zh_CN 奥术工作台：单次配方所需 Vis 超过当前法杖容量上限
     ArcaneCapacity("gtnr.gui.packaged.arcane_capacity"),
     // #tr gtnr.gui.packaged.arcane_essentia
-    // # Workbench: waiting for matching AE primal essentia (Thaumic Energistics).
-    // # zh_CN 工作台：等待 AE 中对应的基础源质（需要神秘能源）。
+    // # Arcane Workbench: waiting for ME primal essentia to refill Vis (Thaumic Energistics)
+    // # zh_CN 奥术工作台：法杖 Vis 不足，正在等待 ME 中的基础源质（需神秘能源）
     ArcaneEssentia("gtnr.gui.packaged.arcane_essentia"),
     // #tr gtnr.gui.packaged.arcane_returns_full
-    // # Workbench: make room in the provider's return inventory.
-    // # zh_CN 工作台：请腾出供应器回收栏空间。
+    // # Arcane Workbench: return inventory full; make room in the provider
+    // # zh_CN 奥术工作台：回收栏已满，请腾出供应器回收栏空间
     ArcaneReturnsFull("gtnr.gui.packaged.arcane_returns_full"),
     // #tr gtnr.gui.packaged.arcane_ready
-    // # Workbench: crafting complete; results are waiting to enter ME.
-    // # zh_CN 工作台：合成已完成，产物等待送入 ME。
+    // # Arcane Workbench: crafted; waiting to push outputs into ME
+    // # zh_CN 奥术工作台：合成完成，成品等待送入 ME 网络
     ArcaneReady("gtnr.gui.packaged.arcane_ready"),
     // #tr gtnr.gui.packaged.crucible_owner
-    // # Crucible: owner must be online here and allowed to use the target.
-    // # zh_CN 坩埚：所有者须在本维度在线且有权使用目标。
+    // # Crucible: provider placer must be online here with permission
+    // # zh_CN 炼金坩埚：供应器放置者须在本维度在线且有交互权限
     CrucibleOwner("gtnr.gui.packaged.crucible_owner"),
     // #tr gtnr.gui.packaged.crucible_heat
-    // # Crucible: heat above 150, or place a heat source below a dry crucible.
-    // # zh_CN 坩埚：温度须高于 150；无水时可直接在下方放置热源。
+    // # Crucible: needs heat (heat > 150, or place a heat source under a dry crucible)
+    // # zh_CN 炼金坩埚：未加热（有水须温度 > 150，无水可直接下方放热源）
     CrucibleHeat("gtnr.gui.packaged.crucible_heat"),
     // #tr gtnr.gui.packaged.crucible_recipe
-    // # Crucible: check research, one catalyst, output and competing local aspects.
-    // # zh_CN 坩埚：请检查研究、单个催化剂、产物和已有源质的配方冲突。
+    // # Crucible: recipe mismatch; check research, single catalyst, output, and conflicting aspects
+    // # zh_CN 炼金坩埚：配方不匹配，请检查研究、单个催化剂、产物及锅内已有源质是否串配方
     CrucibleRecipe("gtnr.gui.packaged.crucible_recipe"),
     // #tr gtnr.gui.packaged.crucible_essentia
-    // # Crucible: waiting for missing AE essentia (Thaumic Energistics).
-    // # zh_CN 坩埚：等待 AE 中缺少的源质（需要神秘能源）。
+    // # Crucible: waiting for missing ME essentia (Thaumic Energistics)
+    // # zh_CN 炼金坩埚：源质不足，正在等待 ME 中的缺失源质（需神秘能源）
     CrucibleEssentia("gtnr.gui.packaged.crucible_essentia"),
     // #tr gtnr.gui.packaged.crucible_returns_full
-    // # Crucible: make room in the provider's return inventory.
-    // # zh_CN 坩埚：请腾出供应器回收栏空间。
+    // # Crucible: return inventory full; make room in the provider
+    // # zh_CN 炼金坩埚：回收栏已满，请腾出供应器回收栏空间
     CrucibleReturnsFull("gtnr.gui.packaged.crucible_returns_full"),
     // #tr gtnr.gui.packaged.crucible_ready
-    // # Crucible: alchemy complete; results are waiting to enter ME.
-    // # zh_CN 坩埚：炼金术已完成，产物等待送入 ME。
+    // # Crucible: alchemy done; waiting to push output into ME
+    // # zh_CN 炼金坩埚：炼金完成，成品等待送入 ME 网络
     CrucibleReady("gtnr.gui.packaged.crucible_ready"),
     // #tr gtnr.gui.packaged.petal_apothecary_occupied
-    // # Petal Apothecary: remove any items or lava.
-    // # zh_CN 花药台：请取出已有材料并清除岩浆。
+    // # Petal Apothecary: clear leftover items and lava
+    // # zh_CN 花药台：请清空花药台内残留物品和岩浆
     PetalApothecaryOccupied("gtnr.gui.packaged.petal_apothecary_occupied"),
     // #tr gtnr.gui.packaged.petal_apothecary_water
-    // # Petal Apothecary: fill it with water or encode 1,000 mB of water in the pattern.
-    // # zh_CN 花药台：请加水，或在样板中填写 1000 mB 水。
+    // # Petal Apothecary: needs water; refill it or encode 1,000 mB Water in the pattern
+    // # zh_CN 花药台：缺水，请补水或在样板里填 1000 mB 水
     PetalApothecaryWater("gtnr.gui.packaged.petal_apothecary_water"),
     // #tr gtnr.gui.packaged.petal_apothecary_recipe
-    // # Petal Apothecary: check the ingredients, one seed, the output and any encoded water.
-    // # zh_CN 花药台：请检查配方材料、一粒种子、产物及样板中的水。
+    // # Petal Apothecary: recipe mismatch; check petals, 1 seed, output, and encoded water
+    // # zh_CN 花药台：配方不匹配，请检查花瓣材料、1 粒种子、产物及样板中的水
     PetalApothecaryRecipe("gtnr.gui.packaged.petal_apothecary_recipe"),
     // #tr gtnr.gui.packaged.petal_apothecary_returns_full
-    // # Petal Apothecary: make room in the provider's return inventory.
-    // # zh_CN 花药台：请腾出供应器回收栏空间。
+    // # Petal Apothecary: return inventory full; make room in the provider
+    // # zh_CN 花药台：回收栏已满，请腾出供应器回收栏空间
     PetalApothecaryReturnsFull("gtnr.gui.packaged.petal_apothecary_returns_full"),
     // #tr gtnr.gui.packaged.petal_apothecary_ready
-    // # Petal Apothecary: crafting complete. Results are ready to enter ME.
-    // # zh_CN 花药台：合成已完成，产物等待送入 ME。
+    // # Petal Apothecary: crafted; waiting to push output into ME
+    // # zh_CN 花药台：合成完成，成品等待送入 ME 网络
     PetalApothecaryReady("gtnr.gui.packaged.petal_apothecary_ready");
 
     public final String key;

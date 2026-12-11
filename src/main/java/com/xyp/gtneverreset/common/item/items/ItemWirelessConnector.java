@@ -126,33 +126,33 @@ public final class ItemWirelessConnector extends Item {
 
     @Override
     public void addInformation(ItemStack stack, EntityPlayer player, List lines, boolean advanced) {
-        // #tr gtnr.tooltip.overloaded.connector
-        // # Also links Overloaded Wireless Pattern Providers: same dimension, 128 blocks, up to 1024 machines.
-        // # zh_CN 同样支持过载无线样板供应器：同维度，128 格内，最多 1024 台机器。
-        lines.add(StatCollector.translateToLocal("gtnr.tooltip.overloaded.connector"));
         // #tr gtnr.tooltip.packaged.connector_info
-        // # Links a Wireless Packaged Pattern Provider to its machines.
-        // # zh_CN 将无线封包样板供应器连接至目标机器。
+        // # {\\GOLD}Wireless Binding Tool{\\RESET}: links Packaged Pattern Providers to machines or altars
+        // # zh_CN {\\GOLD}无线绑定工具{\\RESET}：把无线封包样板供应器绑定到目标机器或祭坛
         lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.connector_info"));
+        // #tr gtnr.tooltip.overloaded.connector
+        // # Also links {\\AQUA}Overloaded Providers{\\RESET} (same dim, 128 blocks, up to 1024 targets)
+        // # zh_CN 同样支持绑定{\\AQUA}过载无线样板供应器{\\RESET}（同维度、128 格内，最多 1024 台机器）
+        lines.add(StatCollector.translateToLocal("gtnr.tooltip.overloaded.connector"));
         // #tr gtnr.tooltip.packaged.connector_select
-        // # Right-click a Wireless Packaged Pattern Provider to select it.
-        // # zh_CN 右键无线封包样板供应器，选中发射端。
+        // # {\\YELLOW}Right-click{\\RESET} a provider to select it as the sender
+        // # zh_CN {\\YELLOW}右键{\\RESET}供应器选中发料端
         lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.connector_select"));
         // #tr gtnr.tooltip.packaged.connector_bind
-        // # Shift-right-click a target machine to bind it.
-        // # zh_CN Shift 右键目标机器，完成绑定。
+        // # {\\YELLOW}Shift + Right-click{\\RESET} a target controller or altar to bind it
+        // # zh_CN {\\YELLOW}Shift+右键{\\RESET}目标机器控制器或祭坛完成绑定
         lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.connector_bind"));
         // #tr gtnr.tooltip.packaged.connector_clear
-        // # Right-click air to clear the selection.
-        // # zh_CN 右键空气取消选择。
+        // # {\\YELLOW}Right-click air{\\RESET} to clear the current selection
+        // # zh_CN {\\YELLOW}右键空气{\\RESET}清除当前选中的供应器
         lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.connector_clear"));
         // #tr gtnr.tooltip.packaged.connector_dimension
-        // # The selected provider must be loaded in this dimension.
-        // # zh_CN 选中的供应器须在当前维度保持加载。
+        // # Provider and targets must stay loaded in the {\\AQUA}same dimension{\\RESET}
+        // # zh_CN 供应器与目标须在{\\AQUA}同一维度{\\RESET}并保持区块加载
         lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.connector_dimension"));
         // #tr gtnr.tooltip.packaged.connector_limit
-        // # Each provider supports up to %s distinct targets.
-        // # zh_CN 每个供应器最多连接 %s 个不同目标。
+        // # Each Packaged Pattern Provider supports up to {\\AQUA}%s{\\RESET} distinct targets
+        // # zh_CN 每台无线封包样板供应器最多绑定 {\\AQUA}%s{\\RESET} 个不同目标
         lines.add(
             StatCollector.translateToLocalFormatted(
                 "gtnr.tooltip.packaged.connector_limit",
@@ -160,8 +160,8 @@ public final class ItemWirelessConnector extends Item {
         PackagedTarget selected = selection(stack);
         if (selected != null) {
             // #tr gtnr.tooltip.packaged.connector_selection
-            // # Selected provider: dimension %s, %s / %s / %s
-            // # zh_CN 已选供应器：维度 %s，%s / %s / %s
+            // # {\\GREEN}Selected Provider{\\RESET}: Dim %s (%s, %s, %s)
+            // # zh_CN {\\GREEN}当前已选供应器{\\RESET}：维度 %s（%s, %s, %s）
             lines.add(
                 StatCollector.translateToLocalFormatted(
                     "gtnr.tooltip.packaged.connector_selection",
