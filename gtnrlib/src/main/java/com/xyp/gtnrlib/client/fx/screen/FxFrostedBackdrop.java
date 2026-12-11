@@ -31,12 +31,16 @@ public class FxFrostedBackdrop implements AutoCloseable {
     private int texture = -1;
 
     public boolean capture(float x, float y, float radius) {
+        return captureRect(x - radius, y - radius, x + radius, y + radius);
+    }
+
+    public boolean captureRect(float left, float top, float right, float bottom) {
         texture = -1;
         if (unavailable || !OpenGlHelper.isFramebufferEnabled()) return false;
         Framebuffer main = Minecraft.getMinecraft()
             .getFramebuffer();
         if (main == null || main.framebufferObject < 0) return false;
-        int[] region = windowRegion(x, y, radius, main.framebufferWidth, main.framebufferHeight);
+        int[] region = windowRegion(left, top, right, bottom, main.framebufferWidth, main.framebufferHeight);
         if (region == null) return false;
         GL11.glPushAttrib(GL11.GL_SCISSOR_BIT | GL11.GL_ENABLE_BIT);
         try {
@@ -71,6 +75,10 @@ public class FxFrostedBackdrop implements AutoCloseable {
         }
     }
 
+    public int textureId() {
+        return texture;
+    }
+
     public void disc(float x, float y, float radius, int tint) {
         if (texture < 0) return;
         ShaderEffect shader = FxShaders.FROSTED;
@@ -87,15 +95,15 @@ public class FxFrostedBackdrop implements AutoCloseable {
         }
     }
 
-    private static int[] windowRegion(float x, float y, float radius, int width, int height) {
+    private static int[] windowRegion(float left, float top, float right, float bottom, int width, int height) {
         MODELVIEW.clear();
         PROJECTION.clear();
         GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MODELVIEW);
         GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         for (int corner = 0; corner < 4; corner++) {
-            float localX = x + ((corner & 1) == 0 ? -radius : radius);
-            float localY = y + ((corner & 2) == 0 ? -radius : radius);
+            float localX = (corner & 1) == 0 ? left : right;
+            float localY = (corner & 2) == 0 ? top : bottom;
             float[] eye = transform(MODELVIEW, localX, localY, 0, 1);
             float[] clip = transform(PROJECTION, eye[0], eye[1], eye[2], eye[3]);
             if (clip[3] == 0) return null;
