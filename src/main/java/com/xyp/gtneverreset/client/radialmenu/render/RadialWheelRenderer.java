@@ -616,8 +616,8 @@ public final class RadialWheelRenderer {
             drawTaperedArc(
                 centerX,
                 centerY,
-                Math.max(rIn, rOut - ClientConfig.radialMenu.wheel.borderWidth),
-                rOut + 0.1,
+                Math.max(rIn, rOut - ClientConfig.radialMenu.wheel.borderWidth * 0.5),
+                rOut,
                 mid,
                 usable,
                 Colors.scaleAlpha(highlightBorder, hover * reveal));
