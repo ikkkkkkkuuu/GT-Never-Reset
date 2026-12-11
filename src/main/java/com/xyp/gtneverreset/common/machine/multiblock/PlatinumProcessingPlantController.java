@@ -33,7 +33,9 @@ import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtnewhorizon.structurelib.StructureLibAPI;
 import com.gtnewhorizon.structurelib.alignment.IAlignmentLimits;
+import com.gtnewhorizon.structurelib.alignment.constructable.ChannelDataAccessor;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Flip;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Rotation;
@@ -41,6 +43,7 @@ import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
+import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
@@ -72,6 +75,7 @@ import gregtech.common.tileentities.machines.multi.MTENaquadahFuelRefinery;
 public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<PlatinumProcessingPlantController>
     implements ISurvivalConstructable, ICasingTextureProvider {
 
+    public static final String RING_COUNT_CHANNEL = "gtnr.platinum_gate_rings";
     private static final String MAIN_RING = "main";
     private static final String RARE_EARTH_RING = "rare_earth";
     private static final String MONAZITE_RING = "monazite";
@@ -113,6 +117,7 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
             .addShape(MONAZITE_RING, transpose(MultiblockStructureLoader.load("platinum_gate_monazite_ring")))
             .addShape(NETHERITE_RING, transpose(MultiblockStructureLoader.load("platinum_gate_netherite_ring")))
             .addShape(UHV_RING, transpose(MultiblockStructureLoader.load("platinum_gate_uhv_ring")))
+            .addChannel(RING_COUNT_CHANNEL, 1, RING_PIECES.length)
             .addElement(
                 'A',
                 buildHatchAdder(PlatinumProcessingPlantController.class)
@@ -165,6 +170,13 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
 
     public PlatinumProcessingPlantController(int id, String name, String regionalName) {
         super(id, name, regionalName);
+        // #tr gtnr.structure.platinum_gate.ring_count
+        // # Platinum Gate ring count (1–5). Uses the projector stack size when unset.
+        // # zh_CN 铂德之门圈数（1–5）。未设置时使用投影仪的堆叠数量。
+        StructureLibAPI.registerChannelDescription(
+            RING_COUNT_CHANNEL,
+            GTNeverReset.MODID,
+            "gtnr.structure.platinum_gate.ring_count");
     }
 
     private PlatinumProcessingPlantController(String name) {
@@ -183,7 +195,7 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
 
     @Override
     public void construct(ItemStack stack, boolean hintsOnly) {
-        int rings = Math.clamp(stack.stackSize, 1, getMaxRingCount());
+        int rings = getRequestedRingCount(stack);
         ItemStack trigger = ringBuildTrigger(stack);
         for (int ring = hintsOnly || !mMachine ? 0 : ringCount; ring < rings; ring++) {
             buildPiece(
@@ -198,7 +210,7 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
 
     @Override
     public int survivalConstruct(ItemStack stack, int elementBudget, ISurvivalBuildEnvironment environment) {
-        int rings = Math.clamp(stack.stackSize, 1, getMaxRingCount());
+        int rings = getRequestedRingCount(stack);
         ItemStack trigger = ringBuildTrigger(stack);
         for (int ring = mMachine ? ringCount : 0; ring < rings; ring++) {
             int built = survivalBuildPiece(
@@ -214,6 +226,10 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
             if (built >= 0) return built;
         }
         return -1;
+    }
+
+    private int getRequestedRingCount(ItemStack stack) {
+        return Math.clamp(ChannelDataAccessor.getChannelData(stack, RING_COUNT_CHANNEL), 1, getMaxRingCount());
     }
 
     private static ItemStack ringBuildTrigger(ItemStack stack) {
