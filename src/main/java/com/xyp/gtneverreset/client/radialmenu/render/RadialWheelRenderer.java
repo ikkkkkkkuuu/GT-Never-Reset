@@ -42,6 +42,8 @@ public final class RadialWheelRenderer {
 
     private static final double HUB_GAP = 4.0;
 
+    private static final float HOVER_TINT = 0.50F;
+
     private static final float GLOW_STRENGTH = 0.45F;
 
     private static final float GLINT_INTENSITY = 0.50F;
@@ -78,7 +80,7 @@ public final class RadialWheelRenderer {
             resolved.ring,
             Colors.blendRgb(resolved.highlight, EDIT_ACCENT_RGB, 0.45F),
             resolved.border,
-            resolved.highlightBorder,
+            Colors.blendRgb(resolved.highlightBorder, EDIT_ACCENT_RGB, 0.55F),
             resolved.background,
             resolved.icon);
     }
@@ -159,7 +161,9 @@ public final class RadialWheelRenderer {
                     start,
                     end,
                     visualGap,
-                    surface,
+                    colors.ring,
+                    colors.highlight,
+                    surface >>> 24,
                     accentBrightRgb,
                     hover,
                     reveal,
@@ -231,83 +235,85 @@ public final class RadialWheelRenderer {
 
         double[] screenSize = scaledScreenSize();
 
-        GL11.glPushMatrix();
-        FxShapes.prepareState();
+        if (radius >= 6.0) {
+            GL11.glPushMatrix();
+            FxShapes.prepareState();
 
-        if (blurTexture >= 0 && surfaceAlpha > 0) {
-            drawBlurredDisc(centerX, centerY, radius, blurTexture, screenSize[0], screenSize[1], surfaceAlpha);
-        }
+            if (blurTexture >= 0 && surfaceAlpha > 0) {
+                drawBlurredDisc(centerX, centerY, radius, blurTexture, screenSize[0], screenSize[1], surfaceAlpha);
+            }
 
-        int centerArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 1.15F), Math.round(255 * surfaceAlpha));
-        int edgeArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 0.78F), Math.round(255 * surfaceAlpha));
-        fillDiscGradient(centerX, centerY, radius, centerArgb, edgeArgb);
+            int centerArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 1.15F), Math.round(255 * surfaceAlpha));
+            int edgeArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 0.78F), Math.round(255 * surfaceAlpha));
+            fillDiscGradient(centerX, centerY, radius, centerArgb, edgeArgb);
 
-        float coreGlowStrength = centerEditFocus ? 0.45F : hoveredWeight * 0.35F;
-        if (coreGlowStrength > 0.02F) {
-            FxShapes.glow(
-                centerX,
-                centerY,
-                (float) (radius * 0.92),
-                Colors.withAlpha(accentRgb, Math.round(255 * coreGlowStrength * surfaceAlpha)));
-        }
+            float coreGlowStrength = centerEditFocus ? 0.45F : hoveredWeight * 0.35F;
+            if (coreGlowStrength > 0.02F) {
+                FxShapes.glow(
+                    centerX,
+                    centerY,
+                    (float) (radius * 0.92),
+                    Colors.withAlpha(accentRgb, Math.round(255 * coreGlowStrength * surfaceAlpha)));
+            }
 
-        if (radius >= 14.0) {
-            int sheenPeak = Colors.withAlpha(0xF5FAFF, Math.round(255 * 0.14F * GLINT_INTENSITY * surfaceAlpha));
-            arcBandDouble(centerX, centerY, radius * 0.46, radius - 0.6, -54.0, 54.0, 0x00F5FAFF, sheenPeak);
-        }
+            if (radius >= 14.0) {
+                int sheenPeak = Colors.withAlpha(0xF5FAFF, Math.round(255 * 0.14F * GLINT_INTENSITY * surfaceAlpha));
+                arcBandDouble(centerX, centerY, radius * 0.46, radius - 0.6, -54.0, 54.0, 0x00F5FAFF, sheenPeak);
+            }
 
-        int rimColor;
-        if (centerEditFocus) {
-            rimColor = Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.85F * reveal));
-        } else {
-            int idleRim = Colors.withAlpha(0xDEEAF9, Math.round(255 * 0.28F));
-            int activeRim = Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.78F));
-            rimColor = Colors.fadeAlpha(lerpArgb(idleRim, activeRim, hoveredWeight), reveal);
-        }
-        FxShapes.ring(centerX, centerY, (float) Math.max(1.0, radius - 1.35), (float) radius, rimColor);
+            int rimColor;
+            if (centerEditFocus) {
+                rimColor = Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.85F * reveal));
+            } else {
+                int idleRim = Colors.withAlpha(0xDEEAF9, Math.round(255 * 0.28F));
+                int activeRim = Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.78F));
+                rimColor = Colors.fadeAlpha(lerpArgb(idleRim, activeRim, hoveredWeight), reveal);
+            }
+            FxShapes.ring(centerX, centerY, (float) Math.max(1.0, radius - 1.35), (float) radius, rimColor);
 
-        if (radius >= 16.0) {
-            double innerTrack = radius - 3.2;
-            FxShapes.ring(
-                centerX,
-                centerY,
-                (float) Math.max(1.0, innerTrack - 0.75),
-                (float) innerTrack,
-                Colors.withAlpha(0xDCE8FA, Math.round(255 * 0.16F * reveal)));
+            if (radius >= 16.0) {
+                double innerTrack = radius - 3.2;
+                FxShapes.ring(
+                    centerX,
+                    centerY,
+                    (float) Math.max(1.0, innerTrack - 0.75),
+                    (float) innerTrack,
+                    Colors.withAlpha(0xDCE8FA, Math.round(255 * 0.16F * reveal)));
 
-            int tickColor = Colors.withAlpha(0xD7E4F8, Math.round(255 * 0.26F * reveal));
-            double tickOuter = innerTrack - 1.0;
-            for (int i = 0; i < 24; i++) {
-                double a = i * 15.0;
-                double tLen = (i % 6 == 0) ? 2.6 : 1.4;
-                if (tickOuter - tLen > 4.0) {
-                    drawRadialTick(centerX, centerY, a, tickOuter - tLen, tickOuter, 0.75, tickColor);
+                int tickColor = Colors.withAlpha(0xD7E4F8, Math.round(255 * 0.26F * reveal));
+                double tickOuter = innerTrack - 1.0;
+                for (int i = 0; i < 24; i++) {
+                    double a = i * 15.0;
+                    double tLen = (i % 6 == 0) ? 2.6 : 1.4;
+                    if (tickOuter - tLen > 4.0) {
+                        drawRadialTick(centerX, centerY, a, tickOuter - tLen, tickOuter, 0.75, tickColor);
+                    }
                 }
             }
-        }
 
-        if (!Double.isNaN(pointerArcAngle) && pointerArcAlpha > 0.02F) {
-            float pa = pointerArcAlpha * reveal;
-            drawTaperedArc(
-                centerX,
-                centerY,
-                Math.max(1.0, radius - 1.4),
-                radius + 0.8,
-                pointerArcAngle,
-                42.0,
-                Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.95F * pa)));
-            drawTaperedArc(
-                centerX,
-                centerY,
-                radius - 0.4,
-                radius + 3.2,
-                pointerArcAngle,
-                36.0,
-                Colors.withAlpha(accentRgb, Math.round(255 * 0.35F * GLOW_STRENGTH * pa)));
-        }
+            if (!Double.isNaN(pointerArcAngle) && pointerArcAlpha > 0.02F) {
+                float pa = pointerArcAlpha * reveal;
+                drawTaperedArc(
+                    centerX,
+                    centerY,
+                    Math.max(1.0, radius - 1.4),
+                    radius + 0.8,
+                    pointerArcAngle,
+                    42.0,
+                    Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.95F * pa)));
+                drawTaperedArc(
+                    centerX,
+                    centerY,
+                    radius - 0.4,
+                    radius + 3.2,
+                    pointerArcAngle,
+                    36.0,
+                    Colors.withAlpha(accentRgb, Math.round(255 * 0.35F * GLOW_STRENGTH * pa)));
+            }
 
-        restoreStateFromFx();
-        GL11.glPopMatrix();
+            restoreStateFromFx();
+            GL11.glPopMatrix();
+        }
 
         int textAlpha = Math.round(255 * reveal);
         boolean labelBelowHeader = maxRadius < 14.0;
@@ -581,20 +587,27 @@ public final class RadialWheelRenderer {
     }
 
     private static void drawFilledPetal(PetalMesh mesh, int centerX, int centerY, double rIn, double rOut,
-        double startDeg, double endDeg, double gapPx, int surface, int accentBrightRgb, float hover, float reveal,
-        int outline, int highlightBorder, boolean isCategory, boolean isExpanded, int blurTexture, double scaledW,
-        double scaledH) {
+        double startDeg, double endDeg, double gapPx, int ringArgb, int highlightArgb, int alpha, int accentBrightRgb,
+        float hover, float reveal, int outline, int highlightBorder, boolean isCategory, boolean isExpanded,
+        int blurTexture, double scaledW, double scaledH) {
         if (hover > 0.02F && (highlightBorder >>> 24) != 0) {
             int bloomColor = Colors.scaleAlpha(highlightBorder, 0.52F * GLOW_STRENGTH * hover * reveal);
             drawLoopBloom(mesh.outlineX, mesh.outlineY, mesh.outlineCount, 6.5 * GLOW_STRENGTH + 2.0, bloomColor);
         }
 
-        int alpha = surface >>> 24;
         if (blurTexture >= 0 && alpha > 0) {
             mesh.drawBlurred(blurTexture, scaledW, scaledH, alpha / 255F);
         }
-        int innerArgb = Colors.withAlpha(Colors.scaleRgb(surface, 0.86F), alpha);
-        int outerArgb = Colors.withAlpha(Colors.scaleRgb(surface, 1.16F), alpha);
+        int baseRgb = ringArgb & 0x00FFFFFF;
+        int highlightRgb = highlightArgb & 0x00FFFFFF;
+        int idleInRgb = Colors.scaleRgb(baseRgb, 0.86F);
+        int idleOutRgb = Colors.scaleRgb(baseRgb, 1.16F);
+        int activeInRgb = (ringArgb >>> 24) == 0 ? Colors.scaleRgb(highlightRgb, 0.86F)
+            : Colors.lerpRgb(baseRgb, highlightRgb, HOVER_TINT * 0.55F);
+        int activeOutRgb = (ringArgb >>> 24) == 0 ? Colors.scaleRgb(highlightRgb, 1.16F)
+            : Colors.lerpRgb(Colors.scaleRgb(baseRgb, 1.15F), highlightRgb, HOVER_TINT * 1.15F);
+        int innerArgb = Colors.withAlpha(Colors.lerpRgb(idleInRgb, activeInRgb, hover), alpha);
+        int outerArgb = Colors.withAlpha(Colors.lerpRgb(idleOutRgb, activeOutRgb, hover), alpha);
 
         mesh.drawRadialGradient(centerX, centerY, rIn, rOut, innerArgb, outerArgb);
 
@@ -613,10 +626,11 @@ public final class RadialWheelRenderer {
         if ((highlightBorder >>> 24) != 0 && hover > 0.02F && arcTo > arcFrom + 1.0) {
             double mid = (arcFrom + arcTo) * 0.5;
             double usable = (arcTo - arcFrom) * 0.88;
+            double accentThickness = Math.max(1.8, ClientConfig.radialMenu.wheel.borderWidth + 0.8);
             drawTaperedArc(
                 centerX,
                 centerY,
-                Math.max(rIn, rOut - ClientConfig.radialMenu.wheel.borderWidth * 0.5),
+                Math.max(rIn, rOut - accentThickness),
                 rOut,
                 mid,
                 usable,
