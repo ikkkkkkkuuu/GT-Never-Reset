@@ -60,18 +60,16 @@ public final class RecipeThreadInputPreflight {
                     || busType == SuperRequestableMEInputAssembly.class;
                 // Some subclasses replace the recipe snapshot on read. Let their own processing hook debit it.
                 if (busType != MTEHatchInputBusME.class && !expandedBus) continue;
-                int slots = expandedBus ? ((SuperAdvancedMEInputBus) stocking).getStorageSlotCount()
-                    : MTEHatchInputBusME.SLOT_COUNT;
                 AENetworkProxy proxy = stocking.getProxy();
                 if (!proxy.isReady()) proxy.onReady();
                 IMEMonitor<IAEItemStack> inventory = proxy.getStorage()
                     .getItemInventory();
                 IEnergyGrid grid = proxy.getEnergy();
-                for (int slot = 0; slot < slots; slot++) {
+                for (int slot = nextItemSlot(stocking, 0); slot >= 0; slot = nextItemSlot(stocking, slot + 1)) {
                     ItemStack stack = stocking.getStackInSlot(slot);
-                    if (stack == null || !seenItems.add(stack)) continue;
+                    if (stack == null) continue;
                     int amount = logic.getPlannedConsumption(stack);
-                    if (amount <= 0) continue;
+                    if (amount <= 0 || !seenItems.add(stack)) continue;
                     if (!(stocking.getBaseMetaTileEntity() instanceof IActionHost host))
                         return CheckRecipeResultRegistry.INTERNAL_ERROR;
                     IAEItemStack request = AEItemStack.create(stack)
@@ -119,6 +117,11 @@ public final class RecipeThreadInputPreflight {
             // # zh_CN 单次请求的原料数量过大
             return SimpleCheckRecipeResult.ofFailure("gtnr_thread_me_request_overflow");
         }
+    }
+
+    private static int nextItemSlot(MTEHatchInputBusME bus, int fromIndex) {
+        if (bus instanceof SuperAdvancedMEInputBus expanded) return expanded.nextConfiguredStorageSlot(fromIndex);
+        return fromIndex < MTEHatchInputBusME.SLOT_COUNT ? fromIndex : -1;
     }
 
     static boolean hasSufficientEnergy(double available, long required) {

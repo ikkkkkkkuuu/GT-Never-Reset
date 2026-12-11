@@ -35,6 +35,7 @@ public final class PatternInputScheduler {
     private final IntArrayFIFOQueue repeatCandidates = new IntArrayFIFOQueue();
     private int nextIndex;
     private int untried;
+    private int remainingOnResume = -1;
     private int selectedIndex = -1;
     private boolean startedInPass;
     private final Map<IDualInputHatch, CheckedHatch> checkedHatches = new IdentityHashMap<>();
@@ -51,6 +52,7 @@ public final class PatternInputScheduler {
     }
 
     private List<Entry> entries(List<IDualInputHatch> hatches, boolean trackFallback) {
+        if (hatches.isEmpty()) return Collections.emptyList();
         List<Entry> entries = new ArrayList<>();
         var masters = new SuperMTEHatchCraftingInputME[hatches.size()];
         boolean allIndexed = true;
@@ -114,13 +116,27 @@ public final class PatternInputScheduler {
 
     /** Builds the snapshot reused by every start in one fill pass. */
     public void beginPass(List<IDualInputHatch> hatches, boolean trackFallback) {
-        passEntries = entries(hatches, trackFallback);
-        untried = passEntries.size();
-        nextIndex = untried == 0 ? 0 : cursor % untried;
+        // A new snapshot may contain different inventories at the same indices. A partial scan
+        // therefore cannot certify a whole hatch for exclusion from GT's native fallback.
+        passEntries = entries(hatches, trackFallback && remainingOnResume < 0);
+        int size = passEntries.size();
+        untried = remainingOnResume < 0 ? size : Math.min(size, remainingOnResume);
+        nextIndex = size == 0 ? 0 : cursor % size;
+        remainingOnResume = -1;
         startedInPass = false;
     }
 
     public void endPass() {
+        remainingOnResume = -1;
+        releasePass();
+    }
+
+    /** Release all live inventory references while retaining the progress of a failed scan. */
+    public void yieldPass() {
+        releasePass();
+    }
+
+    private void releasePass() {
         passEntries = null;
         selectedIndex = -1;
         untried = 0;
@@ -140,6 +156,7 @@ public final class PatternInputScheduler {
         } else {
             selectedIndex = repeatCandidates.isEmpty() ? -1 : repeatCandidates.dequeueInt();
         }
+        if (selectedIndex < 0) remainingOnResume = -1;
         return selectedIndex >= 0;
     }
 
@@ -156,6 +173,7 @@ public final class PatternInputScheduler {
                 .inventory()
                 .isEmpty()) repeatCandidates.enqueue(selectedIndex);
         }
+        remainingOnResume = startedInPass ? -1 : untried;
         selectedIndex = -1;
     }
 

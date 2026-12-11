@@ -1,6 +1,6 @@
 # ME 输入仓、终端路由与四项机器和客户端优化实测
 
-2026-12-11，基线 `6a4d97df`，Windows、Ryzen 9 9950X3D。服务端计时使用独立 Forge 1.7.10 实例和 Java 25。下面的毫秒或微秒均为指定方法的经过时间。游戏内回归另在独立客户端运行。
+2026-12-11，Windows、Ryzen 9 9950X3D。前六项压测使用基线 `6a4d97df` 和优化版本 `498e3cf3`。服务端计时使用独立 Forge 1.7.10 实例和 Java 25。下面的毫秒或微秒均为指定路径的经过时间。游戏内回归另在独立客户端运行。
 
 ## 输入仓、终端与多槽机器
 
@@ -54,6 +54,37 @@
 
 另一次独立游戏服务器回归使用 4 层真实合成链、5 张工具样板、64 件最终产物，覆盖材料充足、缺料和取消。原生入口的 8 次完成回调均收到正确的任务对象且只触发一次，取消的任务没有交付回调。
 
+## 从 ME 直接供矿的大宗加工
+
+在 `498e3cf3` 中，大型矿石处理机继承公共基类的普通调度策略，每个触发检查的 tick 最多新开 8 项配方。一项任务可以处理多份同种矿；长配方可以跨多个 tick 累积超过 8 项。联合工厂等继承跨配方基类的机器原已采用每台 5 ms 的填槽预算。
+
+现在所有使用 `GTNRMultiBlockBase` 的机器都按实际耗时连续开工。有输入、供电和输出空间时继续填空槽；当刻的预算用尽后，等待的控制器轮流续跑。服务端配置文件 `config/GTNeverReset/machine.cfg` 的 `gregtech` 分类下，默认 `I:recipeThreadFillBudgetMicros=1000`，即所有维度、所有这些控制器每 tick 共用 1 ms 的启动预算，可设 1 至 50,000 微秒。预算在完整配方事务之间检查。单次复杂配方可以超出预算，在途任务推进、完工输出及服务器其他工作另计。
+
+同一次填槽复用已确认的矿石分类与任务耗电、占槽统计，超级 ME 输入总线按已标记槽位做预检。实际匹配、库存与能量复核、扣料、输出均在服务器线程执行。
+
+夹具搭建真实大型矿石处理机、超级 ME 输入总线、15 阶 2 A Debug 能源仓和独立的最大容量 ME 输出总线。测试用 ME 盘和创意 AE 能源仅向输入侧供货。每个场景先向盘中存矿，再由总线自动发现标记，逐种核对报价、实际扣料、任务并行和按种类输出的数量。对概率产物，用每轮实际任务输出账本核对该轮的实物交付。混矿场景为 32 种各 2,048 个，共 65,536 个；大单场景为 1,048,576 个同种矿。计时实例强加载测试区块，以便无玩家时继续推进机器。
+
+除原版与最终版外，还测了一份中间对照。中间对照与最终版用相同的 5 ms 共享预算、队列、能耗策略及负载，保留逐项矿石查找、全槽预检以及每次启动重算任务耗电和占槽数。每版各预热 2 轮、测量 5 轮。下表为 GT 原生计时器记录的控制器每千矿耗时，取 5 轮中位数，包含控制器启动、推进和完工调用。
+
+| 负载 | 原版每次最多启动 8 项 | 仅改用 5 ms 预算 | 5 ms 加缓存与稀疏预检 | 较原版降幅 | 同预算降幅 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 32 种矿 | 45.23 µs/千矿 | 39.36 µs/千矿 | 25.09 µs/千矿 | 44.5% | 36.3% |
+| 单种百万矿 | 15.68 µs/千矿 | 7.84 µs/千矿 | 5.73 µs/千矿 | 63.4% | 26.9% |
+
+以下比较原版与优化后的两个预算值。完工耗时从首项开工到最后一项交付，包含首尾两刻。最慢整服工作 tick 取五轮中的最大值。
+
+| 启动策略 | 混矿完工 | 混矿控制器耗时中位数 | 混矿最慢整服 tick | 百万矿完工 | 百万矿控制器耗时中位数 | 百万矿最慢整服 tick |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 原版每次最多启动 8 项 | 5 tick | 45.23 µs/千矿 | 1.44 ms | 58 tick | 15.68 µs/千矿 | 2.62 ms |
+| 共享 1 ms（默认） | 2–3 tick | 27.33 µs/千矿 | 1.79 ms | 6–7 tick | 6.46 µs/千矿 | 2.50 ms |
+| 共享 5 ms | 2 tick | 25.09 µs/千矿 | 2.28 ms | 2–3 tick | 5.73 µs/千矿 | 23.82 ms |
+
+单种百万矿共启动 449 项任务。5 ms 设置下的 23.82 ms 出现在该轮首个开工 tick，当刻启动 221 项，尚未交付产物。默认选择 1 ms，以较低的单刻工作量处理大单。每千矿累计耗时降低的同时，集中开工仍可提高单刻峰值。
+
+用全新实例、不手动填写配置再次启动，实际生成并加载了 `1000`。这次仅预热一轮，两轮混矿分别用了 7、3 tick，两轮百万矿用了 7、6 tick。固定的是共用时间预算，每刻能开多少项会随当时的检查成本变化。
+
+另将独立实例的配置改为 **1 µs**，同时开启两台矿处，各接独立的 ME 网。这一负载下两台合计每 tick 最多启动一项，分别在第 1、2 tick 开始扣料。各自的百万矿单均实际完成 449 项任务，从各自首笔开工到完工都是 898 tick。每个 tick 均核对 ME 实扣与新任务并行数，两台都交付了完整产物。这个极小预算用于放大并验证轮换行为。双机百万矿测量轮最慢的整服 tick 为 49.73 ms，该刻两台 GT 控制器分别计得 0.098 ms 和 0.031 ms。
+
 ## 复测
 
 比较其他版本时，在两个检出目录使用相同的 QA 源码和 Gradle 初始化脚本，并为每次启动指定新输出目录。服务端夹具自动建平坦世界，校验通过后写出 `result.txt`。在 Windows PowerShell 中可运行以下命令。
@@ -64,6 +95,9 @@ $qa = 'src/qa/java/com/xyp/gtneverreset/qa'
 .\gradlew.bat --no-configuration-cache -I $bench -PbenchFixture=machine-routing -PbenchOutput=build/bench-machines-01 :runServer25
 .\gradlew.bat --no-configuration-cache -I $bench "-PbenchFixture=$qa/QuantumAccountingChecks.java" -PbenchOutput=build/bench-accounting-01 :runServer25
 .\gradlew.bat --no-configuration-cache -I $bench "-PbenchFixture=$qa/CropRoutePerformanceChecks.java" -PbenchOutput=build/bench-crops-01 :runServer25
+.\gradlew.bat --no-configuration-cache -I $bench "-PbenchFixture=$qa/OreStockingBusChecks.java" -PbenchOreWarmups=2 -PbenchOreRounds=5 -PbenchOutput=build/bench-ore-01 :runServer25
+.\gradlew.bat --no-configuration-cache -I $bench "-PbenchFixture=$qa/OreStockingBusChecks.java" -PbenchThreadBudgetMicros=5000 -PbenchOreWarmups=2 -PbenchOreRounds=5 -PbenchOutput=build/bench-ore-5ms-01 :runServer25
+.\gradlew.bat --no-configuration-cache -I $bench "-PbenchFixture=$qa/OreStockingBusChecks.java" -PbenchThreadBudgetMicros=1 -PbenchOreFairness -PbenchOutput=build/bench-ore-fair-01 :runServer25
 .\gradlew.bat --no-configuration-cache -I src/qa/resources/quick-terminal-render-qa.init.gradle '-Dgtnr.quick.terminal.render.mode=9' :runClient17
 .\gradlew.bat --no-configuration-cache -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorObstacleChecks :runClient25
 ```

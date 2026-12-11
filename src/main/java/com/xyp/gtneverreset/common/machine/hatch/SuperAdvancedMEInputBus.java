@@ -125,6 +125,11 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         return slots.length;
     }
 
+    /** Next marked ME storage slot at or after the index, or -1 when no marks remain. */
+    public final int nextConfiguredStorageSlot(int fromIndex) {
+        return configuredSlots.nextSetBit(fromIndex);
+    }
+
     public ItemPolicy getPolicy(int index) {
         if (index < 0 || index >= slots.length) throw new IndexOutOfBoundsException();
         if (policies[index] == null) policies[index] = new ItemPolicy();

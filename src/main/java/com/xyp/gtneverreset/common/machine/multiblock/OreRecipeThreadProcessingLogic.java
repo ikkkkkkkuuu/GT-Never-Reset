@@ -1,7 +1,9 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.annotation.Nonnull;
 
@@ -11,18 +13,29 @@ import net.minecraft.item.ItemStack;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.OreProcessingRecipes;
+import com.xyp.gtneverreset.mixins.late.gregtech.RecipeMapLookupAccessor;
 
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.recipe.check.SingleRecipeCheck;
+import gregtech.api.recipe.lookup.GTRecipeLookup;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
+import gregtech.api.util.GTUtility.ItemId;
 import gregtech.api.util.ParallelHelper;
 
 public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessingLogic {
 
     private boolean sawCandidate;
+    private Map<ItemId, GTRecipe> processableOres;
+    private GTRecipeLookup oreLookup;
+
+    @Override
+    public void setRecipeFillPassActive(boolean active) {
+        processableOres = active ? new HashMap<>() : null;
+        oreLookup = null;
+    }
 
     @Override
     public void prepareRecipe(long power) {
@@ -83,19 +96,23 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
     protected CheckRecipeResult processRecipe() {
         RecipeMap<?> map = getCurrentRecipeMap();
         if (map != GTNRRecipeMaps.ORE_PROCESSING_RECIPES || inputItems == null) return super.processRecipe();
-        List<ItemStack> outputs = new ArrayList<>();
+        if (processableOres != null) {
+            // GT replaces the lookup when recipes are removed, cleared or re-initialized.
+            var lookup = ((RecipeMapLookupAccessor) map.getBackend()).gtnr$getRecipeLookup();
+            if (oreLookup != lookup) {
+                processableOres.clear();
+                oreLookup = lookup;
+            }
+        }
+        List<ItemStack> outputs = null;
         for (ItemStack input : inputItems) {
             if (input == null || input.stackSize <= 0 || GTUtility.isAnyIntegratedCircuit(input)) continue;
-            // Classification must not depend on available power, parallel limits or the selected recipe lock.
-            if (map.findRecipeQuery()
-                .items(input)
-                .notUnificated(true)
-                .dontCheckStackSizes(true)
-                .find() != null) continue;
+            if (isProcessableOre(map, input)) continue;
+            if (outputs == null) outputs = new ArrayList<>();
             outputs.add(input.copy());
             input.stackSize = 0;
         }
-        if (outputs.isEmpty()) return super.processRecipe();
+        if (outputs == null) return super.processRecipe();
         // Use the existing input transaction and persistent output ledger for the entire batch.
         outputItems = outputs.toArray(new ItemStack[0]);
         outputFluids = null;
@@ -103,5 +120,26 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
         duration = 1;
         calculatedParallels = 1;
         return CheckRecipeResultRegistry.SUCCESSFUL;
+    }
+
+    private boolean isProcessableOre(RecipeMap<?> map, ItemStack input) {
+        ItemId key = null;
+        if (processableOres != null) {
+            key = ItemId.createNoCopy(input);
+            GTRecipe known = processableOres.get(key);
+            if (known != null && known.mEnabled && !known.mFakeRecipe) return true;
+        }
+        // Ignore quantities only for passthrough classification. GT validates and consumes the actual recipe.
+        GTRecipe found = map.findRecipeQuery()
+            .items(input)
+            .notUnificated(true)
+            .dontCheckStackSizes(true)
+            .find();
+        // Cache only positive matches so a new or newly enabled recipe is visible in the same pass.
+        // Addons can override the input predicate; only the ordinary GT recipe has a stable match here.
+        if (key != null && found != null && found.getClass() == GTRecipe.class) {
+            processableOres.put(input.hasTagCompound() ? ItemId.create(input) : key, found);
+        }
+        return found != null;
     }
 }

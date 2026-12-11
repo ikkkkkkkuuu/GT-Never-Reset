@@ -2,6 +2,8 @@
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     def output = root.file(root.findProperty('benchOutput') ?: 'build/run-machine-stress')
+    def budgetMicros = root.findProperty('benchThreadBudgetMicros')?.toString()?.toInteger()
+    if (budgetMicros != null && budgetMicros < 1) throw new GradleException('benchThreadBudgetMicros must be positive')
     def fixture = root.tasks.register('compileRunMachineStressQA', JavaCompile) {
         dependsOn root.tasks.named('classes')
         if (root.findProperty('benchFixture') == 'machine-routing') {
@@ -24,11 +26,32 @@ gradle.projectsEvaluated {
         systemProperty 'gtnr.bench.output', output.absolutePath
         systemProperty 'gtnr.bench.slots', root.findProperty('benchSlots') ?: '16'
         systemProperty 'gtnr.bench.shortSlots', root.findProperty('benchShortSlots') ?: 'true'
+        if (budgetMicros != null) systemProperty 'gtnr.bench.threadBudgetMicros', budgetMicros.toString()
+        if (root.hasProperty('benchOreFairness')) systemProperty 'gtnr.bench.oreFairness', 'true'
+        if (root.hasProperty('benchOreWarmups')) systemProperty 'gtnr.bench.oreWarmups', root.property('benchOreWarmups').toString()
+        if (root.hasProperty('benchOreRounds')) systemProperty 'gtnr.bench.oreRounds', root.property('benchOreRounds').toString()
         args 'nogui'
         timeout = java.time.Duration.ofMinutes(5)
         notCompatibleWithConfigurationCache('isolated dedicated-server regression')
         doFirst {
             workingDir.mkdirs()
+            if (budgetMicros != null) {
+                def config = new File(workingDir, 'config/GTNeverReset/machine.cfg')
+                config.parentFile.mkdirs()
+                def lines = config.isFile() ? config.readLines('UTF-8') : []
+                def property = "    I:recipeThreadFillBudgetMicros=${budgetMicros}".toString()
+                int category = lines.findIndexOf { it.trim() == 'gregtech {' }
+                if (category == -1) {
+                    lines.addAll(['', 'gregtech {', property, '}'])
+                } else {
+                    int end = lines.findIndexOf(category + 1) { it == '}' }
+                    if (end == -1) throw new GradleException("Unterminated gregtech category in ${config}")
+                    int key = lines.findIndexOf(category + 1) { it.trim().startsWith('I:recipeThreadFillBudgetMicros=') }
+                    if (key == -1 || key >= end) lines.add(end, property)
+                    else lines[key] = property
+                }
+                config.setText(lines.join('\n') + '\n', 'UTF-8')
+            }
             java.nio.file.Files.deleteIfExists(new File(output, 'result.txt').toPath())
             new File(workingDir, 'eula.txt').setText('eula=true\n', 'UTF-8')
             new File(workingDir, 'server.properties').setText(

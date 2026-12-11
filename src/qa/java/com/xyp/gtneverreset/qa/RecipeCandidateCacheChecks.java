@@ -21,9 +21,11 @@ import net.minecraftforge.fluids.FluidStack;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME.PatternSlot;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessingLogic;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeCandidateCache;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadInputPreflight;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadOutputs;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeOreProcessor;
 import com.xyp.gtneverreset.common.machine.multiblock.OreRecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
@@ -49,6 +51,7 @@ import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.VoidingMode;
+import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
@@ -87,6 +90,7 @@ public final class RecipeCandidateCacheChecks {
             checkLookup();
             checkLiveInputs();
             checkOrePowerRetry();
+            checkFillPowerAccounting();
             checkForeignStockingBusPreflight();
             checkThreadOutputs();
             checkAssemblies();
@@ -203,6 +207,113 @@ public final class RecipeCandidateCacheChecks {
         if (result.wasSuccessful() || logic.shouldRetryWithMorePower(result) || input.stackSize != 3)
             throw new AssertionError("insufficient ore input cannot benefit from more power");
         logic.finishRecipe();
+    }
+
+    private static void checkFillPowerAccounting() throws Exception {
+        World world = MinecraftServer.getServer()
+            .worldServerForDimension(0);
+        var machine = new FillPowerProbe();
+        var controller = new BaseMetaTileEntity();
+        controller.setWorldObj(world);
+        controller.setMetaTileEntity(machine);
+        machine.setBaseMetaTileEntity(controller);
+        var outputs = new RecipeThreadOutputs(null, new FluidStack[] { new FluidStack(FluidRegistry.WATER, 1) });
+        var tasks = new NBTTagList();
+        tasks.appendTag(new RecipeThreadTask(0, 13, 20, 1, outputs).save());
+        tasks.appendTag(new RecipeThreadTask(1, 47, 1, 1, outputs, 1).save());
+        tasks.appendTag(new RecipeThreadTask(4, 61, 20, 1, outputs).save());
+        var tag = new NBTTagCompound();
+        tag.setTag("gtnrRecipeThreads", tasks);
+        machine.loadNBTData(tag);
+        machine.mMachine = true;
+        machine.fixAllIssues();
+        controller.enableWorking();
+        // No fluid output hatch: the finished water ledger still occupies its thread.
+        machine.setVoidingMode(VoidingMode.VOID_ITEM);
+        var tile = new BaseMetaTileEntity();
+        tile.setWorldObj(world);
+        tile.setInitialValuesAsNBT(
+            null,
+            (short) ItemList.Hatch_Input_Bus_HV.get(1)
+                .getItemDamage());
+        var bus = (MTEHatchInputBus) tile.getMetaTileEntity();
+        machine.mInputBusses.add(bus);
+        var field = GTNRMultiBlockBase.class.getDeclaredField("patternScheduler");
+        field.setAccessible(true);
+        var scheduler = (PatternInputScheduler) field.get(machine);
+        scheduler.beginPass(List.of(), false);
+        try {
+            machine.attempt(bus, true, true);
+            machine.attempt(bus, true, false);
+            if (machine.getRecipeThreadTasks()
+                .size() != 4) throw new AssertionError("failed start was retained");
+            machine.attempt(bus, false, false);
+            machine.capacity = 6;
+            machine.attempt(bus, false, false);
+            machine.capacity = 4;
+            machine.attempt(bus, false, false);
+        } finally {
+            scheduler.endPass();
+        }
+    }
+
+    private static final class FillPowerProbe extends LargeOreProcessor {
+
+        private int capacity = 4;
+        private boolean checkShare;
+
+        private FillPowerProbe() {
+            super("qa.fill.power");
+        }
+
+        @Override
+        public int getMaxRecipeThreads() {
+            return capacity;
+        }
+
+        @Override
+        public long getMaxInputVoltage() {
+            return 128;
+        }
+
+        @Override
+        public long getMaxInputEu() {
+            return 2048;
+        }
+
+        private void attempt(MTEHatchInputBus bus, boolean supply, boolean accept) {
+            bus.setInventorySlotContents(0, supply ? new ItemStack(Items.record_wait, 4) : null);
+            checkShare = true;
+            startRecipeProcessing();
+            var result = checkProcessing();
+            if (checkShare || result.wasSuccessful() != supply) throw new AssertionError("fill probe recipe " + result);
+            setCheckRecipeResult(accept ? result : CheckRecipeResultRegistry.NO_RECIPE);
+            endRecipeProcessing();
+        }
+
+        @Override
+        protected void setupProcessingLogic(ProcessingLogic logic) {
+            if (checkShare) {
+                checkShare = false;
+                long used = 0;
+                int occupied = 0;
+                for (var task : getRecipeThreadTasks()) {
+                    if (task.getThread() >= capacity) continue;
+                    occupied++;
+                    if (!task.isFinished()) used += task.getEUt();
+                }
+                long share = (getMaxInputEu() - used) / Math.max(1, capacity - occupied);
+                if (usedThreadPower() != used || availableThreadPower() != share) throw new AssertionError(
+                    "fill power mismatch: capacity=" + capacity
+                        + ", occupied="
+                        + occupied
+                        + ", expected EU/t="
+                        + used
+                        + ", expected share="
+                        + share);
+            }
+            super.setupProcessingLogic(logic);
+        }
     }
 
     private static void checkForeignStockingBusPreflight() {
