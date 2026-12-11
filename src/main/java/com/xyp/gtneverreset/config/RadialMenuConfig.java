@@ -193,9 +193,9 @@ public class RadialMenuConfig {
         // # zh_CN 平滑轮盘边缘
         @Config.LangKey("gtneverreset.config.radialmenu.wheel.smooth_edges")
         @Config.Comment("使用 1 像素渐变抗锯齿，让轮盘边缘更平滑。")
-        @Config.DefaultBoolean(false)
+        @Config.DefaultBoolean(true)
         @Config.Order(8)
-        public boolean smoothEdges = false;
+        public boolean smoothEdges = true;
 
         // #tr gtneverreset.config.radialmenu.wheel.icon_size
         // # Icon Size
@@ -250,9 +250,9 @@ public class RadialMenuConfig {
         // # zh_CN 轮盘边线颜色
         @Config.LangKey("gtneverreset.config.radialmenu.colors.border_color")
         @Config.Comment("轮盘边线颜色，格式 0xAARRGGBB；透明时隐藏。")
-        @Config.DefaultString("0x60FFFFFF")
+        @Config.DefaultString("0x24DEEAF9")
         @Config.Order(2)
-        public String borderColor = "0x60FFFFFF";
+        public String borderColor = "0x24DEEAF9";
 
         // #tr gtneverreset.config.radialmenu.colors.highlight_color
         // # Highlight Fill Color
@@ -268,9 +268,9 @@ public class RadialMenuConfig {
         // # zh_CN 选中扇区边线颜色
         @Config.LangKey("gtneverreset.config.radialmenu.colors.highlight_border_color")
         @Config.Comment("选中扇区的边线颜色，格式 0xAARRGGBB。")
-        @Config.DefaultString("0xCCFFFFFF")
+        @Config.DefaultString("0xE6F9A8D4")
         @Config.Order(4)
-        public String highlightBorderColor = "0xCCFFFFFF";
+        public String highlightBorderColor = "0xE6F9A8D4";
 
         // #tr gtneverreset.config.radialmenu.colors.background_color
         // # Background Tint Color
@@ -294,8 +294,8 @@ public class RadialMenuConfig {
             return new WheelColors(
                 Colors.parseArgb(ringColor, 0xBF11151E),
                 Colors.parseArgb(highlightColor, 0xCCF472B6),
-                Colors.parseArgb(borderColor, 0x60FFFFFF),
-                Colors.parseArgb(highlightBorderColor, 0xCCFFFFFF),
+                Colors.parseArgb(borderColor, 0x24DEEAF9),
+                Colors.parseArgb(highlightBorderColor, 0xE6F9A8D4),
                 Colors.parseArgb(backgroundColor, 0x80101010),
                 Colors.parseArgb(iconColor, 0xFFFFFFFF));
         }
