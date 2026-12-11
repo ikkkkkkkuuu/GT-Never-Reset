@@ -75,7 +75,7 @@ import gregtech.common.tileentities.machines.multi.MTENaquadahFuelRefinery;
 public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<PlatinumProcessingPlantController>
     implements ISurvivalConstructable, ICasingTextureProvider {
 
-    public static final String RING_COUNT_CHANNEL = "gtnr.platinum_gate_rings";
+    public static final String RING_COUNT_CHANNEL = "gtnr.rings";
     private static final String MAIN_RING = "main";
     private static final String RARE_EARTH_RING = "rare_earth";
     private static final String MONAZITE_RING = "monazite";
