@@ -2,6 +2,7 @@
 
 uniform int halo;
 uniform float radius;
+uniform float coronaRadiusRatio;
 
 varying vec3 localDirection;
 varying vec3 viewPosition;
@@ -23,7 +24,7 @@ void main() {
 
         // Project the corona onto a plane between the eye and the photosphere.
         float planeDistance = max(0.25, distanceToStar - radius);
-        float reach = radius * 1.72;
+        float reach = radius * coronaRadiusRatio;
         float projectionDistance = sqrt(max(distanceToStar * distanceToStar - reach * reach, 0.0));
         float halfWidth = planeDistance * reach / max(projectionDistance, reach * 0.32);
         viewPosition = forward * planeDistance + halfWidth * (right * gl_Vertex.x + up * gl_Vertex.y);

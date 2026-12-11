@@ -99,7 +99,7 @@ public final class ArcaneStarChartController extends GTNRMultiBlockBase<ArcaneSt
     private static final int BITS_PER_OVERCLOCK = 2;
     private static final int STAR_CENTER_DISTANCE = 16;
     private static final int STAR_RENDER_RADIUS = 18; // Includes the corona at the largest rocket tier.
-    private static final int MAX_STAR_ROCKET_TIER = 9;
+    public static final int MAX_STAR_ROCKET_TIER = 9;
     private static final String NBT_HYDROGEN = "arcaneHydrogen";
     private static final String NBT_HELIUM = "arcaneHelium";
     private static final String NBT_RECIPE_CURSOR = "arcaneRecipeCursor";

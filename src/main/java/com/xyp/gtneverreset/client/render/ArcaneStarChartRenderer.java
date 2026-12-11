@@ -9,6 +9,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtnrlib.client.shader.ShaderEffect;
 
 import cpw.mods.fml.relauncher.Side;
@@ -17,8 +18,10 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 public final class ArcaneStarChartRenderer {
 
-    private static final double SOL_RADIUS = 9;
-    private static final double RADIUS_PER_ROCKET_TIER = 0.15;
+    private static final float MIN_STAR_RADIUS = 9;
+    private static final float MAX_STAR_RADIUS = 13;
+    private static final float MIN_CORONA_RADIUS = 15.48f;
+    private static final float MAX_CORONA_RADIUS = 17.802f;
     private static final int SPHERE_SLICES = 48;
     private static final int SPHERE_STACKS = 24;
     private static final float[][] SPHERE = createSphere();
@@ -29,7 +32,9 @@ public final class ArcaneStarChartRenderer {
     private long startTick = Long.MIN_VALUE;
 
     public void render(World world, double x, double y, double z, float partialTicks, int rocketTier) {
-        float radius = (float) (SOL_RADIUS + RADIUS_PER_ROCKET_TIER * rocketTier);
+        float tierFraction = (float) rocketTier / ArcaneStarChartController.MAX_STAR_ROCKET_TIER;
+        float radius = MIN_STAR_RADIUS + (MAX_STAR_RADIUS - MIN_STAR_RADIUS) * tierFraction;
+        float coronaRadius = MIN_CORONA_RADIUS + (MAX_CORONA_RADIUS - MIN_CORONA_RADIUS) * tierFraction;
         long tick = world.getTotalWorldTime();
         if (startTick == Long.MIN_VALUE || tick < startTick) startTick = tick;
         float seconds = (float) ((tick - startTick + (double) partialTicks) / 20.0);
@@ -63,6 +68,7 @@ public final class ArcaneStarChartRenderer {
 
             try {
                 STAR.uniform1f("radius", radius);
+                STAR.uniform1f("coronaRadiusRatio", coronaRadius / radius);
                 STAR.uniform1f("seconds", seconds);
                 STAR.uniform1i("halo", 0);
                 drawSphere(mesh, false);

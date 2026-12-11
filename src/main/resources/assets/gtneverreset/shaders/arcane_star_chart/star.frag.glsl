@@ -2,6 +2,7 @@
 
 uniform int halo;
 uniform float radius;
+uniform float coronaRadiusRatio;
 uniform float seconds;
 
 varying vec3 localDirection;
@@ -73,7 +74,7 @@ vec4 corona(vec3 ray) {
     float distanceAlongRay = dot(starCenter, ray);
     vec3 impact = distanceAlongRay * ray - starCenter;
     float relativeDistance = length(impact) / radius;
-    if (distanceAlongRay <= 0.0 || relativeDistance < 0.965 || relativeDistance >= 1.72) discard;
+    if (distanceAlongRay <= 0.0 || relativeDistance < 0.965 || relativeDistance >= coronaRadiusRatio) discard;
 
     vec3 direction = normalize(impact);
     vec3 up = spinAxis - ray * dot(spinAxis, ray);
@@ -91,7 +92,7 @@ vec4 corona(vec3 ray) {
         + 0.09 * cos(37.0 * angle + over * 5.7);
     float equator = 0.45 + 0.55 * (1.0 - latitude * latitude);
     float streamers = 0.47 * rays * equator * exp(-over * 3.8) * smoothstep(0.98, 1.06, relativeDistance);
-    float fade = 1.0 - smoothstep(1.18, 1.72, relativeDistance);
+    float fade = 1.0 - smoothstep(1.18, coronaRadiusRatio, relativeDistance);
     float intensity = (glare + streamers) * fade;
     return vec4(vec3(1.0, 0.72, 0.32) * intensity, intensity);
 }
