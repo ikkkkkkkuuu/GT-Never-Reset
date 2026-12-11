@@ -54,113 +54,132 @@ public final class ItemPackagedCore extends Item {
     public void addInformation(ItemStack stack, EntityPlayer player, List lines, boolean advanced) {
         if (!adapterId.isEmpty()) {
             // #tr gtnr.tooltip.packaged.install_core
-            // # Install in a Wireless Packaged Pattern Provider and bind the matching machine.
-            // # zh_CN 装入无线封包样板供应器，再用连接器绑定对应机器。
+            // # Put in a {\\GOLD}Packaged Pattern Provider{\\RESET}, then bind targets via Wireless Connector
+            // # zh_CN 装入{\\GOLD}无线封包样板供应器{\\RESET}的核心槽，再用物品无线连接器绑定对应目标
             lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.install_core"));
         }
-        if ("thaumcraft_crucible".equals(adapterId)) {
-            // #tr gtnr.tooltip.packaged.crucible
-            // # Automates crucible alchemy. Requires research and heat, but no water.
-            // # zh_CN 自动执行坩埚炼金术，需要研究与热源，无需供水。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.crucible"));
-            // #tr gtnr.tooltip.packaged.crucible_pattern
-            // # Encode one catalyst and one recipe's output in a processing pattern.
-            // # zh_CN 用处理样板填写一个催化剂与单次配方产物。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.crucible_pattern"));
-            // #tr gtnr.tooltip.packaged.crucible_essentia
-            // # Uses the crucible's aspects first; Thaumic Energistics supplies any missing essentia.
-            // # zh_CN 优先使用坩埚已有源质，不足部分通过神秘能源从 ME 补充。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.crucible_essentia"));
-        }
-        if ("arcane_workbench".equals(adapterId)) {
-            // #tr gtnr.tooltip.packaged.arcane
-            // # Automates an Arcane Workbench using its wand's Vis first.
-            // # zh_CN 自动执行奥术工作台配方，优先消耗法杖中的 Vis。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane"));
-            // #tr gtnr.tooltip.packaged.arcane_record
-            // # Left-click the bound table in the target list to record its grid. Needs a blank pattern.
-            // # zh_CN 左键连接列表中的工作台，消耗空白样板录入九宫格。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane_record"));
-            // #tr gtnr.tooltip.packaged.arcane_owner
-            // # Empty the grid and close the workbench screen before dispatching a recipe.
-            // # zh_CN 派发配方前须清空九宫格并关闭工作台界面。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane_owner"));
-            // #tr gtnr.tooltip.packaged.arcane_vis
-            // # Thaumic Energistics can supply missing Vis from matching AE primal essentia.
-            // # zh_CN Vis 不足时，可通过神秘能源将 ME 中对应的基础源质转化为 Vis。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane_vis"));
-        }
-        if (BotaniaCompat.PETAL_APOTHECARY_ADAPTER.equals(adapterId)) {
-            // #tr gtnr.tooltip.packaged.petal_apothecary_pattern
-            // # Encode the ingredients, one seed and the output for a single craft in a processing pattern.
-            // # zh_CN 用处理样板填写单次合成的材料、一粒种子和产物。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_pattern"));
-            // #tr gtnr.tooltip.packaged.petal_apothecary_water
-            // # Keep the apothecary empty of items and lava. Each craft consumes one fill of water.
-            // # zh_CN 花药台内须无物品和岩浆，每次合成消耗一份水。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_water"));
-            // #tr gtnr.tooltip.packaged.petal_apothecary_me_water
-            // # Refill it between crafts or encode 1,000 mB of water in an Ultimate Encoded Pattern.
-            // # zh_CN 每次合成后可补水，也可在终极编码样板中填写 1000 mB 水。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_me_water"));
-        }
-        if ("thaumcraft_infusion".equals(adapterId)) {
-            // #tr gtnr.tooltip.packaged.infusion
-            // # Automates an activated infusion altar using the owner's research.
-            // # zh_CN 按所有者已完成的研究，自动操作已激活的注魔祭坛。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.infusion"));
-            // #tr gtnr.tooltip.packaged.infusion_inputs
-            // # Empty the pedestals and supply essentia. Only recipes with ordinary item outputs are supported.
-            // # zh_CN 须清空基座并供应源质，仅支持产物为普通物品的注魔配方。
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.infusion_inputs"));
-        } else if ("assembly_line".equals(adapterId) || "advanced_assembly_line".equals(adapterId)
-            || "circuit_assembly_line".equals(adapterId)) {
-                if ("circuit_assembly_line".equals(adapterId)) {
-                    // #tr gtnr.tooltip.packaged.circuit_assembly_line
-                    // # Supplies recipe inputs in order to a bound Circuit Assembly Line.
-                    // # zh_CN 按配方顺序向已绑定的电路装配线投料。
-                    lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.circuit_assembly_line"));
-                    // #tr gtnr.tooltip.packaged.circuit_imprint
-                    // # Requires Circuit Assembly Line mode, a matching imprint and power.
-                    // # zh_CN 须处于电路装配线模式，完成对应铭刻并正常供电。
-                    lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.circuit_imprint"));
+        switch (adapterId) {
+            case "thaumcraft_crucible" -> {
+                // #tr gtnr.tooltip.packaged.crucible
+                // # {\\AQUA}Crucible{\\RESET}: crafts alchemy instantly; needs research & heat, no water needed
+                // # zh_CN {\\AQUA}炼金坩埚{\\RESET}：直接完成坩埚炼金并收回成品；须解锁研究且下方有热源，无需加水
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.crucible"));
+                // #tr gtnr.tooltip.packaged.crucible_pattern
+                // # Encode {\\YELLOW}1 catalyst{\\RESET} + single output in a processing pattern (no essentia)
+                // # zh_CN 用处理样板只填 {\\YELLOW}1 个催化剂{\\RESET}和单次产物即可（不用把源质写进样板）
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.crucible_pattern"));
+                // #tr gtnr.tooltip.packaged.crucible_essentia
+                // # Uses crucible aspects first; {\\YELLOW}Thaumic Energistics{\\RESET} pulls missing essentia
+                // # zh_CN 优先消耗坩埚里原有的源质，缺的部分通过{\\YELLOW}神秘能源{\\RESET}自动从 ME 网络扣除
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.crucible_essentia"));
+            }
+            case "arcane_workbench" -> {
+                // #tr gtnr.tooltip.packaged.arcane
+                // # {\\AQUA}Arcane Workbench{\\RESET}: crafts instantly with a wand/sceptre (no staves)
+                // # zh_CN {\\AQUA}奥术工作台{\\RESET}：内置法杖或权杖（不可用手杖）即可瞬时合成并收成品，自动校验所有者研究
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane"));
+                // #tr gtnr.tooltip.packaged.arcane_record
+                // # Set table grid, then {\\YELLOW}left-click{\\RESET} it in target list with a blank pattern
+                // # zh_CN 先在台上摆好配方，背包带空白样板，在供应器{\\YELLOW}目标列表左键{\\RESET}该工作台即可录成样板
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane_record"));
+                // #tr gtnr.tooltip.packaged.arcane_owner
+                // # After recording, clear the 3x3 grid, keep the wand, and close the workbench GUI
+                // # zh_CN 录完后清掉九宫格材料、留着法杖并关掉工作台界面，才能正常派单
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane_owner"));
+                // #tr gtnr.tooltip.packaged.arcane_vis
+                // # Uses wand Vis first (within cap); {\\YELLOW}Thaumic Energistics{\\RESET} fills Vis via ME
+                // # zh_CN 优先耗法杖内 Vis（单次消耗不能超法杖上限），不够时可用{\\YELLOW}神秘能源{\\RESET}拿 ME 基础源质补 Vis
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.arcane_vis"));
+            }
+            case BotaniaCompat.PETAL_APOTHECARY_ADAPTER -> {
+                // #tr gtnr.tooltip.packaged.petal_apothecary_pattern
+                // # {\\AQUA}Petal Apothecary{\\RESET}: encode petals, {\\YELLOW}1 seed{\\RESET} & output
+                // # zh_CN {\\AQUA}花药台{\\RESET}：用处理样板填写单次合成的花瓣材料、{\\YELLOW}1 粒种子{\\RESET}和产物，瞬时合成并回收成品
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_pattern"));
+                // #tr gtnr.tooltip.packaged.petal_apothecary_water
+                // # Keep apothecary clear of items and lava; each craft uses 1 fill of water (1,000 mB)
+                // # zh_CN 花药台里不能留物品或岩浆；每次合成消耗 1 份水（1000 mB）
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_water"));
+                // #tr gtnr.tooltip.packaged.petal_apothecary_me_water
+                // # Refill water between crafts, or add {\\YELLOW}1,000 mB Water{\\RESET} to the pattern
+                // # zh_CN 可自行给花药台补水，也可直接在样板原料里填 {\\YELLOW}1000 mB 水{\\RESET}由 ME 供水
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.petal_apothecary_me_water"));
+            }
+            case "thaumcraft_infusion" -> {
+                // #tr gtnr.tooltip.packaged.infusion
+                // # {\\AQUA}Infusion Altar{\\RESET}: binds activated {\\YELLOW}Runic Matrix{\\RESET}, runs & collects
+                // # zh_CN {\\AQUA}神秘注魔祭坛{\\RESET}：绑定已激活的{\\YELLOW}符文矩阵{\\RESET}，自动摆料、启动注魔并回收成品与容器；需所有者已解锁研究
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.infusion"));
+                // #tr gtnr.tooltip.packaged.infusion_inputs
+                // # Keep all pedestals empty; checks research; supports ordinary item outputs only
+                // # zh_CN 派单前须清空中心与周围奥术基座；仅支持产出普通物品的注魔配方（不支持附魔/动态 NBT 注魔）
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.infusion_inputs"));
+                // #tr gtnr.tooltip.packaged.infusion_essentia
+                // # Uses nearby jars, or switch to {\\YELLOW}ME Essentia{\\RESET} in GUI (1x-32x; needs ThE)
+                // # zh_CN 支持从周围罐子抽源质，也可在供应器界面切为{\\YELLOW}ME 网络直供源质{\\RESET}（1–32 倍速，需神秘能源）
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.infusion_essentia"));
+            }
+            case "circuit_assembly_line" -> {
+                // #tr gtnr.tooltip.packaged.circuit_assembly_line
+                // # {\\AQUA}Circuit Assembly Line{\\RESET}: loads inputs in order & collects outputs (1 batch)
+                // # zh_CN {\\AQUA}电路装配线 (CAL){\\RESET}：自动按配方顺序往输入总线/输入仓投料并收成品（单线每次 1 份）
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.circuit_assembly_line"));
+                // #tr gtnr.tooltip.packaged.circuit_imprint
+                // # Needs {\\YELLOW}CAL mode{\\RESET}, {\\YELLOW}Imprint{\\RESET}, power & empty controller
+                // # zh_CN 要求处于{\\YELLOW}电路装配线模式{\\RESET}、已完成对应{\\YELLOW}电路铭刻{\\RESET}、供电正常且控制器槽位为空
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.circuit_imprint"));
+                // #tr gtnr.tooltip.packaged.circuit_hatches
+                // # Ordinary {\\YELLOW}Input Buses/Hatches & 1 Output Bus{\\RESET} only (no ME/Dual; empty first)
+                // # zh_CN 只支持普通{\\YELLOW}输入总线、输入仓和恰好 1 个普通输出总线{\\RESET}（禁用 ME 仓与双重输入仓，派单前须清空）
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.circuit_hatches"));
+            }
+            case "assembly_line", "advanced_assembly_line" -> {
+                if ("advanced_assembly_line".equals(adapterId)) {
+                    // #tr gtnr.tooltip.packaged.advanced_assembly_line
+                    // # {\\AQUA}AAL{\\RESET}: ordered slice input; prefetches {\\YELLOW}17{\\RESET} batches
+                    // # zh_CN {\\AQUA}进阶装配线 (AAL){\\RESET}：自动按顺序投料并收成品；单线最多预发 {\\YELLOW}17{\\RESET} 份同款样板以喂满流水线切片
+                    lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.advanced_assembly_line"));
                 } else {
                     // #tr gtnr.tooltip.packaged.assembly_line
-                    // # Dispatches recipes to a bound assembly line controller. Requires recipe data and power.
-                    // # zh_CN 向已绑定的装配线控制器派发配方，需要配方数据与供电。
+                    // # {\\AQUA}Assembly Line{\\RESET}: ordered input; prefetches {\\YELLOW}2{\\RESET} batches
+                    // # zh_CN {\\AQUA}装配线{\\RESET}：自动按配方顺序往输入总线/输入仓塞料并收成品；单线最多预发 {\\YELLOW}2{\\RESET} 份同款样板
                     lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.assembly_line"));
                 }
+                // #tr gtnr.tooltip.packaged.assembly_requirements
+                // # Needs formed, powered line & recipe {\\YELLOW}Data Stick{\\RESET} (controller/Data Access)
+                // # zh_CN 要求已成型且供电正常，并在控制器或数据访问仓（含 ME 数据访问仓）内有对应配方{\\YELLOW}闪存{\\RESET}
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.assembly_requirements"));
                 // #tr gtnr.tooltip.packaged.assembly_hatches
-                // # Use empty ordinary input buses and fluid hatches, plus exactly one ordinary output bus.
-                // # zh_CN 输入总线与流体输入仓须为空且为普通仓室，输出须为一个普通总线。
+                // # Ordinary {\\YELLOW}Input Buses/Hatches & 1 Output Bus{\\RESET} only (no ME; empty first)
+                // # zh_CN 只支持普通{\\YELLOW}输入总线、输入仓和恰好 1 个普通输出总线{\\RESET}（不能用 ME 仓/总成，新任务前各仓须清空）
                 lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.assembly_hatches"));
-                // #tr gtnr.tooltip.packaged.assembly_fluids
-                // # Recipes with fluid inputs require Ultimate Encoded Patterns.
-                // # zh_CN 含流体输入的配方须使用终极编码样板。
-                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.assembly_fluids"));
-            } else if ("blood_altar".equals(adapterId)) {
+            }
+            case "blood_altar" -> {
                 // #tr gtnr.tooltip.packaged.blood_altar
-                // # Automates an empty Blood Altar. Supply LP and the required altar tier normally.
-                // # zh_CN 自动操作空血祭坛，仍需供应 LP 并满足祭坛等级。
+                // # {\\AQUA}Blood Altar{\\RESET}: feeds an empty altar & collects output (needs LP & tier)
+                // # zh_CN {\\AQUA}血祭坛{\\RESET}：往空血祭坛自动投料并在转化完成后收成品；仍需自行供 LP 并满足祭坛等级
                 lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.blood_altar"));
                 // #tr gtnr.tooltip.packaged.blood_altar_step
-                // # Encode one recipe step per pattern. Results stay in the altar until collected.
-                // # zh_CN 每张样板只填写单步配方，产物保留在祭坛中等待回收。
+                // # Encode {\\YELLOW}one recipe step{\\RESET} per pattern (up to 1 stack); output stays till done
+                // # zh_CN 每张处理样板只写{\\YELLOW}单步配方{\\RESET}（同种材料可一次填最多 1 组），成品留在坛内待回收
                 lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.blood_altar_step"));
                 // #tr gtnr.tooltip.packaged.blood_altar_limit
-                // # Does not charge blood orbs or run several recipe steps from one pattern.
-                // # zh_CN 不支持血球充能，也不会用一张样板连续执行多步配方。
+                // # Does not charge Blood Orbs or chain multiple Blood Altar tiers in one pattern
+                // # zh_CN 不支持给气血宝珠充能，也不能用一张样板跳多步连续转化
                 lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.blood_altar_limit"));
-            } else if (adapterId.isEmpty()) {
+            }
+            case "" -> {
                 // #tr gtnr.tooltip.packaged.basic_core
-                // # Crafting component for machine-specific Packaged Cores.
-                // # zh_CN 用于制作各类机器专用的封包核心。
+                // # {\\GOLD}Base Component{\\RESET}: crafts machine-specific Packaged Cores; inert alone
+                // # zh_CN {\\GOLD}基础合成材料{\\RESET}：用于合成各类机器专用的封包核心，单独装入供应器无法工作
                 lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.basic_core"));
             }
+            default -> {}
+        }
         if (!adapterId.isEmpty()) {
             // #tr gtnr.tooltip.packaged.owner_required
-            // # The provider's owner must be online in the target's dimension with permission to use it.
-            // # zh_CN 供应器所有者须在目标维度在线，并具有目标的操作权限。
+            // # {\\GRAY}Note: placer must be online in the target's dimension with block permission{\\RESET}
+            // # zh_CN {\\GRAY}注意：放置供应器的玩家须在目标维度在线，且拥有目标方块的交互权限{\\RESET}
             lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.owner_required"));
         }
     }

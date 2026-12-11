@@ -209,8 +209,8 @@ public final class PackagedProviderGui {
             // The original atlas slot begins at U=0; its five-pixel padding is vertical only.
             .pos(186, 77)
             // #tr gtnr.gui.packaged.core_slot
-            // # Packaged Core; cannot be changed while jobs are active
-            // # zh_CN 封包核心，有进行中的任务时无法更换
+            // # {\\GOLD}Packaged Core Slot{\\RESET} (cannot swap while jobs are running)
+            // # zh_CN {\\GOLD}封包核心槽{\\RESET}（决定可驱动的机器类型；有任务进行中时无法更换）
             .tooltip(
                 t -> t.addLine(IKey.lang("gtnr.gui.packaged.core_slot"))
                     .addLine(
@@ -246,8 +246,8 @@ public final class PackagedProviderGui {
                 .draw(context, x, y, w, h, theme);
         panel.child(toolbar(-18, 23, terminalIcon, () -> {
             // #tr gtnr.gui.packaged.terminal
-            // # Visible in the Pattern Access Terminal: %s
-            // # zh_CN 在样板访问终端中显示：%s
+            // # Show in ME Pattern Access Terminal: %s
+            // # zh_CN 在 ME 样板访问终端中显示：%s
             return StatCollector.translateToLocalFormatted("gtnr.gui.packaged.terminal", state(visible.getBoolValue()));
         }, () -> {
             if (tile.canConfigure(sync.getPlayer())) {
@@ -260,8 +260,8 @@ public final class PackagedProviderGui {
                 .size(160, 12)
                 .background(IDrawable.EMPTY)
                 // #tr gtnr.gui.packaged.locked
-                // # Crafting locked - click to reset
-                // # zh_CN 合成已锁定，点击重置
+                // # Dispatch locked (click to unlock)
+                // # zh_CN 派单已锁定（点击解锁）
                 .overlay(
                     IKey.lang("gtnr.gui.packaged.locked")
                         .color(0xff404040)
@@ -274,8 +274,8 @@ public final class PackagedProviderGui {
                         })));
         panel.child(toolbar(-18, 45, icon("frequency_select"), () -> {
             // #tr gtnr.gui.packaged.targets
-            // # Connected targets: %s
-            // # zh_CN 已连接目标：%s
+            // # Bound targets: %s (click to manage)
+            // # zh_CN 已绑定目标：%s 台（点击查看与管理）
             return StatCollector.translateToLocalFormatted("gtnr.gui.packaged.targets", count.getIntValue());
         }, () -> {}).name("targets")
             .onMousePressed(button -> {
@@ -288,8 +288,8 @@ public final class PackagedProviderGui {
             theme) -> icon(auto.getBoolValue() ? "auto_input_on" : "auto_input_off").draw(context, x, y, w, h, theme);
         panel.child(toolbar(-18, 67, returnIcon, () -> {
             // #tr gtnr.gui.packaged.auto_return
-            // # Auto return: %s | Active jobs: %s
-            // # zh_CN 自动回收：%s | 进行中：%s
+            // # Auto-collect outputs: %s | Active jobs: %s
+            // # zh_CN 自动回收成品：%s | 进行中任务：%s
             return StatCollector.translateToLocalFormatted(
                 "gtnr.gui.packaged.auto_return",
                 state(auto.getBoolValue()),
@@ -303,14 +303,14 @@ public final class PackagedProviderGui {
         panel.child(toolbar(-18, 89, icon("frequency_connect"), () -> {
             if (essentia.getBoolValue()) {
                 // #tr gtnr.gui.packaged.essentia_ae
-                // # AE essentia: %sx. Left-click: source; right-click: speed. No active jobs allowed.
-                // # zh_CN AE 源质：%s 倍；左键切换来源，右键调速，须先结束所有任务。
+                // # Infusion essentia: {\\AQUA}ME (%sx){\\RESET} | L-click: switch to jars, R-click: speed (idle only)
+                // # zh_CN 注魔源质：{\\AQUA}ME 网络（%s 倍速）{\\RESET} | 左键切回周围罐子，右键调速（须无进行中任务）
                 return StatCollector
                     .translateToLocalFormatted("gtnr.gui.packaged.essentia_ae", essentiaSpeed.getIntValue());
             }
             // #tr gtnr.gui.packaged.essentia_altar
-            // # Use nearby altar essentia. Click to use AE essentia; requires Thaumic Energistics.
-            // # zh_CN 使用祭坛周围的源质；点击切换 AE 源质，需要神秘能源。
+            // # Infusion essentia: {\\GOLD}Nearby Jars{\\RESET} | L-click: switch to ME (needs Thaumic Energistics)
+            // # zh_CN 注魔源质：{\\GOLD}祭坛周围罐子{\\RESET} | 左键切为 ME 网络直供（需神秘能源，须无进行中任务）
             return StatCollector.translateToLocal("gtnr.gui.packaged.essentia_altar");
         }, () -> {}).name("essentia_mode")
             .setEnabledIf(widget -> infusionCore.getBoolValue())
@@ -324,8 +324,8 @@ public final class PackagedProviderGui {
                 .draw(context, x, y, w, h, theme);
         panel.child(toolbar(-18, 111, optimizationIcon, () -> {
             // #tr gtnr.gui.packaged.pattern_optimization
-            // # Allow pattern optimization: %s
-            // # zh_CN 允许样板优化：%s
+            // # Allow AE2 Pattern Optimization (auto-batching): %s
+            // # zh_CN 允许 AE2 样板优化（自动倍增样板）：%s
             return StatCollector.translateToLocalFormatted(
                 "gtnr.gui.packaged.pattern_optimization",
                 state(optimization.getBoolValue()));
@@ -336,8 +336,8 @@ public final class PackagedProviderGui {
         }).name("pattern_optimization"));
         panel.child(toolbar(166, -5, texture("states", 256, 256, 144, 64, 16, 16), () -> {
             // #tr gtnr.gui.packaged.priority
-            // # Priority: %s
-            // # zh_CN 优先级：%s
+            // # Pattern Priority: %s (click to edit)
+            // # zh_CN 样板优先级：%s（点击修改）
             return StatCollector.translateToLocalFormatted("gtnr.gui.packaged.priority", priority.getIntValue());
         }, () -> {}).name("priority")
             .size(20, 20)
@@ -488,20 +488,20 @@ public final class PackagedProviderGui {
                             .isEmpty())
                     .tooltip(t -> {
                         // #tr gtnr.gui.packaged.remove_target
-                        // # Right-click to unlink. Shift-right-click to try stopping and releasing the job.
-                        // # zh_CN 右键断开连接；Shift 右键尝试中断并释放此目标的任务。
+                        // # {\\YELLOW}R-click{\\RESET}: unlink | {\\RED}Shift+R-click{\\RESET}: force-stop stuck job
+                        // # zh_CN {\\YELLOW}右键{\\RESET}解绑目标 | {\\RED}Shift+右键{\\RESET}尝试强停并释放卡住的任务
                         t.addLine(IKey.lang("gtnr.gui.packaged.remove_target"));
                         // #tr gtnr.gui.packaged.remove_target_busy
-                        // # Active targets cannot be unlinked. Cancel the AE request separately after releasing a job.
-                        // # zh_CN 有任务的目标无法直接断开，释放任务后须另行取消对应的 AE 订单。
+                        // # Busy targets cannot be unlinked; cancel the ME crafting job after releasing
+                        // # zh_CN 任务进行中时无法直接解绑；释放任务后请手动取消对应的 ME 合成订单
                         t.addLine(IKey.lang("gtnr.gui.packaged.remove_target_busy"));
                         // #tr gtnr.gui.packaged.arcane_record
-                        // # Arcane core: left-click the table to record its grid. Consumes a blank pattern.
-                        // # zh_CN 奥术核心：左键工作台条目，消耗空白样板录入九宫格。
+                        // # {\\AQUA}Arcane Core{\\RESET}: {\\YELLOW}L-click{\\RESET} to save 3x3 grid (1 blank)
+                        // # zh_CN {\\AQUA}奥术工作台核心{\\RESET}：{\\YELLOW}左键{\\RESET}消耗 1 张空白样板，录入台上九宫格配方
                         t.addLine(IKey.lang("gtnr.gui.packaged.arcane_record"));
                         // #tr gtnr.gui.packaged.interrupt_materials
-                        // # No refund for consumed inputs. Clear leftovers before restarting.
-                        // # zh_CN 中断装配线不会返还已消耗的材料，重启前须清理剩余材料。
+                        // # Force-stopping does not refund spent inputs; clear machine leftovers first
+                        // # zh_CN 强停不会返还已消耗的原料，重新派单前请先清理机器内残留物品
                         t.addLine(IKey.lang("gtnr.gui.packaged.interrupt_materials"));
                     })
                     .syncHandler(new InteractionSyncHandler().setOnMousePressed(mouse -> {
@@ -591,8 +591,8 @@ public final class PackagedProviderGui {
                         .size(16))
                 .excludeAreaInRecipeViewer()
                 // #tr gtnr.gui.packaged.back
-                // # Return to the Packaged Pattern Provider
-                // # zh_CN 返回封包样板供应器
+                // # Back to Wireless Packaged Pattern Provider
+                // # zh_CN 返回无线封包样板供应器
                 .tooltip(t -> t.addLine(IKey.lang("gtnr.gui.packaged.back")))
                 .onMousePressed(mouse -> {
                     panel.closeIfOpen();
