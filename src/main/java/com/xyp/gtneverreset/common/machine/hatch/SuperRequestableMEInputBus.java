@@ -55,13 +55,6 @@ public class SuperRequestableMEInputBus extends SuperAdvancedMEInputBus {
     }
 
     @Override
-    protected boolean shouldRefreshStorage(IGregTechTileEntity tile, long timer) {
-        // Spread the existing stocking-bus refresh across ticks when many buses load together.
-        long phase = 73L * tile.getXCoord() + 151L * tile.getZCoord() + 199L * tile.getYCoord();
-        return Math.floorMod(timer + phase, getAutoPullRefreshTime()) == 0;
-    }
-
-    @Override
     public void onDisableWorking() {
         disconnectRequests();
         super.onDisableWorking();

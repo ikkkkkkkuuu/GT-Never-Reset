@@ -226,30 +226,43 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     }
 
     protected boolean shouldRefreshStorage(IGregTechTileEntity tile, long timer) {
-        return timer % refreshTime == 0;
+        long phase = 73L * tile.getXCoord() + 151L * tile.getZCoord() + 199L * tile.getYCoord();
+        return Math.floorMod(timer + phase, refreshTime) == 0;
     }
 
     protected void refreshItemList() {
         if (!isAllowedToWork()) return;
         try {
-            Slot[] refreshed = new Slot[slots.length];
-            ItemPolicy[] refreshedPolicies = new ItemPolicy[slots.length];
+            Slot[] refreshed = slots;
+            ItemPolicy[] refreshedPolicies = policies;
+            Map<GTUtility.ItemId, Integer> previousSlots = null;
             int index = 0;
             boolean newItems = false;
-            Map<GTUtility.ItemId, Integer> previousSlots = new HashMap<>();
-            for (int old = configuredSlots.nextSetBit(0); old >= 0; old = configuredSlots.nextSetBit(old + 1)) {
-                previousSlots.put(GTUtility.ItemId.createNoCopy(slots[old].config), old);
-            }
             for (IAEItemStack stack : getProxy().getStorage()
                 .getItemInventory()
                 .getStorageList()) {
                 if (stack.getStackSize() < minAutoPullStackSize) continue;
-                ItemStack config = GTUtility.copyAmount(1, stack.getItemStack());
+                ItemStack config = stack.getItemStack();
+                config.stackSize = 1;
                 if (!matchesOreFilter(config)) continue;
-                Integer old = previousSlots.get(GTUtility.ItemId.createNoCopy(config));
-                Slot slot = old == null ? null : slots[old];
-                ItemPolicy policy = old == null ? null : policies[old];
-                if (slot == null) slot = new Slot(config);
+                GTUtility.ItemId id = GTUtility.ItemId.createNoCopy(config);
+                Slot slot = slots[index];
+                ItemPolicy policy = policies[index];
+                if (slot == null || !id.matches(slot.config)) {
+                    // Preserve the old ordering only when a mark moves, so its policy follows the resource.
+                    if (previousSlots == null) {
+                        refreshed = slots.clone();
+                        refreshedPolicies = policies.clone();
+                        previousSlots = new HashMap<>();
+                        for (int old = configuredSlots.nextSetBit(0); old
+                            >= 0; old = configuredSlots.nextSetBit(old + 1)) {
+                            previousSlots.put(GTUtility.ItemId.createNoCopy(slots[old].config), old);
+                        }
+                    }
+                    Integer old = previousSlots.get(id);
+                    slot = old == null ? new Slot(config) : slots[old];
+                    policy = old == null ? null : policies[old];
+                }
                 if (policy == null) policy = new ItemPolicy();
                 int amount = policy.offered(stack.getStackSize());
                 if (amount > slot.extractedAmount) newItems = true;
@@ -259,15 +272,16 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
                 refreshedPolicies[index] = policy;
                 if (++index == slots.length) break;
             }
-            boolean changed = configuredSlots.cardinality() != index;
-            for (int i = 0; i < index && !changed; i++) {
-                changed = slots[i] != refreshed[i];
+            boolean changed = refreshed != slots || configuredSlots.cardinality() != index;
+            if (refreshed != slots) {
+                System.arraycopy(refreshed, 0, slots, 0, index);
+                System.arraycopy(refreshedPolicies, 0, policies, 0, index);
             }
-            System.arraycopy(refreshed, 0, slots, 0, slots.length);
-            System.arraycopy(refreshedPolicies, 0, policies, 0, policies.length);
-            configuredSlots.clear();
-            configuredSlots.set(0, index);
+            Arrays.fill(slots, index, slots.length, null);
+            Arrays.fill(policies, index, policies.length, null);
             if (changed) {
+                configuredSlots.clear();
+                configuredSlots.set(0, index);
                 configureWatchers();
                 policyChanged();
             }

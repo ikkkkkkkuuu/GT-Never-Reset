@@ -17,14 +17,11 @@ import com.gtnewhorizon.cropsnh.farming.requirements.breeding.WorldOnlyBreedingR
 
 public final class CropBreedingPlanner {
 
-    private CropBreedingPlanner() {}
+    private static volatile CropBreedingPlanner registered;
+    private final List<ICropMutation> mutations;
 
-    public static Plan plan(String target, Set<String> archive) {
-        return plan(target, archive, MutationRegistry.instance.getDeterministicMutations());
-    }
-
-    public static Plan plan(String target, Set<String> archive, Collection<ICropMutation> recipes) {
-        List<ICropMutation> mutations = new ArrayList<>(recipes);
+    private CropBreedingPlanner(Collection<ICropMutation> recipes) {
+        mutations = new ArrayList<>(recipes);
         mutations.removeIf(
             m -> m.getParents()
                 .isEmpty()
@@ -32,6 +29,33 @@ public final class CropBreedingPlanner {
                     .stream()
                     .anyMatch(WorldOnlyBreedingRequirement.class::isInstance));
         mutations.sort(Comparator.comparing(CropBreedingPlanner::signature));
+    }
+
+    public static synchronized void invalidateMutations() {
+        registered = null;
+    }
+
+    public static CropBreedingPlanner registered() {
+        CropBreedingPlanner planner = registered;
+        if (planner != null) return planner;
+        synchronized (CropBreedingPlanner.class) {
+            if (registered == null)
+                registered = new CropBreedingPlanner(MutationRegistry.instance.getDeterministicMutations());
+            return registered;
+        }
+    }
+
+    public static Plan plan(String target, Set<String> archive) {
+        return registered().routes(archive)
+            .forTarget(target);
+    }
+
+    public static Plan plan(String target, Set<String> archive, Collection<ICropMutation> recipes) {
+        return new CropBreedingPlanner(recipes).routes(archive)
+            .forTarget(target);
+    }
+
+    public Routes routes(Set<String> archive) {
         Map<String, Candidate> candidates = new HashMap<>();
         for (String id : archive) candidates.put(id, new Candidate());
         boolean changed;
@@ -51,11 +75,14 @@ public final class CropBreedingPlanner {
             }
         } while (changed);
 
-        Candidate best = candidates.get(target);
         List<String> reachable = new ArrayList<>(candidates.keySet());
         reachable.removeAll(archive);
         Collections.sort(reachable);
-        return new Plan(best == null ? Collections.emptyList() : new ArrayList<>(best.steps.values()), reachable);
+        List<String> reachableView = Collections.unmodifiableList(reachable);
+        Map<String, Plan> targets = new HashMap<>();
+        for (String id : reachable)
+            targets.put(id, new Plan(new ArrayList<>(candidates.get(id).steps.values()), reachableView));
+        return new Routes(this, targets, new Plan(Collections.emptyList(), reachableView));
     }
 
     private static Candidate resolve(ICropMutation mutation, Map<String, Candidate> candidates) {
@@ -114,6 +141,27 @@ public final class CropBreedingPlanner {
         private long cost;
     }
 
+    public static final class Routes {
+
+        private final CropBreedingPlanner planner;
+        private final Map<String, Plan> targets;
+        private final Plan empty;
+
+        private Routes(CropBreedingPlanner planner, Map<String, Plan> targets, Plan empty) {
+            this.planner = planner;
+            this.targets = targets;
+            this.empty = empty;
+        }
+
+        public boolean isCurrent() {
+            return planner == registered;
+        }
+
+        public Plan forTarget(String id) {
+            return targets.getOrDefault(id, empty);
+        }
+    }
+
     public static final class Plan {
 
         public final List<ICropMutation> steps;
@@ -121,7 +169,7 @@ public final class CropBreedingPlanner {
 
         private Plan(List<ICropMutation> steps, List<String> reachable) {
             this.steps = Collections.unmodifiableList(steps);
-            this.reachable = Collections.unmodifiableList(reachable);
+            this.reachable = reachable;
         }
     }
 }

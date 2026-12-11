@@ -41,6 +41,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         }
         if (loadedMods.contains(ModList.ModIds.CROPSNH)) {
             mixins.add("cropsnh.MixinMutationLoader");
+            mixins.add("cropsnh.MixinMutationRegistry");
             mixins.add("cropsnh.MixinSeedStats");
             mixins.add("cropsnh.MixinTileEntityCropSticks");
         }

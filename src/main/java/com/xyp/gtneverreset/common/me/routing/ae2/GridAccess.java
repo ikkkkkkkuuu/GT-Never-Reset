@@ -40,39 +40,52 @@ public final class GridAccess {
     }
 
     public static List<IInterfaceViewable> patternProviders(List<IGrid> networks, EntityPlayerMP player) {
-        if (networks.isEmpty() || !canBuild(networks.get(0), player)) return List.of();
-        List<IInterfaceViewable> providers = new ArrayList<>();
+        var permitted = permittedNetworks(networks, player);
+        var providers = new ArrayList<IInterfaceViewable>();
         Set<IInterfaceViewable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        var providerClasses = AEApi.instance()
-            .registries()
-            .interfaceTerminal()
-            .getSupportedClasses();
-        for (IGrid network : networks) {
-            if (!canBuild(network, player)) continue;
-            for (Class<? extends IInterfaceViewable> providerClass : providerClasses) {
-                for (IGridNode listed : network.getMachines(providerClass)) {
-                    if (!(listed.getMachine() instanceof IInterfaceViewable view)) continue;
-                    IInterfaceViewable provider = ProviderCompat.p2pInputOf(view);
-                    if (seen.add(provider) && isReachableProvider(provider, networks, player)) providers.add(provider);
-                }
-            }
+        for (IGridNode listed : providerNodes(permitted)) {
+            if (!(listed.getMachine() instanceof IInterfaceViewable view)) continue;
+            var provider = ProviderCompat.p2pInputOf(view);
+            if (seen.add(provider) && activeOn(provider, permitted)) providers.add(provider);
         }
         return providers;
     }
 
-    public static boolean isReachableProvider(IInterfaceViewable provider, IGrid terminalGrid, EntityPlayerMP player) {
-        return isReachableProvider(provider, linkedGrids(terminalGrid), player);
+    /** A stable list of node references. Never keep an AE grid iterator across server ticks. */
+    public static List<IGridNode> providerNodes(List<IGrid> networks) {
+        var nodes = new ArrayList<IGridNode>();
+        var classes = AEApi.instance()
+            .registries()
+            .interfaceTerminal()
+            .getSupportedClasses();
+        for (IGrid network : networks) {
+            for (Class<? extends IInterfaceViewable> type : classes) {
+                for (IGridNode node : network.getMachines(type)) nodes.add(node);
+            }
+        }
+        return nodes;
     }
 
-    private static boolean isReachableProvider(IInterfaceViewable provider, List<IGrid> networks,
-        EntityPlayerMP player) {
-        if (networks.isEmpty() || !canBuild(networks.get(0), player)) return false;
+    public static List<IGrid> permittedNetworks(List<IGrid> linked, EntityPlayerMP player) {
+        if (linked.isEmpty()) return List.of();
+        IGrid grid = linked.get(0);
+        if (!canBuild(grid, player)) return List.of();
+        return linked.stream()
+            .filter(network -> network == grid || canBuild(network, player))
+            .toList();
+    }
+
+    public static boolean isReachableProvider(IInterfaceViewable provider, IGrid terminalGrid, EntityPlayerMP player) {
+        return activeOn(provider, permittedNetworks(linkedGrids(terminalGrid), player));
+    }
+
+    /** The caller has already checked BUILD on every supplied network in this tick. */
+    public static boolean activeOn(IInterfaceViewable provider, List<IGrid> networks) {
         try {
             IGridNode node = ProviderCompat.node(provider);
             return node != null && node.isActive()
                 && node.getMachine() == provider
                 && containsSame(networks, node.getGrid())
-                && canBuild(node.getGrid(), player)
                 && ProviderCompat.isLoaded(provider)
                 && provider.shouldDisplay()
                 && !ProviderCompat.isUnlinkedP2P(provider)

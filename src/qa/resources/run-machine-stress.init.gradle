@@ -4,7 +4,13 @@ gradle.projectsEvaluated {
     def output = root.file(root.findProperty('benchOutput') ?: 'build/run-machine-stress')
     def fixture = root.tasks.register('compileRunMachineStressQA', JavaCompile) {
         dependsOn root.tasks.named('classes')
-        source root.file(root.findProperty('benchFixture') ?: 'src/qa/java/com/xyp/gtneverreset/qa/RunMachineStressChecks.java')
+        if (root.findProperty('benchFixture') == 'machine-routing') {
+            ['MachineRoutingBench', 'MachinePerformanceChecks', 'RoutingPerformanceChecks'].each { name ->
+                source root.file("src/qa/java/com/xyp/gtneverreset/qa/${name}.java")
+            }
+        } else {
+            source root.file(root.findProperty('benchFixture') ?: 'src/qa/java/com/xyp/gtneverreset/qa/RunMachineStressChecks.java')
+        }
         classpath = root.sourceSets.test.compileClasspath
         destinationDirectory.set(new File(output, 'classes'))
         javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))

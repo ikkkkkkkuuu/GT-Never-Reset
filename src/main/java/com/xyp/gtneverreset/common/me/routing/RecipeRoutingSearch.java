@@ -1,10 +1,14 @@
 package com.xyp.gtneverreset.common.me.routing;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
@@ -18,10 +22,10 @@ import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
 import com.xyp.gtneverreset.common.me.routing.ae2.ProviderCompat;
 import com.xyp.gtneverreset.common.me.routing.machine.MachineLocator;
 import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
-import com.xyp.gtneverreset.common.me.routing.recipe.RecipeMaps;
 import com.xyp.gtneverreset.common.me.routing.recipe.SkippedCooling;
 
 import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.util.IInterfaceViewable;
 import appeng.parts.p2p.PartP2PInterface;
@@ -79,7 +83,6 @@ public final class RecipeRoutingSearch {
             GTNeverReset.LOG.debug("could not recheck a pattern route", failure);
             return false;
         } finally {
-            RecipeMaps.endLookup();
             MachineLocator.endLookup();
         }
     }
@@ -90,122 +93,226 @@ public final class RecipeRoutingSearch {
 
     public static Result find(EntityPlayerMP player, IGrid grid, ItemStack pattern, String localizedCategory,
         IActionHost terminal) {
-        long start = System.nanoTime();
-        try {
-            var world = player.worldObj;
-            var contents = PatternContents.of(pattern, world);
-            var output = Patterns.storedOutput(pattern, world);
-            var wanted = PatternRecipeMap.resolve(PatternRecipeMap.name(pattern));
-            var setup = contents.virtualSetup();
-            String pool = wanted == null ? "" : wanted.unlocalizedName;
-            String key = RememberedChoices.key(pool, setup, output);
-            var previous = RememberedChoices.lookup(player, key);
-            var networks = GridAccess.linkedGrids(grid);
-            var providers = GridAccess.patternProviders(networks, player);
-            MachineLocator.beginLookup(networks);
-            var scored = score(providers, wanted, setup, pattern, output, contents);
-            var beforeFreezer = SkippedCooling.beforeFreezer(contents);
-            if (beforeFreezer != null && scored.stream()
-                .noneMatch(score -> score.has(ProviderScore.SETUP_FITS))) {
-                RecipeMaps.endLookup();
-                var shortcut = score(providers, null, setup, pattern, output, beforeFreezer);
-                if (shortcut.stream()
-                    .anyMatch(score -> score.has(ProviderScore.SETUP_FITS))) scored = shortcut;
-            }
+        Search search = new Search(player, grid, pattern, localizedCategory, terminal);
+        return search.advance(Long.MAX_VALUE);
+    }
+
+    /** All mutable search and recipe data belongs to one player's request. Only advanced on the server thread. */
+    public static final class Search {
+
+        private final EntityPlayerMP player;
+        private final IGrid grid;
+        private final IActionHost terminal;
+        private final ItemStack pattern;
+        private final ItemStack output;
+        private final RecipeMap<?> wanted;
+        private final List<ItemStack> setup;
+        private final String pool;
+        private final String preferenceKey;
+        private final List<RememberedChoices.ProviderKey> previous;
+        private final Set<String> recipeNames;
+        private final List<String> words;
+        private final Map<String, Boolean> exactNames = new HashMap<>();
+        private List<IGrid> networks;
+        private List<IGridNode> nodes;
+        private final Set<IInterfaceViewable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        private PatternContents contents;
+        private Scores scores = new Scores();
+        private Scores regularScores;
+        private int index;
+        private int rankIndex;
+        private PriorityQueue<ProviderScore> ranked;
+        private int eligible;
+        private List<Row> rows;
+        private boolean cards;
+        private long workNanos;
+        private long maxSliceNanos;
+        private int slices;
+
+        public Search(EntityPlayerMP player, IGrid grid, ItemStack pattern, String localizedCategory,
+            IActionHost terminal) {
+            long start = System.nanoTime();
+            this.player = player;
+            this.grid = grid;
+            this.terminal = terminal;
+            this.pattern = pattern.copy();
+            contents = PatternContents.of(this.pattern, player.worldObj);
+            output = Patterns.storedOutput(this.pattern, player.worldObj);
+            wanted = PatternRecipeMap.resolve(PatternRecipeMap.name(this.pattern));
+            setup = contents.virtualSetup();
+            pool = wanted == null ? "" : wanted.unlocalizedName;
+            preferenceKey = RememberedChoices.key(pool, setup, output);
+            previous = RememberedChoices.lookup(player, preferenceKey);
             String category = wanted == null ? "" : wanted.getDefaultRecipeCategory().unlocalizedName;
-            List<String> words = ProviderNames.significantWords(
+            words = ProviderNames.significantWords(
                 localizedCategory.isEmpty() ? StatCollector.translateToLocal(category) : localizedCategory);
-            List<Conflict> conflicts = new ArrayList<>();
-            var rememberedPositions = new IdentityHashMap<ProviderScore, Integer>();
-            var exactNames = new HashSet<ProviderScore>();
-            var recipeNames = ProviderNames.recipeNames(pool, category, localizedCategory);
-            for (ProviderScore score : scored) {
-                if (ProviderNames.matchesExact(score.name, recipeNames)) exactNames.add(score);
-                int rememberedIndex = previous.indexOf(RememberedChoices.providerKey(score.view));
-                if (rememberedIndex >= 0 && (!score.chamberPoolRestricted || score.has(ProviderScore.RECIPE_MATCH))) {
-                    score.flags |= ProviderScore.REMEMBERED;
-                    rememberedPositions.put(score, rememberedIndex);
+            recipeNames = ProviderNames.recipeNames(pool, category, localizedCategory);
+            workNanos = System.nanoTime() - start;
+        }
+
+        /** A null result means that the scheduler should resume this request next tick. */
+        public Result advance(long deadline) {
+            long start = System.nanoTime();
+            var result = advanceSlice(deadline);
+            long elapsed = System.nanoTime() - start;
+            maxSliceNanos = Math.max(maxSliceNanos, slices++ == 0 ? elapsed + workNanos : elapsed);
+            workNanos += elapsed;
+            if (result != null) {
+                long workMillis = workNanos / 1_000_000L;
+                long maxMillis = maxSliceNanos / 1_000_000L;
+                String message = "pattern routing checked {} providers in {} ms of work over {} slices (slowest {} ms)";
+                if (workMillis >= 200 || maxMillis >= 50)
+                    GTNeverReset.LOG.warn(message, result.providers(), workMillis, slices, maxMillis);
+                else GTNeverReset.LOG.debug(message, result.providers(), workMillis, slices, maxMillis);
+            }
+            return result;
+        }
+
+        private Result advanceSlice(long deadline) {
+            List<IGrid> linked = GridAccess.linkedGrids(grid);
+            List<IGrid> permitted = GridAccess.permittedNetworks(linked, player);
+            if (nodes == null) {
+                networks = permitted;
+                nodes = GridAccess.providerNodes(networks);
+            } else if (!networks.equals(permitted)) {
+                return new Result(pool, preferenceKey, List.of(), List.of(), false, false, 0);
+            }
+            // These caches refer to live tiles and must expire before another tick or another player's lookup.
+            MachineLocator.beginLookup(linked);
+            try {
+                do {
+                    if (ranked != null) {
+                        if (rankIndex < scores.candidates.size()) {
+                            var score = scores.candidates.get(rankIndex++);
+                            if (!scores.fits || score.has(ProviderScore.REMEMBERED)
+                                || !score.has(ProviderScore.SETUP_CONFLICTS)) {
+                                ranked.add(score);
+                                eligible++;
+                            }
+                        } else if (!ranked.isEmpty() && rows.size() < MAX_ROWS) {
+                            var score = ranked.remove();
+                            if (GridAccess.activeOn(score.view, networks)) rows.add(row(score, cards));
+                        } else {
+                            // A node can move to another network between scoring and result publication.
+                            rows.removeIf(row -> !GridAccess.activeOn(row.provider(), networks));
+                            scores.conflicts.removeIf(conflict -> !GridAccess.activeOn(conflict.provider(), networks));
+                            return new Result(
+                                pool,
+                                preferenceKey,
+                                rows,
+                                scores.conflicts,
+                                eligible > MAX_ROWS || scores.checked >= MAX_PROVIDERS,
+                                scores.unformed,
+                                scores.checked);
+                        }
+                    } else if (index < nodes.size() && scores.checked < MAX_PROVIDERS) {
+                        inspect(nodes.get(index++));
+                    } else {
+                        if (regularScores == null && !scores.fits) {
+                            var shortcut = SkippedCooling.beforeFreezer(contents);
+                            if (shortcut != null) {
+                                regularScores = scores;
+                                scores = new Scores();
+                                contents = shortcut;
+                                index = 0;
+                                seen.clear();
+                                continue;
+                            }
+                        }
+                        if (regularScores != null && !scores.fits) scores = regularScores;
+                        regularScores = null;
+                        rank();
+                        rows = new ArrayList<>(Math.min(MAX_ROWS, scores.candidates.size()));
+                    }
+                } while (System.nanoTime() < deadline);
+                return null;
+            } finally {
+                MachineLocator.endLookup();
+            }
+        }
+
+        private void inspect(IGridNode listed) {
+            try {
+                if (!(listed.getMachine() instanceof IInterfaceViewable view)) return;
+                var provider = ProviderCompat.p2pInputOf(view);
+                if (!seen.add(provider) || !GridAccess.activeOn(provider, networks)) return;
+                var inventory = provider.getPatterns();
+                if (inventory == null) return;
+                var score = ProviderScorer.score(
+                    provider,
+                    inventory,
+                    regularScores == null ? wanted : null,
+                    setup,
+                    pattern,
+                    output,
+                    contents);
+                if (contents.hasFluidInputs() && !ProviderCompat.acceptsFluids(provider)) {
+                    score.flags = (score.flags & ~ProviderScore.SETUP_FITS) | ProviderScore.SETUP_CONFLICTS
+                        | ProviderScore.NO_FLUIDS;
+                }
+                scores.checked++;
+                scores.unformed |= score.feedsUnformedMultiblock;
+                scores.fits |= score.has(ProviderScore.SETUP_FITS);
+                if (!previous.isEmpty() && (!score.chamberPoolRestricted || score.has(ProviderScore.RECIPE_MATCH))) {
+                    int order = previous.indexOf(RememberedChoices.providerKey(provider));
+                    if (order >= 0) {
+                        score.flags |= ProviderScore.REMEMBERED;
+                        score.rememberedOrder = order;
+                    }
                 }
                 if (!score.machineSeen && !score.has(ProviderScore.RECIPE_MATCH)
-                    && ProviderCompat.isCustomNamed(score.view)
+                    && !words.isEmpty()
+                    && ProviderCompat.isCustomNamed(provider)
                     && ProviderNames.containsAny(score.name, words)) {
                     score.flags |= ProviderScore.RECIPE_MATCH | ProviderScore.BY_NAME;
                 }
-                var patterns = score.view.getPatterns();
                 for (int slot : score.sameOutputSlots) {
-                    if (conflicts.size() >= MAX_ROWS) break;
-                    ItemStack existing = patterns.getStackInSlot(slot);
-                    if (existing != null) conflicts.add(
+                    if (scores.conflicts.size() >= MAX_ROWS) break;
+                    ItemStack existing = inventory.getStackInSlot(slot);
+                    if (existing != null) scores.conflicts.add(
                         new Conflict(
-                            score.view,
+                            provider,
                             slot,
                             existing.copy(),
                             score.name,
                             score.icon,
                             Patterns.sameEncodedPattern(pattern, existing)));
                 }
-            }
-            conflicts.sort(
-                Comparator.comparing(Conflict::samePattern)
-                    .reversed());
-            int checked = scored.size();
-            boolean unformed = scored.stream()
-                .anyMatch(score -> score.feedsUnformedMultiblock);
-            boolean anyFits = scored.stream()
-                .anyMatch(score -> score.has(ProviderScore.SETUP_FITS));
-            scored.removeIf(
-                score -> !score.has(ProviderScore.REMEMBERED)
-                    && (!score.has(ProviderScore.RECIPE_MATCH) || anyFits && score.has(ProviderScore.SETUP_CONFLICTS)));
-            boolean cards = terminal != null && scored.stream()
-                .anyMatch(score -> score.takesCard) && CapacityCards.canSource(grid, terminal, player);
-            scored.sort(
-                Comparator.comparing((ProviderScore score) -> !isAvailable(score, cards))
-                    .thenComparing(SUITABILITY_ORDER)
-                    .thenComparing(score -> !exactNames.contains(score))
-                    .thenComparingInt(score -> rememberedPositions.getOrDefault(score, Integer.MAX_VALUE))
-                    .thenComparing(PREFERENCE_ORDER)
-                    .thenComparing(POSITION_ORDER));
-            var rows = scored.stream()
-                .limit(MAX_ROWS)
-                .map(score -> row(score, cards))
-                .toList();
-            long elapsed = (System.nanoTime() - start) / 1_000_000L;
-            if (elapsed >= 200)
-                GTNeverReset.LOG.warn("pattern routing checked {} providers in {} ms", checked, elapsed);
-            else GTNeverReset.LOG.debug("pattern routing checked {} providers in {} ms", checked, elapsed);
-            return new Result(
-                pool,
-                key,
-                rows,
-                conflicts,
-                scored.size() > MAX_ROWS || checked >= MAX_PROVIDERS,
-                unformed,
-                checked);
-        } finally {
-            RecipeMaps.endLookup();
-            MachineLocator.endLookup();
-        }
-    }
-
-    private static List<ProviderScore> score(Iterable<IInterfaceViewable> providers, RecipeMap<?> wanted,
-        List<ItemStack> setup, ItemStack pattern, ItemStack output, PatternContents contents) {
-        List<ProviderScore> result = new ArrayList<>();
-        for (IInterfaceViewable view : providers) {
-            if (result.size() >= MAX_PROVIDERS) break;
-            var patterns = view.getPatterns();
-            if (patterns == null) continue;
-            try {
-                var candidate = ProviderScorer.score(view, patterns, wanted, setup, pattern, output, contents);
-                if (contents.hasFluidInputs() && !ProviderCompat.acceptsFluids(view)) {
-                    candidate.flags = (candidate.flags & ~ProviderScore.SETUP_FITS) | ProviderScore.SETUP_CONFLICTS
-                        | ProviderScore.NO_FLUIDS;
+                if (score.has(ProviderScore.REMEMBERED) || score.has(ProviderScore.RECIPE_MATCH)) {
+                    score.exactName = exactNames
+                        .computeIfAbsent(score.name, name -> ProviderNames.matchesExact(name, recipeNames));
+                    score.encounterOrder = scores.checked;
+                    scores.candidates.add(score);
                 }
-                result.add(candidate);
             } catch (RuntimeException | LinkageError failure) {
                 GTNeverReset.LOG.debug("could not check a pattern provider", failure);
             }
         }
-        return result;
+
+        private void rank() {
+            cards = terminal != null && scores.candidates.stream()
+                .anyMatch(score -> score.takesCard) && CapacityCards.canSource(grid, terminal, player);
+            scores.conflicts.sort(
+                Comparator.comparing(Conflict::samePattern)
+                    .reversed());
+            ranked = new PriorityQueue<>(
+                Comparator.comparing((ProviderScore score) -> !isAvailable(score, cards))
+                    .thenComparing(SUITABILITY_ORDER)
+                    .thenComparing(score -> !score.exactName)
+                    .thenComparingInt(score -> score.rememberedOrder)
+                    .thenComparing(PREFERENCE_ORDER)
+                    .thenComparing(POSITION_ORDER)
+                    .thenComparingInt(score -> score.encounterOrder));
+        }
+
+        private static final class Scores {
+
+            private final List<ProviderScore> candidates = new ArrayList<>();
+            private final List<Conflict> conflicts = new ArrayList<>();
+            private int checked;
+            private boolean fits;
+            private boolean unformed;
+        }
     }
 
     private static boolean isAvailable(ProviderScore score, boolean cards) {
@@ -218,6 +325,7 @@ public final class RecipeRoutingSearch {
 
     private static Row row(ProviderScore score, boolean cards) {
         var machine = score.getPrimaryMachine();
+        if (machine != null && machine.getMetaTileEntity() == null) machine = null;
         String name = machine == null ? score.name
             : machine.getMetaTileEntity()
                 .getLocalNameKey();

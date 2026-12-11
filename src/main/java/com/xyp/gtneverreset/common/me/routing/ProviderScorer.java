@@ -288,7 +288,7 @@ public final class ProviderScorer {
         if (wanted != null) return otherModes.contains(wanted) ? wanted : null;
         if (contents.isEmpty()) return null;
         for (RecipeMap<?> map : otherModes) {
-            if (RecipeMaps.canMake(map, contents) && RecipeFit.best(map, contents, machine) != RecipeFit.NONE) {
+            if (contents.canMake(map) && RecipeFit.best(map, contents, machine) != RecipeFit.NONE) {
                 return map;
             }
         }
@@ -380,7 +380,7 @@ public final class ProviderScorer {
     private static void scoreByLookup(ProviderScore s, Collection<RecipeMap<?>> maps, PatternContents contents,
         MachineInventory machine) {
         for (RecipeMap<?> map : maps) {
-            if (!RecipeMaps.canMake(map, contents)) continue;
+            if (!contents.canMake(map)) continue;
             RecipeFit fit = RecipeFit.best(map, contents, machine);
             if (fit.fits()) {
                 // The first fit, or an exact one after it: the map the machine will run the pattern in.

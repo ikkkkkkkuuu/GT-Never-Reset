@@ -1,8 +1,12 @@
+// For obstacle transitions, pass -PprojectorObstacleChecks and use :runClient25.
 // Run with: gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle :runClient17 --no-configuration-cache
 gradle.projectsEvaluated {
     def root = gradle.rootProject
-    root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
     def fixture = root.hasProperty('projectorFormationChecks') ? 'ProjectorFormationChecks' : root.hasProperty('projectorBatchHatchChecks') ? 'ProjectorBatchHatchChecks' : root.hasProperty('projectorSurvivalChecks') ? 'ProjectorSurvivalChecks' : root.hasProperty('projectorMirrorChecks') ? 'ProjectorMirrorChecks' : 'ProjectorCreativeChecks'
+    def obstacles = root.hasProperty('projectorObstacleChecks')
+    def clientTask = obstacles ? 'runClient25' : 'runClient17'
+    root.project(':gtnrlib').tasks.named(clientTask).configure { enabled = false }
+    if (obstacles) fixture = 'ProjectorObstacleChecks'
     def pinnedGrid = root.hasProperty('projectorPinnedGridChecks')
     if (pinnedGrid) fixture = 'ProjectorPinnedGridChecks'
     def tallSingularity = root.hasProperty('projectorSingularityTallChecks')
@@ -14,26 +18,43 @@ gradle.projectsEvaluated {
     def crossDimension = Boolean.getBoolean('gtnr.projector.crossDimensionQa')
     def baseline = crossDimension && Boolean.getBoolean('gtnr.projector.crossDimensionBaseline')
     def directoryName = tallSingularity ? 'projector-singularity-tall-qa' : materialCrafting ? 'projector-material-crafting-qa' : crossDimension ? (baseline ? 'projector-cross-dimension-baseline' : 'projector-cross-dimension-qa') : 'projector-creative-qa'
+    if (obstacles) directoryName = 'projector-obstacle-qa'
     if (coldShaders) directoryName = 'projector-cold-shader-qa'
     if (pinnedGrid) directoryName = 'projector-pinned-grid-qa'
     def marker = pinnedGrid ? 'gtnr.projector.pinnedGrid.qa' : 'gtnr.projector.creative.qa'
+    if (obstacles) marker = 'gtnr.projector.obstacles.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
 
-    root.tasks.named('compileTestJava').configure {
-        options.incremental = false
-        options.release.set(17)
-        destinationDirectory.set(qaDirectory.map { it.dir('test-classes') })
-        setSource(root.files("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java"))
+    def snapshot
+    if (obstacles) {
+        snapshot = root.tasks.register('compileProjectorObstacleQA', JavaCompile) {
+            dependsOn root.tasks.named('classes')
+            source root.file("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java")
+            classpath = root.sourceSets.test.compileClasspath + root.project(':gtnrlib').sourceSets.main.output
+            destinationDirectory.set(qaDirectory.map { it.dir('classes') })
+            javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
+            options.encoding = 'UTF-8'
+            options.compilerArgs += ['-proc:none']
+        }
+    } else {
+        root.tasks.named('compileTestJava').configure {
+            options.incremental = false
+            options.release.set(17)
+            destinationDirectory.set(qaDirectory.map { it.dir('test-classes') })
+            setSource(root.files("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java"))
+        }
+        snapshot = root.tasks.register('snapshotCreativeProjectorQA', Sync) {
+            dependsOn root.tasks.named('testClasses')
+            from qaDirectory.map { it.dir('test-classes') }
+            include "**/${fixture}*.class"
+            into qaDirectory.map { it.dir('classes') }
+        }
     }
-    def snapshot = root.tasks.register('snapshotCreativeProjectorQA', Sync) {
-        dependsOn root.tasks.named('testClasses')
-        from qaDirectory.map { it.dir('test-classes') }
-        include "**/${fixture}*.class"
-        into qaDirectory.map { it.dir('classes') }
-    }
-    root.tasks.named('runClient17').configure {
-        javaLauncher.set(root.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) })
-        classpath += root.configurations.testRuntimeClasspath.filter { it.name.startsWith('jvmdowngrader-java-api-') }
+    root.tasks.named(clientTask).configure {
+        if (!obstacles) {
+            javaLauncher.set(root.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) })
+            classpath += root.configurations.testRuntimeClasspath.filter { it.name.startsWith('jvmdowngrader-java-api-') }
+        }
         dependsOn snapshot
         classpath += root.files(qaDirectory.map { it.dir('classes') })
         workingDir root.file("build/${directoryName}/run")
@@ -42,7 +63,7 @@ gradle.projectsEvaluated {
         systemProperty 'gtnr.projector.singularityTallQa', tallSingularity
         systemProperty 'gtnr.projector.crossDimensionQa', crossDimension
         systemProperty 'gtnr.projector.crossDimensionBaseline', baseline
-        systemProperty 'java.security.manager', 'allow'
+        if (!obstacles) systemProperty 'java.security.manager', 'allow'
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
         args '--width', pinnedGrid ? '1280' : '1100', '--height', pinnedGrid ? '800' : '740'
@@ -59,6 +80,12 @@ gradle.projectsEvaluated {
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
+            if (obstacles) {
+                ['obstacle-report.txt', 'screenshots/projector-obstacle-missing.png', 'screenshots/projector-obstacle-wrong.png',
+                 'screenshots/projector-obstacle-kept.png', 'screenshots/projector-obstacle-cleared.png'].each { name ->
+                    java.nio.file.Files.deleteIfExists(new File(workingDir, name).toPath())
+                }
+            }
             if (pinnedGrid) {
                 ['projector-pinned-hud.png', 'projector-pinned-editor.png', 'projector-full-batch.png', 'projector-dismantle-confirmation.png'].each { name ->
                     java.nio.file.Files.deleteIfExists(new File(workingDir, 'screenshots/' + name).toPath())
