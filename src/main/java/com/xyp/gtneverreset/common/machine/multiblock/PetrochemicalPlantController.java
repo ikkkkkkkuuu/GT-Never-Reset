@@ -45,14 +45,15 @@ import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.common.crafting.PetrochemicalFluidBuffer;
+import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadOutputs.FluidOutputRouter;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
+import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes.Step;
-import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
 import cpw.mods.fml.relauncher.Side;
@@ -85,6 +86,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     private static final int HORIZONTAL_OFFSET = 7, VERTICAL_OFFSET = 12, DEPTH_OFFSET = 0;
     private static final int MUFFLER_COUNT = 3;
     private static final int RECIPE_THREADS = 5;
+    private static final int BASE_PARALLELS = 512;
     private static final int CUPRONICKEL_CRACKING_DISCOUNT_PERCENT = 10;
     private static final int COAL_TAR_STATION = 0;
     private static final Casings CASING = Casings.CleanStainlessSteelMachineCasing;
@@ -100,7 +102,15 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
                     .atLeast(InputHatch, OutputHatch, OutputBus, Energy, Maintenance)
                     .casingIndex(texture)
                     .hint(1)
-                    .buildAndChain(CASING.asElement()))
+                    .buildAndChain(
+                        StructureTooltipHooks.describeAsHatch(
+                            buildHatchAdder(PetrochemicalPlantController.class).hatchClass(ParameterModuleHatch.class)
+                                .adder(PetrochemicalPlantController::addParameterModuleToMachineList)
+                                .casingIndex(texture)
+                                .hint(1)
+                                .shouldReject(machine -> true),
+                            ParameterModuleHatch.NAME_KEY),
+                        CASING.asElement()))
             .addElement('B', CASING.asElement())
             .addElement('C', Casings.AirFilterVentCasing.asElement())
             .addElement('D', Casings.CupronickelCoilBlock.asElement())
@@ -119,7 +129,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
             .build();
     }
 
-    private final PetrochemicalFluidBuffer intermediates = new PetrochemicalFluidBuffer();
+    private final PetrochemicalFluidBuffer intermediates = new PetrochemicalFluidBuffer(this::getMaxParallelRecipes);
 
     public PetrochemicalPlantController(int id, String name, String regionalName) {
         super(id, name, regionalName);
@@ -312,8 +322,8 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
     }
 
     @Override
-    public int getParameterModuleLimit(MachineModuleType type) {
-        return 0;
+    protected int getBaseParallelRecipes() {
+        return BASE_PARALLELS;
     }
 
     private int getSelectedCircuit() {
@@ -391,7 +401,7 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
             ParallelHelper helper = super.createParallelHelper(recipe)
                 .setAvailableEUt(availableVoltage * availableAmperage)
                 .setMachine(PetrochemicalPlantController.this, protectsExcessItem(), false)
-                .setEUtModifier(nativeEUtMultiplier(recipe))
+                .setEUtModifier(effectiveEUtMultiplier(recipe))
                 .setMaxParallelCalculator((candidate, max, fluids, items) -> {
                     int limit = Math.min(max, remainingOutputParallels);
                     int parallels = locked == null ? (int) candidate.maxParallelCalculatedByInputs(limit, fluids, items)
@@ -414,12 +424,16 @@ public final class PetrochemicalPlantController extends GTNRMultiBlockBase<Petro
         @Nonnull
         protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
             OverclockCalculator calculator = super.createOverclockCalculator(recipe)
-                .setEUtDiscount(nativeEUtMultiplier(recipe));
+                .setEUtDiscount(effectiveEUtMultiplier(recipe));
             Step step = getStep(recipe);
             if (step == Step.DESULFURIZATION || step == Step.FUEL) {
-                calculator.setDurationDecreasePerOC(4);
+                calculator.setDurationDecreasePerOC(Math.max(getOverclockTimeReduction(), 4));
             }
             return calculator;
+        }
+
+        private double effectiveEUtMultiplier(GTRecipe recipe) {
+            return euModifier * nativeEUtMultiplier(recipe);
         }
 
         private double nativeEUtMultiplier(GTRecipe recipe) {
