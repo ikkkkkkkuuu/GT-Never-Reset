@@ -1671,6 +1671,7 @@ GT5U.gui.text.recipe_result.gtnr_light_hunter_low_gravity=Requires a low-gravity
 gtnr.waila.petrochemical_plant.empty=No buffered intermediates
 gtnr.waila.petrochemical_plant.intermediates=Buffered intermediates
 gtnr.waila.petrochemical_plant.fluid_amount=%s %s L
+gtnr.structure.platinum_gate.ring_count=Platinum Gate ring count (1–5). Uses the projector stack size when unset.
 gtnr.structure.platinum_gate.requires_previous_rings=Build the preceding rings before adding rear rings.
 GT5U.gui.text.recipe_result.gtnr.platinum_gate.needs_rare_earth_ring=Requires the rare-earth ring
 GT5U.gui.text.recipe_result.gtnr.platinum_gate.needs_monazite_ring=Requires the third ring

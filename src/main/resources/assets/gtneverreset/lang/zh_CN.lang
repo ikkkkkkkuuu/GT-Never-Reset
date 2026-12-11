@@ -1671,6 +1671,7 @@ GT5U.gui.text.recipe_result.gtnr_light_hunter_low_gravity=需要低重力环境
 gtnr.waila.petrochemical_plant.empty=中间液缓冲为空
 gtnr.waila.petrochemical_plant.intermediates=中间液储量
 gtnr.waila.petrochemical_plant.fluid_amount=%s %s L
+gtnr.structure.platinum_gate.ring_count=铂德之门圈数（1–5）。未设置时使用投影仪的堆叠数量。
 gtnr.structure.platinum_gate.requires_previous_rings=请先建好前面的环，再向后扩建。
 GT5U.gui.text.recipe_result.gtnr.platinum_gate.needs_rare_earth_ring=需要稀土处理环
 GT5U.gui.text.recipe_result.gtnr.platinum_gate.needs_monazite_ring=需要第三圈
