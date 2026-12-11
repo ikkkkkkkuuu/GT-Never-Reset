@@ -573,7 +573,7 @@ public final class AssemblerRecipes {
     private static void registerWoodChemicalPlantRecipe() {
         GTRecipeBuilder.builder()
             .itemInputs(
-                ItemList.PyrolyseOven.get(2),
+                ItemList.PyrolyzeOven.get(2),
                 ItemList.Distillation_Tower.get(4),
                 new Object[] { OrePrefixes.circuit.get(Materials.LuV), 16 },
                 ItemList.Emitter_LuV.get(4),
