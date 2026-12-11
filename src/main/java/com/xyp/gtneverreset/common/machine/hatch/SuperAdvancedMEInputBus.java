@@ -375,15 +375,21 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
         return requestSource;
     }
 
-    private int availableAmount(IMEMonitor<IAEItemStack> inventory, int index, ItemStack item, int limit) {
-        ItemPolicy policy = getPolicy(index);
+    private int availableAmount(IMEMonitor<IAEItemStack> inventory, Slot slot, ItemPolicy policy, int limit) {
         long reserve = Math.max(0, policy.reserve);
         int required = policy.batch > 0 ? policy.batch : limit;
         long threshold = reserve > Long.MAX_VALUE - required ? Long.MAX_VALUE : reserve + required;
-        IAEItemStack request = AEItemStack.create(item);
-        request.setStackSize(threshold);
+        IAEItemStack request = createRequest(slot, threshold);
         IAEItemStack result = inventory.extractItems(request, Actionable.SIMULATE, actionSource());
         return result == null ? 0 : policy.offered(result.getStackSize());
+    }
+
+    private static IAEItemStack createRequest(Slot slot, long amount) {
+        IAEItemStack request = slot.createAEStack(amount);
+        // Integration code can change the exposed mark in place. Use the live identity in that case.
+        return request.isSameType(slot.config) ? request
+            : AEItemStack.create(slot.config)
+                .setStackSize(amount);
     }
 
     @Override
@@ -406,7 +412,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
             slot.resetExtracted();
             return;
         }
-        int amount = availableAmount(inventory, index, slot.config, Integer.MAX_VALUE);
+        int amount = availableAmount(inventory, slot, getPolicy(index), Integer.MAX_VALUE);
         slot.extracted = amount == 0 ? null : GTUtility.copyAmountUnsafe(amount, slot.config);
         slot.extractedAmount = amount;
     }
@@ -484,12 +490,11 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
                 slot.extractedAmount = slot.extracted.stackSize;
                 if (consumed <= 0) continue;
                 // Another hatch may have consumed stock since the simulation. Recheck the reserve at commit.
-                if (availableAmount(inventory, i, slot.config, consumed) < consumed) {
+                if (availableAmount(inventory, slot, getPolicy(i), consumed) < consumed) {
                     result = extractionFailed(controller);
                     break;
                 }
-                IAEItemStack request = AEItemStack.create(slot.config);
-                request.setStackSize(consumed);
+                IAEItemStack request = createRequest(slot, consumed);
                 IAEItemStack extracted = Platform.poweredExtraction(energy, inventory, request, actionSource());
                 if (extracted == null || extracted.getStackSize() != consumed) {
                     result = extractionFailed(controller);
@@ -814,7 +819,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
 
     protected void addWatchedStacks(IStackWatcher watcher) {
         for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
-            watcher.add(AEItemStack.create(slots[i].config));
+            watcher.add(createRequest(slots[i], 1));
         }
     }
 

@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.qa;
 
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -55,6 +56,7 @@ import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
+import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMapBackend;
@@ -353,8 +355,11 @@ public final class RecipeCandidateCacheChecks {
         var mixed = new RecipeThreadOutputs(
             new ItemStack[] { new ItemStack(Items.diamond) },
             new FluidStack[] { new FluidStack(FluidRegistry.WATER, 1000) });
-        if (mixed.flush(controller) || bus.getStackInSlot(0) != null)
-            throw new AssertionError("blocked fluid must not commit the staged item");
+        if (mixed.flush(controller) || bus.getStackInSlot(0) != null
+            || !BigInteger.ONE.equals(mixed.getItemAmount(new ItemStack(Items.diamond)))
+            || !BigInteger.valueOf(1000)
+                .equals(mixed.getFluidAmount(new FluidStack(FluidRegistry.WATER, 1))))
+            throw new AssertionError("blocked fluid must not commit either channel or reduce the pending amounts");
         controller.setVoidingMode(VoidingMode.VOID_FLUID);
         if (!mixed.flush(controller) || bus.getStackInSlot(0).stackSize != 1)
             throw new AssertionError("unblocked mixed output must commit once");
@@ -367,6 +372,62 @@ public final class RecipeCandidateCacheChecks {
         bus.setInventorySlotContents(0, null);
         if (!partial.flush(controller) || bus.getStackInSlot(0).stackSize != 1)
             throw new AssertionError("partial retry must commit only the remaining item");
+        if (!partial.flush(controller) || bus.getStackInSlot(0).stackSize != 1)
+            throw new AssertionError("empty ledger duplicated the last item");
+
+        var hatchTile = new BaseMetaTileEntity();
+        hatchTile.setWorldObj(world);
+        hatchTile.setInitialValuesAsNBT(
+            null,
+            (short) ItemList.Hatch_Output_HV.get(1)
+                .getItemDamage());
+        var hatch = (MTEHatchOutput) hatchTile.getMetaTileEntity();
+        controller.mOutputHatches.add(hatch);
+        var fluidOnly = new RecipeThreadOutputs(null, new FluidStack[] { new FluidStack(FluidRegistry.WATER, 731) });
+        if (!fluidOnly.flush(controller) || !fluidOnly.flush(controller)
+            || hatch.getFluid() == null
+            || !hatch.getFluid()
+                .isFluidEqual(new FluidStack(FluidRegistry.WATER, 1))
+            || hatch.getFluid().amount != 731)
+            throw new AssertionError("fluid-only output was lost or committed twice");
+        checkLargeThreadOutput(controller);
+    }
+
+    private static void checkLargeThreadOutput(UniversalJointFactory controller) {
+        var water = new FluidStack(FluidRegistry.WATER, 1);
+        var receipts = new ArrayList<Integer>();
+        var router = new RecipeThreadOutputs.FluidOutputRouter() {
+
+            public boolean routes(FluidStack stack) {
+                return stack.isFluidEqual(water);
+            }
+
+            public boolean canStore(List<FluidStack> stacks) {
+                return true;
+            }
+
+            public void store(List<FluidStack> stacks) {
+                for (FluidStack fluid : stacks) receipts.add(fluid.amount);
+            }
+        };
+        var exact = new RecipeThreadOutputs(
+            null,
+            new FluidStack[] { new FluidStack(FluidRegistry.WATER, Integer.MAX_VALUE) });
+        if (!exact.flush(controller, router) || exact.getFluidAmount(water)
+            .signum() != 0) throw new AssertionError("INT_MAX did not complete in one output transaction");
+        var over = new RecipeThreadOutputs(
+            null,
+            new FluidStack[] { new FluidStack(FluidRegistry.WATER, 1 << 30) },
+            2,
+            null);
+        if (over.flush(controller, router) || !BigInteger.ONE.equals(over.getFluidAmount(water)))
+            throw new AssertionError("INT_MAX + 1 did not leave exactly one unit");
+        var restored = RecipeThreadOutputs.load(over.save());
+        if (!restored.flush(controller, router) || restored.getFluidAmount(water)
+            .signum() != 0
+            || !restored.flush(controller, router)
+            || !receipts.equals(List.of(Integer.MAX_VALUE, Integer.MAX_VALUE, 1)))
+            throw new AssertionError("large output was duplicated or lost across retry and reload: " + receipts);
     }
 
     private static void checkAssemblies() throws Exception {

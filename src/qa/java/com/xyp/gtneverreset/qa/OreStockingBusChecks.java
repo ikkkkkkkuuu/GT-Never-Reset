@@ -24,6 +24,8 @@ import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeChunkManager;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 
 import com.xyp.gtneverreset.common.machine.hatch.MaxCapacityMEOutputBus;
@@ -207,6 +209,8 @@ public final class OreStockingBusChecks {
         logic.setRecipeMap(map);
         var cache = OreRecipeThreadProcessingLogic.class.getDeclaredField("processableOres");
         cache.setAccessible(true);
+        var overflow = OreRecipeThreadProcessingLogic.class.getDeclaredField("passOverflow");
+        overflow.setAccessible(true);
         ItemStack tagged = new ItemStack(Items.paper, 2, 4);
         tagged.setTagCompound(new NBTTagCompound());
         tagged.getTagCompound()
@@ -218,6 +222,8 @@ public final class OreStockingBusChecks {
         otherDamage.setItemDamage(7);
         fillPass.invoke(logic, true);
         GTRecipe registered = null;
+        GTRecipe added = null;
+        var variantRecipes = new ArrayList<GTRecipe>();
         try {
             checkClassification(logic, tagged.copy(), false);
             registered = GTRecipeBuilder.builder()
@@ -233,7 +239,20 @@ public final class OreStockingBusChecks {
             large.stackSize = 1_000_000;
             checkClassification(logic, large, true);
             var known = (Map<?, ?>) cache.get(logic);
-            require(known.size() == 1, "processable item was not cached");
+            require(
+                known.size() == 1 && overflow.get(logic) == null,
+                "small ore selection must use only the hot cache");
+            Object witness = known.values()
+                .iterator()
+                .next();
+            fillPass.invoke(logic, false);
+            fillPass.invoke(logic, true);
+            checkClassification(logic, tagged.copy(), true);
+            require(
+                cache.get(logic) == known && known.values()
+                    .iterator()
+                    .next() == witness,
+                "stable recipe witness was replaced across fill slices");
             large.getTagCompound()
                 .setString("gtnrOreClassification", "B");
             checkClassification(logic, large, false);
@@ -246,6 +265,59 @@ public final class OreStockingBusChecks {
             registered.mEnabled = false;
             checkClassification(logic, tagged.copy(), false);
             registered.mEnabled = true;
+            checkClassification(logic, tagged.copy(), true);
+            registered.mFakeRecipe = true;
+            checkClassification(logic, tagged.copy(), false);
+            registered.mFakeRecipe = false;
+            checkClassification(logic, tagged.copy(), true);
+            var originalFluids = registered.mFluidInputs;
+            registered.mFluidInputs = new FluidStack[] { new FluidStack(FluidRegistry.WATER, 1) };
+            checkClassification(logic, tagged.copy(), false);
+            registered.mFluidInputs = originalFluids;
+            checkClassification(logic, tagged.copy(), true);
+            var originalKey = GTUtility.ItemId.create(tagged);
+            require(known.containsKey(originalKey), "enabled recipe did not repopulate its witness");
+            // A new recipe is added to the existing trie rather than replacing it.
+            added = GTRecipeBuilder.builder()
+                .itemInputs(otherDamage.copy())
+                .itemOutputs(new ItemStack(Items.stick))
+                .eut(8)
+                .duration(20)
+                .addTo(map)
+                .iterator()
+                .next();
+            checkClassification(logic, otherDamage.copy(), true);
+            require(!known.containsKey(originalKey), "adding a recipe did not invalidate the old witness");
+            ItemStack[] variants = new ItemStack[140];
+            for (int variant = 0; variant < variants.length; variant++) {
+                variants[variant] = tagged.copy();
+                variants[variant].getTagCompound()
+                    .setInteger("gtnrQaVariant", variant);
+                var recipe = registered.copy();
+                recipe.mInputs = new ItemStack[] { variants[variant].copy() };
+                map.getBackend()
+                    .compileRecipe(recipe);
+                variantRecipes.add(recipe);
+            }
+            checkClassification(logic, tagged.copy(), true);
+            for (int variant = 0; variant < variants.length; variant++) {
+                checkClassification(logic, variants[variant].copy(), true);
+                if (variant == 126) require(overflow.get(logic) == null, "128 entries allocated an overflow table");
+                if (variant == 127) require(overflow.get(logic) != null, "129th entry lost its first-pass witness");
+            }
+            var spilled = (Map<?, ?>) overflow.get(logic);
+            var firstKey = GTUtility.ItemId.create(variants[0]);
+            Object firstWitness = spilled.get(firstKey);
+            require(
+                known.size() == 128 && spilled.size() == 13 && firstWitness != null,
+                "distinct NBT keys were lost at the hot cache limit");
+            for (ItemStack variant : variants) checkClassification(logic, variant.copy(), true);
+            require(
+                spilled.get(firstKey) == firstWitness && spilled.size() == 13,
+                "second scan replaced an evicted witness within the same slice");
+            fillPass.invoke(logic, false);
+            require(overflow.get(logic) == null && known.size() == 128, "yield retained the overflow table");
+            fillPass.invoke(logic, true);
             map.getBackend()
                 .removeRecipe(registered);
             registered = null;
@@ -255,12 +327,15 @@ public final class OreStockingBusChecks {
                 cache.get(new OreRecipeThreadProcessingLogic()) == null,
                 "classification leaked to another machine");
         } finally {
+            if (!variantRecipes.isEmpty()) map.getBackend()
+                .removeRecipes(variantRecipes);
+            if (added != null) map.getBackend()
+                .removeRecipe(added);
             if (registered != null) map.getBackend()
                 .removeRecipe(registered);
             fillPass.invoke(logic, false);
         }
-        require(cache.get(logic) == null, "classification held recipes or NBT after yielding");
-        return "ore classification PASS quantity, metadata, NBT, circuit, batch passthrough and recipe changes\n";
+        return "ore classification PASS across slices, quantity, metadata, NBT, circuit, passthrough and recipe changes\n";
     }
 
     private static void checkClassification(OreRecipeThreadProcessingLogic logic, ItemStack input,
