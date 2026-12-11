@@ -6,8 +6,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -38,6 +40,10 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
     private Map<ItemId, WeakReference<GTRecipe>> passOverflow;
     private Object lookupIdentity;
     private long lookupRevision;
+    private final ItemStack[] preferredOreInput = new ItemStack[1];
+    private int nextOreInput;
+    private int selectedOreInput;
+    private boolean rotateOreInputs;
 
     @Override
     public void setRecipeFillPassActive(boolean active) {
@@ -118,14 +124,29 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
             lookupRevision = revision;
         }
         List<ItemStack> outputs = null;
+        int usableOres = 0;
         for (ItemStack input : inputItems) {
-            if (input == null || input.stackSize <= 0 || GTUtility.isAnyIntegratedCircuit(input)) continue;
-            if (isProcessableOre(map, input)) continue;
+            if (!isOreCandidate(input)) continue;
+            if (isProcessableOre(map, input)) {
+                usableOres++;
+                continue;
+            }
             if (outputs == null) outputs = new ArrayList<>();
             outputs.add(input.copy());
             input.stackSize = 0;
         }
-        if (outputs == null) return super.processRecipe();
+        if (outputs == null) {
+            if (!filling || usableOres < 2 || isRecipeLocked || activeDualInv != null) return super.processRecipe();
+            rotateOreInputs = true;
+            selectedOreInput = -1;
+            try {
+                CheckRecipeResult result = super.processRecipe();
+                if (result.wasSuccessful() && selectedOreInput >= 0) nextOreInput = selectedOreInput + 1;
+                return result;
+            } finally {
+                rotateOreInputs = false;
+            }
+        }
         // Use the existing input transaction and persistent output ledger for the entire batch.
         outputItems = outputs.toArray(new ItemStack[0]);
         outputFluids = null;
@@ -135,12 +156,66 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
+    @Override
+    @Nonnull
+    protected Stream<GTRecipe> findRecipeMatches(@Nullable RecipeMap<?> map) {
+        if (!rotateOreInputs || map == null) return super.findRecipeMatches(map);
+        ItemStack[] ores = inputItems;
+        int start = nextOreInput % ores.length;
+        for (int offset = 0; offset < ores.length; offset++) {
+            int index = (start + offset) % ores.length;
+            if (!isOreCandidate(ores[index])) continue;
+            selectedOreInput = index;
+            // GT calculates and debits the recipe against the full inputs. Scan those inputs if the preference fails.
+            return Stream.concat(
+                findPreferredRecipes(map, ores[index]),
+                Stream.of(map)
+                    .flatMap(super::findRecipeMatches));
+        }
+        return super.findRecipeMatches(map);
+    }
+
+    private Stream<GTRecipe> findPreferredRecipes(RecipeMap<?> map, ItemStack ore) {
+        if (recipeCaching) {
+            var reference = cachedOre(ItemId.createNoCopy(ore));
+            var recipe = reference == null ? null : reference.get();
+            if (recipe != null && recipe.mEnabled
+                && !recipe.mFakeRecipe
+                && recipe.mCanBeBuffered
+                && recipe.mSpecialItems == null
+                && recipe.mFluidInputs.length == 0) {
+                preferredOreInput[0] = ore;
+                try {
+                    // Classification ignored quantities. Recheck the actual offer before reusing that recipe.
+                    if (recipe.isRecipeInputEqual(false, false, GTValues.emptyFluidStackArray, preferredOreInput))
+                        return Stream.of(recipe);
+                } finally {
+                    preferredOreInput[0] = null;
+                }
+            }
+        }
+        return map.findRecipeQuery()
+            .caching(recipeCaching)
+            .items(ore)
+            .fluids(inputFluids)
+            .specialSlot(specialSlotItem)
+            .findAll();
+    }
+
+    private WeakReference<GTRecipe> cachedOre(ItemId key) {
+        var reference = processableOres.get(key);
+        return reference == null && passOverflow != null ? passOverflow.get(key) : reference;
+    }
+
+    private static boolean isOreCandidate(ItemStack input) {
+        return input != null && input.stackSize > 0 && !GTUtility.isAnyIntegratedCircuit(input);
+    }
+
     private boolean isProcessableOre(RecipeMap<?> map, ItemStack input) {
         ItemId key = null;
         if (filling) {
             key = ItemId.createNoCopy(input);
-            var reference = processableOres.get(key);
-            if (reference == null && passOverflow != null) reference = passOverflow.get(key);
+            var reference = cachedOre(key);
             if (reference != null) {
                 GTRecipe known = reference.get();
                 // The ore map has one required item and no special slot. Reuse the native input check,
