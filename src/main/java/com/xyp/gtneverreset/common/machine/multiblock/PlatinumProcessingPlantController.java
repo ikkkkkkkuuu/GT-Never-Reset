@@ -52,6 +52,7 @@ import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
 import gregtech.api.casing.Casings;
+import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.ICasingTextureProvider;
@@ -327,6 +328,29 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
     @Override
     public String getTooltipPath() {
         return "platinum-processing-plant";
+    }
+
+    @Override
+    public Map<String, Object> getTooltipVars() {
+        return Map
+            .of("voltageHeat", HEAT_PER_VOLTAGE_TIER, "voltageHeatBase", GTValues.VN[BASE_TIER_FOR_HEAT_INCREASE]);
+    }
+
+    @Override
+    public List<String> getTooltipStructureNotes() {
+        return List.of(
+            // #tr gtnr.machine.platinum_processing_plant.structure.rings
+            // # Rear rings must be built sequentially from front to back.
+            // # zh_CN 后方的扩建环须由前向后依次建造。
+            StatCollector.translateToLocal("gtnr.machine.platinum_processing_plant.structure.rings"),
+            // #tr gtnr.machine.platinum_processing_plant.structure.muffler
+            // # Monazite needs an unobstructed {\\GREEN}muffler hatch{\\GRAY} on ring 2 or 3.
+            // # zh_CN 独居石产线须在第 2 圈或第 3 圈安装至少一个排气畅通的{\\GREEN}消声仓{\\GRAY}。
+            StatCollector.translateToLocal("gtnr.machine.platinum_processing_plant.structure.muffler"),
+            // #tr gtnr.machine.platinum_processing_plant.structure.refinery_coil
+            // # Ring 4 base coils may be Radiant Naquadah Alloy Casings if not refining fuel.
+            // # zh_CN 不精炼硅岩燃料时，第 4 圈底座的场约束线圈可用辐光硅岩合金外壳替代。
+            StatCollector.translateToLocal("gtnr.machine.platinum_processing_plant.structure.refinery_coil"));
     }
 
     @Override
