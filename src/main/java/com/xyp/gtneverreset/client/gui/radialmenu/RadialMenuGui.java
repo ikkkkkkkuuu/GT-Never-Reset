@@ -19,6 +19,7 @@ import com.xyp.gtneverreset.client.radialmenu.action.ActionExecutors;
 import com.xyp.gtneverreset.client.radialmenu.action.ToolBeltMenu;
 import com.xyp.gtneverreset.client.radialmenu.profile.ProfileManager;
 import com.xyp.gtneverreset.client.radialmenu.render.RadialWheelRenderer;
+import com.xyp.gtneverreset.client.radialmenu.render.RadialWheelRenderer.HeaderLayout;
 import com.xyp.gtneverreset.client.radialmenu.script.ScriptHost;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtnrlib.client.fx.screen.FxFrostedBackdrop;
@@ -243,18 +244,22 @@ public class RadialMenuGui extends GuiScreen {
 
         double frameDelta = advanceFrameDelta();
 
-        advanceRingAnimators();
+        int focusRing = editMode ? pointerRing : hoveredRing;
+        int focusSlot = editMode ? pointerSlot : hoveredSlot;
+        advanceRingAnimators(focusRing, focusSlot);
 
         RadialWheelRing rootRing = rings.isEmpty() ? null : rings.get(0);
         RadialWheelAnimator rootAnimator = animators.get(currentMenu());
         float rootReveal = rootAnimator == null || rootRing == null ? 1.0F
             : rootAnimator.overallReveal(rootRing.slotCount);
 
-        RadialWheelRing hovered = ringAt(hoveredRing);
+        RadialWheelRing hovered = ringAt(focusRing);
         RadialWheelAnimator hoveredAnimator = hovered == null ? null : animators.get(hovered.menu);
-        float hoveredWeight = hoveredAnimator == null ? 0.0F : hoveredAnimator.hover(hoveredSlot);
-        updatePointerArc(hovered, hoveredSlot, frameDelta);
+        float hoveredWeight = hoveredAnimator == null ? 0.0F : hoveredAnimator.hover(focusSlot);
+        updatePointerArc(hovered, focusSlot, frameDelta);
 
+        String profileName = ProfileManager.activeName();
+        HeaderLayout header = new HeaderLayout(this.width, profileName, breadcrumbSegments(), editMode, scripted);
         int blurTexture = -1;
         if (rootRing != null && rootReveal > 0.02F) {
             double maxOuter = rootRing.outer;
@@ -262,21 +267,20 @@ public class RadialMenuGui extends GuiScreen {
                 maxOuter = Math.max(maxOuter, rings.get(i).outer);
             }
             float pad = (float) (maxOuter + ClientConfig.radialMenu.animation.hoverPush + 16.0);
-            float left = Math.max(0.0F, Math.min(centerX - pad, centerX - 180.0F));
-            float right = Math.min(this.width, Math.max(centerX + pad, centerX + 180.0F));
+            float left = Math.max(0.0F, Math.min(centerX - pad, header.left));
+            float right = Math.min(this.width, Math.max(centerX + pad, header.right));
             float bottom = Math.min(this.height, centerY + pad);
             if (frostedBackdrop.captureRect(left, 0.0F, right, bottom)) {
                 blurTexture = frostedBackdrop.textureId();
             }
         }
 
-        drawRings(centerX, centerY, colors, editMode, blurTexture);
+        drawRings(centerX, centerY, colors, editMode, blurTexture, focusRing, focusSlot);
 
         RadialWheelRenderer.drawCenterHub(
             currentMenu(),
-            hovered,
-            hoveredSlot,
-            pointerSlot,
+            hovered == null ? null : hovered.childAt(focusSlot),
+            focusSlot,
             colors,
             centerX,
             centerY,
@@ -285,28 +289,21 @@ public class RadialMenuGui extends GuiScreen {
             pointerArcAngle,
             pointerArcAlpha,
             editMode,
-            path.size() > 1,
-            ProfileManager.activeName(),
+            editMode && canEditPointer(),
+            path.size() > 1 && !rightClickEdits(),
+            profileName,
             blurTexture);
 
-        RadialWheelRenderer.drawHeader(
-            this.width,
-            ProfileManager.activeName(),
-            breadcrumbSegments(),
-            colors,
-            editMode,
-            scripted,
-            rootReveal,
-            blurTexture);
+        RadialWheelRenderer.drawHeader(header, colors, editMode, scripted, rootReveal, blurTexture);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
-    private void advanceRingAnimators() {
+    private void advanceRingAnimators(int focusRing, int focusSlot) {
         Map<MenuNode, RadialWheelAnimator> live = new IdentityHashMap<>();
         for (int i = 0; i < rings.size(); i++) {
             RadialWheelRing ring = rings.get(i);
             RadialWheelAnimator animator = animatorFor(ring.menu, live);
-            int selected = i == hoveredRing ? hoveredSlot : RadialGeometry.NO_SLOT;
+            int selected = i == focusRing ? focusSlot : RadialGeometry.NO_SLOT;
             animator.advance(ring.slotCount, selected);
         }
         animators = live;
@@ -344,14 +341,15 @@ public class RadialMenuGui extends GuiScreen {
         pointerArcAngle = RadialGeometry.normalizeDegrees(pointerArcAngle + diff * angleBlend);
     }
 
-    private void drawRings(int centerX, int centerY, WheelColors baseColors, boolean editMode, int blurTexture) {
+    private void drawRings(int centerX, int centerY, WheelColors baseColors, boolean editMode, int blurTexture,
+        int focusRing, int focusSlot) {
         for (int i = 0; i < rings.size(); i++) {
             RadialWheelRing ring = rings.get(i);
             RadialWheelAnimator animator = animators.get(ring.menu);
             if (animator == null) {
                 continue;
             }
-            int selected = i == hoveredRing ? hoveredSlot : RadialGeometry.NO_SLOT;
+            int selected = i == focusRing ? focusSlot : RadialGeometry.NO_SLOT;
             WheelColors colors = i == 0 ? baseColors : RadialWheelRenderer.colorsFor(ring.menu, editMode);
             RadialWheelRenderer
                 .drawRing(ring, colors, centerX, centerY, selected, animator, editMode, expanded, blurTexture);
@@ -557,7 +555,7 @@ public class RadialMenuGui extends GuiScreen {
 
     private int sectorCount(MenuNode menu, boolean editMode) {
         int count = menu.slotCount();
-        if (editMode && menu.layoutOrDefault().mode == SlotLayout.Mode.Dynamic) {
+        if (editMode && !menu.isBuiltIn() && menu.layoutOrDefault().mode == SlotLayout.Mode.Dynamic) {
             count++;
         }
         return count;
@@ -565,6 +563,10 @@ public class RadialMenuGui extends GuiScreen {
 
     private boolean isEditModifierDown() {
         return !scripted && !ClientConfig.radialMenu.rightClickToEdit && isShiftKeyDown();
+    }
+
+    private boolean rightClickEdits() {
+        return !scripted && ClientConfig.radialMenu.rightClickToEdit;
     }
 
     private List<String> breadcrumbSegments() {
@@ -591,15 +593,12 @@ public class RadialMenuGui extends GuiScreen {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) {
-        boolean editRequested = !scripted
-            && (ClientConfig.radialMenu.rightClickToEdit ? button == 1 : button == 0 && isShiftKeyDown());
-
-        if (editRequested) {
-
+        if ((button == 1 && rightClickEdits()) || (button == 0 && isEditModifierDown())) {
+            rings = buildRings(isEditModifierDown());
+            resolvePointer(mouseX, mouseY, this.width / 2, this.height / 2);
+            if (!canEditPointer()) return;
             if (pointerSlot == RadialGeometry.NO_SLOT) {
-                if (!currentMenu().isBuiltIn() || ToolBeltMenu.isMenu(currentMenu())) {
-                    RadialGuiStack.push(new RadialMenuSettingsGui(currentMenu()));
-                }
+                RadialGuiStack.push(new RadialMenuSettingsGui(currentMenu()));
             } else {
                 openEditor();
             }
@@ -614,16 +613,19 @@ public class RadialMenuGui extends GuiScreen {
         }
     }
 
-    private void openEditor() {
-        RadialWheelRing ring = ringAt(pointerRing);
-        if (ring == null) {
-            return;
+    private boolean canEditPointer() {
+        if (pointerSlot == RadialGeometry.NO_SLOT) {
+            return !currentMenu().isBuiltIn() || ToolBeltMenu.isMenu(currentMenu());
         }
-        MenuNode menu = ring.menu;
-        if (menu.isBuiltIn()) return;
+        RadialWheelRing ring = ringAt(pointerRing);
+        if (ring == null || ring.menu.isBuiltIn()) return false;
+        MenuNode child = ring.childAt(pointerSlot);
+        return child == null || !child.isBuiltIn() || ToolBeltMenu.isMenu(child);
+    }
+
+    private void openEditor() {
+        MenuNode menu = ringAt(pointerRing).menu;
         int index = menu.childIndexForSlot(pointerSlot);
-        MenuNode child = menu.childAtIndex(index);
-        if (child != null && child.isBuiltIn() && !ToolBeltMenu.isMenu(child)) return;
         if (index < 0) {
             index = menu.layoutOrDefault().mode == SlotLayout.Mode.Dynamic ? menu.appendIndex() : pointerSlot;
         }

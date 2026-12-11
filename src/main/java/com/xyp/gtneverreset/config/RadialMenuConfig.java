@@ -145,10 +145,10 @@ public class RadialMenuConfig {
         // # zh_CN 扇区间距
         @Config.LangKey("gtneverreset.config.radialmenu.wheel.sector_gap")
         @Config.Comment("扇区之间的视觉间距，单位为 GUI 像素；不影响实际点击判定。")
-        @Config.DefaultFloat(0f)
+        @Config.DefaultFloat(4.5f)
         @Config.RangeFloat(min = 0f, max = 12f)
         @Config.Order(3)
-        public float sectorGap = 0f;
+        public float sectorGap = 4.5f;
 
         // #tr gtneverreset.config.radialmenu.wheel.inline_ring_spacing
         // # Submenu Ring Spacing
@@ -241,9 +241,9 @@ public class RadialMenuConfig {
         // # zh_CN 轮盘填充颜色
         @Config.LangKey("gtneverreset.config.radialmenu.colors.ring_color")
         @Config.Comment("轮盘填充颜色，格式 0xAARRGGBB。")
-        @Config.DefaultString("0x99101010")
+        @Config.DefaultString("0xBF11151E")
         @Config.Order(1)
-        public String ringColor = "0x99101010";
+        public String ringColor = "0xBF11151E";
 
         // #tr gtneverreset.config.radialmenu.colors.border_color
         // # Outline Color
@@ -259,9 +259,9 @@ public class RadialMenuConfig {
         // # zh_CN 选中扇区填充颜色
         @Config.LangKey("gtneverreset.config.radialmenu.colors.highlight_color")
         @Config.Comment("选中扇区的填充颜色，格式 0xAARRGGBB。")
-        @Config.DefaultString("0xCC4A90D9")
+        @Config.DefaultString("0xCCF472B6")
         @Config.Order(3)
-        public String highlightColor = "0xCC4A90D9";
+        public String highlightColor = "0xCCF472B6";
 
         // #tr gtneverreset.config.radialmenu.colors.highlight_border_color
         // # Highlight Outline Color
@@ -292,8 +292,8 @@ public class RadialMenuConfig {
 
         public WheelColors defaultColors() {
             return new WheelColors(
-                Colors.parseArgb(ringColor, 0x99101010),
-                Colors.parseArgb(highlightColor, 0xCC4A90D9),
+                Colors.parseArgb(ringColor, 0xBF11151E),
+                Colors.parseArgb(highlightColor, 0xCCF472B6),
                 Colors.parseArgb(borderColor, 0x60FFFFFF),
                 Colors.parseArgb(highlightBorderColor, 0xCCFFFFFF),
                 Colors.parseArgb(backgroundColor, 0x80101010),

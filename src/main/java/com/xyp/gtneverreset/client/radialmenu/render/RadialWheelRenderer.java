@@ -34,37 +34,17 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 public final class RadialWheelRenderer {
 
-    private static final int MIN_LABEL_WIDTH = 44;
-
     private static final int MIN_TEXT_ALPHA = 12;
 
     private static final double REF_OUTER_RADIUS = 146.0;
-
-    private static final double REF_SECTOR_GAP = 8.5;
 
     private static final double REF_CORNER_RADIUS = 9.0;
 
     private static final double HUB_GAP = 4.0;
 
-    private static final double HUB_MIN_RADIUS = 14.0;
-
-    private static final float SURFACE_OPACITY = 0.75F;
-
-    private static final float HOVER_TINT = 0.50F;
-
-    private static final float BORDER_OPACITY = 0.14F;
-
     private static final float GLOW_STRENGTH = 0.45F;
 
     private static final float GLINT_INTENSITY = 0.50F;
-
-    private static final int LEGACY_RING_ARGB = 0x99101010;
-
-    private static final int LEGACY_HIGHLIGHT_ARGB = 0xCC4A90D9;
-
-    private static final int DEFAULT_SURFACE_RGB = 0x11151E;
-
-    private static final int DEFAULT_ACCENT_RGB = 0xF472B6;
 
     private static final int EDIT_ACCENT_RGB = 0xF5B544;
 
@@ -90,27 +70,15 @@ public final class RadialWheelRenderer {
         WheelColors resolved = StyleResolver
             .resolve(ClientConfig.radialMenu.colors.defaultColors(), ProfileManager.active().style, menu.style);
 
-        int ring = resolved.ring == LEGACY_RING_ARGB
-            ? Colors.withAlpha(DEFAULT_SURFACE_RGB, Math.round(255 * SURFACE_OPACITY))
-            : resolved.ring;
-        int highlight = resolved.highlight == LEGACY_HIGHLIGHT_ARGB ? Colors.withAlpha(DEFAULT_ACCENT_RGB, 0xCC)
-            : resolved.highlight;
-
         if (!editMode) {
-            return new WheelColors(
-                ring,
-                highlight,
-                resolved.border,
-                resolved.highlightBorder,
-                resolved.background,
-                resolved.icon);
+            return resolved;
         }
 
         return new WheelColors(
-            ring,
-            Colors.withAlpha(EDIT_ACCENT_RGB, 0xD8),
+            resolved.ring,
+            Colors.blendRgb(resolved.highlight, EDIT_ACCENT_RGB, 0.45F),
             resolved.border,
-            Colors.withAlpha(Colors.mixWhite(EDIT_ACCENT_RGB, 0.35F), 0xEE),
+            resolved.highlightBorder,
             resolved.background,
             resolved.icon);
     }
@@ -126,20 +94,14 @@ public final class RadialWheelRenderer {
         boolean grows = ClientConfig.radialMenu.animation.revealAnimation != RevealAnimation.FADE;
         double rootOuter = ClientConfig.radialMenu.wheel.outerRadius;
         double radiusScale = Math.max(0.45, rootOuter / REF_OUTER_RADIUS);
-        double visualGap = Math.max(ClientConfig.radialMenu.wheel.sectorGap, REF_SECTOR_GAP * radiusScale);
+        double visualGap = ClientConfig.radialMenu.wheel.sectorGap;
         double cornerR = REF_CORNER_RADIUS * radiusScale;
-        boolean drawOutline = (colors.border >>> 24) != 0 && ClientConfig.radialMenu.wheel.drawOutline;
-        boolean drawHighlight = (colors.highlightBorder >>> 24) != 0
-            && ClientConfig.radialMenu.wheel.drawHighlightOutline;
+        int border = ClientConfig.radialMenu.wheel.drawOutline ? colors.border : transparent(colors.highlightBorder);
+        int highlightBorder = ClientConfig.radialMenu.wheel.drawHighlightOutline ? colors.highlightBorder : 0;
         boolean softGlowIcons = ClientConfig.radialMenu.wheel.slotPlate == null
             || ClientConfig.radialMenu.wheel.slotPlate == SlotPlate.NONE;
 
-        int surfaceRgb = colors.ring & 0x00FFFFFF;
-        float baseOpacity = ((colors.ring >>> 24) & 0xFF) / 255.0F;
-        if (baseOpacity < 0.25F) {
-            baseOpacity = SURFACE_OPACITY;
-        }
-        int accentRgb = editMode ? EDIT_ACCENT_RGB : (colors.highlight & 0x00FFFFFF);
+        int accentRgb = colors.highlight & 0x00FFFFFF;
         int accentBrightRgb = Colors.mixWhite(accentRgb, 0.42F);
 
         double[] screenSize = scaledScreenSize();
@@ -165,9 +127,18 @@ public final class RadialWheelRenderer {
             double end = start + span;
             double midAngle = start + span * 0.5;
             double midR = (rIn + rOut) * 0.5;
+            int surface = Colors.scaleAlpha(lerpArgb(colors.ring, colors.highlight, hover), reveal);
 
             if (!filled && !editMode) {
-                drawEmptyDot(centerX, centerY, midAngle, midR, accentRgb, accentBrightRgb, hover, reveal);
+                drawEmptyDot(
+                    centerX,
+                    centerY,
+                    midAngle,
+                    midR,
+                    accentRgb,
+                    accentBrightRgb,
+                    hover,
+                    (surface >>> 24) / 255F);
                 continue;
             }
 
@@ -175,6 +146,8 @@ public final class RadialWheelRenderer {
             if (mesh == null) {
                 continue;
             }
+            int outline = (highlightBorder >>> 24) == 0 ? border : lerpArgb(border, highlightBorder, hover);
+            outline = Colors.scaleAlpha(outline, reveal);
 
             if (filled) {
                 drawFilledPetal(
@@ -186,15 +159,12 @@ public final class RadialWheelRenderer {
                     start,
                     end,
                     visualGap,
-                    cornerR,
-                    surfaceRgb,
-                    baseOpacity,
-                    accentRgb,
+                    surface,
                     accentBrightRgb,
                     hover,
                     reveal,
-                    drawOutline,
-                    drawHighlight,
+                    outline,
+                    highlightBorder,
                     child.isCategory(),
                     isExpanded,
                     blurTexture,
@@ -209,7 +179,9 @@ public final class RadialWheelRenderer {
                         (float) gx,
                         (float) gy,
                         glowR,
-                        Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.34F * hover * reveal)));
+                        Colors.withAlpha(
+                            accentBrightRgb,
+                            Math.round((colors.highlight >>> 24) * 0.34F * hover * reveal)));
                 }
             } else {
                 drawEditEmptyPetal(
@@ -218,9 +190,9 @@ public final class RadialWheelRenderer {
                     centerY,
                     midAngle,
                     midR,
-                    surfaceRgb,
-                    accentRgb,
+                    surface,
                     accentBrightRgb,
+                    outline,
                     hover,
                     reveal,
                     !menu.isBuiltIn(),
@@ -237,24 +209,23 @@ public final class RadialWheelRenderer {
         drawIcons(ring, centerX, centerY, grows, animator);
     }
 
-    public static void drawCenterHub(MenuNode rootMenu, RadialWheelRing hoveredRing, int hoveredSlot, int pointerSlot,
-        WheelColors colors, int centerX, int centerY, float reveal, float hoveredWeight, double pointerArcAngle,
-        float pointerArcAlpha, boolean editMode, boolean canGoBack, String profileName, int blurTexture) {
+    public static void drawCenterHub(MenuNode rootMenu, MenuNode hovered, int focusSlot, WheelColors colors,
+        int centerX, int centerY, float reveal, float hoveredWeight, double pointerArcAngle, float pointerArcAlpha,
+        boolean editMode, boolean canEdit, boolean canGoBack, String profileName, int blurTexture) {
         if (reveal <= 0.02F) {
             return;
         }
 
         double innerRadius = ClientConfig.radialMenu.wheel.effectiveInnerRadius();
-        double maxRadius = Math.max(HUB_MIN_RADIUS, innerRadius - HUB_GAP);
+        double maxRadius = innerRadius - HUB_GAP;
         double scale = 0.86 + 0.14 * reveal;
         double radius = maxRadius * scale;
 
-        MenuNode hovered = hoveredRing == null ? null : hoveredRing.childAt(hoveredSlot);
-        boolean centerEditFocus = editMode && pointerSlot == RadialGeometry.NO_SLOT;
-        boolean emptySlotFocus = editMode && pointerSlot != RadialGeometry.NO_SLOT && hovered == null;
+        boolean centerEditFocus = canEdit && focusSlot == RadialGeometry.NO_SLOT;
+        boolean emptySlotFocus = canEdit && focusSlot != RadialGeometry.NO_SLOT && hovered == null;
 
         int surfaceRgb = colors.ring & 0x00FFFFFF;
-        float baseOpacity = Math.max(SURFACE_OPACITY, ((colors.ring >>> 24) & 0xFF) / 255.0F);
+        float surfaceAlpha = (colors.ring >>> 24) / 255F * reveal;
         int accentRgb = editMode ? EDIT_ACCENT_RGB : (colors.highlight & 0x00FFFFFF);
         int accentBrightRgb = Colors.mixWhite(accentRgb, 0.42F);
 
@@ -263,14 +234,12 @@ public final class RadialWheelRenderer {
         GL11.glPushMatrix();
         FxShapes.prepareState();
 
-        if (blurTexture >= 0) {
-            drawBlurredDisc(centerX, centerY, radius, blurTexture, screenSize[0], screenSize[1], reveal);
+        if (blurTexture >= 0 && surfaceAlpha > 0) {
+            drawBlurredDisc(centerX, centerY, radius, blurTexture, screenSize[0], screenSize[1], surfaceAlpha);
         }
 
-        float hubAlpha = Math.min(0.95F, baseOpacity + 0.12F) * reveal;
-        int centerArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 1.15F), Math.round(255 * hubAlpha));
-        int edgeArgb = Colors
-            .withAlpha(Colors.scaleRgb(surfaceRgb, 0.78F), Math.round(255 * Math.min(0.96F, hubAlpha + 0.04F)));
+        int centerArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 1.15F), Math.round(255 * surfaceAlpha));
+        int edgeArgb = Colors.withAlpha(Colors.scaleRgb(surfaceRgb, 0.78F), Math.round(255 * surfaceAlpha));
         fillDiscGradient(centerX, centerY, radius, centerArgb, edgeArgb);
 
         float coreGlowStrength = centerEditFocus ? 0.45F : hoveredWeight * 0.35F;
@@ -279,11 +248,11 @@ public final class RadialWheelRenderer {
                 centerX,
                 centerY,
                 (float) (radius * 0.92),
-                Colors.withAlpha(accentRgb, Math.round(255 * coreGlowStrength * reveal)));
+                Colors.withAlpha(accentRgb, Math.round(255 * coreGlowStrength * surfaceAlpha)));
         }
 
         if (radius >= 14.0) {
-            int sheenPeak = Colors.withAlpha(0xF5FAFF, Math.round(255 * 0.14F * GLINT_INTENSITY * reveal));
+            int sheenPeak = Colors.withAlpha(0xF5FAFF, Math.round(255 * 0.14F * GLINT_INTENSITY * surfaceAlpha));
             arcBandDouble(centerX, centerY, radius * 0.46, radius - 0.6, -54.0, 54.0, 0x00F5FAFF, sheenPeak);
         }
 
@@ -341,12 +310,12 @@ public final class RadialWheelRenderer {
         GL11.glPopMatrix();
 
         int textAlpha = Math.round(255 * reveal);
-        if (textAlpha < MIN_TEXT_ALPHA) {
+        if (textAlpha < MIN_TEXT_ALPHA || radius < 14.0) {
             return;
         }
 
         FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-        int wrapWidth = Math.max(MIN_LABEL_WIDTH, (int) Math.floor(radius * 1.62));
+        int wrapWidth = (int) Math.floor(radius * 1.62);
 
         if (centerEditFocus) {
             // #tr gtnr.radialmenu.wheel.menu_settings
@@ -367,7 +336,7 @@ public final class RadialWheelRenderer {
         }
 
         if (hovered != null) {
-            drawHubHoveredSlot(font, centerX, centerY, radius, wrapWidth, hovered, editMode, reveal);
+            drawHubHoveredSlot(font, centerX, centerY, radius, wrapWidth, hovered, canEdit, reveal);
             return;
         }
 
@@ -402,77 +371,91 @@ public final class RadialWheelRenderer {
         }
     }
 
-    public static void drawHeader(int screenWidth, String profileName, List<String> segments, WheelColors colors,
-        boolean editMode, boolean scripted, float reveal, int blurTexture) {
+    public static final class HeaderLayout {
+
+        private static final String SEPARATOR = " \u203A ";
+        private static final int PAD_X = 11;
+        private static final int DOT_SIZE = 4;
+        private static final int DOT_GAP = 6;
+        private final String rootLabel;
+        private final List<String> path;
+        private final String badgeText;
+        private final int badgeWidth;
+        private final int separatorWidth;
+        private final int width;
+        public final float left;
+        public final float right;
+
+        public HeaderLayout(int screenWidth, String profileName, List<String> segments, boolean editMode,
+            boolean scripted) {
+            FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+            rootLabel = profileName == null ? "" : profileName;
+            path = segments;
+            if (editMode) {
+                // #tr gtnr.radialmenu.wheel.editing
+                // # EDIT
+                // # zh_CN 编辑中
+                badgeText = I18n.format("gtnr.radialmenu.wheel.editing");
+            } else if (scripted) {
+                // #tr gtnr.radialmenu.wheel.scripted
+                // # SCRIPT
+                // # zh_CN 脚本
+                badgeText = I18n.format("gtnr.radialmenu.wheel.scripted");
+            } else {
+                badgeText = null;
+            }
+            badgeWidth = badgeText == null ? 0 : font.getStringWidth(badgeText) + 10;
+            separatorWidth = font.getStringWidth(SEPARATOR);
+            int contentWidth = DOT_SIZE + DOT_GAP + font.getStringWidth(rootLabel);
+            for (int i = 0; i < path.size(); i++) {
+                if (!rootLabel.isEmpty() || i > 0) contentWidth += separatorWidth;
+                contentWidth += font.getStringWidth(path.get(i));
+            }
+            if (badgeText != null) contentWidth += 7 + badgeWidth;
+            width = Math.max(50, contentWidth + PAD_X * 2);
+            left = (screenWidth - width) * 0.5F;
+            right = left + width;
+        }
+    }
+
+    public static void drawHeader(HeaderLayout header, WheelColors colors, boolean editMode, boolean scripted,
+        float reveal, int blurTexture) {
         if (reveal <= 0.02F) {
             return;
         }
 
         FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-        String rootLabel = profileName == null ? "" : profileName;
-        List<String> path = segments == null ? Collections.<String>emptyList() : segments;
-
-        String badgeText = null;
+        String rootLabel = header.rootLabel;
+        List<String> path = header.path;
+        String badgeText = header.badgeText;
         int badgeBg = 0;
         int badgeBorder = 0;
         int badgeFg = 0;
         if (editMode) {
-            // #tr gtnr.radialmenu.wheel.editing
-            // # EDIT
-            // # zh_CN 编辑中
-            badgeText = I18n.format("gtnr.radialmenu.wheel.editing");
             badgeBg = Colors.withAlpha(EDIT_ACCENT_RGB, Math.round(255 * 0.24F * reveal));
             badgeBorder = Colors.withAlpha(Colors.mixWhite(EDIT_ACCENT_RGB, 0.35F), Math.round(255 * 0.55F * reveal));
             badgeFg = TEXT_EDIT;
         } else if (scripted) {
-            // #tr gtnr.radialmenu.wheel.scripted
-            // # SCRIPT
-            // # zh_CN 脚本
-            badgeText = I18n.format("gtnr.radialmenu.wheel.scripted");
             badgeBg = Colors.withAlpha(SCRIPT_ACCENT_RGB, Math.round(255 * 0.24F * reveal));
             badgeBorder = Colors.withAlpha(Colors.mixWhite(SCRIPT_ACCENT_RGB, 0.35F), Math.round(255 * 0.55F * reveal));
             badgeFg = TEXT_SCRIPT;
         }
 
-        String separator = " \u203A ";
-        int sepWidth = font.getStringWidth(separator);
-
-        int dotSize = 4;
-        int dotGap = 6;
-        int contentWidth = dotSize + dotGap;
         boolean hasRoot = !rootLabel.isEmpty();
-        if (hasRoot) {
-            contentWidth += font.getStringWidth(rootLabel);
-        }
-        for (int i = 0; i < path.size(); i++) {
-            if (hasRoot || i > 0) {
-                contentWidth += sepWidth;
-            }
-            contentWidth += font.getStringWidth(path.get(i));
-        }
-
-        int badgeWidth = 0;
-        int badgeGap = 7;
-        if (badgeText != null) {
-            badgeWidth = font.getStringWidth(badgeText) + 10;
-            contentWidth += badgeGap + badgeWidth;
-        }
-
-        int padX = 11;
+        int badgeWidth = header.badgeWidth;
         int pillHeight = 19;
-        int pillWidth = Math.max(50, contentWidth + padX * 2);
-        double pillLeft = (screenWidth - pillWidth) * 0.5;
+        double pillLeft = header.left;
         double pillTop = 9.0 - (1.0 - reveal) * 3.0;
-        double pillRight = pillLeft + pillWidth;
+        double pillRight = header.right;
         double pillBottom = pillTop + pillHeight;
         double pillRadius = pillHeight * 0.5;
 
         int surfaceRgb = colors.ring & 0x00FFFFFF;
-        float baseOpacity = Math.max(SURFACE_OPACITY, ((colors.ring >>> 24) & 0xFF) / 255.0F);
+        float surfaceAlpha = (colors.ring >>> 24) / 255F * reveal;
         int accentRgb = editMode ? EDIT_ACCENT_RGB : scripted ? SCRIPT_ACCENT_RGB : (colors.highlight & 0x00FFFFFF);
         int accentBrightRgb = Colors.mixWhite(accentRgb, 0.42F);
 
-        int pillBg = Colors.withAlpha(surfaceRgb, Math.round(255 * Math.min(0.92F, baseOpacity + 0.08F) * reveal));
+        int pillBg = Colors.withAlpha(surfaceRgb, Math.round(255 * surfaceAlpha));
         int pillBorder = editMode ? Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.65F * reveal))
             : scripted ? Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.65F * reveal))
                 : Colors.withAlpha(0xDEEAF9, Math.round(255 * 0.24F * reveal));
@@ -482,7 +465,7 @@ public final class RadialWheelRenderer {
         GL11.glPushMatrix();
         FxShapes.prepareState();
 
-        if (blurTexture >= 0) {
+        if (blurTexture >= 0 && surfaceAlpha > 0) {
             drawBlurredRoundedRect(
                 pillLeft,
                 pillTop,
@@ -492,7 +475,7 @@ public final class RadialWheelRenderer {
                 blurTexture,
                 screenSize[0],
                 screenSize[1],
-                reveal);
+                surfaceAlpha);
         }
 
         fillRoundedRect(pillLeft, pillTop, pillRight, pillBottom, pillRadius, pillBg);
@@ -500,7 +483,7 @@ public final class RadialWheelRenderer {
 
         double pillCenterX = (pillLeft + pillRight) * 0.5;
         double pillMidY = (pillTop + pillBottom) * 0.5;
-        double glowHalf = Math.max(10.0, (pillWidth - pillHeight) * 0.45);
+        double glowHalf = Math.max(10.0, (header.width - pillHeight) * 0.45);
         drawHorizontalGlowLine(
             pillCenterX - glowHalf,
             pillCenterX + glowHalf,
@@ -508,7 +491,7 @@ public final class RadialWheelRenderer {
             1.2,
             Colors.withAlpha(accentBrightRgb, Math.round(255 * 0.85F * reveal)));
 
-        double dotCenterX = pillLeft + padX + dotSize * 0.5;
+        double dotCenterX = pillLeft + HeaderLayout.PAD_X + HeaderLayout.DOT_SIZE * 0.5;
         FxShapes.glow(
             (float) dotCenterX,
             (float) pillMidY,
@@ -520,7 +503,7 @@ public final class RadialWheelRenderer {
             1.8F,
             Colors.withAlpha(accentBrightRgb, Math.round(255 * reveal)));
 
-        double badgeLeft = pillRight - padX - badgeWidth;
+        double badgeLeft = pillRight - HeaderLayout.PAD_X - badgeWidth;
         double badgeTop = pillTop + 3.5;
         double badgeBottom = pillBottom - 3.5;
         if (badgeText != null) {
@@ -544,7 +527,7 @@ public final class RadialWheelRenderer {
             return;
         }
 
-        int cursorX = (int) Math.round(pillLeft + padX + dotSize + dotGap);
+        int cursorX = (int) Math.round(pillLeft + HeaderLayout.PAD_X + HeaderLayout.DOT_SIZE + HeaderLayout.DOT_GAP);
         int textY = (int) Math.round(pillTop + (pillHeight - font.FONT_HEIGHT) * 0.5 + 0.5);
 
         if (hasRoot) {
@@ -556,8 +539,8 @@ public final class RadialWheelRenderer {
         int sepColor = Colors.withAlpha(TEXT_MUTED, textAlpha);
         for (int i = 0; i < path.size(); i++) {
             if (hasRoot || i > 0) {
-                font.drawString(separator, cursorX, textY, sepColor);
-                cursorX += sepWidth;
+                font.drawString(HeaderLayout.SEPARATOR, cursorX, textY, sepColor);
+                cursorX += header.separatorWidth;
             }
             boolean isCurrent = i == path.size() - 1;
             int segColor = Colors.withAlpha(isCurrent ? TEXT_PRIMARY : TEXT_SECONDARY, textAlpha);
@@ -593,29 +576,20 @@ public final class RadialWheelRenderer {
     }
 
     private static void drawFilledPetal(PetalMesh mesh, int centerX, int centerY, double rIn, double rOut,
-        double startDeg, double endDeg, double gapPx, double cornerR, int surfaceRgb, float baseOpacity, int accentRgb,
-        int accentBrightRgb, float hover, float reveal, boolean drawOutline, boolean drawHighlight, boolean isCategory,
-        boolean isExpanded, int blurTexture, double scaledW, double scaledH) {
-        if (hover > 0.02F) {
-            int bloomColor = Colors.withAlpha(accentRgb, Math.round(255 * 0.52F * GLOW_STRENGTH * hover * reveal));
+        double startDeg, double endDeg, double gapPx, int surface, int accentBrightRgb, float hover, float reveal,
+        int outline, int highlightBorder, boolean isCategory, boolean isExpanded, int blurTexture, double scaledW,
+        double scaledH) {
+        if (hover > 0.02F && (highlightBorder >>> 24) != 0) {
+            int bloomColor = Colors.scaleAlpha(highlightBorder, 0.52F * GLOW_STRENGTH * hover * reveal);
             drawLoopBloom(mesh.outlineX, mesh.outlineY, mesh.outlineCount, 6.5 * GLOW_STRENGTH + 2.0, bloomColor);
         }
 
-        if (blurTexture >= 0) {
-            mesh.drawBlurred(blurTexture, scaledW, scaledH, reveal);
+        int alpha = surface >>> 24;
+        if (blurTexture >= 0 && alpha > 0) {
+            mesh.drawBlurred(blurTexture, scaledW, scaledH, alpha / 255F);
         }
-
-        int idleInRgb = Colors.scaleRgb(surfaceRgb, 0.86F);
-        int idleOutRgb = Colors.scaleRgb(surfaceRgb, 1.16F);
-        int activeInRgb = Colors.lerpRgb(surfaceRgb, accentRgb, HOVER_TINT * 0.55F);
-        int activeOutRgb = Colors.lerpRgb(Colors.scaleRgb(surfaceRgb, 1.15F), accentRgb, HOVER_TINT * 1.15F);
-
-        int innerRgb = Colors.lerpRgb(idleInRgb, activeInRgb, hover);
-        int outerRgb = Colors.lerpRgb(idleOutRgb, activeOutRgb, hover);
-        float fillAlpha = Math.min(0.96F, baseOpacity + hover * 0.12F) * reveal;
-        int alphaByte = Math.round(255 * fillAlpha);
-        int innerArgb = Colors.withAlpha(innerRgb, alphaByte);
-        int outerArgb = Colors.withAlpha(outerRgb, alphaByte);
+        int innerArgb = Colors.withAlpha(Colors.scaleRgb(surface, 0.86F), alpha);
+        int outerArgb = Colors.withAlpha(Colors.scaleRgb(surface, 1.16F), alpha);
 
         mesh.drawRadialGradient(centerX, centerY, rIn, rOut, innerArgb, outerArgb);
 
@@ -625,34 +599,23 @@ public final class RadialWheelRenderer {
         double arcTo = endDeg - insetOut - cornerAngleOut;
 
         if (arcTo > arcFrom + 1.0) {
-            int sheenColor = Colors
-                .withAlpha(0xF0F7FF, Math.round(255 * (0.08F + 0.16F * hover) * GLINT_INTENSITY * reveal));
+            int sheenColor = Colors.withAlpha(0xF0F7FF, Math.round(alpha * (0.08F + 0.16F * hover) * GLINT_INTENSITY));
             arcBandDouble(centerX, centerY, Math.max(rIn, rOut - 5.5), rOut, arcFrom, arcTo, 0x00F0F7FF, sheenColor);
         }
 
-        if (drawOutline || hover > 0.02F) {
-            int borderRgb = Colors.lerpRgb(0xDEEAF9, accentBrightRgb, hover);
-            float borderAlpha = (BORDER_OPACITY + (0.88F - BORDER_OPACITY) * hover) * reveal;
-            double strokeWidth = 0.95 + hover * 0.55;
-            drawAntiAliasedLoop(
-                mesh.outlineX,
-                mesh.outlineY,
-                mesh.outlineCount,
-                strokeWidth,
-                Colors.withAlpha(borderRgb, Math.round(255 * borderAlpha)));
-        }
+        drawPetalOutline(mesh, outline, outerArgb);
 
-        if (drawHighlight && hover > 0.02F && arcTo > arcFrom + 1.0) {
+        if ((highlightBorder >>> 24) != 0 && hover > 0.02F && arcTo > arcFrom + 1.0) {
             double mid = (arcFrom + arcTo) * 0.5;
             double usable = (arcTo - arcFrom) * 0.88;
             drawTaperedArc(
                 centerX,
                 centerY,
-                Math.max(rIn, rOut - 2.1),
+                Math.max(rIn, rOut - ClientConfig.radialMenu.wheel.borderWidth),
                 rOut + 0.1,
                 mid,
                 usable,
-                Colors.withAlpha(accentBrightRgb, Math.round(255 * hover * reveal)));
+                Colors.scaleAlpha(highlightBorder, hover * reveal));
         }
 
         if (isCategory) {
@@ -675,19 +638,14 @@ public final class RadialWheelRenderer {
     }
 
     private static void drawEditEmptyPetal(PetalMesh mesh, int centerX, int centerY, double midAngle, double midR,
-        int surfaceRgb, int accentRgb, int accentBrightRgb, float hover, float reveal, boolean showPlus,
-        int blurTexture, double scaledW, double scaledH) {
-        if (blurTexture >= 0) {
-            mesh.drawBlurred(blurTexture, scaledW, scaledH, reveal * 0.65F);
+        int surface, int accentBrightRgb, int outline, float hover, float reveal, boolean showPlus, int blurTexture,
+        double scaledW, double scaledH) {
+        int fill = Colors.scaleAlpha(surface, 0.35F + 0.25F * hover);
+        if (blurTexture >= 0 && (fill >>> 24) != 0) {
+            mesh.drawBlurred(blurTexture, scaledW, scaledH, (fill >>> 24) / 255F);
         }
-
-        int rgb = Colors.lerpRgb(surfaceRgb, accentRgb, hover * 0.25F);
-        int fill = Colors.withAlpha(rgb, Math.round(255 * (0.28F + 0.22F * hover) * reveal));
         mesh.drawRadialGradient(centerX, centerY, 0.0, 1.0, fill, fill);
-
-        int borderRgb = hover > 0.02F ? accentBrightRgb : 0xD2E0F5;
-        int border = Colors.withAlpha(borderRgb, Math.round(255 * (0.18F + 0.55F * hover) * reveal));
-        drawAntiAliasedLoop(mesh.outlineX, mesh.outlineY, mesh.outlineCount, 0.95, border);
+        drawPetalOutline(mesh, outline, fill);
 
         if (showPlus) {
             double cx = centerX + RadialGeometry.offsetX(midAngle, midR);
@@ -702,7 +660,7 @@ public final class RadialWheelRenderer {
     }
 
     private static void drawHubHoveredSlot(FontRenderer font, int centerX, int centerY, double radius, int wrapWidth,
-        MenuNode hovered, boolean editMode, float reveal) {
+        MenuNode hovered, boolean canEdit, float reveal) {
         int textAlpha = Math.round(255 * reveal);
         String title = hovered.title == null ? "" : hovered.title;
         boolean showIcon = hovered.icon != null && radius >= 22.0;
@@ -710,7 +668,7 @@ public final class RadialWheelRenderer {
 
         String sub = null;
         int subColor = Colors.withAlpha(TEXT_MUTED, Math.round(0xDD * reveal));
-        if (editMode) {
+        if (canEdit) {
             // #tr gtnr.radialmenu.wheel.edit_slot_hint
             // # Click to edit
             // # zh_CN 点击编辑
@@ -724,8 +682,7 @@ public final class RadialWheelRenderer {
             subColor = Colors.withAlpha(TEXT_SECONDARY, Math.round(0xCC * reveal));
         }
 
-        List<String> lines = title.isEmpty() ? Collections.<String>emptyList()
-            : wrapText(font, title, wrapWidth, showIcon ? 2 : 3);
+        List<String> lines = title.isEmpty() ? Collections.<String>emptyList() : wrapText(font, title, wrapWidth, 2);
         int textHeight = lines.size() * font.FONT_HEIGHT;
         int subHeight = sub != null && radius >= 28.0 ? 7 : 0;
         int iconBlock = showIcon ? iconSize + (lines.isEmpty() ? 0 : 3) : 0;
@@ -897,15 +854,25 @@ public final class RadialWheelRenderer {
         tessellator.draw();
     }
 
-    private static void drawAntiAliasedLoop(double[] px, double[] py, int count, double width, int argb) {
-        if (count < 3 || width <= 0.05 || ((argb >>> 24) & 0xFF) == 0) {
+    private static void drawPetalOutline(PetalMesh mesh, int argb, int fill) {
+        double[] px = mesh.outlineX;
+        double[] py = mesh.outlineY;
+        int count = mesh.outlineCount;
+        boolean smoothEdges = ClientConfig.radialMenu.wheel.smoothEdges;
+        if ((argb >>> 24) == 0) {
+            if (smoothEdges) {
+                drawLoopBloom(px, py, count, 1.0, fill);
+            }
+            return;
+        }
+        if (count < 3) {
             return;
         }
         double[] nx = new double[count];
         double[] ny = new double[count];
         computeOutwardNormals(px, py, count, nx, ny);
 
-        double half = width * 0.5;
+        double half = ClientConfig.radialMenu.wheel.borderWidth * 0.5;
         double feather = 0.55;
         int clear = transparent(argb);
 
@@ -918,6 +885,9 @@ public final class RadialWheelRenderer {
         }
         tessellator.draw();
 
+        if (!smoothEdges) {
+            return;
+        }
         tessellator.startDrawing(GL11.GL_QUAD_STRIP);
         for (int i = 0; i <= count; i++) {
             int idx = i % count;
