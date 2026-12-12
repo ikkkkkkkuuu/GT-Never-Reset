@@ -26,6 +26,7 @@ import WayofTime.alchemicalWizardry.ModBlocks;
 import appeng.api.AEApi;
 import cpw.mods.fml.common.registry.GameRegistry;
 import ggfab.GGItemList;
+import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
@@ -96,6 +97,19 @@ public final class CraftingTableRecipes {
         registerStableEndCrystalRecipe();
         registerFragmentWorldCollectorRecipes();
         registerDisassemblerRecipes();
+        if (ModList.Thaumcraft.isModLoaded() && ModList.Forestry.isModLoaded()) registerIndustrialNodeChargerRecipes();
+    }
+
+    private static void registerIndustrialNodeChargerRecipes() {
+        ItemStack honeyDrop = ModsItemlist.HoneyDrop.get(1);
+        if (honeyDrop == null) return;
+        for (int tier = VoltageIndex.HV; tier <= VoltageIndex.UXV; tier++) {
+            String voltage = GTValues.VN[tier];
+            GTModHandler.addShapelessCraftingRecipe(
+                GTNRItemList.valueOf("IndustrialNodeCharger" + voltage)
+                    .get(1),
+                new Object[] { ItemList.MACHINE_HULLS[tier], ItemList.valueOf("Emitter_" + voltage), honeyDrop });
+        }
     }
 
     private static void registerDisassemblerRecipes() {

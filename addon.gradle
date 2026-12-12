@@ -54,6 +54,9 @@ registerContract('checkUniversalWandSearchContracts',
 registerContract('checkMEOutputAcceleration',
     'com.xyp.gtneverreset.common.me.MEOutputAccelerationContracts')
 
+registerContract('checkAuraNodeCharging',
+    'com.xyp.gtneverreset.compat.thaumcraft.AuraNodeChargingContracts')
+
 registerContract('checkFluidCraftingRequestStress',
     'com.xyp.gtneverreset.qa.FluidCraftingRequestStressChecks') {
     description = 'Checks ME fluid request coalescing and scheduling limits with 4,000 request hosts.'

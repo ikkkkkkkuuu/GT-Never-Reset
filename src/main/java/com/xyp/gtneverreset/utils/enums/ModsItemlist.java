@@ -822,6 +822,9 @@ public enum ModsItemlist {
     // 蜂蜡
     Beeswax(Mods.Forestry.ID, "beeswax", 0),
 
+    // 蜂蜜滴
+    HoneyDrop(Mods.Forestry.ID, "honeyDrop", 0),
+
     // 农场齿轮箱
     FarmGearbox(Mods.Forestry.ID, "ffarm", 2),
 
