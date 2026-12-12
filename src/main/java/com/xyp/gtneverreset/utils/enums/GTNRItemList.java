@@ -229,7 +229,19 @@ public enum GTNRItemList implements IItemContainer {
     DisassemblerUHV,
     DisassemblerUEV,
     DisassemblerUIV,
-    DisassemblerUMV;
+    DisassemblerUMV,
+
+    IndustrialNodeChargerHV,
+    IndustrialNodeChargerEV,
+    IndustrialNodeChargerIV,
+    IndustrialNodeChargerLuV,
+    IndustrialNodeChargerZPM,
+    IndustrialNodeChargerUV,
+    IndustrialNodeChargerUHV,
+    IndustrialNodeChargerUEV,
+    IndustrialNodeChargerUIV,
+    IndustrialNodeChargerUMV,
+    IndustrialNodeChargerUXV;
 
     public static final GTNRItemList[] THREAD = { ThreadControllerT1, ThreadControllerT2, ThreadControllerT3,
         ThreadControllerT4, ThreadControllerT5, ThreadControllerT6, ThreadControllerT7, ThreadControllerT8 };

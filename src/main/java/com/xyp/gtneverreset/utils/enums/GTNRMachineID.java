@@ -192,8 +192,20 @@ public enum GTNRMachineID {
     DisassemblerUHV(29655),
     DisassemblerUEV(29656),
     DisassemblerUIV(29657),
-    DisassemblerUMV(29658);
-    // 预留：29659–29899（241 个）。
+    DisassemblerUMV(29658),
+
+    IndustrialNodeChargerHV(29659),
+    IndustrialNodeChargerEV(29660),
+    IndustrialNodeChargerIV(29661),
+    IndustrialNodeChargerLuV(29662),
+    IndustrialNodeChargerZPM(29663),
+    IndustrialNodeChargerUV(29664),
+    IndustrialNodeChargerUHV(29665),
+    IndustrialNodeChargerUEV(29666),
+    IndustrialNodeChargerUIV(29667),
+    IndustrialNodeChargerUMV(29668),
+    IndustrialNodeChargerUXV(29669);
+    // 预留：29670–29899（230 个）。
     // endregion
 
     public final int id;
