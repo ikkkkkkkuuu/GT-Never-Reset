@@ -39,6 +39,7 @@ import com.cleanroommc.modularui.widgets.layout.Grid;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.xyp.gtneverreset.common.gui.modularui.MachineGuiTextures;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus.ItemPolicy;
 import com.xyp.gtneverreset.common.machine.hatch.SuperRequestableMEInputBus;
@@ -421,7 +422,7 @@ public class SuperAdvancedMEInputBusGui extends MTEHatchBaseGui<SuperAdvancedMEI
 
     @Override
     protected Widget<?> makeLogoWidget() {
-        return GTGuiTextures.PICTURE_GODFORGE_LOGO.asWidget()
+        return MachineGuiTextures.LOGO.asWidget()
             .size(SLOT_SIZE);
     }
 
