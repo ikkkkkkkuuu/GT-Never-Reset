@@ -3,7 +3,7 @@
 // Add -Dgtnr.quick.terminal.render.mode=10 to check fluid pattern uploads to wireless providers.
 // Add -Dgtnr.quick.terminal.render.mode=11 to check terminal layout, narrow processing and button themes.
 // Add -Dgtnr.quick.terminal.render.mode=12 to check craftable ingredients on the NEI recipe page.
-// Add -Dgtnr.quick.terminal.render.mode=13 to check uploads to a wireless provider bound to vanilla furnaces.
+// Add -Dgtnr.quick.terminal.render.mode=13 to check wireless uploads by furnace binding and recipe pool name.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.15-dev.jar to check the real addon's upload buttons.
 gradle.projectsEvaluated {
@@ -64,7 +64,7 @@ gradle.projectsEvaluated {
                 new File(config, 'DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
             }
             if (renderMode == '13') {
-                ['furnace-provider-routing', 'furnace-provider-uploaded'].each { name ->
+                ['furnace-provider-routing', 'furnace-provider-uploaded', 'named-provider-routing', 'named-provider-uploaded'].each { name ->
                     def image = new File(workingDir, 'screenshots/quick-terminal-render-' + name + '.png')
                     java.nio.file.Files.deleteIfExists(image.toPath())
                 }
