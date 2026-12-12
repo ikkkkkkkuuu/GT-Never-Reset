@@ -4,6 +4,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
+import goodgenerator.items.GGMaterial;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.TierEU;
@@ -24,6 +25,13 @@ public final class LargeChemicalReactorRecipes {
             .fluidInputs(Materials.Hydrogen.getGas(2000), Materials.Oxygen.getGas(2000))
             .fluidOutputs(new FluidStack(GTPPFluids.HydrogenPeroxide, 1000))
             .duration(20 * GTRecipeBuilder.SECONDS)
+            .eut(TierEU.RECIPE_EV)
+            .addTo(RecipeMaps.multiblockChemicalReactorRecipes);
+
+        GTRecipeBuilder.builder()
+            .fluidInputs(Materials.Ethylene.getGas(8_000), Materials.PhosphoricAcid.getFluid(1_000))
+            .fluidOutputs(GGMaterial.P507.getFluidOrGas(1_000))
+            .duration(GTRecipeBuilder.MINUTES)
             .eut(TierEU.RECIPE_EV)
             .addTo(RecipeMaps.multiblockChemicalReactorRecipes);
     }
