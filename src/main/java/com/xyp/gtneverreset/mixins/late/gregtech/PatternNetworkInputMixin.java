@@ -12,9 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.recipe.check.SimpleCheckRecipeResult;
+import gregtech.api.recipe.check.SingleRecipeCheck;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 
@@ -29,6 +31,8 @@ public abstract class PatternNetworkInputMixin {
 
     @Unique
     private int gtnr$nestedChecks;
+    @Unique
+    private SingleRecipeCheck gtnr$previousRecipeLock;
 
     @Inject(method = "startRecipeProcessing", at = @At("RETURN"))
     private void gtnr$beginNetworkInputs(CallbackInfo ci) {
@@ -42,6 +46,8 @@ public abstract class PatternNetworkInputMixin {
                 && hatch.getSharedSupplies()
                     .beginNetworkCheck()) {
                 if (gtnr$supplyProviders == null) gtnr$supplyProviders = new ArrayList<>();
+                if (gtnr$supplyProviders.isEmpty())
+                    gtnr$previousRecipeLock = ((MTEMultiBlockBase) (Object) this).getSingleRecipeCheck();
                 gtnr$supplyProviders.add(hatch);
             }
         }
@@ -54,15 +60,23 @@ public abstract class PatternNetworkInputMixin {
             gtnr$nestedChecks--;
             return;
         }
+        var controller = (MTEMultiBlockBase) (Object) this;
+        var previousLock = gtnr$previousRecipeLock;
         boolean success = true;
-        for (var hatch : gtnr$supplyProviders) {
-            success &= hatch.getSharedSupplies()
-                .endNetworkCheck(hatch.getProxy(), hatch.getMEOutputActionSource());
+        try {
+            for (var hatch : gtnr$supplyProviders) {
+                success &= hatch.getSharedSupplies()
+                    .endNetworkCheck(hatch.getProxy(), hatch.getMEOutputActionSource());
+            }
+        } finally {
+            gtnr$supplyProviders.clear();
+            gtnr$previousRecipeLock = null;
         }
-        gtnr$supplyProviders.clear();
         if (!success) {
-            var controller = (MTEMultiBlockBase) (Object) this;
-            controller.stopMachine(ShutDownReasonRegistry.CRITICAL_NONE);
+            // Threaded controllers remove only the tentative task when endRecipeProcessing reports failure.
+            if (!(controller instanceof GTNRMultiBlockBase<?>))
+                controller.stopMachine(ShutDownReasonRegistry.CRITICAL_NONE);
+            controller.setSingleRecipeCheck(previousLock);
             controller.setResultIfFailure(
                 // #tr GT5U.gui.text.recipe_result.gtnr_pattern_supply_extraction_failed
                 // # The pattern hatch could not withdraw the recipe inputs from ME storage.

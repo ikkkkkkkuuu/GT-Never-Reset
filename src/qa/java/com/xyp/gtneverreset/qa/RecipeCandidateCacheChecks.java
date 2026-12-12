@@ -43,6 +43,7 @@ import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.container.ContainerNull;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.util.inv.MEInventoryCrafting;
+import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
@@ -513,9 +514,47 @@ public final class RecipeCandidateCacheChecks {
                     .wasSuccessful() || !logic.getOutputItems()[0].isItemEqual(output))
                     throw new AssertionError("explicit map in another controller mode");
                 logic.finishRecipe();
+                checkOrderedCoolant(hatch, logic);
             }
         }
         checkOrdinaryBusFallback(world, factory, input);
+    }
+
+    private static void checkOrderedCoolant(SuperMTEHatchCraftingInputME hatch, CrossRecipeProcessingLogic logic) {
+        var material = new ItemStack(Items.record_mellohi);
+        var output = new ItemStack(Items.record_wait);
+        var water = new FluidStack(FluidRegistry.WATER, 1000);
+        var lava = new FluidStack(FluidRegistry.LAVA, 1000);
+        var recipe = GTValues.RA.stdBuilder()
+            .itemInputs(material.copy())
+            .fluidInputs(water.copy())
+            .itemOutputs(output.copy())
+            .duration(20)
+            .eut(8)
+            .addTo(RecipeMaps.mixerNonCellRecipes)
+            .iterator()
+            .next();
+        recipe.mAltFluidInputs = new FluidStack[][] { { water.copy(), lava } };
+        var encoded = encodedPattern(output, material);
+        encoded.getTagCompound()
+            .getTagList("in", 10)
+            .appendTag(
+                AEFluidStack.create(water)
+                    .toNBTGeneric());
+        PatternRecipeMap.write(encoded, RecipeMaps.mixerNonCellRecipes.unlocalizedName);
+        hatch.onPatternChange(1, encoded);
+        var slots = hatch.inventories();
+        slots.next();
+        var slot = slots.next();
+        var shared = new FluidStack(FluidRegistry.LAVA, 64_000);
+        logic.prepareRecipe(32);
+        if (!logic.tryCachePossibleRecipesFromPattern(slot)) throw new AssertionError("coolant pattern rejected");
+        logic.setInputItems(material)
+            .setInputFluids(water, shared);
+        if (!logic.process()
+            .wasSuccessful() || !logic.commitInputs() || water.amount != 0 || shared.amount != 64_000)
+            throw new AssertionError("shared alternative displaced the delivered coolant");
+        hatch.onPatternChange(1, null);
     }
 
     private static BaseMetaTileEntity place(World world, int x, GTNRMachineID machine) {
@@ -544,8 +583,18 @@ public final class RecipeCandidateCacheChecks {
         scheduler.endPass();
         scheduler.beginPass(List.of(hatch), true);
         if (!scheduler.selectNext()) throw new AssertionError("missing restocked slot");
-        scheduler.finishSelection(false, CheckRecipeResultRegistry.insufficientPower(32));
-        if (scheduler.alreadyChecked(hatch)) throw new AssertionError("meaningful GT failure must survive fallback");
+        var powerFailure = CheckRecipeResultRegistry.insufficientPower(32);
+        scheduler.finishSelection(false, powerFailure);
+        for (var result : List.of(
+            CheckRecipeResultRegistry.NO_RECIPE,
+            CheckRecipeResultRegistry.SUCCESSFUL,
+            CheckRecipeResultRegistry.ITEM_OUTPUT_FULL)) {
+            var expected = result == CheckRecipeResultRegistry.NO_RECIPE ? powerFailure : result;
+            if (!scheduler.alreadyChecked(hatch) || scheduler.nativeInputResult(result) != expected
+                || scheduler.nativeInputResult(CheckRecipeResultRegistry.NO_RECIPE)
+                    != CheckRecipeResultRegistry.NO_RECIPE)
+                throw new AssertionError("preserve a skipped power failure for only the current native attempt");
+        }
         scheduler.endPass();
         slot.getItemInputs()[0].stackSize--;
         if (slot.getItemInputs()[0].stackSize != 1) throw new AssertionError("reset shortage");

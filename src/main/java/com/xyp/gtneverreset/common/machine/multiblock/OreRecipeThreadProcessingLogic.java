@@ -15,6 +15,7 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 
 import com.xyp.gtneverreset.api.mixinHelper.RecipeLookupVersion;
+import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer.CircuitSlot;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.OreProcessingRecipes;
@@ -30,6 +31,7 @@ import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.GTUtility.ItemId;
 import gregtech.api.util.ParallelHelper;
+import gregtech.common.tileentities.machines.IDualInputInventoryWithPattern;
 
 public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessingLogic {
 
@@ -44,6 +46,7 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
     private int nextOreInput;
     private int selectedOreInput;
     private boolean rotateOreInputs;
+    private CircuitSlot pendingDelivery;
 
     @Override
     public void setRecipeFillPassActive(boolean active) {
@@ -55,6 +58,24 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
     public void prepareRecipe(long power) {
         super.prepareRecipe(power);
         sawCandidate = false;
+        pendingDelivery = null;
+    }
+
+    @Override
+    public boolean tryCachePossibleRecipesFromPattern(IDualInputInventoryWithPattern inventory) {
+        pendingDelivery = null;
+        if (!super.tryCachePossibleRecipesFromPattern(inventory)) return false;
+        if (inventory instanceof CircuitSlot slot) pendingDelivery = slot;
+        return true;
+    }
+
+    @Override
+    public OreRecipeThreadProcessingLogic setInputItems(ItemStack... items) {
+        // The ore processor processes or ejects every offered stack, including unrelated shared filters.
+        var delivery = pendingDelivery;
+        pendingDelivery = null;
+        super.setInputItems(delivery == null ? items : delivery.deliveredItems());
+        return this;
     }
 
     @Override

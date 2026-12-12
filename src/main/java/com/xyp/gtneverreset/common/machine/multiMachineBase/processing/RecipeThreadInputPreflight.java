@@ -123,7 +123,7 @@ public final class RecipeThreadInputPreflight {
         return fromIndex < MTEHatchInputBusME.SLOT_COUNT ? fromIndex : -1;
     }
 
-    static boolean hasSufficientEnergy(double available, long required) {
+    public static boolean hasSufficientEnergy(double available, long required) {
         // AE multiplies and divides by the configured ratio even for an infinite energy grid.
         // Allow only rounding error from that conversion, not a missing item unit of energy.
         return available >= required
@@ -198,6 +198,7 @@ public final class RecipeThreadInputPreflight {
 
         private final T stack;
         private final BaseActionSource source;
+        private boolean combined;
 
         private Request(T stack, BaseActionSource source) {
             this.stack = stack;
@@ -206,9 +207,11 @@ public final class RecipeThreadInputPreflight {
 
         private void add(long amount) {
             stack.setStackSize(Math.addExact(stack.getStackSize(), amount));
+            combined = true;
         }
 
         private boolean available(IMEMonitor<T> inventory) {
+            if (!combined) return true; // The single request already passed the per-source simulation.
             T simulated = inventory.extractItems(stack.copy(), Actionable.SIMULATE, source);
             return simulated != null && simulated.getStackSize() == stack.getStackSize();
         }

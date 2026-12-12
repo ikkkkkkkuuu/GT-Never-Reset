@@ -138,7 +138,15 @@ public final class ProviderScorer {
             }
             return;
         }
-        MachineModes modes = MachineLocator.recipeMapsFed(view);
+        // A malformed explicit request cannot run as an untyped pattern. The cooling shortcut also drops
+        // the map for its lookup, but a cross-recipe chamber would still receive the original tagged pattern.
+        if (view instanceof CrossRecipeMEPatternBuffer && contents.explicitMap() == null
+            && PatternRecipeMap.name(pattern) != null) {
+            s.chamberPoolRestricted = true;
+            s.machineSeen = true;
+            return;
+        }
+        MachineModes modes = MachineLocator.recipeMapsFed(view, contents);
         RecipeMap<?> chamberMap = assignedChamberPool(view, modes);
         s.chamberPoolRestricted = chamberMap != null;
         if (modes.isEmpty()) {

@@ -653,6 +653,7 @@ public final class FactoryHvOverclockChecks {
             var tail = factory.getRecipeThreadTasks()
                 .get(0);
             require(tail.getEUt() == 65_760 && tail.getParallels() == 137, "accelerated rate survived NBT reload");
+            verifyRepeatedRateChanges(tail);
             for (var source : energy) ((MTEHatchEnergyMulti) source.getMetaTileEntity()).setAmperes(1);
             require(factory.getMaxInputEu() == 16_384, "rated power dropped below boosted task demand");
             tile.enableWorking();
@@ -679,6 +680,24 @@ public final class FactoryHvOverclockChecks {
         Files.writeString(Path.of("threads.csv"), csv);
         Files.writeString(Path.of("completion.csv"), completionCsv);
         ready = true;
+    }
+
+    private static void verifyRepeatedRateChanges(RecipeThreadTask tail) {
+        RecipeThreadTask replay = RecipeThreadTask.load(tail.save());
+        int remaining = replay.getDuration() - replay.getProgress();
+        require(remaining > 10, "boosted tail has processing time left");
+        replay.advance(remaining - 10);
+        require(replay.restoreLaunchRate(), "tail falls back after doing work at the faster rate");
+        RecipeThreadTask slower = RecipeThreadTask.load(replay.save());
+        require(
+            slower.accelerate(512, 32_768 - slower.getEUt()) && slower.getEUt() == 16_440,
+            "reloaded tail can boost again at an intermediate rate");
+        RecipeThreadTask faster = RecipeThreadTask.load(slower.save());
+        require(
+            faster.restoreLaunchRate() && faster.getEUt() == replay.getEUt()
+                && faster.getProgress() == replay.getProgress()
+                && faster.getDuration() == replay.getDuration(),
+            "reloaded intermediate boost can fall back without losing completed work");
     }
 
     private static int countItems(List<ItemStack> stacks, ItemStack wanted) {

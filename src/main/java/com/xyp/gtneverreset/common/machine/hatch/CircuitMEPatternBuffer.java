@@ -4,6 +4,7 @@ import static com.xyp.gtneverreset.common.me.wildcard.WildcardPatternSlotState.K
 import static com.xyp.gtneverreset.common.me.wildcard.WildcardPatternSlotState.KEY_ACTIVE_PATTERN_ID;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -502,13 +503,32 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
             int toolCount = activeRecipe == null ? 0 : activeRecipe.molds.length + (activeRecipe.circuit >= 0 ? 1 : 0);
             if (items.isEmpty() && shared.isEmpty() && network.isEmpty() && toolCount == 0)
                 return GTValues.emptyItemStackArray;
-            ItemStack[] inputs = items
-                .toArray(new ItemStack[items.size() + shared.size() + network.size() + toolCount]);
-            int index = items.size();
-            for (ItemStack stack : shared) inputs[index++] = stack;
-            for (ItemStack stack : network) inputs[index++] = stack;
+            ItemStack[] inputs = new ItemStack[items.size() + shared.size() + network.size() + toolCount];
+            int index = 0;
+            for (ItemStack stack : items) inputs[index++] = supplies.localInput(stack);
+            for (ItemStack stack : shared) if (!ordered(stack, items)) inputs[index++] = supplies.localInput(stack);
+            for (ItemStack stack : network) if (!ordered(stack, items)) inputs[index++] = stack;
             addRecipeTools(inputs, index);
-            return inputs;
+            return index + toolCount == inputs.length ? inputs : Arrays.copyOf(inputs, index + toolCount);
+        }
+
+        /** Bulk processors may pass unknown items straight through. Only the delivery belongs on that path. */
+        public ItemStack[] deliveredItems() {
+            var supplies = ((CircuitMEPatternBuffer) parentMTE).sharedSupplies;
+            var items = buffer.itemViews();
+            ItemStack[] result = new ItemStack[items.size()];
+            for (int i = 0; i < result.length; i++) result[i] = supplies.localInput(items.get(i));
+            return result;
+        }
+
+        // Shared filters serve every slot, but must never increase the batch of an ingredient ordered by AE.
+        private boolean ordered(ItemStack candidate, List<ItemStack> delivered) {
+            for (ItemStack item : delivered) if (GTUtility.areUnificationsEqual(item, candidate)) return true;
+            if (activeRecipe != null) for (var input : activeRecipe.details.getCondensedAEInputs()) {
+                if (input instanceof IAEItemStack item
+                    && GTUtility.areUnificationsEqual(item.getItemStack(), candidate)) return true;
+            }
+            return false;
         }
 
         @Override
@@ -523,11 +543,20 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
                 ? supplies.networkFluidInputs(hatch.getProxy(), hatch.getMEOutputActionSource())
                 : Collections.<FluidStack>emptyList();
             if (fluids.isEmpty() && shared.isEmpty() && network.isEmpty()) return GTValues.emptyFluidStackArray;
-            FluidStack[] inputs = fluids.toArray(new FluidStack[fluids.size() + shared.size() + network.size()]);
-            int index = fluids.size();
-            for (FluidStack fluid : shared) inputs[index++] = fluid;
-            for (FluidStack fluid : network) inputs[index++] = fluid;
-            return inputs;
+            FluidStack[] inputs = new FluidStack[fluids.size() + shared.size() + network.size()];
+            int index = 0;
+            for (FluidStack fluid : fluids) inputs[index++] = supplies.localInput(fluid);
+            for (FluidStack fluid : shared) if (!ordered(fluid, fluids)) inputs[index++] = supplies.localInput(fluid);
+            for (FluidStack fluid : network) if (!ordered(fluid, fluids)) inputs[index++] = fluid;
+            return index == inputs.length ? inputs : Arrays.copyOf(inputs, index);
+        }
+
+        private boolean ordered(FluidStack candidate, List<FluidStack> delivered) {
+            for (FluidStack fluid : delivered) if (candidate.isFluidEqual(fluid)) return true;
+            if (activeRecipe != null) for (var input : activeRecipe.details.getCondensedAEInputs()) {
+                if (input instanceof IAEFluidStack fluid && candidate.isFluidEqual(fluid.getFluidStack())) return true;
+            }
+            return false;
         }
 
         @Override

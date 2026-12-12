@@ -18,6 +18,7 @@ public final class RecipeThreadTask {
     private int fullDurationAtCurrentRate;
     private long launchEUt;
     private int launchDuration;
+    private boolean waitingForPower;
 
     public RecipeThreadTask(int thread, long eut, int duration, int parallels, RecipeThreadOutputs outputs) {
         this(thread, eut, duration, parallels, outputs, 0, -1);
@@ -86,6 +87,15 @@ public final class RecipeThreadTask {
 
     public boolean isFinished() {
         return progress >= duration;
+    }
+
+    /** Recomputed on the controller's tick. A power shortage never changes the saved recipe. */
+    public void setWaitingForPower(boolean waiting) {
+        waitingForPower = waiting;
+    }
+
+    public boolean canRun(int threadLimit) {
+        return thread < threadLimit && !isFinished() && !waitingForPower;
     }
 
     public void advance() {
@@ -164,7 +174,8 @@ public final class RecipeThreadTask {
             int rateDuration = settings.getInteger("rateDuration");
             long launchEUt = settings.getLong("launchEUt");
             int launchDuration = settings.getInteger("launchDuration");
-            if (rateDuration > 0 && rateDuration <= task.duration
+            // Previously accelerated ticks can make the total elapsed + remaining shorter than a full run at this rate.
+            if (rateDuration > 0 && rateDuration >= task.duration - task.progress
                 && launchEUt > 0
                 && launchEUt <= task.eut
                 && launchDuration >= rateDuration) {

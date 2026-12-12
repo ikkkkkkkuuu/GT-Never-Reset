@@ -17,6 +17,7 @@ import gregtech.common.tileentities.machines.IDualInputInventoryWithPattern;
 public final class PatternRecipeRouting {
 
     private static final int MAX_MODE_PROBES = 256;
+    private static final ThreadLocal<MTEMultiBlockBase> SWITCHING_MODE = new ThreadLocal<>();
 
     private PatternRecipeRouting() {}
 
@@ -33,12 +34,19 @@ public final class PatternRecipeRouting {
         return logic.clear();
     }
 
+    /** Only the temporary mode setters are silent. A real input notification during processing must still wake GT. */
+    public static boolean isSwitchingMode(MTEMultiBlockBase controller) {
+        return SWITCHING_MODE.get() == controller;
+    }
+
     public static Selection select(IVoidable machine, RecipeMap<?> requested) {
         if (!(machine instanceof MTEMultiBlockBase controller) || requested == null) return null;
         if (controller.getRecipeMap() == requested) return new Selection(controller);
         if (!controller.supportsMachineModeSwitch() || controller.isRecipeLockingEnabled()) return null;
         Selection selection = new Selection(controller);
         boolean selected = false;
+        MTEMultiBlockBase previous = SWITCHING_MODE.get();
+        SWITCHING_MODE.set(controller);
         try {
             Set<Integer> visited = new HashSet<>();
             visited.add(controller.getMachineMode());
@@ -57,6 +65,7 @@ public final class PatternRecipeRouting {
             }
             return null;
         } finally {
+            SWITCHING_MODE.set(previous);
             if (!selected) selection.close();
         }
     }
@@ -78,9 +87,12 @@ public final class PatternRecipeRouting {
         public void close() {
             if (!changed) return;
             changed = false;
+            MTEMultiBlockBase previous = SWITCHING_MODE.get();
+            SWITCHING_MODE.set(controller);
             try {
                 controller.setMachineMode(previousMode);
             } finally {
+                SWITCHING_MODE.set(previous);
                 controller.setSingleRecipeCheck(previousLock);
             }
         }
