@@ -47,6 +47,11 @@ public final class CircuitAssemblyLineAdapter implements PackagedCoreRegistry.Ad
     }
 
     @Override
+    public boolean supportsExternalOutput() {
+        return true;
+    }
+
+    @Override
     public boolean supportsFluidInputs() {
         return true;
     }

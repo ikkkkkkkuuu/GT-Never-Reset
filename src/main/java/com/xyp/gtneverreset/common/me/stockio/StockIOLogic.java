@@ -58,7 +58,6 @@ public final class StockIOLogic {
     private boolean regulate;
     private boolean autoPullItems;
     private boolean autoPullFluids;
-    private boolean online;
     private boolean targetConnected;
     private String targetNameKey = "";
     private int refreshTime = 20;
@@ -66,8 +65,10 @@ public final class StockIOLogic {
     private int minFluidAutoPull = 1000;
     private boolean transferring;
     private boolean refreshRequested = true;
+    private boolean displayDirty;
     private long lastWorkTick = Long.MIN_VALUE;
     private long lastRefreshTick = Long.MIN_VALUE;
+    private long lastDisplayTick = Long.MIN_VALUE;
     private StockIOSnapshot activeRecipe;
 
     public StockIOLogic(Host host) {
@@ -269,6 +270,7 @@ public final class StockIOLogic {
     public void policyChanged() {
         if (!isServerSide()) return;
         refreshRequested = true;
+        displayDirty = true;
         host.markDirty();
     }
 
@@ -317,9 +319,8 @@ public final class StockIOLogic {
     /** Never writes configured inputs into the target: only product recycling runs periodically. */
     public void tick() {
         if (!isServerSide() || transferring || activeRecipe != null) return;
-        online = isOnline();
-        if (!online) {
-            clearAmounts();
+        if (!isOnline()) {
+            if (lastDisplayTick != Long.MIN_VALUE) clearAmounts();
             return;
         }
         long timer = host.getTimer();
@@ -334,7 +335,7 @@ public final class StockIOLogic {
             }
             if (refresh) {
                 if (enabled) refreshAutomaticMarks();
-                refreshNetworkAmounts();
+                displayDirty |= refreshRequested;
                 refreshRequested = false;
                 lastRefreshTick = timer;
             }
@@ -352,8 +353,8 @@ public final class StockIOLogic {
             BusTarget target = new BusTarget(targetTile, getTargetFace(), true);
             if (target.available()) recycle(target, targetTile);
         } catch (GridAccessException ignored) {
-            online = false;
-            clearAmounts();
+            if (lastDisplayTick != Long.MIN_VALUE) clearAmounts();
+            refreshRequested = true;
         } finally {
             transferring = false;
         }
@@ -363,7 +364,30 @@ public final class StockIOLogic {
         return previous == Long.MIN_VALUE || timer < previous || timer - previous >= interval;
     }
 
+    /** Only GUI sync reads these amounts. Recipe checks and commits always query the live network. */
+    public void refreshDisplayAmounts(boolean opening) {
+        if (!isServerSide() || transferring || activeRecipe != null) return;
+        if (!enabled || !isOnline()) {
+            if (lastDisplayTick != Long.MIN_VALUE) clearAmounts();
+            return;
+        }
+        long timer = host.getTimer();
+        if (lastDisplayTick == timer) return;
+        if (!opening && !displayDirty && !elapsed(timer, lastDisplayTick, refreshTime)) return;
+        transferring = true;
+        try {
+            refreshNetworkAmounts();
+            lastDisplayTick = timer;
+            displayDirty = false;
+        } catch (GridAccessException ignored) {
+            clearAmounts();
+        } finally {
+            transferring = false;
+        }
+    }
+
     private void clearAmounts() {
+        lastDisplayTick = Long.MIN_VALUE;
         Arrays.fill(networkItems, 0);
         Arrays.fill(networkFluids, 0);
         Arrays.fill(offeredItems, 0);
@@ -372,7 +396,6 @@ public final class StockIOLogic {
 
     private void refreshNetworkAmounts() throws GridAccessException {
         clearAmounts();
-        if (!enabled) return;
         for (int slot = 0; slot < SLOT_COUNT; slot++) {
             if (itemFilters[slot] != null) {
                 long stored = available(AEItemStack.create(itemFilters[slot]));
@@ -399,6 +422,7 @@ public final class StockIOLogic {
                 itemFilters[free] = item.getItemStack();
                 itemFilters[free].stackSize = 1;
                 itemPolicies[free] = null;
+                displayDirty = true;
                 host.markDirty();
                 free = freeSlot(false);
             }
@@ -414,6 +438,7 @@ public final class StockIOLogic {
                 fluidFilters[free] = fluid.getFluidStack();
                 fluidFilters[free].amount = 1;
                 fluidPolicies[free] = null;
+                displayDirty = true;
                 host.markDirty();
                 free = freeSlot(true);
             }

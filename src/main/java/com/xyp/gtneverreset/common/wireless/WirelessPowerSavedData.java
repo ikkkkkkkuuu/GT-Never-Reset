@@ -1,9 +1,9 @@
 package com.xyp.gtneverreset.common.wireless;
 
-import java.lang.ref.WeakReference;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +30,9 @@ public final class WirelessPowerSavedData extends WorldSavedData {
     private static final String DATA_NAME = "GTNR_WirelessPower";
     private static WirelessPowerSavedData instance;
     private final Map<UUID, Connection> connections = new LinkedHashMap<>();
+    private final Map<UUID, Map<UUID, Connection>> byOwner = new HashMap<>();
+    // Two receivers can briefly share a position while the Matter Manipulator swaps them.
+    private final Map<Position, List<Connection>> byPosition = new HashMap<>();
     private final Map<UUID, String> names = new LinkedHashMap<>();
     private final Map<UUID, Map<UUID, SourceAccess>> accessBySource = new LinkedHashMap<>();
 
@@ -78,41 +81,88 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             || !previous.id.equals(((IWirelessPowerReceiver) tile).gtnr$powerConnection())) return;
         Connection relocated = new Connection(previous.id, previous.owner, previous.source, previous.teamSource, tile);
         relocated.paused = previous.paused;
-        connections.put(relocated.id, relocated);
+        moveConnection(previous, relocated);
         tile.markDirty();
         markDirty();
     }
 
     public Connection connect(BaseMetaTileEntity tile, UUID owner, UUID source) {
         if (!canUseSource(owner, source)) return null;
-        connections.values()
-            .removeIf(connection -> connection.matchesPosition(tile));
         Connection connection = new Connection(
             UUID.randomUUID(),
             owner,
             source,
             source.equals(teamSource(owner)),
             tile);
-        connections.put(connection.id, connection);
+        replaceAtPosition(connection);
         ((IWirelessPowerReceiver) tile).gtnr$setPowerConnection(connection.id);
         tile.markDirty();
         markDirty();
         return connection;
     }
 
+    private void index(Connection connection) {
+        byOwner.computeIfAbsent(connection.owner, ignored -> new LinkedHashMap<>())
+            .put(connection.id, connection);
+        byPosition.computeIfAbsent(connection.position(), ignored -> new ArrayList<>(1))
+            .add(connection);
+    }
+
+    private void unindexPosition(Connection connection) {
+        Position position = connection.position();
+        var atPosition = byPosition.get(position);
+        atPosition.remove(connection);
+        if (atPosition.isEmpty()) byPosition.remove(position);
+    }
+
+    private void removeFromOwner(Connection connection) {
+        var owned = byOwner.get(connection.owner);
+        owned.remove(connection.id);
+        if (owned.isEmpty()) byOwner.remove(connection.owner);
+    }
+
+    private void moveConnection(Connection previous, Connection relocated) {
+        unindexPosition(previous);
+        connections.put(relocated.id, relocated);
+        index(relocated);
+    }
+
+    private void replaceAtPosition(Connection connection) {
+        var replaced = byPosition.remove(connection.position());
+        if (replaced != null) {
+            for (Connection old : replaced) {
+                connections.remove(old.id);
+                removeFromOwner(old);
+            }
+        }
+        connections.put(connection.id, connection);
+        index(connection);
+    }
+
     public List<Connection> connections(UUID owner) {
         List<Connection> result = new ArrayList<>();
-        Iterator<Connection> iterator = connections.values()
+        for (var snapshot : connectionSnapshots(owner)) result.add(snapshot.connection());
+        return result;
+    }
+
+    /** The tile references belong to this server-side refresh only. */
+    public List<ConnectionSnapshot> connectionSnapshots(UUID owner) {
+        var owned = byOwner.get(owner);
+        if (owned == null) return List.of();
+        List<ConnectionSnapshot> result = new ArrayList<>(owned.size());
+        Iterator<Connection> iterator = owned.values()
             .iterator();
         while (iterator.hasNext()) {
             Connection connection = iterator.next();
-            if (!owner.equals(connection.owner)) continue;
-            // An unloaded chunk is not evidence of destruction. Only inspect already loaded positions.
-            if (connection.missing()) {
+            ConnectionSnapshot snapshot = connection.resolve();
+            if (snapshot == null) {
                 iterator.remove();
+                connections.remove(connection.id);
+                unindexPosition(connection);
                 markDirty();
-            } else result.add(connection);
+            } else result.add(snapshot);
         }
+        if (owned.isEmpty()) byOwner.remove(owner);
         return result;
     }
 
@@ -125,6 +175,8 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             tile.markDirty();
         }
         connections.remove(id);
+        unindexPosition(connection);
+        removeFromOwner(connection);
         markDirty();
     }
 
@@ -154,11 +206,15 @@ public final class WirelessPowerSavedData extends WorldSavedData {
 
     public List<UUID> sources() {
         List<UUID> sources = new ArrayList<>();
+        Map<UUID, String> sourceNames = new HashMap<>();
         for (UUID source : GlobalVariableStorage.GlobalEnergy.keySet()) {
-            if (sourceExists(source)) sources.add(source);
+            if (sourceExists(source)) {
+                sources.add(source);
+                sourceNames.put(source, name(source));
+            }
         }
         sources.sort(
-            Comparator.comparing(this::name, String.CASE_INSENSITIVE_ORDER)
+            Comparator.<UUID, String>comparing(sourceNames::get, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(UUID::toString));
         return sources;
     }
@@ -252,6 +308,8 @@ public final class WirelessPowerSavedData extends WorldSavedData {
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         connections.clear();
+        byOwner.clear();
+        byPosition.clear();
         names.clear();
         accessBySource.clear();
         NBTTagList list = tag.getTagList("connections", 10);
@@ -262,6 +320,9 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             Connection connection = new Connection(id, owner, source, saved);
             connections.put(id, connection);
         }
+        // Preserve the original last-value, first-position semantics of duplicate IDs.
+        connections.values()
+            .forEach(this::index);
         NBTTagList players = tag.getTagList("names", 10);
         for (int i = 0; i < players.tagCount(); i++) {
             NBTTagCompound player = players.getCompoundTagAt(i);
@@ -309,6 +370,18 @@ public final class WirelessPowerSavedData extends WorldSavedData {
         AUTHORIZED
     }
 
+    private record Position(int dimension, int x, int y, int z) {}
+
+    public record ConnectionSnapshot(Connection connection, BaseMetaTileEntity tile) {
+
+        public double averageTransfer() {
+            return tile == null ? 0
+                : connection.transferRate.average(
+                    tile.getWorld()
+                        .getTotalWorldTime());
+        }
+    }
+
     public static final class Connection {
 
         public final UUID id, owner, source;
@@ -316,7 +389,6 @@ public final class WirelessPowerSavedData extends WorldSavedData {
         public final String name;
         private final boolean teamSource;
         private boolean paused;
-        private WeakReference<BaseMetaTileEntity> loaded = new WeakReference<>(null);
         private final TransferRate transferRate = new TransferRate();
 
         private Connection(UUID id, UUID owner, UUID source, boolean teamSource, BaseMetaTileEntity tile) {
@@ -331,7 +403,6 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             metaId = tile.getMetaTileID();
             name = tile.getMetaTileEntity()
                 .getLocalName();
-            loaded = new WeakReference<>(tile);
         }
 
         private Connection(UUID id, UUID owner, UUID source, NBTTagCompound tag) {
@@ -366,8 +437,8 @@ public final class WirelessPowerSavedData extends WorldSavedData {
             return matchesPosition(tile) && tile.getMetaTileID() == metaId;
         }
 
-        void observeTile(BaseMetaTileEntity tile) {
-            if (loaded.get() != tile) loaded = new WeakReference<>(tile);
+        private Position position() {
+            return new Position(dimension, x, y, z);
         }
 
         void recordTransfer(long tick, long transferred) {
@@ -375,32 +446,24 @@ public final class WirelessPowerSavedData extends WorldSavedData {
         }
 
         public BaseMetaTileEntity loadedTile() {
-            World world = DimensionManager.getWorld(dimension);
-            if (world == null || !world.getChunkProvider()
-                .chunkExists(x >> 4, z >> 4)) return null;
-            TileEntity current = world.getTileEntity(x, y, z);
-            if (!(current instanceof BaseMetaTileEntity tile) || tile.isInvalid()
-                || !matches(tile)
-                || !id.equals(((IWirelessPowerReceiver) tile).gtnr$powerConnection())) return null;
-            observeTile(tile);
-            return tile;
+            ConnectionSnapshot snapshot = resolve();
+            return snapshot == null ? null : snapshot.tile();
         }
 
-        private boolean missing() {
+        private ConnectionSnapshot resolve() {
             World world = DimensionManager.getWorld(dimension);
+            // An unloaded position is offline. Only discard a proven mismatch in a loaded chunk.
             if (world == null || !world.getChunkProvider()
-                .chunkExists(x >> 4, z >> 4)) return false;
+                .chunkExists(x >> 4, z >> 4)) return new ConnectionSnapshot(this, null);
             TileEntity current = world.getTileEntity(x, y, z);
-            return !(current instanceof BaseMetaTileEntity tile) || !matches(tile)
-                || !id.equals(((IWirelessPowerReceiver) tile).gtnr$powerConnection());
+            if (!(current instanceof BaseMetaTileEntity tile) || !matches(tile)
+                || !id.equals(((IWirelessPowerReceiver) tile).gtnr$powerConnection())) return null;
+            return new ConnectionSnapshot(this, tile.isInvalid() ? null : tile);
         }
 
         public double averageTransfer() {
-            BaseMetaTileEntity tile = loadedTile();
-            return tile == null ? 0
-                : transferRate.average(
-                    tile.getWorld()
-                        .getTotalWorldTime());
+            ConnectionSnapshot snapshot = resolve();
+            return snapshot == null ? 0 : snapshot.averageTransfer();
         }
 
         public NBTTagCompound write() {

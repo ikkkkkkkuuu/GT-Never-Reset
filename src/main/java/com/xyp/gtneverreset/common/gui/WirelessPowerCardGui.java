@@ -2,7 +2,9 @@ package com.xyp.gtneverreset.common.gui;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +40,7 @@ import com.xyp.gtneverreset.common.wireless.WirelessChannelManager.Address;
 import com.xyp.gtneverreset.common.wireless.WirelessHatchOwner;
 import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData;
 import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData.Connection;
+import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData.ConnectionSnapshot;
 import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData.SourceAccess;
 
 import cpw.mods.fml.relauncher.Side;
@@ -124,10 +127,10 @@ public final class WirelessPowerCardGui {
         @Override
         public void detectAndSendChanges(boolean init) {
             if (!hasCard()) return;
-            if (init || ++ticks % 20 == 0 || scrollDirty) update();
+            if (init || ++ticks % 20 == 0 || scrollDirty) update(init);
         }
 
-        private void update() {
+        private void update(boolean init) {
             WirelessPowerSavedData saved = WirelessPowerSavedData.get();
             if (saved == null) return;
             scrollDirty = false;
@@ -150,11 +153,11 @@ public final class WirelessPowerCardGui {
                     .toString() : "");
             next.setInteger("requestCount", requests.size());
             List<SourceRow> networks = sources ? sourceRows(saved, owner, selected, requests) : List.of();
-            List<DeviceRow> devices = sources ? List.of() : deviceRows(saved);
+            List<DeviceRow> devices = sources ? List.of() : deviceRows(saved, owner);
             if (!detail.isEmpty()) {
                 DeviceRow group = devices.stream()
                     .filter(
-                        row -> row.key()
+                        row -> row.controller != null && row.key()
                             .equals(detail))
                     .findFirst()
                     .orElse(null);
@@ -191,6 +194,7 @@ public final class WirelessPowerCardGui {
                             .write(saved));
             }
             next.setTag("rows", rows);
+            if (!init && next.equals(display)) return;
             display = next;
             syncToClient(0, buffer -> buffer.writeNBTTagCompoundToBuffer(next));
         }
@@ -233,11 +237,12 @@ public final class WirelessPowerCardGui {
             int[] overall = new int[counts.length];
             List<DeviceRow> matches = new ArrayList<>();
             String query = filter.toLowerCase(Locale.ROOT);
+            Map<UUID, String> sourceNames = new HashMap<>();
             for (DeviceRow row : devices) {
                 PowerState status = row.status(saved);
                 overall[status.ordinal()]++;
-                if (dimension != null && row.dimension() != dimension || !query.isEmpty() && !row.matches(query, saved))
-                    continue;
+                if (dimension != null && row.dimension() != dimension
+                    || !query.isEmpty() && !row.matches(query, saved, sourceNames)) continue;
                 counts[PowerState.ALL.ordinal()]++;
                 counts[status.ordinal()]++;
                 if (state == PowerState.ALL || state == status) matches.add(row);
@@ -275,20 +280,19 @@ public final class WirelessPowerCardGui {
             return world == null ? "" : Objects.toString(DimensionDef.getDimensionName(world), "");
         }
 
-        private List<DeviceRow> deviceRows(WirelessPowerSavedData saved) {
+        private static List<DeviceRow> deviceRows(WirelessPowerSavedData saved, UUID owner) {
             Map<String, DeviceRow> rows = new LinkedHashMap<>();
-            for (Connection connection : saved.connections(
-                data.getPlayer()
-                    .getUniqueID())) {
-                BaseMetaTileEntity controller = controller(connection.loadedTile());
-                DeviceRow row = new DeviceRow(connection, controller);
-                DeviceRow previous = rows.putIfAbsent(row.key(), row);
-                if (previous != null) previous.members.add(connection);
+            Map<BaseMetaTileEntity, Boolean> controllers = new IdentityHashMap<>();
+            for (ConnectionSnapshot snapshot : saved.connectionSnapshots(owner)) {
+                BaseMetaTileEntity controller = controller(snapshot.tile(), controllers);
+                String key = DeviceRow.key(snapshot.connection(), controller);
+                rows.computeIfAbsent(key, ignored -> new DeviceRow(controller)).members.add(snapshot);
             }
             return new ArrayList<>(rows.values());
         }
 
-        private static BaseMetaTileEntity controller(BaseMetaTileEntity tile) {
+        private static BaseMetaTileEntity controller(BaseMetaTileEntity tile,
+            Map<BaseMetaTileEntity, Boolean> controllers) {
             if (tile == null || !(tile.getMetaTileEntity() instanceof WirelessHatchOwner hatch)) return null;
             var owners = hatch.wirelessFrequency$getControllers();
             // Shared energy hatches must not be assigned to an arbitrary controller.
@@ -296,15 +300,14 @@ public final class WirelessPowerCardGui {
             var machine = owners.iterator()
                 .next();
             var base = machine.getBaseMetaTileEntity();
-            if (!(base instanceof BaseMetaTileEntity controller) || controller.isInvalid()
-                || controller.getWorld() == null
-                || !controller.getWorld()
-                    .getChunkProvider()
-                    .chunkExists(controller.xCoord >> 4, controller.zCoord >> 4)
-                || controller.getWorld()
-                    .getTileEntity(controller.xCoord, controller.yCoord, controller.zCoord) != controller)
-                return null;
-            return controller;
+            if (!(base instanceof BaseMetaTileEntity controller)) return null;
+            return controllers.computeIfAbsent(controller, candidate -> {
+                var world = candidate.getWorld();
+                return !candidate.isInvalid() && world != null
+                    && world.getChunkProvider()
+                        .chunkExists(candidate.xCoord >> 4, candidate.zCoord >> 4)
+                    && world.getTileEntity(candidate.xCoord, candidate.yCoord, candidate.zCoord) == candidate;
+            }) ? controller : null;
         }
 
         @SideOnly(Side.CLIENT)
@@ -344,7 +347,7 @@ public final class WirelessPowerCardGui {
                 if (sourceAction) {
                     if (sources) {
                         handleSourceAction(saved, card, action, target);
-                        update();
+                        update(false);
                     }
                     return;
                 }
@@ -380,15 +383,10 @@ public final class WirelessPowerCardGui {
                         data.getPlayer()
                             .getUniqueID());
                     case OPEN -> {
-                        DeviceRow group = deviceRows(saved).stream()
-                            .filter(
-                                row -> row.controller != null && row.key()
-                                    .equals(target))
-                            .findFirst()
-                            .orElse(null);
-                        if (group == null) return;
+                        if (sources || !detail.isEmpty() || target.isEmpty()) return;
+                        // The refresh below resolves and validates the requested group against this owner's devices.
                         overviewOffset = offset;
-                        detail = group.key();
+                        detail = target;
                         sources = false;
                         offset = 0;
                     }
@@ -402,7 +400,7 @@ public final class WirelessPowerCardGui {
                             data.getPlayer()
                                 .getUniqueID())
                             || connection.loadedTile() == null) {
-                            update();
+                            update(false);
                             return;
                         }
                         var player = data.getPlayer();
@@ -478,7 +476,7 @@ public final class WirelessPowerCardGui {
                     }
                     default -> {}
                 }
-                update();
+                update(false);
             });
         }
 
@@ -592,7 +590,7 @@ public final class WirelessPowerCardGui {
         private static final class DeviceRow {
 
             private final BaseMetaTileEntity controller;
-            private final List<Connection> members = new ArrayList<>();
+            private final List<ConnectionSnapshot> members = new ArrayList<>(1);
 
             private int typeCount;
             private boolean expanded, indented, lastChild;
@@ -600,17 +598,28 @@ public final class WirelessPowerCardGui {
             private int online;
             private boolean paused, ready;
 
-            private DeviceRow(Connection connection) {
+            private DeviceRow(ConnectionSnapshot connection) {
                 this(connection, null);
             }
 
-            private DeviceRow(Connection connection, BaseMetaTileEntity controller) {
+            private DeviceRow(BaseMetaTileEntity controller) {
                 this.controller = controller;
+            }
+
+            private DeviceRow(ConnectionSnapshot connection, BaseMetaTileEntity controller) {
+                this(controller);
                 members.add(connection);
             }
 
             private String key() {
-                return controller == null ? members.get(0).id.toString()
+                return key(
+                    members.get(0)
+                        .connection(),
+                    controller);
+            }
+
+            private static String key(Connection connection, BaseMetaTileEntity controller) {
+                return controller == null ? connection.id.toString()
                     : controller.getWorld().provider.dimensionId + ":"
                         + controller.xCoord
                         + ":"
@@ -622,11 +631,13 @@ public final class WirelessPowerCardGui {
             }
 
             private int metaId() {
-                return controller == null ? members.get(0).metaId : controller.getMetaTileID();
+                return controller == null ? members.get(0)
+                    .connection().metaId : controller.getMetaTileID();
             }
 
             private int dimension() {
-                return members.get(0).dimension;
+                return members.get(0)
+                    .connection().dimension;
             }
 
             private PowerState status(WirelessPowerSavedData saved) {
@@ -635,8 +646,9 @@ public final class WirelessPowerCardGui {
                     paused = true;
                     ready = true;
                     boolean authorized = true;
-                    for (Connection member : members) {
-                        if (member.loadedTile() != null) online++;
+                    for (ConnectionSnapshot snapshot : members) {
+                        if (snapshot.tile() != null) online++;
+                        Connection member = snapshot.connection();
                         paused &= member.paused();
                         UUID source = member.powerSource();
                         boolean allowed = saved.canUseSource(member.owner, source);
@@ -651,7 +663,7 @@ public final class WirelessPowerCardGui {
                 return status;
             }
 
-            private boolean matches(String query, WirelessPowerSavedData saved) {
+            private boolean matches(String query, WirelessPowerSavedData saved, Map<UUID, String> sourceNames) {
                 if (controller != null && (controller.getMetaTileEntity()
                     .getLocalName() + " "
                     + searchPosition(dimension(), controller.xCoord, controller.yCoord, controller.zCoord))
@@ -659,9 +671,10 @@ public final class WirelessPowerCardGui {
                         .contains(query))
                     return true;
                 return members.stream()
+                    .map(ConnectionSnapshot::connection)
                     .anyMatch(
                         connection -> (connection.name + " "
-                            + saved.name(connection.powerSource())
+                            + sourceNames.computeIfAbsent(connection.powerSource(), saved::name)
                             + " "
                             + searchPosition(connection.dimension, connection.x, connection.y, connection.z))
                                 .toLowerCase(Locale.ROOT)
@@ -673,7 +686,8 @@ public final class WirelessPowerCardGui {
             }
 
             private NBTTagCompound write(WirelessPowerSavedData saved) {
-                Connection first = members.get(0);
+                Connection first = members.get(0)
+                    .connection();
                 if (typeCount > 1) {
                     NBTTagCompound folder = new NBTTagCompound();
                     folder.setString("id", "type:" + metaId());
@@ -701,9 +715,10 @@ public final class WirelessPowerCardGui {
                 row.setDouble(
                     "transfer",
                     members.stream()
-                        .mapToDouble(Connection::averageTransfer)
+                        .mapToDouble(ConnectionSnapshot::averageTransfer)
                         .sum());
-                BaseMetaTileEntity tile = first.loadedTile();
+                BaseMetaTileEntity tile = members.get(0)
+                    .tile();
                 if (controller == null && tile != null && tile.getMetaTileEntity() instanceof MTEBasicMachine machine)
                     row.setLong("recipeEUt", machine.mMaxProgresstime > 0 ? Math.max(0, machine.mEUt) : 0);
                 row.setString("sourceName", saved.name(first.powerSource()));

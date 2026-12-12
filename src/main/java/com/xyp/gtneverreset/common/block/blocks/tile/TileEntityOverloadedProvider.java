@@ -6,6 +6,7 @@ import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -187,7 +188,7 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
         if (!isServerSide() || !getProxy().isActive()) return;
         for (Lane lane : lanes) if (lane.target.equals(target)) {
             service(lane);
-            flushReturn();
+            new ReturnPass().flush();
             break;
         }
     }
@@ -381,10 +382,11 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
             } catch (GridAccessException ignored) {}
         }
         if (!getProxy().isActive()) return;
-        flushReturn();
+        ReturnPass returns = new ReturnPass();
+        returns.flush();
         for (int i = 0; i < serviceBudget(lanes.size()); i++) {
             service(lanes.get(Math.floorMod(workCursor++, lanes.size())));
-            flushReturn();
+            returns.flush();
         }
     }
 
@@ -645,8 +647,7 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
             && gt.getMetaTileEntity() instanceof MTEBasicMachine machine
             && machine instanceof OverloadedMachineConfiguration configuration
             && configuration.gtnr$hasPending()) {
-            OverloadedMachineInput.refill(machine, lane.machineBuffer);
-            markDirty();
+            if (OverloadedMachineInput.refill(machine, lane.machineBuffer)) markDirty();
         }
         if (!lane.pending.isEmpty()
             && OverloadedProviderInventory.insert(target, lane.target.face, lane.pending, false)) {
@@ -698,11 +699,12 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
         if (returnSlot == inventory.length) return;
         for (int slot = 0; slot < target.getSizeInventory(); slot++) {
             ItemStack stack = target.getStackInSlot(slot);
+            if (stack == null) continue;
             boolean outputSlot = target instanceof BaseMetaTileEntity gt
                 && gt.getMetaTileEntity() instanceof MTEBasicMachine machine
                     ? slot >= machine.getOutputSlot() && slot < machine.getOutputSlot() + machine.mOutputItems.length
                     : isOutput(lane, stack);
-            if (stack == null || !outputSlot || !OverloadedProviderInventory.canExtract(target, slot, stack)) continue;
+            if (!outputSlot || !OverloadedProviderInventory.canExtract(target, slot, stack)) continue;
             inventory[returnSlot] = target.decrStackSize(slot, Math.min(stack.stackSize, stack.getMaxStackSize()));
             target.markDirty();
             markDirty();
@@ -724,47 +726,83 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
         return false;
     }
 
-    private void flushReturn() {
-        try {
-            int recoveryBudget = 9;
-            for (var iterator = recoveredItems.listIterator(); iterator.hasNext() && recoveryBudget-- > 0;) {
-                ItemStack stack = iterator.next();
-                var remainder = Platform.poweredInsert(
-                    getProxy().getEnergy(),
-                    getProxy().getStorage()
-                        .getItemInventory(),
-                    AEItemStack.create(stack),
-                    new MachineSource(this));
-                if (remainder == null) iterator.remove();
-                else iterator.set(remainder.getItemStack());
-                if (remainder == null || remainder.getStackSize() != stack.stackSize) markDirty();
+    // Retry fully rejected stacks next tick. A storage handler may accept a limited amount per call,
+    // so partial returns remain eligible when the next lane is serviced.
+    private final class ReturnPass {
+
+        private Set<Object> rejected;
+        private boolean unavailable;
+        private MachineSource source;
+
+        private MachineSource source() {
+            if (source == null) source = new MachineSource(TileEntityOverloadedProvider.this);
+            return source;
+        }
+
+        private void reject(Object stack) {
+            if (rejected == null) rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+            rejected.add(stack);
+        }
+
+        private void flush() {
+            if (unavailable) return;
+            try {
+                int recoveryBudget = 9;
+                for (var iterator = recoveredItems.listIterator(); iterator.hasNext() && recoveryBudget-- > 0;) {
+                    ItemStack stack = iterator.next();
+                    if (rejected != null && rejected.contains(stack)) continue;
+                    var remainder = Platform.poweredInsert(
+                        getProxy().getEnergy(),
+                        getProxy().getStorage()
+                            .getItemInventory(),
+                        AEItemStack.create(stack),
+                        source());
+                    if (remainder != null && remainder.getStackSize() == stack.stackSize) {
+                        reject(stack);
+                        continue;
+                    }
+                    if (remainder == null) iterator.remove();
+                    else iterator.set(remainder.getItemStack());
+                    markDirty();
+                }
+                int fluidBudget = 9;
+                for (var iterator = returnedFluids.listIterator(); iterator.hasNext() && fluidBudget-- > 0;) {
+                    FluidStack fluid = iterator.next();
+                    if (rejected != null && rejected.contains(fluid)) continue;
+                    var remainder = Platform.poweredInsert(
+                        getProxy().getEnergy(),
+                        getProxy().getStorage()
+                            .getFluidInventory(),
+                        AEFluidStack.create(fluid),
+                        source());
+                    if (remainder != null && remainder.getStackSize() == fluid.amount) {
+                        reject(fluid);
+                        continue;
+                    }
+                    if (remainder == null) iterator.remove();
+                    else iterator.set(remainder.getFluidStack());
+                    markDirty();
+                }
+                for (int slot = PATTERNS; slot < inventory.length; slot++) {
+                    ItemStack stack = inventory[slot];
+                    if (stack == null || rejected != null && rejected.contains(stack)) continue;
+                    var remainder = Platform.poweredInsert(
+                        getProxy().getEnergy(),
+                        getProxy().getStorage()
+                            .getItemInventory(),
+                        AEItemStack.create(stack),
+                        source());
+                    if (remainder != null && remainder.getStackSize() == stack.stackSize) {
+                        reject(stack);
+                        continue;
+                    }
+                    inventory[slot] = remainder == null ? null : remainder.getItemStack();
+                    markDirty();
+                }
+            } catch (GridAccessException ignored) {
+                unavailable = true;
             }
-            int fluidBudget = 9;
-            for (var iterator = returnedFluids.listIterator(); iterator.hasNext() && fluidBudget-- > 0;) {
-                FluidStack fluid = iterator.next();
-                var remainder = Platform.poweredInsert(
-                    getProxy().getEnergy(),
-                    getProxy().getStorage()
-                        .getFluidInventory(),
-                    AEFluidStack.create(fluid),
-                    new MachineSource(this));
-                if (remainder == null) iterator.remove();
-                else iterator.set(remainder.getFluidStack());
-                if (remainder == null || remainder.getStackSize() != fluid.amount) markDirty();
-            }
-            for (int slot = PATTERNS; slot < inventory.length; slot++) {
-                if (inventory[slot] == null) continue;
-                int previousAmount = inventory[slot].stackSize;
-                var remainder = Platform.poweredInsert(
-                    getProxy().getEnergy(),
-                    getProxy().getStorage()
-                        .getItemInventory(),
-                    AEItemStack.create(inventory[slot]),
-                    new MachineSource(this));
-                inventory[slot] = remainder == null ? null : remainder.getItemStack();
-                if (remainder == null || remainder.getStackSize() != previousAmount) markDirty();
-            }
-        } catch (GridAccessException ignored) {}
+        }
     }
 
     public List<ItemStack> takeDrops() {

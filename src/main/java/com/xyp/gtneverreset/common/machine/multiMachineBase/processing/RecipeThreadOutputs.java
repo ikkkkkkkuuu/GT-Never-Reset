@@ -23,10 +23,13 @@ import gregtech.api.util.ItemEjectionHelper;
 /** Compact output ledger: stack objects describe types, while quantities never pass through int or long. */
 public final class RecipeThreadOutputs {
 
+    private static final int BLOCKED_RETRY_INTERVAL = 4;
+    private static final int BLOCKED_ATTEMPTS_BEFORE_DELAY = 2;
     final ItemStack[] items;
     final FluidStack[] fluids;
     final BigInteger[] itemAmounts;
     final BigInteger[] fluidAmounts;
+    private int blockedAttempts;
 
     public RecipeThreadOutputs(ItemStack[] items, FluidStack[] fluids) {
         this(items, fluids, 1, null);
@@ -149,6 +152,15 @@ public final class RecipeThreadOutputs {
         }
     }
 
+    /** Stagger blocked threads. Retry immediately after reload or any progress, including a partial transfer. */
+    public boolean isDeliveryDue(long tick, int thread) {
+        return blockedAttempts < BLOCKED_ATTEMPTS_BEFORE_DELAY || (tick + thread) % BLOCKED_RETRY_INTERVAL == 0;
+    }
+
+    void recordDeliveryAttempt(boolean progressed) {
+        blockedAttempts = progressed ? 0 : Math.min(BLOCKED_ATTEMPTS_BEFORE_DELAY, blockedAttempts + 1);
+    }
+
     /**
      * Delivers a bounded slice using native transactions. A blocked fluid output cannot commit only the items.
      * Remaining amounts are reduced only after both output transactions commit, and persist in the task NBT.
@@ -163,8 +175,14 @@ public final class RecipeThreadOutputs {
         boolean whole = largest.bitLength() <= 31;
         int high = whole ? largest.intValue() : Integer.MAX_VALUE;
         // transfer stages both channels and only commits after the entire slice fits.
-        if (transfer(machine, router, largest, high, true)) return whole;
-        if (high == 1 || !transfer(machine, router, largest, 1, false)) return false;
+        if (transfer(machine, router, largest, high, true)) {
+            recordDeliveryAttempt(true);
+            return whole;
+        }
+        if (high == 1 || !transfer(machine, router, largest, 1, false)) {
+            recordDeliveryAttempt(false);
+            return false;
+        }
         int low = 1;
         high--;
         while (low < high) {
@@ -172,8 +190,9 @@ public final class RecipeThreadOutputs {
             if (transfer(machine, router, largest, middle, false)) low = middle;
             else high = middle - 1;
         }
-        if (low > 0) transfer(machine, router, largest, low, true);
-        return largest().signum() == 0;
+        // The largest output necessarily has a remainder because this slice is smaller than the first attempt.
+        recordDeliveryAttempt(transfer(machine, router, largest, low, true));
+        return false;
     }
 
     private static int slice(BigInteger amount, BigInteger largest, int units) {

@@ -12,6 +12,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.WorldEvent;
@@ -39,6 +40,7 @@ public final class WirelessConnectorRenderer {
     private static final int BLUE_LINE = 0xC00080FF;
     private static final int YELLOW_FACE = 0x60FFFF00;
     private static final int YELLOW_LINE = 0xC0FFFF00;
+    private static final int SCAN_RADIUS_CHUNKS = 4;
     private final List<PackagedTarget> hosts = new ArrayList<>();
     private final List<TileEntity> visible = new ArrayList<>();
     private World cachedWorld;
@@ -76,26 +78,7 @@ public final class WirelessConnectorRenderer {
             if (world.getTotalWorldTime() >= nextScan) {
                 nextScan = world.getTotalWorldTime() + 4;
                 hosts.clear();
-                int minX = ((int) Math.floor(mc.thePlayer.posX) - 64) >> 4;
-                int maxX = ((int) Math.floor(mc.thePlayer.posX) + 64) >> 4;
-                int minZ = ((int) Math.floor(mc.thePlayer.posZ) - 64) >> 4;
-                int maxZ = ((int) Math.floor(mc.thePlayer.posZ) + 64) >> 4;
-                for (Object tile : world.loadedTileEntityList) {
-                    if (tile instanceof TileEntity provider && isProvider(provider)
-                        && !provider.isInvalid()
-                        && (provider.xCoord >> 4) >= minX
-                        && (provider.xCoord >> 4) <= maxX
-                        && (provider.zCoord >> 4) >= minZ
-                        && (provider.zCoord >> 4) <= maxZ) {
-                        hosts.add(
-                            new PackagedTarget(
-                                world.provider.dimensionId,
-                                provider.xCoord,
-                                provider.yCoord,
-                                provider.zCoord,
-                                0));
-                    }
-                }
+                scanHosts(world.getChunkProvider(), world.provider.dimensionId, mc.thePlayer.posX, mc.thePlayer.posZ);
             }
             for (PackagedTarget host : hosts) {
                 TileEntity provider = host.resolve(world);
@@ -170,6 +153,23 @@ public final class WirelessConnectorRenderer {
         }
     }
 
+    private void scanHosts(IChunkProvider chunks, int dimension, double x, double z) {
+        int centerX = (int) Math.floor(x) >> 4;
+        int centerZ = (int) Math.floor(z) >> 4;
+        for (int cx = centerX - SCAN_RADIUS_CHUNKS; cx <= centerX + SCAN_RADIUS_CHUNKS; cx++) {
+            for (int cz = centerZ - SCAN_RADIUS_CHUNKS; cz <= centerZ + SCAN_RADIUS_CHUNKS; cz++) {
+                if (!chunks.chunkExists(cx, cz)) continue;
+                var chunk = chunks.provideChunk(cx, cz);
+                if (!chunk.isChunkLoaded) continue;
+                for (Object tile : chunk.chunkTileEntityMap.values()) {
+                    if (tile instanceof TileEntity provider && isProvider(provider) && !provider.isInvalid()) {
+                        hosts.add(new PackagedTarget(dimension, provider.xCoord, provider.yCoord, provider.zCoord, 0));
+                    }
+                }
+            }
+        }
+    }
+
     /** Matches direct binding: an already-bound block cannot acquire another lane through a different face. */
     private static PackagedTarget preview(Minecraft mc, TileEntity provider) {
         MovingObjectPosition hit = mc.objectMouseOver;
@@ -182,15 +182,17 @@ public final class WirelessConnectorRenderer {
             hit.blockY,
             hit.blockZ,
             hit.sideHit);
-        if (target.resolve(mc.theWorld) == null || target.resolve(mc.theWorld) == provider
-            || connections(provider).size() >= TileEntityPackagedProvider.MAX_TARGETS) return null;
+        TileEntity destination = target.resolve(mc.theWorld);
+        if (destination == null || destination == provider) return null;
+        var connections = connections(provider);
+        if (connections.size() >= TileEntityPackagedProvider.MAX_TARGETS) return null;
         if (provider instanceof TileEntityOverloadedProvider) {
             double dx = (double) target.x - provider.xCoord, dy = (double) target.y - provider.yCoord,
                 dz = (double) target.z - provider.zCoord;
-            if (!(target.resolve(mc.theWorld) instanceof IInventory) || dx * dx + dy * dy + dz * dz
+            if (!(destination instanceof IInventory) || dx * dx + dy * dy + dz * dz
                 > TileEntityOverloadedProvider.RANGE * TileEntityOverloadedProvider.RANGE) return null;
         }
-        for (PackagedTarget bound : connections(provider)) if (bound.sameBlock(target)) return null;
+        for (PackagedTarget bound : connections) if (bound.sameBlock(target)) return null;
         return target;
     }
 

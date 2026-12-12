@@ -95,6 +95,7 @@ public final class StockIOGui {
     private final IntSyncValue selectedFluid;
     private int itemSelection;
     private int fluidSelection;
+    private boolean firstAmountRead = true;
 
     private StockIOGui(StockIOLogic logic, PanelSyncManager sync, BooleanSupplier authorized) {
         this.logic = logic;
@@ -336,9 +337,12 @@ public final class StockIOGui {
 
     private GenericSyncValue<long[][], ?> registerAmounts(boolean fluid) {
         GenericSyncValue<long[][], ?> value = GenericSyncValue.builder(long[][].class)
-            .getter(
-                () -> new long[][] { fluid ? logic.offeredFluids : logic.offeredItems,
-                    fluid ? logic.networkFluids : logic.networkItems })
+            .getter(() -> {
+                logic.refreshDisplayAmounts(firstAmountRead);
+                firstAmountRead = false;
+                return new long[][] { fluid ? logic.offeredFluids : logic.offeredItems,
+                    fluid ? logic.networkFluids : logic.networkItems };
+            })
             .copy(amounts -> new long[][] { amounts[0].clone(), amounts[1].clone() })
             .equals((first, second) -> Arrays.equals(first[0], second[0]) && Arrays.equals(first[1], second[1]))
             .serializer((buffer, amounts) -> {
