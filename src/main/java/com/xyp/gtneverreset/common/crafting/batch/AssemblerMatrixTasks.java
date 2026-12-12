@@ -28,6 +28,7 @@ public final class AssemblerMatrixTasks {
     private static final String PENDING_TAG = "OUTPUT_ITEMS";
     private static final String RETURNS_TAG = "INPUT_ITEMS";
     private final Deque<IAEItemStack> pending = new ArrayDeque<>();
+    // Both container returns and finished products can go straight to ME, even after a reload.
     private final Deque<IAEItemStack> returns = new ArrayDeque<>();
     private final List<IAEItemStack> batch = new ArrayList<>();
 
@@ -106,11 +107,21 @@ public final class AssemblerMatrixTasks {
     }
 
     public void sendReturns(UnaryOperator<IAEItemStack> insert) {
-        send(returns, insert);
+        for (int count = returns.size(); count > 0; count--) {
+            IAEItemStack stack = returns.removeFirst();
+            IAEItemStack leftover;
+            try {
+                leftover = insert.apply(stack);
+            } catch (RuntimeException failure) {
+                returns.addFirst(stack);
+                throw failure;
+            }
+            if (leftover != null) returns.addLast(leftover);
+        }
     }
 
     public long takeBatch(long parallel) {
-        requeueBatch();
+        if (hasBatch()) return 0;
         long taken = 0;
         for (int count = pending.size(); count > 0 && parallel > 0; count--) {
             IAEItemStack stack = pending.removeFirst();
@@ -138,8 +149,9 @@ public final class AssemblerMatrixTasks {
         batch.clear();
     }
 
-    public void sendPending(UnaryOperator<IAEItemStack> insert) {
-        send(pending, insert);
+    public void completeBatch() {
+        returns.addAll(batch);
+        batch.clear();
     }
 
     public List<IAEItemStack> batchView() {
@@ -175,20 +187,6 @@ public final class AssemblerMatrixTasks {
             throw new ArithmeticException("Assembler Matrix stack quantities must be positive");
         }
         return Math.multiplyExact(stackSize, multiplier);
-    }
-
-    private static void send(Deque<IAEItemStack> queue, UnaryOperator<IAEItemStack> insert) {
-        for (int count = queue.size(); count > 0; count--) {
-            IAEItemStack stack = queue.removeFirst();
-            IAEItemStack leftover;
-            try {
-                leftover = insert.apply(stack);
-            } catch (RuntimeException failure) {
-                queue.addFirst(stack);
-                throw failure;
-            }
-            if (leftover != null) queue.addLast(leftover);
-        }
     }
 
     private static void addAll(Collection<IAEItemStack> target, Collection<IAEItemStack> stacks) {

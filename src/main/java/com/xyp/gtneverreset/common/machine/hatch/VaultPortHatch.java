@@ -439,9 +439,12 @@ public class VaultPortHatch extends MTEHatch
 
         @Override
         public boolean canAccept(IAEItemStack input) {
-            if (controller == null || input == null || !controller.hasItem()) return false;
-            return controller.containsItems(input.getItemStack())
-                || controller.itemsCount() < controller.maxItemCount();
+            if (input == null || controller == null || getBaseMetaTileEntity() == null || !controller.hasItem())
+                return false;
+            // A zero-size AE stack is a type probe. Simulate one unit without changing the caller's stack.
+            if (input.getStackSize() == 0) input = input.copy()
+                .setStackSize(1);
+            return controller.injectItems(input, false) > 0;
         }
 
         @Override
@@ -515,9 +518,11 @@ public class VaultPortHatch extends MTEHatch
 
         @Override
         public boolean canAccept(IAEFluidStack input) {
-            if (controller == null || input == null || !controller.hasFluid()) return false;
-            return controller.containsFluids(input.getFluidStack())
-                || controller.fluidsCount() < controller.maxFluidCount();
+            if (input == null || controller == null || getBaseMetaTileEntity() == null || !controller.hasFluid())
+                return false;
+            if (input.getStackSize() == 0) input = input.copy()
+                .setStackSize(1);
+            return controller.injectFluids(input, false) > 0;
         }
 
         @Override

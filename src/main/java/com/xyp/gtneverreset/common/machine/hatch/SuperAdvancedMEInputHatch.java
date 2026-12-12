@@ -503,11 +503,9 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     @Override
     public CheckRecipeResult endRecipeProcessing(MTEMultiBlockBase controller) {
         if (!processingRecipe) return CheckRecipeResultRegistry.SUCCESSFUL;
-        CheckRecipeResult result = CheckRecipeResultRegistry.SUCCESSFUL;
         try {
-            IMEMonitor<IAEFluidStack> inventory = getProxy().getStorage()
-                .getFluidInventory();
-            IEnergyGrid energy = getProxy().getEnergy();
+            IMEMonitor<IAEFluidStack> inventory = null;
+            IEnergyGrid energy = null;
             for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
                 Slot slot = slots[i];
                 if (slot.extracted == null) continue;
@@ -517,20 +515,24 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
                 slot.extractedAmount = slot.extracted.amount;
                 recipeAvailableAmounts[i] = MERecipeFluidStack.getAmount(slot.extracted);
                 if (consumed <= 0) continue;
+                if (inventory == null) {
+                    var proxy = getProxy();
+                    inventory = proxy.getStorage()
+                        .getFluidInventory();
+                    energy = proxy.getEnergy();
+                }
                 // Another hatch may have consumed stock since the simulation. Recheck the reserve at commit.
                 long offered = stocked == null ? offered(inventory, i) : stocked.getCurrentOffer();
                 if (offered < consumed
-                    || extractFluid(inventory, energy, slot.config, consumed, stocked != null) != consumed) {
-                    result = extractionFailed(controller);
-                    break;
-                }
+                    || extractFluid(inventory, energy, slot.config, consumed, stocked != null) != consumed)
+                    return extractionFailed(controller);
             }
+            return CheckRecipeResultRegistry.SUCCESSFUL;
         } catch (GridAccessException ignored) {
-            result = extractionFailed(controller);
+            return extractionFailed(controller);
         } finally {
             processingRecipe = false;
         }
-        return result;
     }
 
     private CheckRecipeResult extractionFailed(MTEMultiBlockBase controller) {
