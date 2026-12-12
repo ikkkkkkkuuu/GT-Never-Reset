@@ -10,14 +10,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.me.PatternRecipeRouting;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 
-/** Captures the controller recipe category for pattern-assembly names in AE2 interface terminals. */
+/** Only persistent mode changes should notify pattern assemblies and request another recipe check. */
 @Mixin(value = MTEMultiBlockBase.class, remap = false)
 public abstract class PatternAssemblyControllerNameMixin {
 
@@ -38,8 +41,19 @@ public abstract class PatternAssemblyControllerNameMixin {
         }
     }
 
+    @WrapOperation(
+        method = "setMachineMode",
+        at = @At(
+            value = "INVOKE",
+            target = "Lgregtech/api/metatileentity/implementations/MTEMultiBlockBase;scheduleRecipeCheckImmediate()V"),
+        require = 0)
+    private void gtnr$scheduleModeChange(MTEMultiBlockBase controller, Operation<Void> original) {
+        if (!PatternRecipeRouting.isSwitchingMode(controller)) original.call(controller);
+    }
+
     @Inject(method = "setMachineMode", at = @At("TAIL"))
     private void gtneverreset$refreshRecipeMap(int index, CallbackInfo ci) {
+        if (PatternRecipeRouting.isSwitchingMode((MTEMultiBlockBase) (Object) this)) return;
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch instanceof SuperMTEHatchCraftingInputME assembly) {
                 gtneverreset$updateRecipeMap(assembly);

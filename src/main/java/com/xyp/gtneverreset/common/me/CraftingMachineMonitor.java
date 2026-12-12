@@ -256,7 +256,7 @@ public final class CraftingMachineMonitor {
                 if (!waitingForOutput) waitingForOutput = hasOutput(task, stack);
                 continue;
             }
-            if (task.getThread() >= usableThreads || !hasOutput(task, stack)) continue;
+            if (!task.canRun(usableThreads) || !hasOutput(task, stack)) continue;
             parallel += task.getParallels();
             matchingThreads++;
             if (next == null || task.getDuration() - task.getProgress() < next.getDuration() - next.getProgress()) {

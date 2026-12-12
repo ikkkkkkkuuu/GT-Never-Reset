@@ -35,6 +35,7 @@ import appeng.util.item.AEItemStack;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.common.tileentities.machines.IDualInputInventory;
 
@@ -46,6 +47,7 @@ final class ActivePatternSlotChecks {
         verify(world, 32, GTNRMachineID.SuperCraftingInputME, GTNRMachineID.SuperCraftingInputSlave);
         verify(world, 36, GTNRMachineID.CircuitMEPatternBuffer, GTNRMachineID.CircuitMEPatternMirror);
         verify(world, 40, GTNRMachineID.CrossRecipeMEPatternBuffer, GTNRMachineID.CrossRecipeMEPatternMirror);
+        verifyFullBuffer(world);
     }
 
     private static void verify(World world, int x, GTNRMachineID hatchId, GTNRMachineID mirrorId) throws Exception {
@@ -164,6 +166,67 @@ final class ActivePatternSlotChecks {
             freshSelections++;
         }
         require(freshSelections == 2 && scheduler.alreadyChecked(hatch), "stopping discards the suspended scan");
+        scheduler.endPass();
+
+        scheduler.beginPass(List.of(mirror), true);
+        require(scheduler.selectNext(), "reversed mirror starts a split scan");
+        scheduler.finishSelection(false, CheckRecipeResultRegistry.NO_RECIPE);
+        scheduler.yieldPass();
+        scheduler.beginPass(List.of(mirror), true);
+        require(scheduler.selectNext(), "unchanged mirror resumes its split scan");
+        scheduler.finishSelection(false, CheckRecipeResultRegistry.NO_RECIPE);
+        require(!scheduler.selectNext() && scheduler.alreadyChecked(mirror), "no second scan of a stable mirror");
+        scheduler.endPass();
+
+        for (int change = 0; change < 4; change++) {
+            scheduler.beginPass(List.of(hatch), true, RecipeMaps.compressorRecipes, null, 32);
+            require(scheduler.selectNext(), "start invalidation check");
+            scheduler.finishSelection(
+                false,
+                change == 0 ? CheckRecipeResultRegistry.ITEM_OUTPUT_FULL
+                    : CheckRecipeResultRegistry.insufficientPower(64));
+            scheduler.yieldPass();
+            if (change == 1) hatch.setInventorySlotContents(hatch.getManualSlotStart(), new ItemStack(Items.emerald));
+            scheduler.beginPass(
+                List.of(hatch),
+                true,
+                change == 2 ? RecipeMaps.extractorRecipes : RecipeMaps.compressorRecipes,
+                null,
+                change == 3 ? 64 : 32);
+            require(scheduler.selectNext(), "resumed scan preserves the remaining attempt");
+            scheduler.finishSelection(false, CheckRecipeResultRegistry.NO_RECIPE);
+            require(
+                !scheduler.selectNext() && !scheduler.alreadyChecked(hatch),
+                "output blockage or changed shared inputs, mode or power must permit a live retry: " + change);
+            scheduler.endPass();
+        }
+    }
+
+    private static void verifyFullBuffer(World world) {
+        var hatch = (SuperMTEHatchCraftingInputME) place(world, 43, GTNRMachineID.CrossRecipeMEPatternBuffer)
+            .getMetaTileEntity();
+        var item = AEItemStack.create(new ItemStack(Items.clay_ball));
+        for (int i = 0; i < hatch.getPatternCount(); i++)
+            hatch.setInventorySlotContents(i, pattern(item, new ItemStack(Items.brick)));
+        for (var slot : collect(hatch.inventories()))
+            require(slot.insertItemsAndFluids(delivery(item)), "fill each cross-recipe slot");
+
+        var scheduler = new PatternInputScheduler();
+        var shortage = CheckRecipeResultRegistry.insufficientPower(128);
+        int attempts = 0;
+        do {
+            scheduler.beginPass(List.of(hatch), true, RecipeMaps.compressorRecipes, null, 32);
+            for (int i = 0; i < 20; i++) {
+                require(scheduler.selectNext(), "resume the next group of live slots");
+                scheduler.finishSelection(false, attempts++ == 0 ? shortage : CheckRecipeResultRegistry.NO_RECIPE);
+            }
+            scheduler.yieldPass();
+        } while (attempts < 540);
+        scheduler.beginPass(List.of(hatch), true, RecipeMaps.compressorRecipes, null, 32);
+        require(
+            !scheduler.selectNext() && scheduler.alreadyChecked(hatch)
+                && scheduler.nativeInputResult(CheckRecipeResultRegistry.NO_RECIPE) == shortage,
+            "540 failed slots must reach ordinary inputs once and retain the first slice's power failure");
         scheduler.endPass();
     }
 

@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.me;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -20,8 +21,11 @@ import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 
+import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.ResultInsufficientPower;
+import gregtech.api.recipe.check.SingleRecipeCheck;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.IDualInputInventory;
 import gregtech.common.tileentities.machines.IDualInputInventoryWithPattern;
@@ -39,8 +43,41 @@ public final class PatternInputScheduler {
     private int selectedIndex = -1;
     private boolean startedInPass;
     private final Map<IDualInputHatch, CheckedHatch> checkedHatches = new IdentityHashMap<>();
+    private CheckedHatch[] scan;
+    private int scanSize;
+    private RecipeMap<?> scanMap;
+    private SingleRecipeCheck scanLock;
+    private long scanPower;
+    private CheckRecipeResult skippedFailure = CheckRecipeResultRegistry.NO_RECIPE;
 
-    private record CheckedHatch(SuperMTEHatchCraftingInputME master, long inputRevision) {}
+    /** A resumed scan must still cover the same interval of live slots in the same order. */
+    private static final class CheckedHatch {
+
+        private final WeakReference<IDualInputHatch> hatch;
+        private final WeakReference<SuperMTEHatchCraftingInputME> master;
+        private final long revision;
+        private final boolean reversed;
+        private final int first;
+        private final int end;
+        private ResultInsufficientPower powerFailure;
+        private boolean needsRetry;
+
+        private CheckedHatch(IDualInputHatch hatch, SuperMTEHatchCraftingInputME master, int first, int end) {
+            this.hatch = new WeakReference<>(hatch);
+            this.master = new WeakReference<>(master);
+            revision = master.getPatternInputRevision();
+            reversed = isReversed(hatch);
+            this.first = first;
+            this.end = end;
+        }
+
+        private boolean matches(IDualInputHatch hatch, SuperMTEHatchCraftingInputME master) {
+            return master != null && this.hatch.get() == hatch
+                && this.master.get() == master
+                && revision == master.getPatternInputRevision()
+                && reversed == isReversed(hatch);
+        }
+    }
 
     private record Entry(IDualInputHatch hatch, IDualInputInventory inventory, ItemStack[] shared) {
 
@@ -63,24 +100,34 @@ public final class PatternInputScheduler {
         // A built-in slot has one owning hatch. Only external inventories require per-slot identity checks.
         Set<IDualInputInventory> seen = allIndexed ? null : Collections.newSetFromMap(new IdentityHashMap<>());
         Set<SuperMTEHatchCraftingInputME> seenMasters = Collections.newSetFromMap(new IdentityHashMap<>());
+        boolean resuming = remainingOnResume >= 0;
+        if (!trackFallback) scan = null;
+        else if (!resuming) scan = new CheckedHatch[masters.length];
+        else if (scan != null && (!allIndexed || scan.length != masters.length)) scan = null;
         for (int i = 0; i < masters.length; i++) {
             IDualInputHatch hatch = hatches.get(i);
             var master = masters[i];
             boolean firstOccurrence = master != null && seenMasters.add(master);
-            if (trackFallback && master != null) {
-                if (firstOccurrence)
-                    checkedHatches.put(hatch, new CheckedHatch(master, master.getPatternInputRevision()));
-                else checkedHatches.remove(hatch);
-            }
-            ItemStack[] shared = hatch.getSharedItems();
+            if (!firstOccurrence && scan != null) scan[i] = null;
             if (allIndexed && !firstOccurrence) continue;
+            ItemStack[] shared = hatch.getSharedItems();
+            int first = entries.size();
+            boolean complete = firstOccurrence;
             for (var it = master == null ? hatch.inventories() : activeInventories(hatch, master); it.hasNext();) {
                 IDualInputInventory inventory = it.next();
                 if (seen != null && !seen.add(inventory)) {
                     // Another hatch supplied this inventory's shared slots during the round-robin pass.
-                    if (trackFallback) checkedHatches.remove(hatch);
+                    complete = false;
                 } else if (master != null || !inventory.isEmpty()) entries.add(new Entry(hatch, inventory, shared));
             }
+            if (scan == null || !complete) continue;
+            if (!resuming) scan[i] = new CheckedHatch(hatch, master, first, entries.size());
+            CheckedHatch checked = scan[i];
+            if (checked == null) continue;
+            if (resuming
+                && (checked.first != first || checked.end != entries.size() || !checked.matches(hatch, master)))
+                scan[i] = null;
+            else checkedHatches.put(hatch, checked);
         }
         return entries;
     }
@@ -93,8 +140,11 @@ public final class PatternInputScheduler {
 
     private static Iterator<? extends IDualInputInventory> activeInventories(IDualInputHatch hatch,
         SuperMTEHatchCraftingInputME master) {
-        return master
-            .activeInventories(hatch != master && ((SuperMTEHatchCraftingInputSlave) hatch).reversesPatternOrder());
+        return master.activeInventories(isReversed(hatch));
+    }
+
+    private static boolean isReversed(IDualInputHatch hatch) {
+        return hatch instanceof SuperMTEHatchCraftingInputSlave mirror && mirror.reversesPatternOrder();
     }
 
     private static SuperMTEHatchCraftingInputME indexedMaster(IDualInputHatch hatch) {
@@ -116,10 +166,22 @@ public final class PatternInputScheduler {
 
     /** Builds the snapshot reused by every start in one fill pass. */
     public void beginPass(List<IDualInputHatch> hatches, boolean trackFallback) {
-        // A new snapshot may contain different inventories at the same indices. A partial scan
-        // therefore cannot certify a whole hatch for exclusion from GT's native fallback.
-        passEntries = entries(hatches, trackFallback && remainingOnResume < 0);
+        beginPass(hatches, trackFallback, null, null, 0);
+    }
+
+    public void beginPass(List<IDualInputHatch> hatches, boolean trackFallback, RecipeMap<?> map,
+        SingleRecipeCheck lock, long remainingPower) {
+        if (map != scanMap || lock != scanLock || remainingPower != scanPower) scan = null;
+        passEntries = entries(hatches, trackFallback);
         int size = passEntries.size();
+        if (remainingOnResume >= 0 && size != scanSize) {
+            scan = null;
+            checkedHatches.clear();
+        }
+        scanSize = size;
+        scanMap = map;
+        scanLock = lock;
+        scanPower = remainingPower;
         untried = remainingOnResume < 0 ? size : Math.min(size, remainingOnResume);
         nextIndex = size == 0 ? 0 : cursor % size;
         remainingOnResume = -1;
@@ -137,11 +199,17 @@ public final class PatternInputScheduler {
     }
 
     private void releasePass() {
+        if (remainingOnResume < 0) {
+            scan = null;
+            scanMap = null;
+            scanLock = null;
+        }
         passEntries = null;
         selectedIndex = -1;
         untried = 0;
         repeatCandidates.clear();
         checkedHatches.clear();
+        skippedFailure = CheckRecipeResultRegistry.NO_RECIPE;
     }
 
     public boolean inPass() {
@@ -161,11 +229,10 @@ public final class PatternInputScheduler {
     }
 
     public void finishSelection(boolean started, CheckRecipeResult result) {
-        if (!started && result != CheckRecipeResultRegistry.NO_RECIPE) {
-            checkedHatches.remove(
-                passEntries.get(selectedIndex)
-                    .hatch());
-        }
+        if (!started) recordFailure(
+            passEntries.get(selectedIndex)
+                .hatch(),
+            result);
         if (started || !startedInPass) cursor = (selectedIndex + 1) % passEntries.size();
         if (started) {
             startedInPass = true;
@@ -180,9 +247,24 @@ public final class PatternInputScheduler {
     public boolean alreadyChecked(IDualInputHatch hatch) {
         if (hasSelection() || untried > 0 || !repeatCandidates.isEmpty()) return false;
         CheckedHatch checked = checkedHatches.get(hatch);
-        return checked != null && checked.master() == indexedMaster(hatch)
-            && checked.inputRevision() == checked.master()
-                .getPatternInputRevision();
+        if (checked == null || checked.needsRetry || !checked.matches(hatch, indexedMaster(hatch))) return false;
+        if (checked.powerFailure != null) skippedFailure = checked.powerFailure;
+        return true;
+    }
+
+    private void recordFailure(IDualInputHatch hatch, CheckRecipeResult result) {
+        if (result == CheckRecipeResultRegistry.NO_RECIPE) return;
+        CheckedHatch checked = checkedHatches.get(hatch);
+        if (checked == null) return;
+        if (result instanceof ResultInsufficientPower power) checked.powerFailure = power;
+        // Output space and machine-specific checks may change independently of the inputs and power.
+        else checked.needsRetry = true;
+    }
+
+    public CheckRecipeResult nativeInputResult(CheckRecipeResult result) {
+        var failure = skippedFailure;
+        skippedFailure = CheckRecipeResultRegistry.NO_RECIPE;
+        return result == CheckRecipeResultRegistry.NO_RECIPE ? failure : result;
     }
 
     public boolean hasSelection() {
@@ -212,7 +294,7 @@ public final class PatternInputScheduler {
                 return found;
             }
             if (found != CheckRecipeResultRegistry.NO_RECIPE) {
-                if (trackFallback) checkedHatches.remove(entry.hatch());
+                if (trackFallback) recordFailure(entry.hatch(), found);
                 result = found;
             }
         }

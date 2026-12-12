@@ -249,7 +249,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     private CheckRecipeResult checkNativeInputs() {
         checkingNativeInputs = true;
         try {
-            return super.doCheckRecipe();
+            return patternScheduler.nativeInputResult(super.doCheckRecipe());
         } finally {
             checkingNativeInputs = false;
         }
@@ -336,16 +336,38 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (task.isFinished()) {
                 hasFinished = true;
             } else if (task.getThread() < total) {
+                task.setWaitingForPower(false);
                 hasRunning = true;
                 power += Math.min(Long.MAX_VALUE - power, task.getEUt());
             }
         }
         if (power > inputPower && supportsRunningThreadOverclock() && restoreRecipeThreadRates(total)) {
-            power = usedThreadPower();
+            power = usedThreadPower(total);
         }
-        paused = power > inputPower;
+        boolean waitingForShare = false;
+        long minimumRequiredPower = 0;
+        if (power > inputPower) {
+            // A restored thread may have lost its former power share. Run the jobs that fit in slot order.
+            power = 0;
+            hasRunning = false;
+            for (RecipeThreadTask task : threadTasks.values()) {
+                if (task.getThread() >= total) break;
+                if (task.isFinished()) continue;
+                long cost = task.getEUt();
+                if (cost <= inputPower - power) {
+                    power += cost;
+                    hasRunning = true;
+                    continue;
+                }
+                task.setWaitingForPower(true);
+                // Give existing work priority, unless even the full supply cannot run it.
+                if (cost <= inputPower) waitingForShare = true;
+                else if (minimumRequiredPower == 0 || cost < minimumRequiredPower) minimumRequiredPower = cost;
+            }
+            if (waitingForShare && pendingThreadFill) cancelThreadFill();
+        }
         boolean releasedPower = false;
-        if (!paused && hasRunning) {
+        if (hasRunning) {
             mEfficiency = Math.max(1000, 10000 - (getIdealStatus() - getRepairStatus()) * 1000);
             lEUt = -power;
             paused = !doRandomMaintenanceDamage() || !onRunningTick(getControllerSlot())
@@ -353,7 +375,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (!paused) {
                 int progress = getRecipeThreadProgressPerTick();
                 for (RecipeThreadTask task : threadTasks.values()) {
-                    if (task.getThread() >= total || task.isFinished()) continue;
+                    if (!task.canRun(total)) continue;
                     task.advance(progress);
                     if (task.isFinished()) {
                         hasFinished = true;
@@ -380,7 +402,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             }
         }
         if (completed) setLastWorkingTick(getTotalRuntimeInTicks());
-        if (!paused && tile.isAllowedToWork()
+        if (!waitingForShare && !paused
+            && tile.isAllowedToWork()
             && (completed || tick % RECIPE_CHECK_INTERVAL == 0
                 || tile.hasInventoryBeenModified()
                 || tile.hasWorkJustBeenEnabled()
@@ -389,11 +412,17 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             pendingThreadFill = fillRecipeThreads();
         }
         if (releasedPower && supportsRunningThreadOverclock()) pendingThreadAcceleration = true;
-        if (pendingThreadAcceleration && !pendingThreadFill && !paused && tile.isAllowedToWork()) {
+        if (pendingThreadAcceleration && !waitingForShare && !pendingThreadFill && !paused && tile.isAllowedToWork()) {
             pendingThreadAcceleration = false;
             if (getIdealStatus() <= getRepairStatus()) accelerateRecipeThreads(total, inputPower);
         }
         updateThreadDisplay();
+        if (minimumRequiredPower > 0 && !waitingForShare
+            && !paused
+            && mMaxProgresstime == 0
+            && tile.isAllowedToWork()) {
+            setCheckRecipeResult(CheckRecipeResultRegistry.insufficientPower(minimumRequiredPower));
+        }
     }
 
     /** Called once per active machine tick after power and pollution checks. */
@@ -418,6 +447,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         long voltage = processingVoltageLimit();
         for (RecipeThreadTask task : threadTasks.values()) {
             if (task.getThread() >= total) break;
+            if (!task.canRun(total)) continue;
             long previousEUt = task.getEUt();
             if (task.accelerate(voltage, sparePower)) {
                 sparePower -= task.getEUt() - previousEUt;
@@ -462,7 +492,14 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         var fillLogic = processingLogic instanceof RecipeThreadProcessingLogic logic ? logic : null;
         try {
             if (fillLogic != null) fillLogic.setRecipeFillPassActive(true);
-            patternScheduler.beginPass(getRecipePatternInputs(), this instanceof CrossRecipeMultiblockBase<?>);
+            var patternInputs = getRecipePatternInputs();
+            boolean trackFallback = this instanceof CrossRecipeMultiblockBase<?> && !patternInputs.isEmpty();
+            patternScheduler.beginPass(
+                patternInputs,
+                trackFallback,
+                trackFallback ? getRecipeMap() : null,
+                getSingleRecipeCheck(),
+                trackFallback ? remainingPower() : 0);
             do {
                 boolean selected = patternScheduler.selectNext();
                 boolean started = checkRecipe();
@@ -549,7 +586,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         for (RecipeThreadTask task : threadTasks.values()) {
             if (task.getThread() >= total) break;
             occupied++;
-            if (!task.isFinished()) used += Math.min(Long.MAX_VALUE - used, task.getEUt());
+            if (task.canRun(total)) used += Math.min(Long.MAX_VALUE - used, task.getEUt());
         }
         if (patternScheduler.inPass()) {
             fillSlotLimit = total;
@@ -867,7 +904,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         if (paused) return null;
         int total = getTotalRecipeThreads();
         for (RecipeThreadTask task : threadTasks.values()) {
-            if (task.getThread() < total && !task.isFinished()) return task;
+            if (task.canRun(total)) return task;
         }
         return null;
     }
@@ -965,7 +1002,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         int total = getTotalRecipeThreads();
         int running = 0;
         for (RecipeThreadTask task : threadTasks.values()) {
-            if (task.getThread() < total && !task.isFinished()) running++;
+            if (task.canRun(total)) running++;
         }
         return running;
     }

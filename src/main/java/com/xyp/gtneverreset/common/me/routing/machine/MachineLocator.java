@@ -18,8 +18,11 @@ import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvide
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultiblockBase;
+import com.xyp.gtneverreset.common.me.PatternRecipeRouting;
 import com.xyp.gtneverreset.common.me.routing.ae2.GridAccess;
 import com.xyp.gtneverreset.common.me.routing.ae2.ProviderCompat;
+import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
+import com.xyp.gtneverreset.mixins.late.gregtech.MultiblockProcessingAccessor;
 
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridHost;
@@ -59,11 +62,11 @@ public final class MachineLocator {
         HatchOwners.endLookup();
     }
 
-    public static MachineModes recipeMapsFed(IInterfaceViewable view) {
+    public static MachineModes recipeMapsFed(IInterfaceViewable view, PatternContents contents) {
         MachineModes modes = new MachineModes();
         TileEntity tile = view.getTileEntity();
         if (!Worlds.isLoaded(tile)) return modes;
-        boolean crossRecipe = view instanceof CrossRecipeMEPatternBuffer;
+        PatternContents crossRecipe = view instanceof CrossRecipeMEPatternBuffer ? contents : null;
         addMachine(modes, tile, crossRecipe);
         for (TileEntity destination : deliveryTargets(view)) addMachine(modes, destination, crossRecipe);
         return modes;
@@ -94,7 +97,7 @@ public final class MachineLocator {
                 .isEmpty();
     }
 
-    private static void addMachine(MachineModes modes, TileEntity tile, boolean crossRecipe) {
+    private static void addMachine(MachineModes modes, TileEntity tile, PatternContents crossRecipe) {
         if (!(tile instanceof IGregTechTileEntity gt) || !Worlds.isLoaded(tile)) return;
         IMetaTileEntity machine = gt.getMetaTileEntity();
         if (machine instanceof MTEHatch hatch) {
@@ -104,7 +107,7 @@ public final class MachineLocator {
         if (machine != null && machine.getBaseMetaTileEntity() == gt) addRecipeMaps(modes, machine, crossRecipe);
     }
 
-    private static void addRecipeMaps(MachineModes modes, IMetaTileEntity machine, boolean crossRecipe) {
+    private static void addRecipeMaps(MachineModes modes, IMetaTileEntity machine, PatternContents crossRecipe) {
         RecipeMap<?> current = currentRecipeMap(machine);
         Collection<RecipeMap<?>> available;
         if (machine instanceof MTEMultiBlockBase controller && !controller.mMachine) return;
@@ -114,11 +117,46 @@ public final class MachineLocator {
             available = current == null ? List.of() : List.of(current);
         }
         if (available.isEmpty() && current != null) available = List.of(current);
-        if (available.isEmpty()) return;
-        if (crossRecipe && machine instanceof CrossRecipeMultiblockBase<?>controller
-            && !controller.isRecipeLockingEnabled()) current = null;
-        modes.add(available, current);
+        if (crossRecipe != null && machine instanceof MTEMultiBlockBase controller) {
+            modes.addPattern(available, patternMap(controller, current, crossRecipe));
+        } else {
+            if (available.isEmpty()) return;
+            modes.add(available, current);
+        }
         if (!modes.machines.contains(machine)) modes.machines.add(machine);
+    }
+
+    private static RecipeMap<?> patternMap(MTEMultiBlockBase controller, RecipeMap<?> current,
+        PatternContents pattern) {
+        RecipeMap<?> requested = pattern.explicitMap();
+        RecipeMap<?> target = requested == null ? current : requested;
+        if (target == null) return null;
+        var lock = controller.isRecipeLockingEnabled() ? controller.getSingleRecipeCheck() : null;
+        if (lock != null && (lock.getRecipeMap() != target || !pattern.producedBy(lock.getRecipe()))) return null;
+        if (target == current) return current;
+        if (controller instanceof CrossRecipeMultiblockBase<?>threaded) {
+            return threaded.getAvailableRecipeMaps()
+                .contains(target) ? target : null;
+        }
+        if (!(controller instanceof MultiblockProcessingAccessor access) || access.gtnr$getProcessingLogic() == null
+            || controller.isRecipeLockingEnabled()
+            || !controller.supportsMachineModeSwitch()) return null;
+        // Mirrors and several chambers can point at the same machine. Probe its native mode API once per lookup
+        // slice, without running setup or a recipe preflight on the live processing logic.
+        Lookup lookup = LOOKUP.get();
+        boolean supported = lookup == null ? canSelect(controller, target)
+            : lookup.patternModes.computeIfAbsent(controller, ignored -> new IdentityHashMap<>())
+                .computeIfAbsent(target, map -> canSelect(controller, map));
+        return supported ? target : null;
+    }
+
+    private static boolean canSelect(MTEMultiBlockBase controller, RecipeMap<?> requested) {
+        try (var selection = PatternRecipeRouting.select(controller, requested)) {
+            return selection != null;
+        } catch (RuntimeException | LinkageError failure) {
+            GTNeverReset.LOG.debug("Cannot probe a pattern recipe mode on {}", controller.getClass(), failure);
+            return false;
+        }
     }
 
     private static RecipeMap<?> currentRecipeMap(IMetaTileEntity machine) {
@@ -236,6 +274,7 @@ public final class MachineLocator {
         private final List<IGrid> terminalGrids;
         private final Map<IInterfaceViewable, List<TileEntity>> targets = new IdentityHashMap<>();
         private final Map<IGrid, List<TileEntity>> subnets = new IdentityHashMap<>();
+        private final Map<MTEMultiBlockBase, Map<RecipeMap<?>, Boolean>> patternModes = new IdentityHashMap<>();
 
         private Lookup(List<IGrid> terminalGrids) {
             this.terminalGrids = terminalGrids;

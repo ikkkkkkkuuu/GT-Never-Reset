@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.machine.multiMachineBase;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -110,6 +111,50 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
     @Override
     protected OverclockSettings getThreadOverclockSettings() {
         return overclockSettings;
+    }
+
+    @Override
+    @Nonnull
+    protected ParallelHelper createParallelHelper(@Nonnull GTRecipe recipe) {
+        ParallelHelper helper = super.createParallelHelper(recipe);
+        if (pattern == null || recipe.mAltFluidInputs == null || inputFluids == null || inputFluids.length == 0)
+            return helper;
+        // GT otherwise picks the coolant with the largest available batch, even if AE delivered a different one.
+        // Filter only this candidate's inputs so a later recipe can still use the full set of shared supplies.
+        var declared = pattern.getCondensedAEInputs();
+        FluidStack[] filtered = null;
+        int kept = 0;
+        for (FluidStack offered : inputFluids) {
+            if (offered != null && replacesOrderedFluid(offered, recipe.mAltFluidInputs, declared)) {
+                if (filtered == null) filtered = inputFluids.clone();
+            } else {
+                if (filtered != null) filtered[kept] = offered;
+                kept++;
+            }
+        }
+        return filtered == null ? helper : helper.setFluidInputs(Arrays.copyOf(filtered, kept));
+    }
+
+    private static boolean replacesOrderedFluid(FluidStack offered, FluidStack[][] alternatives,
+        IAEStack<?>[] declared) {
+        if (declared == null) return false;
+        for (var input : declared) {
+            if (input instanceof IAEFluidStack fluid && offered.isFluidEqual(fluid.getFluidStack())) return false;
+        }
+        for (var group : alternatives) {
+            if (group == null || group.length < 2) continue;
+            boolean includesOffer = false, includesOrder = false;
+            for (FluidStack option : group) {
+                if (option == null || option.amount <= 0) continue;
+                includesOffer |= option.isFluidEqual(offered);
+                for (var input : declared) {
+                    if (input instanceof IAEFluidStack fluid && option.isFluidEqual(fluid.getFluidStack()))
+                        includesOrder = true;
+                }
+            }
+            if (includesOffer && includesOrder) return true;
+        }
+        return false;
     }
 
     @Override

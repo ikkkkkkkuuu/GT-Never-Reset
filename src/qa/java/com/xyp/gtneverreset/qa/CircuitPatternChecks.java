@@ -41,6 +41,10 @@ import com.xyp.gtneverreset.common.me.PatternRecipeRouting;
 import com.xyp.gtneverreset.common.me.overloaded.OverloadedMachineBuffer;
 import com.xyp.gtneverreset.common.me.overloaded.OverloadedMachineInput;
 import com.xyp.gtneverreset.common.me.overloaded.OverloadedMachineMolds;
+import com.xyp.gtneverreset.common.me.routing.ProviderScore;
+import com.xyp.gtneverreset.common.me.routing.ProviderScorer;
+import com.xyp.gtneverreset.common.me.routing.machine.MachineLocator;
+import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternCache;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternGenerator;
 import com.xyp.gtneverreset.common.me.wildcard.model.WildcardModelState;
@@ -83,6 +87,7 @@ import gregtech.api.recipe.RecipeMapBackend;
 import gregtech.api.recipe.RecipeMapBuilder;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
+import gregtech.api.recipe.check.SingleRecipeCheck;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTUtility;
@@ -127,7 +132,10 @@ public final class CircuitPatternChecks {
         if (event.phase != TickEvent.Phase.END || finished) return;
         Minecraft mc = Minecraft.getMinecraft();
         try {
-            if (!launched && mc.currentScreen instanceof GuiMainMenu) {
+            if (!launched && mc.currentScreen != null
+                && (mc.currentScreen instanceof GuiMainMenu || mc.currentScreen.getClass()
+                    .getName()
+                    .equals("galaxyspace.core.gui.GSGuiMainMenu"))) {
                 launched = true;
                 mc.launchIntegratedServer(
                     "patterns-" + System.currentTimeMillis(),
@@ -166,7 +174,7 @@ public final class CircuitPatternChecks {
                 List<String> tooltip = mirror.getTooltip(mc.thePlayer, false);
                 require(
                     tooltip.stream()
-                        .anyMatch(line -> line.contains("仅可连接超级跨配方类型")),
+                        .anyMatch(line -> line.contains("超级跨配方类型样板输入总成") && line.contains("镜像代理")),
                     "dedicated mirror tooltip explains compatible master");
                 require(
                     tooltip.stream()
@@ -616,6 +624,8 @@ public final class CircuitPatternChecks {
         player.worldObj.setBlock(x, 100, z, GregTechAPI.sBlockMachines, 0, 3);
         var tile = (BaseMetaTileEntity) player.worldObj.getTileEntity(x, 100, z);
         tile.setInitialValuesAsNBT(null, (short) id);
+        tile.setOwnerUuid(player.getUniqueID());
+        tile.setOwnerName(player.getCommandSenderName());
         return tile;
     }
 
@@ -717,6 +727,9 @@ public final class CircuitPatternChecks {
             true,
             Items.paper,
             "unannotated new-hatch pattern uses current mode");
+        Field immediate = MTEMultiBlockBase.class.getDeclaredField("recipeCheckImmediately");
+        immediate.setAccessible(true);
+        immediate.setBoolean(packager, false);
         checkMapDelivery(
             player,
             packager,
@@ -724,6 +737,19 @@ public final class CircuitPatternChecks {
             false,
             null,
             "unsupported map cannot run in packager or consume inputs");
+        require(!immediate.getBoolean(packager), "failed mode probes do not trigger a retry next tick");
+        try (var selected = PatternRecipeRouting.select(packager, RecipeMaps.unpackagerRecipes)) {
+            require(selected != null && !immediate.getBoolean(packager), "temporary modes do not wake GT");
+            packager.scheduleRecipeCheckImmediate();
+        }
+        require(immediate.getBoolean(packager), "restoring a temporary mode preserves real input notifications");
+        immediate.setBoolean(packager, false);
+        packager.setMachineMode(0);
+        require(immediate.getBoolean(packager), "manual mode changes still wake GT");
+        verifyTerminalModes(
+            player,
+            packager.getBaseMetaTileEntity()
+                .getMetaTileID());
         var invalid = unpacking.copy();
         PatternRecipeMap.write(invalid, "gtnr.qa.removed_map");
         checkMapDelivery(player, packager, invalid, false, null, "unknown map stays buffered");
@@ -844,6 +870,92 @@ public final class CircuitPatternChecks {
             bytes.release();
         }
         verifyMapWildcards(player);
+    }
+
+    private static void verifyTerminalModes(EntityPlayerMP player, int packagerId) {
+        int x = (int) player.posX + 3, z = (int) player.posZ + 5;
+        try {
+            var hatch = (CrossRecipeMEPatternBuffer) placedMachine(
+                player,
+                GTNRMachineID.CrossRecipeMEPatternBuffer.id,
+                x,
+                z).getMetaTileEntity();
+            var packager = (MTEMultiBlockBase) placedMachine(player, packagerId, x + 1, z).getMetaTileEntity();
+            packager.mMachine = true;
+            packager.mDualInputHatches.add(hatch);
+            hatch.addWatcher(packager);
+            packager.setMachineMode(0);
+            var unpacking = mapPattern(
+                RecipeMaps.unpackagerRecipes,
+                new ItemStack(Items.clay_ball, 3),
+                new ItemStack(Items.book));
+            require(
+                routeScore(hatch, unpacking).has(ProviderScore.SETUP_FITS) && packager.getMachineMode() == 0,
+                "terminal offers a tagged unpacking job to a packing machine without changing its mode");
+            packager.setRecipeLocking(true);
+            require(
+                routeScore(hatch, unpacking).has(ProviderScore.SETUP_CONFLICTS),
+                "native recipe locking blocks a terminal mode switch");
+            packager.mDualInputHatches.clear();
+            var factory = (MTEMultiBlockBase) placedMachine(player, GTNRMachineID.UniversalJointFactory.id, x + 2, z)
+                .getMetaTileEntity();
+            factory.mMachine = true;
+            factory.mDualInputHatches.add(hatch);
+            hatch.addWatcher(factory);
+            factory.setMachineMode(0);
+            var input = new ItemStack(Items.record_chirp);
+            var output = new ItemStack(Items.record_far);
+            var recipe = GTValues.RA.stdBuilder()
+                .itemInputs(input.copy())
+                .itemOutputs(output.copy())
+                .duration(20)
+                .eut(8)
+                .addTo(RecipeMaps.compressorRecipes)
+                .iterator()
+                .next();
+            var typed = mapPattern(RecipeMaps.compressorRecipes, input, output);
+            var untyped = typed.copy();
+            PatternRecipeMap.write(untyped, null);
+            require(routeScore(hatch, typed).has(ProviderScore.SETUP_FITS), "typed job selects the compressor map");
+            require(routeScore(hatch, untyped).has(ProviderScore.OTHER_MODE), "untyped job needs compressor mode");
+            factory.setRecipeLocking(true);
+            factory.setSingleRecipeCheck(
+                SingleRecipeCheck.builder(RecipeMaps.compressorRecipes)
+                    .setBefore(new ItemStack[] { input }, new FluidStack[0])
+                    .setAfter(new ItemStack[0], new FluidStack[0])
+                    .setRecipe(recipe)
+                    .build());
+            require(routeScore(hatch, typed).has(ProviderScore.SETUP_FITS), "terminal uses the actual cross-map lock");
+            factory.setRecipeLocking(false);
+            factory.setMachineMode(1);
+            require(routeScore(hatch, untyped).has(ProviderScore.SETUP_FITS), "manual switch enables untyped job");
+            PatternRecipeMap.write(untyped, "gtnr.qa.removed_map");
+            require(
+                !routeScore(hatch, untyped).has(ProviderScore.RECIPE_MATCH),
+                "invalid map cannot fall back to the current map");
+        } finally {
+            for (int i = 0; i < 3; i++) player.worldObj.setBlockToAir(x + i, 100, z);
+        }
+    }
+
+    private static ProviderScore routeScore(CrossRecipeMEPatternBuffer hatch, ItemStack pattern) {
+        var contents = PatternContents.of(
+            pattern,
+            hatch.getBaseMetaTileEntity()
+                .getWorld());
+        MachineLocator.beginLookup(List.of());
+        try {
+            return ProviderScorer.score(
+                hatch,
+                hatch.getPatterns(),
+                contents.explicitMap(),
+                contents.virtualSetup(),
+                pattern,
+                contents.outputItem(),
+                contents);
+        } finally {
+            MachineLocator.endLookup();
+        }
     }
 
     private static void verifyMapWildcards(EntityPlayerMP player) throws Exception {

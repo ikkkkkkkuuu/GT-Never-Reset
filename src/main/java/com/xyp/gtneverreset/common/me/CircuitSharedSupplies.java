@@ -3,7 +3,9 @@ package com.xyp.gtneverreset.common.me;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
@@ -14,7 +16,11 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadInputPreflight;
+import com.xyp.gtnrlib.utils.LongMath;
+
 import appeng.api.config.Actionable;
+import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.BaseActionSource;
@@ -44,6 +50,8 @@ public final class CircuitSharedSupplies {
         MERecipeFluidStack::getAmount);
     private IGrid offeredGrid;
     private boolean checkingNetwork, queriedNetwork;
+    private final Map<ItemStack, ItemStack> stagedItems = new IdentityHashMap<>();
+    private final Map<FluidStack, FluidStack> stagedFluids = new IdentityHashMap<>();
     private final IAEStack<?>[] targets = new IAEStack<?>[2 * SLOTS_PER_CHANNEL];
     private final List<ItemStack> items = new ArrayList<>();
     private final List<FluidStack> fluids = new ArrayList<>();
@@ -180,15 +188,47 @@ public final class CircuitSharedSupplies {
         } catch (GridAccessException ignored) {}
     }
 
+    /** Keep local deliveries and recovered stock intact until the ME part of this order has been paid. */
+    public ItemStack localInput(ItemStack item) {
+        if (networkItems.views.isEmpty() && networkFluids.views.isEmpty()) return item;
+        return stagedItems.computeIfAbsent(item, ItemStack::copy);
+    }
+
+    public FluidStack localInput(FluidStack fluid) {
+        if (networkItems.views.isEmpty() && networkFluids.views.isEmpty()) return fluid;
+        return stagedFluids.computeIfAbsent(fluid, FluidStack::copy);
+    }
+
     public boolean endNetworkCheck(AENetworkProxy proxy, BaseActionSource source) {
         try {
-            var itemRequests = networkItems.debits();
-            var fluidRequests = networkFluids.debits();
-            if (itemRequests.isEmpty() && fluidRequests.isEmpty()) return true;
+            if (!payNetworkInputs(proxy, source, networkItems.debits(), networkFluids.debits())) return false;
+            stagedItems.forEach((original, staged) -> original.stackSize = staged.stackSize);
+            stagedFluids.forEach(
+                (original, staged) -> MERecipeFluidStack.setAmount(original, MERecipeFluidStack.getAmount(staged)));
+            return true;
+        } finally {
+            stagedItems.clear();
+            stagedFluids.clear();
+            networkItems.clearOffer();
+            networkFluids.clearOffer();
+            offeredGrid = null;
+            checkingNetwork = false;
+            queriedNetwork = false;
+        }
+    }
+
+    private boolean payNetworkInputs(AENetworkProxy proxy, BaseActionSource source, List<IAEItemStack> itemRequests,
+        List<IAEFluidStack> fluidRequests) {
+        if (itemRequests.isEmpty() && fluidRequests.isEmpty()) return true;
+        try {
             if (!proxy.isActive() || proxy.getGrid() != offeredGrid || !stock.canRecover(itemRequests, fluidRequests))
                 return false;
             var storage = proxy.getStorage();
             var energy = proxy.getEnergy();
+            // Individual SIMULATE calls would all see the same remaining power.
+            long units = Math.addExact(extractionCost(itemRequests), extractionCost(fluidRequests));
+            double available = energy.extractAEPower(units, Actionable.SIMULATE, PowerMultiplier.CONFIG);
+            if (!RecipeThreadInputPreflight.hasSufficientEnergy(available, units)) return false;
             var itemMonitor = storage.getItemInventory();
             var fluidMonitor = storage.getFluidInventory();
             if (!canExtract(energy, itemMonitor, itemRequests, source)
@@ -200,15 +240,16 @@ public final class CircuitSharedSupplies {
             returnPayment(itemMonitor, paidItems, source, stock::recoverItem);
             returnPayment(fluidMonitor, paidFluids, source, stock::recoverFluid);
             return false;
-        } catch (GridAccessException ignored) {
+        } catch (GridAccessException | ArithmeticException ignored) {
             return false;
-        } finally {
-            networkItems.clearOffer();
-            networkFluids.clearOffer();
-            offeredGrid = null;
-            checkingNetwork = false;
-            queriedNetwork = false;
         }
+    }
+
+    private static long extractionCost(List<? extends IAEStack<?>> requests) {
+        long total = 0;
+        for (var request : requests)
+            total = Math.addExact(total, LongMath.ceilDiv(request.getStackSize(), request.getAmountPerUnit()));
+        return total;
     }
 
     private static <T extends IAEStack<T>> boolean canExtract(IEnergySource energy, IMEMonitor<T> monitor,

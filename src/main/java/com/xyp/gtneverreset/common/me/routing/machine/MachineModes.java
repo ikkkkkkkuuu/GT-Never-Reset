@@ -34,6 +34,15 @@ public final class MachineModes {
         for (RecipeMap<?> map : available) if (!current.contains(map)) otherModes.add(map);
     }
 
+    /** A pattern can select exactly one map on this controller, even if its NEI list is incomplete. */
+    void addPattern(Collection<RecipeMap<?>> available, RecipeMap<?> selected) {
+        if (selected != null) {
+            current.add(selected);
+            otherModes.remove(selected);
+        }
+        for (RecipeMap<?> map : available) if (map != null && !current.contains(map)) otherModes.add(map);
+    }
+
     public boolean isEmpty() {
         return current.isEmpty() && otherModes.isEmpty();
     }

@@ -47,6 +47,7 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.structure.error.StructureError;
 
 @Mod(modid = "threadhatchqa", name = "Thread Hatch QA", version = "1", dependencies = "after:gtneverreset")
@@ -230,6 +231,60 @@ public final class ThreadHatchChecks {
             "successful delivery records the controller tick");
         machine.tick();
         require(machine.getLastWorkingTick() == deliveredAt, "idle tick preserves the last delivery time");
+        verifyRestoredThreadPower(machine, hatches[0]);
+    }
+
+    private void verifyRestoredThreadPower(PolicyMachine machine, BaseMetaTileEntity hatch) {
+        machine.clearHatches();
+        machine.inputPower = 100;
+        NBTTagCompound tag = new NBTTagCompound();
+        NBTTagList tasks = new NBTTagList();
+        tasks.appendTag(new RecipeThreadTask(0, 80, 4, 1, new RecipeThreadOutputs(null, null)).save());
+        tasks.appendTag(new RecipeThreadTask(1, 40, 6, 1, new RecipeThreadOutputs(null, null)).save());
+        tag.setTag("gtnrRecipeThreads", tasks);
+        machine.loadNBTData(tag);
+        machine.fixAllIssues();
+        var first = machine.getRecipeThreadTasks()
+            .get(0);
+        var second = machine.getRecipeThreadTasks()
+            .get(1);
+        machine.tick();
+        require(first.getProgress() == 1 && second.getProgress() == 0, "higher thread is suspended without its hatch");
+        require(machine.addParameterModuleToMachineList(hatch, 16), "restore thread capacity under load");
+        machine.tick();
+        require(
+            first.getProgress() == 2 && second.getProgress() == 0
+                && machine.lastDraw == 80
+                && machine.getRunningRecipeThreads() == 1
+                && machine.displayed() == first,
+            "restored threads compete for power without stalling or double charging");
+
+        machine.inputPower = 30;
+        machine.tick();
+        require(
+            machine.lastDraw == 0 && machine.getRunningRecipeThreads() == 0
+                && machine.displayed() == null
+                && machine.getCheckRecipeResult()
+                    .equals(CheckRecipeResultRegistry.insufficientPower(40)),
+            "insufficient supply displays the cheapest pending cost without drawing power or advancing");
+        machine.inputPower = 60;
+        machine.tick();
+        require(
+            first.getProgress() == 2 && second.getProgress() == 1
+                && machine.lastDraw == 40
+                && machine.displayed() == second
+                && machine.sparePower() == 20,
+            "an oversized first task allows a smaller job and leaves the unused supply available");
+        machine.inputPower = 100;
+        machine.tick();
+        machine.tick();
+        machine.tick();
+        require(
+            first.isFinished() && second.getProgress() == 2
+                && machine.getRunningRecipeThreads() == 1
+                && machine.lastDraw == 40
+                && machine.displayed() == second,
+            "waiting job resumes after the earlier job releases power");
     }
 
     @SubscribeEvent
@@ -334,6 +389,8 @@ public final class ThreadHatchChecks {
         private int limit = 1;
         private int baseThreads = 1;
         private boolean strongestOnly;
+        private long inputPower = 8192;
+        private long lastDraw;
 
         private PolicyMachine() {
             super("qa.thread.policy");
@@ -361,15 +418,25 @@ public final class ThreadHatchChecks {
 
         @Override
         public long getMaxInputEu() {
-            return 8192;
+            return inputPower;
         }
 
         @Override
         public boolean onRunningTick(ItemStack stack) {
+            lastDraw = -lEUt;
             return true;
         }
 
+        private RecipeThreadTask displayed() {
+            return getDisplayedRecipeThread();
+        }
+
+        private long sparePower() {
+            return remainingPower();
+        }
+
         private void tick() {
+            lastDraw = 0;
             mMachine = true;
             runMachine(getBaseMetaTileEntity(), ++mTotalRunTime);
         }
