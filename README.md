@@ -8,11 +8,11 @@
 
 | GTNH 版本 | 模组版本 | 现状 | 下载 |
 | --- | --- | --- | --- |
-| `2.9.2`（当前开发基准） | `0.1.69` | 仅适配 `2.9.2` | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.69) |
+| `2.9.2`（当前开发基准） | `0.1.70` | 仅适配 `2.9.2` | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.70) |
 | `2.9.0` | `0.1.63` | 已发布 | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.63) |
 | `2.9.0-RC-2` | `0.1.10` | 已发布 | [![Download Releases](https://img.shields.io/badge/Download-Releases-blue)](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.10) |
 
-可在 [0.1.69 发行页](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.69) 下载正式模组文件 `gtneverreset-0.1.69.jar`。构建状态与日志可在 [Actions](https://github.com/ikkkkkkkuuu/GT-Never-Reset/actions) 查看。
+可在 [0.1.70 发行页](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.70) 下载正式模组文件 `gtneverreset-0.1.70.jar`。构建状态与日志可在 [Actions](https://github.com/ikkkkkkkuuu/GT-Never-Reset/actions) 查看。
 
 开发环境使用 Minecraft `1.7.10`、Forge `10.13.4.1614`，主模组与 GTNRLib 共用 GTNH [`2.9.2` 正式版依赖清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.2.json)，由 `gradle.properties` 中的 `elytra.manifest.version` 统一选择。
 
