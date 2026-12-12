@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.common.me;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -28,6 +29,7 @@ import gregtech.common.items.ItemIntegratedCircuit;
 public final class CircuitPatternCodec {
 
     public static final String CIRCUIT = "gtnrPatternCircuit";
+    public static final int MAX_CIRCUIT = 24;
     public static final String MOLDS = "gtnrPatternMolds";
 
     public static ICraftingPatternDetails decode(ItemStack pattern, World world) {
@@ -83,7 +85,7 @@ public final class CircuitPatternCodec {
             if (!isCircuit(stack)) continue;
             int config = ((IAEItemStack) stack).getItemStack()
                 .getItemDamage();
-            if (config < 0 || config > 24 || result >= 0 && result != config) return -2;
+            if (config < 0 || config > MAX_CIRCUIT || result >= 0 && result != config) return -2;
             result = config;
         }
         return result;
@@ -96,7 +98,7 @@ public final class CircuitPatternCodec {
         if (!tag.hasKey(CIRCUIT)) return -1;
         if (!tag.hasKey(CIRCUIT, Constants.NBT.TAG_INT)) return -2;
         int config = tag.getInteger(CIRCUIT);
-        return config >= 0 && config <= 24 ? config : -2;
+        return config >= 0 && config <= MAX_CIRCUIT ? config : -2;
     }
 
     /** Null denotes malformed or unsupported stored tools; valid templates always have zero quantity. */
@@ -146,6 +148,19 @@ public final class CircuitPatternCodec {
         return editable;
     }
 
+    /** Make the selector visible to a recipe matcher without changing the stored pattern or any molds. */
+    public static ItemStack withCircuitInput(ItemStack pattern, int circuit) {
+        if (pattern == null || !pattern.hasTagCompound()
+            || !pattern.getTagCompound()
+                .hasKey("in", Constants.NBT.TAG_LIST))
+            return null;
+        ItemStack copy = pattern.copy();
+        NBTTagCompound tag = copy.getTagCompound();
+        appendTool(tag.getTagList("in", Constants.NBT.TAG_COMPOUND), GTUtility.getIntegratedCircuit(circuit));
+        tag.removeTag(CIRCUIT);
+        return copy;
+    }
+
     private static void appendTool(NBTTagList inputs, ItemStack tool) {
         for (int i = 0; i < inputs.tagCount(); i++) {
             IAEStack<?> stack = Platform.readStackNBT(inputs.getCompoundTagAt(i), true);
@@ -177,7 +192,8 @@ public final class CircuitPatternCodec {
         boolean generated = WildcardPatternGenerator.isGeneratedPattern(pattern)
             && WildcardPatternGenerator.isWildcardPattern(pattern);
         if (!generated && config < 0 && molds.length == 0) return original;
-        ItemStack runtime = generated ? nativePattern(pattern, original, molds) : withoutVirtualItems(pattern, molds);
+        ItemStack runtime = generated ? nativePattern(pattern, original, molds)
+            : withoutInputs(pattern, stack -> isCircuit(stack) || isMold(stack, molds));
         if (runtime == null) return null;
         NBTTagCompound tag = runtime.getTagCompound();
         tag.removeTag("InvalidPattern");
@@ -243,7 +259,8 @@ public final class CircuitPatternCodec {
         return list;
     }
 
-    private static ItemStack withoutVirtualItems(ItemStack pattern, ItemStack[] molds) {
+    /** Copy a processing pattern without the selected inputs. Reject a pattern with no remaining demand. */
+    public static ItemStack withoutInputs(ItemStack pattern, Predicate<IAEStack<?>> remove) {
         if (pattern == null || !pattern.hasTagCompound()) return null;
         ItemStack edited = pattern.copy();
         NBTTagCompound tag = edited.getTagCompound();
@@ -253,7 +270,7 @@ public final class CircuitPatternCodec {
             NBTTagCompound entry = original.getCompoundTagAt(i);
             IAEStack<?> stack = Platform.readStackNBT(entry, true);
             if (stack == null) continue;
-            if (!isCircuit(stack) && !isMold(stack, molds)) inputs.appendTag(entry.copy());
+            if (!remove.test(stack)) inputs.appendTag(entry.copy());
         }
         if (inputs.tagCount() == 0) return null;
         tag.setTag("in", inputs);

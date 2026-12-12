@@ -57,6 +57,7 @@ import com.xyp.gtneverreset.client.gui.QuickTerminalButtonTextures;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
+import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
@@ -215,7 +216,8 @@ public final class QuickTerminalRenderChecks {
     private ItemStack expectedRecipeOutput;
     private boolean dismissedOldSidebar;
     private int uploadToolbarStep;
-    private boolean launched, checked, finished;
+    private volatile boolean checked;
+    private boolean launched, finished;
     private int ticks, networkTicks, step, frames;
     private int mode = Integer.getInteger("gtnr.quick.terminal.render.mode", 0);
     private int bottomScroll;
@@ -254,12 +256,16 @@ public final class QuickTerminalRenderChecks {
 
     @SubscribeEvent
     public void server(TickEvent.ServerTickEvent event) {
-        if (NEO_ECO_QA || event.phase != TickEvent.Phase.END || checked || !GregTechAPI.sFullLoadFinished) return;
+        if (event.phase != TickEvent.Phase.END || checked || !GregTechAPI.sFullLoadFinished) return;
         var players = MinecraftServer.getServer()
             .getConfigurationManager().playerEntityList;
         if (players.isEmpty()) return;
         try {
             EntityPlayerMP player = (EntityPlayerMP) players.get(0);
+            if (NEO_ECO_QA) {
+                checkNeoEcoServer(player);
+                return;
+            }
             if (mode == RECIPE_POOL_MODE) {
                 checkRecipePoolServer(player);
                 return;
@@ -441,7 +447,7 @@ public final class QuickTerminalRenderChecks {
                         + panelLayoutFixtureStep);
             }
             if (NEO_ECO_QA) {
-                if (++frames >= 8) {
+                if (checked && ++frames >= 8) {
                     frames = 0;
                     checkNeoEcoUploadButtons(mc);
                 }
@@ -2404,17 +2410,8 @@ public final class QuickTerminalRenderChecks {
         int x = recipePoolAccess.xCoord;
         int y = 80;
         int z = recipePoolAccess.zCoord + 12;
-        var controller = placeFactoryPart(player, x, y, z, GTNRItemList.UniversalJointFactory.get(1));
-        controller.disableWorking();
+        var controller = placeJointFactory(player, x, y, z);
         var factory = (UniversalJointFactory) controller.getMetaTileEntity();
-        factory.fixAllIssues();
-        factory.construct(new ItemStack(Items.stick), false);
-        var energy = placeFactoryPart(player, x - 4, y, z, ItemList.Hatch_Energy_HV.get(1));
-        placeFactoryPart(player, x - 3, y, z, ItemList.Hatch_Input_Bus_LV.get(1));
-        placeFactoryPart(player, x - 2, y, z, ItemList.Hatch_Output_Bus_LV.get(1));
-        placeFactoryPart(player, x - 1, y, z, ItemList.Hatch_Maintenance.get(1));
-        placeFactoryPart(player, x + 1, y, z, ItemList.Hatch_Input_LV.get(1));
-        placeFactoryPart(player, x + 2, y, z, ItemList.Hatch_Output_LV.get(1));
         List<String> names = List
             .of(REMEMBERED_CHAMBER, exactChamberName + BACKUP_SUFFIX, exactChamberName, ALIASED_CHAMBER);
         for (int index = 0; index < names.size(); index++) {
@@ -2443,7 +2440,22 @@ public final class QuickTerminalRenderChecks {
                 .getTerminalRecipeMap())) {
             throw new AssertionError("the different-pool fixture chamber was not configured");
         }
+    }
+
+    private static BaseMetaTileEntity placeJointFactory(EntityPlayerMP player, int x, int y, int z) {
+        var controller = placeFactoryPart(player, x, y, z, GTNRItemList.UniversalJointFactory.get(1));
+        controller.disableWorking();
+        var factory = (UniversalJointFactory) controller.getMetaTileEntity();
+        factory.fixAllIssues();
+        factory.construct(new ItemStack(Items.stick), false);
+        var energy = placeFactoryPart(player, x - 4, y, z, ItemList.Hatch_Energy_HV.get(1));
+        placeFactoryPart(player, x - 3, y, z, ItemList.Hatch_Input_Bus_LV.get(1));
+        placeFactoryPart(player, x - 2, y, z, ItemList.Hatch_Output_Bus_LV.get(1));
+        placeFactoryPart(player, x - 1, y, z, ItemList.Hatch_Maintenance.get(1));
+        placeFactoryPart(player, x + 1, y, z, ItemList.Hatch_Input_LV.get(1));
+        placeFactoryPart(player, x + 2, y, z, ItemList.Hatch_Output_LV.get(1));
         energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
+        return controller;
     }
 
     private static BaseMetaTileEntity placeFactoryPart(EntityPlayerMP player, int x, int y, int z, ItemStack stack) {
@@ -3810,6 +3822,81 @@ public final class QuickTerminalRenderChecks {
         if (results.status() != expected) {
             throw new AssertionError("expected recipe pool status " + expected + ", got " + results.status());
         }
+    }
+
+    private void checkNeoEcoServer(EntityPlayerMP player) throws Exception {
+        if (recipePoolAccess == null) {
+            int x = (int) Math.floor(player.posX) - 3;
+            int y = 80;
+            int z = (int) Math.floor(player.posZ) + 4;
+            player.worldObj.setBlock(x + 3, y - 1, z - 4, Blocks.stone);
+            player.setPositionAndUpdate(x + 3.5, y, z - 3.5);
+            var controller = placeJointFactory(player, x, y, z);
+            var factory = (UniversalJointFactory) controller.getMetaTileEntity();
+            var tile = placeFactoryPart(player, x + 3, y, z, GTNRItemList.CircuitMEPatternBuffer.get(1));
+            provider = (CircuitMEPatternBuffer) tile.getMetaTileEntity();
+            if (!provider.shouldDisplay()) provider.toggleTerminalVisibility();
+            var cross = (CrossRecipeMEPatternBuffer) placeFactoryPart(
+                player,
+                x + 4,
+                y,
+                z,
+                GTNRItemList.CrossRecipeMEPatternBuffer.get(1)).getMetaTileEntity();
+            namedChambers.add(cross);
+            if (cross.shouldDisplay()) cross.toggleTerminalVisibility();
+            factory.setMachineMode(
+                factory.getAvailableRecipeMaps()
+                    .indexOf(RecipeMaps.mixerNonCellRecipes));
+            if (!factory.checkStructure(true, controller)) {
+                var errors = new ArrayList<gregtech.api.structure.error.StructureError>();
+                factory.checkMachine(controller, null, errors);
+                throw new AssertionError("Joint Factory did not form: " + errors);
+            }
+            if (!factory.mDualInputHatches.containsAll(List.of(provider, cross))
+                || factory.getRecipeMap() != RecipeMaps.mixerNonCellRecipes)
+                throw new AssertionError("Joint Factory did not register the circuit hatch in mixer mode");
+            cross.setTerminalRecipeMap(RecipeMaps.mixerNonCellRecipes.unlocalizedName);
+            var blocks = AEApi.instance()
+                .definitions()
+                .blocks();
+            placeFixtureBlock(
+                player.worldObj,
+                x + 3,
+                y,
+                z - 1,
+                blocks.energyCellCreative()
+                    .maybeStack(1)
+                    .get());
+            placeFixtureBlock(
+                player.worldObj,
+                x + 4,
+                y,
+                z - 1,
+                blocks.energyCellCreative()
+                    .maybeStack(1)
+                    .get());
+            placeFixtureBlock(
+                player.worldObj,
+                x + 3,
+                y,
+                z - 2,
+                blocks.wireless()
+                    .maybeStack(1)
+                    .get());
+            recipePoolAccess = (TileWireless) player.worldObj.getTileEntity(x + 3, y, z - 2);
+            recipePoolAccess.setOrientation(ForgeDirection.NORTH, ForgeDirection.UP);
+            return;
+        }
+        if (++networkTicks > 240) throw new AssertionError("Neo ECO circuit hatch network did not activate");
+        var cross = namedChambers.get(0);
+        if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
+            || !provider.getProxy()
+                .isActive()
+            || !cross.getProxy()
+                .isActive())
+            return;
+        NeoEcoPatternUploadChecks.verify(player, recipePoolAccess, (CircuitMEPatternBuffer) provider, cross);
+        checked = true;
     }
 
     private void checkNeoEcoUploadButtons(Minecraft minecraft) throws Exception {

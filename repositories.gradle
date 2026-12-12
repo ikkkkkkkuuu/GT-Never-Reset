@@ -8,6 +8,7 @@ repositories {
                 url = uri("https://github.com")
                 patternLayout {
                     artifact("[organisation]/[module]/releases/download/[revision]/[artifact]-[revision](-[classifier]).[ext]")
+                    artifact("[organisation]/[module]/releases/download/v[revision]/[artifact]-[revision](-[classifier]).[ext]")
                 }
                 metadataSources { artifact() }
             }
@@ -16,6 +17,7 @@ repositories {
             includeModule("GTNewHorizons", "Chisel")
             includeModule("GTNotLeisure", "AE2Things")
             includeModule("233max258", "Wtcts-1.7.10")
+            includeModule("Yang120231", "GTNH-ECO-1.7.10")
         }
     }
     mavenLocal()

@@ -5,7 +5,8 @@
 // Add -Dgtnr.quick.terminal.render.mode=12 to check craftable ingredients on the NEI recipe page.
 // Add -Dgtnr.quick.terminal.render.mode=13 to check wireless uploads by furnace binding and recipe pool name.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
-// Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.15-dev.jar to check the real addon's upload buttons.
+// Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.16-dev.jar to check upload buttons, circuit routing and undo.
+// Combine with -PpatternProgrammableHatchesTest=true and its dev jar in build/proghatches-qa/dependencies.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
@@ -15,8 +16,17 @@ gradle.projectsEvaluated {
     def neoEcoJar = neoEcoJarPath ? root.file(neoEcoJarPath) : null
     if (neoEcoJar != null && !neoEcoJar.isFile()) throw new GradleException("Missing Neo ECO dev JAR: ${neoEcoJar}")
     if (neoEcoJar != null && sorting) throw new GradleException('Run sorting and Neo ECO QA separately')
+    def programmable = neoEcoJar != null && root.providers.gradleProperty('patternProgrammableHatchesTest').isPresent()
+    def programmableJars = root.fileTree('build/proghatches-qa/dependencies') { include 'programmablehatches-*-dev.jar' }
+    if (programmable) {
+        if (programmableJars.files.size() != 1) throw new GradleException('Provide one Programmable Hatches dev jar')
+        ['OpenComputers', 'ironchest', 'BetterP2P'].each {
+            root.dependencies.add('runtimeOnlyNonPublishable', root.extensions.getByName('elytraModpackVersion').gtnhdev(it) as String)
+        }
+    }
     def fixture = sorting ? 'WirelessTerminalSortingChecks' : 'QuickTerminalRenderChecks'
-    def directoryName = neoEcoJar != null ? 'neoeco-terminal-buttons-qa'
+    def directoryName = programmable ? 'neoeco-terminal-proghatches-qa'
+        : neoEcoJar != null ? 'neoeco-terminal-buttons-qa'
         : sorting ? 'wireless-terminal-sorting-qa'
         : renderMode == '9' ? 'quick-terminal-recipe-pool-qa'
         : renderMode == '10' ? 'quick-terminal-fluid-provider-qa'
@@ -32,11 +42,15 @@ gradle.projectsEvaluated {
         options.release.set(17)
         destinationDirectory.set(qaDirectory.map { it.dir('test-classes') })
         setSource(root.files("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java"))
+        if (!sorting) {
+            source root.file('src/qa/java/com/xyp/gtneverreset/qa/NeoEcoPatternUploadChecks.java')
+        }
     }
     def snapshot = root.tasks.register('snapshotQuickTerminalRenderQA', Sync) {
         dependsOn root.tasks.named('testClasses')
         from qaDirectory.map { it.dir('test-classes') }
         include "**/${fixture}*.class"
+        if (neoEcoJar != null) include '**/NeoEcoPatternUploadChecks*.class'
         into qaDirectory.map { it.dir('classes') }
     }
     root.tasks.named('runClient17').configure {
@@ -44,6 +58,10 @@ gradle.projectsEvaluated {
         classpath += root.configurations.testRuntimeClasspath.filter { it.name.startsWith('jvmdowngrader-java-api-') }
         dependsOn snapshot
         classpath += root.files(qaDirectory.map { it.dir('classes') })
+        if (programmable) {
+            classpath += programmableJars
+            systemProperty 'gtnr.circuit.pattern.programmable', 'true'
+        }
         workingDir root.file("build/${directoryName}/run")
         systemProperty marker, 'true'
         jvmArgs '-XX:-OmitStackTraceInFastThrow'
@@ -57,7 +75,7 @@ gradle.projectsEvaluated {
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
-            if (renderMode in ['11', '13']) {
+            if (neoEcoJar != null || renderMode in ['11', '13']) {
                 def config = new File(workingDir, 'config')
                 config.mkdirs()
                 new File(config, 'splash.properties').text = 'enabled=false\n'
@@ -99,7 +117,7 @@ gradle.projectsEvaluated {
                     + (renderMode == '11' ? 'resourcePacks:["qa-dark-ae2-buttons"]\n' : '')
                     + (renderMode in ['11', '13'] ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
-            if (System.getProperty('os.name').startsWith('Windows') && (renderMode in ['11', '13'])) {
+            if (System.getProperty('os.name').startsWith('Windows') && (neoEcoJar != null || renderMode in ['11', '13'])) {
                 def ready = new File(output, 'window-helper.ready')
                 java.nio.file.Files.deleteIfExists(ready.toPath())
                 def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
