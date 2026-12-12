@@ -339,32 +339,18 @@ public class AssemblerMatrix extends MTEExtendedPowerMultiBlockBase<AssemblerMat
             mEfficiencyIncrease = 10000;
             lEUt = 0;
             return CheckRecipeResultRegistry.SUCCESSFUL;
-        } else if (isActive() && machineMode == MODE_OPERATING) {
-            if (tasks.hasQueuedWork()) {
-                costingEUText = "0";
-                if (tasks.hasReturns()) {
-                    try {
-                        var storage = getProxy().getStorage()
-                            .getItemInventory();
-                        tasks.sendReturns(stack -> {
-                            long amount = stack.getStackSize();
-                            var leftover = storage.injectItems(stack, Actionable.MODULATE, source);
-                            if (leftover == null || leftover.getStackSize() < amount) markDirty();
-                            return leftover;
-                        });
-                    } catch (GridAccessException ignored) {
-                        return CheckRecipeResultRegistry.NO_RECIPE;
-                    }
-                }
-                usedParallel = tasks.takeBatch(mMaxParallelLong);
-                if (tasks.hasBatch()) {
-                    lEUt = 0;
-                    recipesDone += usedParallel;
-                    mEfficiency = 10000;
-                    mEfficiencyIncrease = 10000;
-                    mMaxProgresstime = 1;
-                    return CheckRecipeResultRegistry.SUCCESSFUL;
-                }
+        } else if (isActive() && machineMode == MODE_OPERATING && tasks.hasQueuedWork()) {
+            costingEUText = "0";
+            if (tasks.hasReturns() && !trySendReturns()) return CheckRecipeResultRegistry.NO_RECIPE;
+            long taken = tasks.takeBatch(mMaxParallelLong);
+            if (taken > 0) {
+                usedParallel = taken;
+                lEUt = 0;
+                recipesDone += usedParallel;
+                mEfficiency = 10000;
+                mEfficiencyIncrease = 10000;
+                mMaxProgresstime = 1;
+                return CheckRecipeResultRegistry.SUCCESSFUL;
             }
         }
 
@@ -374,25 +360,43 @@ public class AssemblerMatrix extends MTEExtendedPowerMultiBlockBase<AssemblerMat
     @Override
     public void outputAfterRecipe() {
         super.outputAfterRecipe();
-        tasks.requeueBatch();
+        if (!tasks.hasBatch()) return;
+        tasks.completeBatch();
         usedParallel = 0;
-        if (!getProxy().isActive()) return;
+        markDirty();
+        if (getProxy().isActive()) trySendReturns();
+    }
+
+    private boolean trySendReturns() {
         try {
             var storage = getProxy().getStorage()
                 .getItemInventory();
-            tasks.sendPending(stack -> storage.injectItems(stack, Actionable.MODULATE, source));
+            tasks.sendReturns(stack -> {
+                long amount = stack.getStackSize();
+                var leftover = storage.injectItems(stack, Actionable.MODULATE, source);
+                if (leftover == null || leftover.getStackSize() < amount) markDirty();
+                return leftover;
+            });
+            return true;
         } catch (GridAccessException ignored) {
-            // Keep queued products until the network returns.
+            return false;
         }
-        markDirty();
     }
 
     @Override
     public void stopMachine(@NotNull ShutDownReason reason) {
-        tasks.requeueBatch();
-        usedParallel = 0;
+        interruptBatch();
         super.stopMachine(reason);
         markDirty();
+    }
+
+    private void interruptBatch() {
+        if (tasks.hasBatch()) {
+            // Existing saves count a batch at start. Undo only a batch that must start again.
+            recipesDone -= usedParallel;
+            tasks.requeueBatch();
+        }
+        usedParallel = 0;
     }
 
     /** A grid replacement must refresh both the advertised patterns and any accepted work awaiting processing. */
@@ -942,6 +946,7 @@ public class AssemblerMatrix extends MTEExtendedPowerMultiBlockBase<AssemblerMat
         if (aNBT.hasKey("CrafterInv")) {
             NBTTagCompound storeRoot = aNBT.getCompoundTag("CrafterInv");
             tasks.readFromNBT(storeRoot);
+            if (mMaxProgresstime <= 0) interruptBatch();
             if (storeRoot.hasKey("INVENTORY")) {
                 inventory.loadNBTData(storeRoot.getCompoundTag("INVENTORY"));
             }

@@ -478,35 +478,34 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     @Override
     public CheckRecipeResult endRecipeProcessing(MTEMultiBlockBase controller) {
         if (!processingRecipe) return CheckRecipeResultRegistry.SUCCESSFUL;
-        CheckRecipeResult result = CheckRecipeResultRegistry.SUCCESSFUL;
         try {
-            IMEMonitor<IAEItemStack> inventory = getProxy().getStorage()
-                .getItemInventory();
-            IEnergyGrid energy = getProxy().getEnergy();
+            IMEMonitor<IAEItemStack> inventory = null;
+            IEnergyGrid energy = null;
             for (int i = configuredSlots.nextSetBit(0); i >= 0; i = configuredSlots.nextSetBit(i + 1)) {
                 Slot slot = slots[i];
                 if (slot.extracted == null) continue;
                 int consumed = slot.extractedAmount - slot.extracted.stackSize;
                 slot.extractedAmount = slot.extracted.stackSize;
                 if (consumed <= 0) continue;
-                // Another hatch may have consumed stock since the simulation. Recheck the reserve at commit.
-                if (availableAmount(inventory, slot, getPolicy(i), consumed) < consumed) {
-                    result = extractionFailed(controller);
-                    break;
+                if (inventory == null) {
+                    var proxy = getProxy();
+                    inventory = proxy.getStorage()
+                        .getItemInventory();
+                    energy = proxy.getEnergy();
                 }
+                // Another hatch may have consumed stock since the simulation. Recheck the reserve at commit.
+                if (availableAmount(inventory, slot, getPolicy(i), consumed) < consumed)
+                    return extractionFailed(controller);
                 IAEItemStack request = createRequest(slot, consumed);
                 IAEItemStack extracted = Platform.poweredExtraction(energy, inventory, request, actionSource());
-                if (extracted == null || extracted.getStackSize() != consumed) {
-                    result = extractionFailed(controller);
-                    break;
-                }
+                if (extracted == null || extracted.getStackSize() != consumed) return extractionFailed(controller);
             }
+            return CheckRecipeResultRegistry.SUCCESSFUL;
         } catch (GridAccessException ignored) {
-            result = extractionFailed(controller);
+            return extractionFailed(controller);
         } finally {
             processingRecipe = false;
         }
-        return result;
     }
 
     private CheckRecipeResult extractionFailed(MTEMultiBlockBase controller) {

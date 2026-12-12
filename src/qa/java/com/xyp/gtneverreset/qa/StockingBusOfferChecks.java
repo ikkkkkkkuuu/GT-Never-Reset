@@ -12,9 +12,14 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
 
+import com.glodblock.github.loader.ItemAndBlockHolder;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus;
+import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadInputPreflight;
+import com.xyp.gtneverreset.common.me.MERecipeFluidStack;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import appeng.api.AEApi;
@@ -23,10 +28,14 @@ import appeng.api.definitions.ITileDefinition;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.security.BaseActionSource;
+import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEStack;
+import appeng.me.GridAccessException;
+import appeng.me.helpers.AENetworkProxy;
 import appeng.tile.networking.TileCreativeEnergyCell;
 import appeng.tile.storage.TileDrive;
+import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
@@ -35,6 +44,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 
 /** Live ME offers and transactions against a finite cell in an isolated dedicated server. */
@@ -83,9 +93,10 @@ public final class StockingBusOfferChecks {
             if (!drive.getProxy()
                 .isActive() || !bus.isAllowedToWork()) return;
             verifyItemOffers();
+            verifyDisconnectedSettlement(world);
             Files.writeString(
                 output,
-                "PASS\nlive ME offers: precise NBT, reserve/batch, current mark identity, competing withdrawal and combined stock revalidation\n");
+                "PASS\nlive ME offers, reserve/batch, current marks, combined stock, offline settlement and long fluid debits\n");
         } catch (Throwable failure) {
             Files.writeString(output, "FAIL\n" + failure);
             failure.printStackTrace();
@@ -130,6 +141,7 @@ public final class StockingBusOfferChecks {
                 .cell64k()
                 .maybeStack(1)
                 .get());
+        drive.setInventorySlotContents(1, new ItemStack(ItemAndBlockHolder.SINGULARITY_CELL));
         controller = (MTEMultiBlockBase) placeMachine(world, x + 4, y, z, GTNRMachineID.UniversalJointFactory.id)
             .getMetaTileEntity();
     }
@@ -268,6 +280,120 @@ public final class StockingBusOfferChecks {
                     source)
                     .getStackSize() == 1,
             "settlement debited the current mark only");
+    }
+
+    private void verifyDisconnectedSettlement(World world) throws Exception {
+        var connection = new AENetworkProxy(null, "qa.offline", null, false) {
+
+            boolean offline;
+            int attempts;
+
+            AENetworkProxy current() {
+                if (!offline) return bus.getProxy();
+                attempts++;
+                return this;
+            }
+
+            @Override
+            public IStorageGrid getStorage() throws GridAccessException {
+                throw new GridAccessException();
+            }
+        };
+        var items = new SuperAdvancedMEInputBus("qa.items", 5, new String[0], null) {
+
+            @Override
+            public AENetworkProxy getProxy() {
+                return connection.current();
+            }
+        };
+        var fluids = new SuperAdvancedMEInputHatch("qa.fluids", 5, new String[0], null) {
+
+            @Override
+            public AENetworkProxy getProxy() {
+                return connection.current();
+            }
+        };
+        for (MetaTileEntity machine : new MetaTileEntity[] { items, fluids }) {
+            var tile = new BaseMetaTileEntity();
+            tile.setWorldObj(world);
+            tile.setMetaTileEntity(machine);
+            machine.setBaseMetaTileEntity(tile);
+            tile.enableWorking();
+        }
+        var source = new BaseActionSource();
+        var iron = new ItemStack(Items.iron_ingot);
+        var water = new FluidStack(FluidRegistry.WATER, 1);
+        var grid = bus.getProxy()
+            .getStorage();
+        var storage = grid.getFluidInventory();
+        var request = AEFluidStack.create(water)
+            .setStackSize(5_000_000_000L);
+        require(
+            grid.getItemInventory()
+                .injectItems(AEItemStack.create(iron), Actionable.MODULATE, source) == null,
+            "item stock");
+        require(storage.injectItems(request.copy(), Actionable.MODULATE, source) == null, "fluid stock");
+        int itemSlot = items.getStorageSlotCount() - 1;
+        int fluidSlot = fluids.getStorageSlotCount() - 1;
+        items.setSlotConfig(itemSlot, iron);
+        fluids.setSlotConfig(fluidSlot, water);
+        fluids.getPolicy(fluidSlot).reserve = 1_000_000_000L;
+        var tile = controller.getBaseMetaTileEntity();
+        tile.enableWorking();
+        items.startRecipeProcessing();
+        fluids.startRecipeProcessing();
+        require(
+            items.getStackInSlot(itemSlot).stackSize == 1
+                && fluids.getRecipeAvailableAmount(fluidSlot) == 4_000_000_000L,
+            "stock available to both inputs");
+        connection.offline = true;
+        boolean itemIdle = items.endRecipeProcessing(controller)
+            .wasSuccessful();
+        boolean fluidIdle = fluids.endRecipeProcessing(controller)
+            .wasSuccessful();
+        require(
+            itemIdle && fluidIdle && tile.isAllowedToWork() && connection.attempts == 0,
+            "unused inputs must not contact ME or stop the machine, item=" + itemIdle
+                + ", fluid="
+                + fluidIdle
+                + ", attempts="
+                + connection.attempts);
+
+        connection.offline = false;
+        items.startRecipeProcessing();
+        fluids.startRecipeProcessing();
+        items.getStackInSlot(itemSlot).stackSize--;
+        MERecipeFluidStack.setAmount(fluids.getStoredFluids()[0], 3_000_000_000L);
+        connection.offline = true;
+        require(
+            !items.endRecipeProcessing(controller)
+                .wasSuccessful() && !tile.isAllowedToWork(),
+            "missing item grid must stop a consuming recipe");
+        tile.enableWorking();
+        require(
+            !fluids.endRecipeProcessing(controller)
+                .wasSuccessful() && !tile.isAllowedToWork(),
+            "missing fluid grid must stop a recipe even when the int display did not change");
+        tile.enableWorking();
+        require(
+            items.endRecipeProcessing(controller)
+                .wasSuccessful()
+                && fluids.endRecipeProcessing(controller)
+                    .wasSuccessful()
+                && tile.isAllowedToWork(),
+            "failed transactions were closed");
+
+        connection.offline = false;
+        fluids.startRecipeProcessing();
+        var input = fluids.getStoredFluids()[0];
+        require(MERecipeFluidStack.getAmount(input) == 4_000_000_000L, "reconnected with fresh stock");
+        MERecipeFluidStack.setAmount(input, 1_000_000_000L);
+        require(
+            fluids.endRecipeProcessing(controller)
+                .wasSuccessful()
+                && storage.extractItems(request, Actionable.SIMULATE, source)
+                    .getStackSize() == 2_000_000_000L,
+            "exact long fluid debit after reconnection");
     }
 
     private void verifyCombinedOffers(ItemStack a, ItemStack b, BaseActionSource source) throws Exception {
