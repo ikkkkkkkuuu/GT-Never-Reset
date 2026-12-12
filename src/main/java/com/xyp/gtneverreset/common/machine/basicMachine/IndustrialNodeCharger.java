@@ -4,8 +4,10 @@ import static gregtech.api.enums.GTValues.V;
 import static gregtech.api.enums.GTValues.VN;
 import static gregtech.api.enums.GTValues.VP;
 import static gregtech.api.interfaces.tileentity.IGregTechDeviceInformation.encode;
+import static gregtech.api.interfaces.tileentity.IGregTechDeviceInformation.translatable;
 
 import java.util.List;
+import java.util.Locale;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -165,58 +167,71 @@ public final class IndustrialNodeCharger extends MTETieredMachineBlock {
 
     @Override
     public String[] getInfoData() {
+        int elapsedTenths = (poweredTicks * 10) / 20;
+        String progressTime = TooltipHelper.coloredText(
+            String.format(Locale.ROOT, "%d.%d / %d.0", elapsedTenths / 10, elapsedTenths % 10, CYCLE_SECONDS),
+            TooltipHelper.TIME_COLOR);
+        int percent = poweredTicks * 100 / CYCLE_TICKS;
         return new String[] { statusText(),
             // #tr gtnr.industrial_node_charger.progress
-            // # Scan progress %s / %s ticks
-            // # zh_CN 扫描进度 %s / %s 刻
-            encode("gtnr.industrial_node_charger.progress", poweredTicks, CYCLE_TICKS), lastScanText() };
+            // # Charge progress: %s s (%s%%)
+            // # zh_CN 充能进度：%s 秒 (%s%%)
+            encode("gtnr.industrial_node_charger.progress", progressTime, percent), lastScanText() };
     }
 
     private String statusText() {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (!tile.isAllowedToWork()) {
             // #tr gtnr.industrial_node_charger.disabled
-            // # Disabled
-            // # zh_CN 已停机
+            // # Status: {\\YELLOW}Disabled{\\GRAY}
+            // # zh_CN 状态：{\\YELLOW}已停机{\\GRAY}
             return "gtnr.industrial_node_charger.disabled";
         }
-        String power = NumberFormatUtil.formatNumber(VP[mTier]);
+        String power = TooltipHelper.euRateText(VP[mTier]);
         if (!tile.isActive()) {
             // #tr gtnr.industrial_node_charger.low_power
-            // # Insufficient power · Requires %s EU/t
-            // # zh_CN 电量不足 · 需要 %s EU/t
+            // # Status: {\\RED}Insufficient power{\\GRAY} (needs %s)
+            // # zh_CN 状态：{\\RED}电量不足{\\GRAY}（需 %s）
             return encode("gtnr.industrial_node_charger.low_power", power);
         }
         // #tr gtnr.industrial_node_charger.running
-        // # Running · %s EU/t
-        // # zh_CN 运行中 · %s EU/t
+        // # Status: {\\GREEN}Running{\\GRAY} (%s)
+        // # zh_CN 状态：{\\GREEN}运行中{\\GRAY}（%s）
         return encode("gtnr.industrial_node_charger.running", power);
     }
 
     private String lastScanText() {
         if (lastScan == null) {
             // #tr gtnr.industrial_node_charger.waiting
-            // # Waiting for first scan
-            // # zh_CN 等待首次扫描
+            // # Last charge: None yet
+            // # zh_CN 上次充能：暂无记录
             return "gtnr.industrial_node_charger.waiting";
         }
         if (lastScan.nodeCount() == 0) {
             // #tr gtnr.industrial_node_charger.no_nodes
-            // # Last scan found no aura nodes
-            // # zh_CN 上次扫描未发现灵气节点
+            // # Last charge: {\\YELLOW}No aura nodes in range{\\GRAY}
+            // # zh_CN 上次充能：{\\YELLOW}范围内无灵气节点{\\GRAY}
             return "gtnr.industrial_node_charger.no_nodes";
         }
+        String nodes = NumberFormatUtil.formatNumber(lastScan.nodeCount());
         AuraNodeCharging.Charge charge = lastScan.charge();
         if (charge == null) {
             // #tr gtnr.industrial_node_charger.missed
-            // # Nodes in last scan %s · No charge
-            // # zh_CN 上次扫描发现 %s 个节点 · 未充能
-            return encode("gtnr.industrial_node_charger.missed", lastScan.nodeCount());
+            // # Last charge: {\\YELLOW}Missed{\\GRAY} (nodes in range: %s)
+            // # zh_CN 上次充能：{\\YELLOW}未触发{\\GRAY}（范围内 %s 个节点）
+            return encode("gtnr.industrial_node_charger.missed", nodes);
         }
+        String gain = TooltipHelper
+            .coloredText("+" + NumberFormatUtil.formatNumber(charge.gain()), TooltipHelper.AMOUNT_COLOR);
         // #tr gtnr.industrial_node_charger.charged
-        // # Nodes in last scan %s · %s +%s
-        // # zh_CN 上次扫描发现 %s 个节点 · %s +%s
-        return encode("gtnr.industrial_node_charger.charged", lastScan.nodeCount(), charge.aspect(), charge.gain());
+        // # Last charge: %s (%s) %s (nodes in range: %s)
+        // # zh_CN 上次充能：%s (%s) %s（范围内 %s 个节点）
+        return encode(
+            "gtnr.industrial_node_charger.charged",
+            translatable("tc.aspect." + charge.aspectTag()),
+            charge.aspect(),
+            gain,
+            nodes);
     }
 
     @Override

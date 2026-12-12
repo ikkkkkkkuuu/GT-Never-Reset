@@ -83,12 +83,12 @@ public final class AuraNodeCharging {
             // INode.setNodeVisBase takes a short. Both native aspect lists store full integers.
             base.add(aspect, gain);
             current.add(aspect, gain);
-            return new Charge(aspect.getName(), gain);
+            return new Charge(aspect.getTag(), aspect.getName(), gain);
         }
         return null;
     }
 
     public record ScanResult(int nodeCount, Charge charge) {}
 
-    public record Charge(String aspect, int gain) {}
+    public record Charge(String aspectTag, String aspect, int gain) {}
 }

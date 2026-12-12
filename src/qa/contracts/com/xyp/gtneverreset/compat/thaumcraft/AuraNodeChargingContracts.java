@@ -21,7 +21,9 @@ public final class AuraNodeChargingContracts {
         AspectList base = new AspectList().add(Aspect.AIR, 100).add(Aspect.FIRE, 900);
         require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0.5, 0, 0)) == null, "HV at 50%");
         var charge = AuraNodeCharging.tryCharge(current, base, VoltageIndex.EV, new Rolls(0.5, 0, 0));
-        require(new AuraNodeCharging.Charge(Aspect.AIR.getName(), 550).equals(charge), "report the EV charge");
+        require(
+            new AuraNodeCharging.Charge(Aspect.AIR.getTag(), Aspect.AIR.getName(), 550).equals(charge),
+            "report the EV charge");
         require(current.getAmount(Aspect.AIR) == 620 && base.getAmount(Aspect.AIR) == 650, "preserve deficit");
 
         current = new AspectList().add(Aspect.AIR, LIMIT).add(Aspect.EARTH, LIMIT);
@@ -54,7 +56,9 @@ public final class AuraNodeChargingContracts {
         int[] picks = new int[20];
         picks[19] = 1;
         var charge = AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0, 0, 0, picks));
-        require(new AuraNodeCharging.Charge(Aspect.EARTH.getName(), 550).equals(charge), "report only the last retry");
+        require(
+            new AuraNodeCharging.Charge(Aspect.EARTH.getTag(), Aspect.EARTH.getName(), 550).equals(charge),
+            "report only the last retry");
         require(base.getAmount(Aspect.EARTH) == LIMIT && current.getAmount(Aspect.EARTH) == 550, "exact limit");
         current = new AspectList().add(Aspect.AIR, LIMIT - 1);
         base = new AspectList().add(Aspect.AIR, 1);
