@@ -14,12 +14,15 @@ import thaumcraft.common.tiles.TileNode;
 
 public final class AuraNodeCharging {
 
-    private static final int HORIZONTAL_RADIUS = 7;
-    private static final int VERTICAL_RADIUS = 3;
-    private static final int CHARGE_MULTIPLIER = 550;
+    public static final int HORIZONTAL_RADIUS = 7;
+    public static final int VERTICAL_RADIUS = 3;
+    public static final int SCAN_WIDTH = HORIZONTAL_RADIUS * 2 + 1;
+    public static final int SCAN_HEIGHT = VERTICAL_RADIUS * 2 + 1;
+    public static final int MIN_GAIN = 550;
+    public static final int MAX_GAIN = MIN_GAIN * 2;
+    public static final double PRIMAL_CHANCE = 0.685;
     private static final int MAX_ASPECT_AMOUNT = 2_147_483_000;
     private static final int MAX_ATTEMPTS = 20;
-    private static final double PRIMAL_CHANCE = 0.685;
     private static final Aspect[] PRIMALS = { Aspect.AIR, Aspect.EARTH, Aspect.FIRE, Aspect.WATER, Aspect.ORDER,
         Aspect.ENTROPY };
 
@@ -67,7 +70,7 @@ public final class AuraNodeCharging {
         for (int amount : current.aspects.values()) total += amount;
         if (random.nextDouble() * total >= chanceNumerator(tier)) return false;
 
-        int gain = CHARGE_MULTIPLIER + random.nextInt(CHARGE_MULTIPLIER + 1);
+        int gain = MIN_GAIN + random.nextInt(MAX_GAIN - MIN_GAIN + 1);
         Aspect[] allAspects = null;
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             Aspect[] pool = PRIMALS;

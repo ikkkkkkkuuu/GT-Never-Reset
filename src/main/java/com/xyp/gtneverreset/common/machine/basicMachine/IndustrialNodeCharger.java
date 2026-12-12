@@ -10,6 +10,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.compat.thaumcraft.AuraNodeCharging;
 
@@ -27,6 +28,7 @@ import gregtech.api.util.tooltip.TooltipHelper;
 public final class IndustrialNodeCharger extends MTETieredMachineBlock {
 
     private static final int CYCLE_TICKS = 200;
+    private static final int CYCLE_SECONDS = CYCLE_TICKS / 20;
     private static final String PROGRESS_KEY = "nodeChargerTicks";
     private static final ITexture FRONT = overlay("front");
     private static final ITexture FRONT_ACTIVE = overlay("front_active");
@@ -80,27 +82,56 @@ public final class IndustrialNodeCharger extends MTETieredMachineBlock {
 
     @Override
     public String[] getDescription() {
+        String scanArea = TooltipHelper.coloredText(
+            AuraNodeCharging.SCAN_WIDTH + "×" + AuraNodeCharging.SCAN_HEIGHT + "×" + AuraNodeCharging.SCAN_WIDTH,
+            TooltipHelper.RANGE_COLOR);
+        String scanHeight = TooltipHelper
+            .coloredText(Integer.toString(AuraNodeCharging.SCAN_HEIGHT), TooltipHelper.RANGE_COLOR);
+        String cycleSeconds = TooltipHelper.coloredText(Integer.toString(CYCLE_SECONDS), TooltipHelper.TIME_COLOR);
+        String cycleTicks = TooltipHelper
+            .coloredText(NumberFormatUtil.formatNumber(CYCLE_TICKS), TooltipHelper.TIME_COLOR);
+        String chanceNumerator = TooltipHelper.coloredText(
+            NumberFormatUtil.formatNumber(AuraNodeCharging.chanceNumerator(mTier)),
+            TooltipHelper.EFF_COLOR);
+        String gainRange = TooltipHelper.coloredText(
+            NumberFormatUtil.formatNumber(AuraNodeCharging.MIN_GAIN) + "–"
+                + NumberFormatUtil.formatNumber(AuraNodeCharging.MAX_GAIN),
+            TooltipHelper.AMOUNT_COLOR);
+        String primalChance = TooltipHelper.coloredText(
+            TooltipHelper.percentageFormat.format(AuraNodeCharging.PRIMAL_CHANCE),
+            TooltipHelper.EFF_COLOR);
+        String anyChance = TooltipHelper.coloredText(
+            TooltipHelper.percentageFormat.format(1.0 - AuraNodeCharging.PRIMAL_CHANCE),
+            TooltipHelper.EFF_COLOR);
         return new String[] {
+            // #tr gtnr.tooltip.industrial_node_charger.scan
+            // # Charges normal or jarred aura nodes within %s (height %s)
+            // # zh_CN 为周围 %s（高 %s）范围内的普通或罐装灵气节点充能
+            StatCollector.translateToLocalFormatted("gtnr.tooltip.industrial_node_charger.scan", scanArea, scanHeight),
+            // #tr gtnr.tooltip.industrial_node_charger.cycle
+            // # Every %s s (%s powered ticks), picks one random node
+            // # zh_CN 每累计运行 %s 秒（%s 刻），随机选取一个节点尝试充能
+            StatCollector
+                .translateToLocalFormatted("gtnr.tooltip.industrial_node_charger.cycle", cycleSeconds, cycleTicks),
+            // #tr gtnr.tooltip.industrial_node_charger.chance
+            // # Charge chance: %s / current total vis (max 100%%)
+            // # zh_CN 充能概率：%s ÷ 节点当前要素总量（最高 100%%）
+            StatCollector.translateToLocalFormatted("gtnr.tooltip.industrial_node_charger.chance", chanceNumerator),
+            // #tr gtnr.tooltip.industrial_node_charger.gain
+            // # On success, adds %s to one aspect and capacity (%s primal, %s any)
+            // # zh_CN 成功时随机一种要素的当前值与上限增加 %s（%s 基本要素，%s 任意要素）
+            StatCollector.translateToLocalFormatted(
+                "gtnr.tooltip.industrial_node_charger.gain",
+                gainRange,
+                primalChance,
+                anyChance),
             // #tr gtnr.tooltip.industrial_node_charger.power
-            // # Consumes %s while running (15/16 A at rated voltage)
-            // # zh_CN 运行时消耗 %s，相当于额定电压下的 15/16 A
+            // # Power usage: %s (max %s A input)
+            // # zh_CN 运行耗电：%s（最大输入 %s A）
             StatCollector.translateToLocalFormatted(
                 "gtnr.tooltip.industrial_node_charger.power",
-                TooltipHelper.euRateText(VP[mTier])),
-            // #tr gtnr.tooltip.industrial_node_charger.scan
-            // # Every %s powered ticks, picks a random aura node within 15 × 7 × 15
-            // # zh_CN 每运行 %s 刻，从周围 15 × 7 × 15 范围内随机选择一个灵气节点
-            StatCollector.translateToLocalFormatted("gtnr.tooltip.industrial_node_charger.scan", CYCLE_TICKS),
-            // #tr gtnr.tooltip.industrial_node_charger.chance
-            // # Charge chance is %s divided by the node's current total vis
-            // # zh_CN 充能概率为 %s ÷ 节点当前要素总量
-            StatCollector.translateToLocalFormatted(
-                "gtnr.tooltip.industrial_node_charger.chance",
-                AuraNodeCharging.chanceNumerator(mTier)),
-            // #tr gtnr.tooltip.industrial_node_charger.gain
-            // # On success, adds 550–1,100 to one aspect and its capacity
-            // # zh_CN 充能成功时，随机一种要素的当前值和上限同时增加 550～1,100 点
-            StatCollector.translateToLocal("gtnr.tooltip.industrial_node_charger.gain") };
+                TooltipHelper.euRateText(VP[mTier]),
+                TooltipHelper.ampText(maxAmperesIn())) };
     }
 
     @Override
