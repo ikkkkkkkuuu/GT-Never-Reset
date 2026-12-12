@@ -30,6 +30,7 @@ import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ToggleButton;
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.gui.modularui.MachineGuiTextures;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 
@@ -178,7 +179,7 @@ public class GTNRMultiBlockBaseGui<T extends MTEExtendedPowerMultiBlockBase<?>> 
 
     @Override
     protected Widget<? extends Widget<?>> makeLogoWidget(PanelSyncManager syncManager, ModularPanel parent) {
-        return GTGuiTextures.PICTURE_GODFORGE_LOGO.asWidget()
+        return MachineGuiTextures.LOGO.asWidget()
             .size(18)
             .marginTop(4);
     }
