@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
@@ -24,6 +25,7 @@ import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraft.world.biome.BiomeGenBase.SpawnListEntry;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
@@ -125,7 +127,14 @@ public final class PrimitiveMobFarmChecks {
         farm = (PrimitiveMobFarmController) tile.getMetaTileEntity();
         farm.construct(new ItemStack(Items.stick), false);
         require(!farm.checkStructure(true, tile), "requires an item output");
-        require(world.getBlock(0, 80, 2) == Blocks.dirt && world.isAirBlock(0, 84, 2), "dirt floor and open top");
+        require(world.getBlock(0, 80, 2) == Blocks.dirt, "dirt floor");
+        int roofBlocks = 0;
+        for (int x = -2; x <= 2; x++) {
+            for (int z = 0; z < 5; z++) {
+                if (world.getBlock(x, 84, z) == Blocks.cobblestone) roofBlocks++;
+            }
+        }
+        require(roofBlocks == 25, "solid 5x5 cobblestone roof");
         for (int id : new int[] { MetaTileEntityIDs.Hatch_Output_Bus_Steam.ID, ItemList.Hatch_Output_Bus_ULV.get(1)
             .getItemDamage(), GTNRMachineID.MobFarmOutputBus.id }) {
             world.setBlockToAir(1, 80, 0);
@@ -145,6 +154,10 @@ public final class PrimitiveMobFarmChecks {
             ItemList.Hatch_Output_LV.get(1)
                 .getItemDamage()).getMetaTileEntity();
         require(farm.checkStructure(true, tile), "accepts output hatch");
+        world.setBlockToAir(0, 84, 2);
+        require(!farm.checkStructure(true, tile), "a hole in the roof prevents formation");
+        world.setBlock(0, 84, 2, Blocks.cobblestone);
+        require(farm.checkStructure(true, tile), "replacing the roof block restores formation");
         world.setBlock(0, 81, 2, Blocks.stone);
         require(!farm.checkStructure(true, tile), "blocked interior fails");
         world.setBlockToAir(0, 81, 2);
@@ -195,18 +208,21 @@ public final class PrimitiveMobFarmChecks {
         var original = new HashMap<String, MobRecipe>();
         ItemStack enchanted = new ItemStack(Items.stick);
         enchanted.addEnchantment(Enchantment.sharpness, 1);
+        var spawns = world.getBiomeGenForCoords(0, 0)
+            .getSpawnableList(EnumCreatureType.monster);
+        SpawnListEntry duplicate = null;
         try {
-            for (var entry : world.getBiomeGenForCoords(0, 0)
-                .getSpawnableList(EnumCreatureType.monster)) {
+            for (var entry : spawns) {
                 String name = EntityList.classToStringMapping.get(entry.entityClass);
                 MobRecipe recipe = MobRecipe.getRecipeByEntityName(name);
                 if (recipe == null || original.containsKey(name)) continue;
                 original.put(name, recipe);
+                if (duplicate == null) duplicate = new SpawnListEntry(entry.entityClass, 10000, 4, 8);
                 var testRecipe = recipe.copy();
                 testRecipe.mOutputs.clear();
                 testRecipe.mOutputs.addAll(
                     List.of(
-                        MobDrop.create(Items.bone)
+                        MobDrop.create(new ItemStack(Items.bone).setStackDisplayName(name))
                             .withLooting(),
                         MobDrop.create(Items.iron_sword),
                         MobDrop.create(Items.leather_helmet),
@@ -217,23 +233,34 @@ public final class PrimitiveMobFarmChecks {
                         MobDrop.create(enchanted)));
                 MobRecipe.MobNameToRecipeMap.put(name, testRecipe);
             }
+            require(original.size() > 1, "multiple distinct monsters in the controller biome");
+            spawns.add(duplicate);
             require(
                 farm.checkProcessing()
-                    .wasSuccessful() && farm.mOutputItems.length == 8,
-                "filter off retains all drops");
+                    .wasSuccessful() && farm.mOutputItems.length == 8 * original.size(),
+                "filter off retains all drops without counting the duplicate spawn");
+            require(
+                farm.mOutputFluids.length == 1 && farm.mOutputFluids[0].amount == 120,
+                "all monster types share a single 120 L XP payout");
             farm.setDiscardEquipment(true);
             require(
                 farm.checkProcessing()
-                    .wasSuccessful() && farm.mOutputItems.length == 1
-                    && farm.mOutputItems[0].getItem() == Items.bone
-                    && farm.mOutputItems[0].stackSize == 2,
-                "Looting II doubles bone, discards full and worn gear, armor, enchanted book and enchanted stick");
+                    .wasSuccessful() && farm.mOutputItems.length == original.size(),
+                "filter removes all gear, armor, enchanted books and enchanted sticks from every monster");
+            var missing = new HashSet<>(original.keySet());
+            for (ItemStack drop : farm.mOutputItems) {
+                require(
+                    drop.getItem() == Items.bone && drop.stackSize == 2 && missing.remove(drop.getDisplayName()),
+                    "Looting II doubles the single roll for " + drop.getDisplayName());
+            }
+            require(missing.isEmpty(), "one roll per distinct monster regardless of weight or group size");
             NBTTagCompound tag = new NBTTagCompound();
             farm.saveNBTData(tag);
             farm.setDiscardEquipment(false);
             farm.loadNBTData(tag);
             require(farm.discardsEquipment(), "filter survives NBT round trip");
         } finally {
+            if (duplicate != null) spawns.remove(duplicate);
             MobRecipe.MobNameToRecipeMap.putAll(original);
         }
     }
