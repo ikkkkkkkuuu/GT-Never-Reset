@@ -20,7 +20,7 @@ public final class MaterialLoader {
     public static final int NITROBENZENE_NITROGEN_BLAST_HEAT = (int) HeatingCoilLevel.LuV.getHeat();
     public static final int ALKYL_PALLADIUM_NITROGEN_COLOR = 0xA99BB8;
     public static final int TITANIUM_LITHIUM_PRASEODYMIUM_COLOR = 0x68A5AD;
-    public static final int MAGNESIUM_EUROPIUM_LEAD_COLOR = 0xA56A7C;
+    public static final int MAGNESIUM_EUROPIUM_LEAD_COLOR = 0xFFF4DD;
     public static final int MAGNESIUM_ALKYL_NITROGEN_COLOR = 0xA9B779;
     public static final int ALKYL_PALLADIUM_NITROGEN_BLAST_HEAT = (int) HeatingCoilLevel.LuV.getHeat();
 
