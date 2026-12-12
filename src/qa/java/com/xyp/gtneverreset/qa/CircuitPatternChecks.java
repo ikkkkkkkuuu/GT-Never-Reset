@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -53,14 +54,17 @@ import com.xyp.gtneverreset.common.me.wildcard.model.io.PrefixIOComponent;
 import com.xyp.gtneverreset.common.me.wildcard.model.io.SimpleIOComponent;
 import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
+import com.xyp.gtneverreset.compat.proghatches.ProgrammingCircuitCompat;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
+import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.AEApi;
 import appeng.api.features.IWirelessTermHandler;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.storage.StorageName;
 import appeng.api.storage.data.IAEFluidStack;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.container.ContainerNull;
 import appeng.util.PatternMultiplierHelper;
@@ -228,6 +232,8 @@ public final class CircuitPatternChecks {
             CircuitPatternCodec.decode(legacy, player.worldObj)
                 .getAEInputs().length == 4,
             "legacy physical pattern unchanged");
+        if (Boolean.getBoolean("gtnr.circuit.pattern.programmable"))
+            verifyProgrammingCircuits(player, inputs, output, mold);
 
         ItemStack terminalStack = GTNRItemList.WirelessDualInterfaceTerminal.get(1);
         terminalStack.setTagCompound(new NBTTagCompound());
@@ -381,6 +387,68 @@ public final class CircuitPatternChecks {
         verifyCrossRecipe(player);
         verifyMirrors(player);
         return saved;
+    }
+
+    private static void verifyProgrammingCircuits(EntityPlayerMP player, IAEStack<?>[] inputs, ItemStack output,
+        ItemStack mold) throws Exception {
+        require(ModList.ProgrammableHatches.isModLoaded(), "Programmable Hatches loaded");
+        Method wrap = Class.forName("reobf.proghatches.item.ItemProgrammingCircuit")
+            .getMethod("wrap", ItemStack.class);
+        IAEStack<?>[] wrapped = inputs.clone();
+        wrapped[2] = AEItemStack.create((ItemStack) wrap.invoke(null, GTUtility.getIntegratedCircuit(4)));
+        ItemStack encoded = pattern(wrapped, output);
+        ItemStack snapshot = encoded.copy();
+        ItemStack upload = ProgrammingCircuitCompat
+            .forUpload(encoded, CircuitPatternCodec.decode(encoded, player.worldObj));
+        require(
+            CircuitPatternCodec.circuit(CircuitPatternCodec.decode(encoded, player.worldObj)) == -1
+                && CircuitPatternCodec.circuit(CircuitPatternCodec.decode(upload, player.worldObj)) == 4,
+            "only the upload copy unwraps the selector");
+        for (var type : List.of(GTNRMachineID.CircuitMEPatternBuffer, GTNRMachineID.CrossRecipeMEPatternBuffer)) {
+            var tile = new BaseMetaTileEntity();
+            tile.setWorldObj(player.worldObj);
+            tile.setInitialValuesAsNBT(null, (short) type.id);
+            var hatch = (CircuitMEPatternBuffer) tile.getMetaTileEntity();
+            hatch.onPatternChange(0, encoded);
+            var manual = ((CircuitSlot) hatch.inventories()
+                .next()).getPatternDetails();
+            require(
+                CircuitPatternCodec.circuit(manual) == -1 && Arrays.stream(manual.getCondensedAEInputs())
+                    .anyMatch(
+                        stack -> stack instanceof IAEItemStack item
+                            && item.getItem() == ((IAEItemStack) wrapped[2]).getItem()),
+                "manual insertion without ECO preserves the wrapped item");
+            hatch.onPatternChange(0, upload);
+            var slot = (CircuitSlot) hatch.inventories()
+                .next();
+            var runtime = slot.getPatternDetails();
+            checkTools(runtime);
+            require(
+                runtime.getCondensedAEInputs().length == 2 && slot.insertItemsAndFluids(delivery(runtime)),
+                "wrapped selector leaves only the material and fluid in AE demand");
+            checkHatchInputs(slot, 4, mold);
+            require(ItemStack.areItemStacksEqual(snapshot, encoded), "physical pattern remains unchanged for undo");
+        }
+        require(
+            decodeUpload(player, metadata(encoded, 5, null)) == null,
+            "wrapped selector conflicts with a different stored circuit");
+        IAEStack<?> reset = AEItemStack.create((ItemStack) wrap.invoke(null, (Object) null));
+        var cleared = decodeUpload(player, pattern(new IAEStack<?>[] { inputs[0], reset }, output));
+        require(
+            cleared != null && CircuitPatternCodec.circuit(cleared) == -1 && cleared.getAEInputs().length == 1,
+            "empty selector resets the circuit without an AE demand");
+        require(
+            decodeUpload(player, pattern(new IAEStack<?>[] { inputs[0], reset, wrapped[2] }, output)) == null,
+            "empty and configured selectors conflict");
+        ItemStack invalid = GTUtility.getIntegratedCircuit(4);
+        invalid.setItemDamage(25);
+        wrapped[2] = AEItemStack.create((ItemStack) wrap.invoke(null, invalid));
+        require(decodeUpload(player, pattern(wrapped, output)) == null, "out-of-range wrapped circuit rejected");
+    }
+
+    private static ICraftingPatternDetails decodeUpload(EntityPlayerMP player, ItemStack pattern) {
+        var original = CircuitPatternCodec.decode(pattern, player.worldObj);
+        return CircuitPatternCodec.decode(ProgrammingCircuitCompat.forUpload(pattern, original), player.worldObj);
     }
 
     private static void verifyMirrors(EntityPlayerMP player) throws Exception {

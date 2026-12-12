@@ -143,6 +143,15 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             mixins.add("structurelib.TooltipLazyStructureElementMixin");
         }
         if (loadedMods.contains(ModList.ModIds.APPLIED_ENERGISTICS_2)) {
+            if (loadedMods.contains(ModList.NeoEcoAEExtension.ID) && loadedMods.contains(ModList.ModIds.GREGTECH)
+                && LateMixinsLoader.class.getResource(
+                    "/cn/dancingsnow/neoecoae/compat/gtnr/upload/CrossRecipePatternUpload.class") != null) {
+                mixins.add("neoecoae.NeoEcoPatternContextMixin");
+                mixins.add("neoecoae.NeoEcoInterfaceTargetMixin");
+                mixins.add("neoecoae.NeoEcoTargetSelectorMixin");
+                mixins.add("neoecoae.NeoEcoUploadSessionMixin");
+                mixins.add("neoecoae.NeoEcoMirrorMixin");
+            }
             if (loadedMods.contains(ModList.ModIds.GREGTECH) && loadedMods.contains("modularui2")) {
                 mixins.add("modularui2.CraftingMonitorGuiReachMixin");
             }
