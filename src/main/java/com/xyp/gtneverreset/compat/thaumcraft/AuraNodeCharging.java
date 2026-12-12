@@ -32,15 +32,7 @@ public final class AuraNodeCharging {
         return 120 * tier;
     }
 
-    public static void chargeRandomNode(World world, int x, int y, int z, int tier) {
-        TileEntity selected = selectNode(world, x, y, z);
-        if (!(selected instanceof INode node)) return;
-        if (!tryCharge(node.getAspects(), node.getAspectsBase(), tier, world.rand)) return;
-        selected.markDirty();
-        world.markBlockForUpdate(selected.xCoord, selected.yCoord, selected.zCoord);
-    }
-
-    private static TileEntity selectNode(World world, int x, int y, int z) {
+    public static ScanResult chargeRandomNode(World world, int x, int y, int z, int tier) {
         IChunkProvider chunks = world.getChunkProvider();
         TileEntity selected = null;
         int candidates = 0;
@@ -62,13 +54,19 @@ public final class AuraNodeCharging {
                 }
             }
         }
-        return selected;
+        if (!(selected instanceof INode node)) return new ScanResult(0, null);
+        Charge charge = tryCharge(node.getAspects(), node.getAspectsBase(), tier, world.rand);
+        if (charge != null) {
+            selected.markDirty();
+            world.markBlockForUpdate(selected.xCoord, selected.yCoord, selected.zCoord);
+        }
+        return new ScanResult(candidates, charge);
     }
 
-    static boolean tryCharge(AspectList current, AspectList base, int tier, Random random) {
+    static Charge tryCharge(AspectList current, AspectList base, int tier, Random random) {
         long total = 0;
         for (int amount : current.aspects.values()) total += amount;
-        if (random.nextDouble() * total >= chanceNumerator(tier)) return false;
+        if (random.nextDouble() * total >= chanceNumerator(tier)) return null;
 
         int gain = MIN_GAIN + random.nextInt(MAX_GAIN - MIN_GAIN + 1);
         Aspect[] allAspects = null;
@@ -85,8 +83,12 @@ public final class AuraNodeCharging {
             // INode.setNodeVisBase takes a short. Both native aspect lists store full integers.
             base.add(aspect, gain);
             current.add(aspect, gain);
-            return true;
+            return new Charge(aspect.getName(), gain);
         }
-        return false;
+        return null;
     }
+
+    public record ScanResult(int nodeCount, Charge charge) {}
+
+    public record Charge(String aspect, int gain) {}
 }

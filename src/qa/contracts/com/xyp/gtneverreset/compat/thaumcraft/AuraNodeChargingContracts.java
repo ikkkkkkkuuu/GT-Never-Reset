@@ -19,13 +19,14 @@ public final class AuraNodeChargingContracts {
     private static void checkChance() {
         AspectList current = new AspectList().add(Aspect.AIR, 70).add(Aspect.FIRE, 650);
         AspectList base = new AspectList().add(Aspect.AIR, 100).add(Aspect.FIRE, 900);
-        require(!AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0.5, 0, 0)), "HV at 50%");
-        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.EV, new Rolls(0.5, 0, 0)), "EV above 50%");
+        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0.5, 0, 0)) == null, "HV at 50%");
+        var charge = AuraNodeCharging.tryCharge(current, base, VoltageIndex.EV, new Rolls(0.5, 0, 0));
+        require(new AuraNodeCharging.Charge(Aspect.AIR.getName(), 550).equals(charge), "report the EV charge");
         require(current.getAmount(Aspect.AIR) == 620 && base.getAmount(Aspect.AIR) == 650, "preserve deficit");
 
         current = new AspectList().add(Aspect.AIR, LIMIT).add(Aspect.EARTH, LIMIT);
         Rolls large = new Rolls(0.1, 0, 0, 2);
-        require(!AuraNodeCharging.tryCharge(current, current.copy(), VoltageIndex.UXV, large) && large.attempts == 0,
+        require(AuraNodeCharging.tryCharge(current, current.copy(), VoltageIndex.UXV, large) == null && large.attempts == 0,
             "calculate chance using the full 64-bit total");
     }
 
@@ -33,12 +34,12 @@ public final class AuraNodeChargingContracts {
         AspectList current = new AspectList();
         AspectList base = new AspectList();
         Rolls primal = new Rolls(0.99, 0.68499, 550, 5);
-        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, primal), "empty node");
+        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, primal) != null, "empty node");
         require(primal.poolSize == 6 && current.getAmount(Aspect.ENTROPY) == 1100, "six primals and maximum gain");
         Rolls all = new Rolls(0, 0.685, 0, 6);
-        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, all), "compound charge");
+        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, all) != null, "compound charge");
         require(all.poolSize == Aspect.aspects.size() && base.getAmount(Aspect.VOID) == 550, "full registry");
-        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0, 0.9, 0, 0)),
+        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0, 0.9, 0, 0)) != null,
             "primal from full registry");
         require(base.getAmount(Aspect.AIR) == 550, "full registry includes primals");
     }
@@ -47,16 +48,17 @@ public final class AuraNodeChargingContracts {
         AspectList current = new AspectList().add(Aspect.AIR, 70);
         AspectList base = new AspectList().add(Aspect.AIR, LIMIT - 549).add(Aspect.EARTH, LIMIT - 550);
         Rolls capped = new Rolls(0, 0, 0);
-        require(!AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, capped), "overflow rejected");
+        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, capped) == null, "overflow rejected");
         require(capped.attempts == 20 && current.getAmount(Aspect.AIR) == 70 && base.getAmount(Aspect.AIR) == LIMIT - 549,
             "stop after 20 attempts without partial writes");
         int[] picks = new int[20];
         picks[19] = 1;
-        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0, 0, 0, picks)), "last retry");
+        var charge = AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0, 0, 0, picks));
+        require(new AuraNodeCharging.Charge(Aspect.EARTH.getName(), 550).equals(charge), "report only the last retry");
         require(base.getAmount(Aspect.EARTH) == LIMIT && current.getAmount(Aspect.EARTH) == 550, "exact limit");
         current = new AspectList().add(Aspect.AIR, LIMIT - 1);
         base = new AspectList().add(Aspect.AIR, 1);
-        require(!AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0, 0, 550)),
+        require(AuraNodeCharging.tryCharge(current, base, VoltageIndex.HV, new Rolls(0, 0, 550)) == null,
             "guard against overflow even when current vis exceeds capacity");
     }
 

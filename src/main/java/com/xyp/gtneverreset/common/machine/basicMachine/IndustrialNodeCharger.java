@@ -3,11 +3,20 @@ package com.xyp.gtneverreset.common.machine.basicMachine;
 import static gregtech.api.enums.GTValues.V;
 import static gregtech.api.enums.GTValues.VN;
 import static gregtech.api.enums.GTValues.VP;
+import static gregtech.api.interfaces.tileentity.IGregTechDeviceInformation.encode;
+
+import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTTagString;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.StatCollector;
+import net.minecraft.world.World;
+import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
@@ -17,11 +26,14 @@ import com.xyp.gtneverreset.compat.thaumcraft.AuraNodeCharging;
 import gregtech.api.enums.Textures;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.IGregTechDeviceInformation;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTETieredMachineBlock;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.util.tooltip.TooltipHelper;
+import mcp.mobius.waila.api.IWailaConfigHandler;
+import mcp.mobius.waila.api.IWailaDataAccessor;
 
 @IMetaTileEntity.SkipGenerateName
 @IMetaTileEntity.SkipGenerateDescription
@@ -30,12 +42,14 @@ public final class IndustrialNodeCharger extends MTETieredMachineBlock {
     private static final int CYCLE_TICKS = 200;
     private static final int CYCLE_SECONDS = CYCLE_TICKS / 20;
     private static final String PROGRESS_KEY = "nodeChargerTicks";
+    private static final String WAILA_KEY = "gtnrNodeChargerInfo";
     private static final ITexture FRONT = overlay("front");
     private static final ITexture FRONT_ACTIVE = overlay("front_active");
     private static final ITexture TOP = overlay("top");
     private static final ITexture SIDE = overlay("side");
 
     private int poweredTicks;
+    private AuraNodeCharging.ScanResult lastScan;
 
     public IndustrialNodeCharger(int id, int tier) {
         super(id, "gtneverreset.industrial_node_charger.tier." + tier, "", tier, 0, new String[0]);
@@ -59,7 +73,8 @@ public final class IndustrialNodeCharger extends MTETieredMachineBlock {
         if (!running) return;
         if (++poweredTicks < CYCLE_TICKS) return;
         poweredTicks = 0;
-        AuraNodeCharging.chargeRandomNode(tile.getWorld(), tile.getXCoord(), tile.getYCoord(), tile.getZCoord(), mTier);
+        lastScan = AuraNodeCharging
+            .chargeRandomNode(tile.getWorld(), tile.getXCoord(), tile.getYCoord(), tile.getZCoord(), mTier);
     }
 
     @Override
@@ -70,6 +85,15 @@ public final class IndustrialNodeCharger extends MTETieredMachineBlock {
     @Override
     public void loadNBTData(NBTTagCompound tag) {
         poweredTicks = Math.max(0, tag.getInteger(PROGRESS_KEY)) % CYCLE_TICKS;
+        lastScan = null;
+    }
+
+    @Override
+    public String getLocalNameKey() {
+        // #tr gtnr.industrial_node_charger.machine
+        // # Industrial Node Charger
+        // # zh_CN 工业节点充能器
+        return "gtnr.industrial_node_charger.machine";
     }
 
     @Override
@@ -132,6 +156,87 @@ public final class IndustrialNodeCharger extends MTETieredMachineBlock {
                 "gtnr.tooltip.industrial_node_charger.power",
                 TooltipHelper.euRateText(VP[mTier]),
                 TooltipHelper.ampText(maxAmperesIn())) };
+    }
+
+    @Override
+    public boolean isGivingInformation() {
+        return true;
+    }
+
+    @Override
+    public String[] getInfoData() {
+        return new String[] { statusText(),
+            // #tr gtnr.industrial_node_charger.progress
+            // # Scan progress %s / %s ticks
+            // # zh_CN 扫描进度 %s / %s 刻
+            encode("gtnr.industrial_node_charger.progress", poweredTicks, CYCLE_TICKS), lastScanText() };
+    }
+
+    private String statusText() {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (!tile.isAllowedToWork()) {
+            // #tr gtnr.industrial_node_charger.disabled
+            // # Disabled
+            // # zh_CN 已停机
+            return "gtnr.industrial_node_charger.disabled";
+        }
+        String power = NumberFormatUtil.formatNumber(VP[mTier]);
+        if (!tile.isActive()) {
+            // #tr gtnr.industrial_node_charger.low_power
+            // # Insufficient power · Requires %s EU/t
+            // # zh_CN 电量不足 · 需要 %s EU/t
+            return encode("gtnr.industrial_node_charger.low_power", power);
+        }
+        // #tr gtnr.industrial_node_charger.running
+        // # Running · %s EU/t
+        // # zh_CN 运行中 · %s EU/t
+        return encode("gtnr.industrial_node_charger.running", power);
+    }
+
+    private String lastScanText() {
+        if (lastScan == null) {
+            // #tr gtnr.industrial_node_charger.waiting
+            // # Waiting for first scan
+            // # zh_CN 等待首次扫描
+            return "gtnr.industrial_node_charger.waiting";
+        }
+        if (lastScan.nodeCount() == 0) {
+            // #tr gtnr.industrial_node_charger.no_nodes
+            // # Last scan found no aura nodes
+            // # zh_CN 上次扫描未发现灵气节点
+            return "gtnr.industrial_node_charger.no_nodes";
+        }
+        AuraNodeCharging.Charge charge = lastScan.charge();
+        if (charge == null) {
+            // #tr gtnr.industrial_node_charger.missed
+            // # Nodes in last scan %s · No charge
+            // # zh_CN 上次扫描发现 %s 个节点 · 未充能
+            return encode("gtnr.industrial_node_charger.missed", lastScan.nodeCount());
+        }
+        // #tr gtnr.industrial_node_charger.charged
+        // # Nodes in last scan %s · %s +%s
+        // # zh_CN 上次扫描发现 %s 个节点 · %s +%s
+        return encode("gtnr.industrial_node_charger.charged", lastScan.nodeCount(), charge.aspect(), charge.gain());
+    }
+
+    @Override
+    public void getWailaNBTData(EntityPlayerMP player, TileEntity tile, NBTTagCompound tag, World world, int x, int y,
+        int z) {
+        super.getWailaNBTData(player, tile, tag, world, x, y, z);
+        NBTTagList info = new NBTTagList();
+        for (String line : getInfoData()) info.appendTag(new NBTTagString(line));
+        tag.setTag(WAILA_KEY, info);
+    }
+
+    @Override
+    public void getWailaBody(ItemStack stack, List<String> lines, IWailaDataAccessor accessor,
+        IWailaConfigHandler config) {
+        super.getWailaBody(stack, lines, accessor, config);
+        NBTTagList info = accessor.getNBTData()
+            .getTagList(WAILA_KEY, Constants.NBT.TAG_STRING);
+        for (int i = 0; i < info.tagCount(); i++) {
+            lines.add(IGregTechDeviceInformation.decode(info.getStringTagAt(i)));
+        }
     }
 
     @Override
