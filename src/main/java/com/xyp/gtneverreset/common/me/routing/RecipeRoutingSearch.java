@@ -260,10 +260,7 @@ public final class RecipeRoutingSearch {
                         score.rememberedOrder = order;
                     }
                 }
-                if (!score.machineSeen && !score.has(ProviderScore.RECIPE_MATCH)
-                    && !words.isEmpty()
-                    && ProviderCompat.isCustomNamed(provider)
-                    && ProviderNames.containsAny(score.name, words)) {
+                if (!score.machineSeen && !score.has(ProviderScore.RECIPE_MATCH) && matchesByName(score)) {
                     score.flags |= ProviderScore.RECIPE_MATCH | ProviderScore.BY_NAME;
                 }
                 for (int slot : score.sameOutputSlots) {
@@ -279,14 +276,26 @@ public final class RecipeRoutingSearch {
                             Patterns.sameEncodedPattern(pattern, existing)));
                 }
                 if (score.has(ProviderScore.REMEMBERED) || score.has(ProviderScore.RECIPE_MATCH)) {
-                    score.exactName = exactNames
-                        .computeIfAbsent(score.name, name -> ProviderNames.matchesExact(name, recipeNames));
+                    score.exactName = matchesExactName(score.name);
                     score.encounterOrder = scores.checked;
                     scores.candidates.add(score);
                 }
             } catch (RuntimeException | LinkageError failure) {
                 GTNeverReset.LOG.debug("could not check a pattern provider", failure);
             }
+        }
+
+        private boolean matchesByName(ProviderScore score) {
+            if (score.view instanceof TileEntityOverloadedProvider provider) {
+                if (!provider.hasCustomName() || contents.isCraftingPattern()) return false;
+                // An exact pool title can be shorter than the minimum length for fuzzy matching.
+                if (matchesExactName(score.name)) return true;
+            } else if (words.isEmpty() || !ProviderCompat.isCustomNamed(score.view)) return false;
+            return ProviderNames.containsAny(score.name, words);
+        }
+
+        private boolean matchesExactName(String name) {
+            return exactNames.computeIfAbsent(name, key -> ProviderNames.matchesExact(key, recipeNames));
         }
 
         private void rank() {

@@ -72,6 +72,7 @@ import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
 import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
 import com.xyp.gtneverreset.common.packet.InterfacePatternTarget;
 import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
+import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.common.terminal.RecipePoolMatches;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
@@ -196,7 +197,7 @@ public final class QuickTerminalRenderChecks {
     private PanelLayout savedPatternLayout;
     private final List<TileEntityPackagedProvider> fluidRoutingProviders = new ArrayList<>();
     private TileEntityOverloadedProvider overloadedProvider;
-    private TileEntityOverloadedProvider unboundProvider;
+    private TileEntityOverloadedProvider spareProvider;
     private final List<TileInterface> matchingInterfaces = new ArrayList<>();
     private TileInterface otherPoolInterface;
     private TileDrive capacityCardDrive;
@@ -981,8 +982,8 @@ public final class QuickTerminalRenderChecks {
             overloadedProvider = (TileEntityOverloadedProvider) world.getTileEntity(x, y + 1, z);
             overloadedProvider.setCustomName("QA 烧制");
             placeFixtureBlock(world, x + 1, y, z, GTNRItemList.OverloadedWirelessPatternProvider.get(1));
-            unboundProvider = (TileEntityOverloadedProvider) world.getTileEntity(x + 1, y, z);
-            unboundProvider.setCustomName("QA Spare");
+            spareProvider = (TileEntityOverloadedProvider) world.getTileEntity(x + 1, y, z);
+            spareProvider.setCustomName("QA Spare");
             world.setBlock(x + 2, y, z, Blocks.furnace);
             for (int offset = 0; offset < 2; offset++) {
                 world.setBlock(x + 4, y, z + offset, Blocks.furnace);
@@ -1001,7 +1002,7 @@ public final class QuickTerminalRenderChecks {
             if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
                 || !overloadedProvider.getProxy()
                     .isActive()
-                || !unboundProvider.getProxy()
+                || !spareProvider.getProxy()
                     .isActive())
                 return;
             var grid = recipePoolAccess.getGrid();
@@ -1029,10 +1030,11 @@ public final class QuickTerminalRenderChecks {
                     throw new AssertionError("bound vanilla furnaces were not a verified upload target: " + rows);
                 }
             }
+            overloadedProvider.setCustomName("烧制");
             for (ItemStack invalidOutput : List.of(smelted, new ItemStack(Blocks.dirt, output.stackSize))) {
                 ItemStack invalid = processingPattern(invalidOutput, input);
                 PatternRecipeMap.write(invalid, RecipeMaps.furnaceRecipes.unlocalizedName);
-                if (RecipeRoutingSearch.find(player, grid, invalid, "")
+                if (RecipeRoutingSearch.find(player, grid, invalid, "烧制")
                     .rows()
                     .stream()
                     .anyMatch(RecipeRoutingSearch.Row::available)
@@ -1040,20 +1042,87 @@ public final class QuickTerminalRenderChecks {
                     throw new AssertionError("vanilla furnace accepted an invalid output: " + invalidOutput);
                 }
             }
+            overloadedProvider.setCustomName("QA 烧制");
+            checkWirelessProviderNames(player, untagged);
+            spareProvider.setCustomName("拆解机");
             var container = openFixtureTerminal(player, "Furnace provider QA");
             encodedPatterns(container).setInventorySlotContents(1, expectedUploadedPattern.copy());
             container.detectAndSendChanges();
             recipePoolFixtureStep = 1;
             return;
         }
-        if (recipePoolFixtureStep == 1 && player.openContainer instanceof QuickEncodingTerminalContainer container
-            && container.getEncodedPatternOutput() == null) {
+        if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)
+            || container.getEncodedPatternOutput() != null) return;
+        if (recipePoolFixtureStep == 1) {
             assertPatternInventory(
                 overloadedProvider.getPatterns(),
                 expectedUploadedPattern,
                 overloadedProvider.getName());
-            assertPatternInventory(unboundProvider.getPatterns(), null, unboundProvider.getName());
+            assertPatternInventory(spareProvider.getPatterns(), null, spareProvider.getName());
             recipePoolFixtureStep = 2;
+        } else if (recipePoolFixtureStep == 3) {
+            var machine = placeFixtureMachine(
+                world,
+                spareProvider.xCoord,
+                spareProvider.yCoord,
+                spareProvider.zCoord + 3,
+                GTNRItemList.DisassemblerLV.get(1));
+            var target = new PackagedTarget(
+                world.provider.dimensionId,
+                machine.xCoord,
+                machine.yCoord,
+                machine.zCoord,
+                ForgeDirection.UP.ordinal());
+            if (!spareProvider.bind(target)) throw new AssertionError("could not bind disassembler");
+            expectedUploadedPattern = processingPattern(
+                new ItemStack(Items.stick),
+                AEItemStack.create(new ItemStack(Blocks.torch, 6)));
+            PatternRecipeMap.write(expectedUploadedPattern, GTNRRecipeMaps.DISASSEMBLER_RECIPES.unlocalizedName);
+            encodedPatterns(container).setInventorySlotContents(1, expectedUploadedPattern.copy());
+            container.detectAndSendChanges();
+            recipePoolFixtureStep = 4;
+        } else if (recipePoolFixtureStep == 4) {
+            assertPatternInventory(spareProvider.getPatterns(), expectedUploadedPattern, spareProvider.getName());
+            recipePoolFixtureStep = 5;
+        }
+    }
+
+    private void checkWirelessProviderNames(EntityPlayerMP player, ItemStack pattern) throws Exception {
+        var grid = recipePoolAccess.getGrid();
+        // Hold the pattern contents constant to isolate the imported pool and its localized title.
+        var titles = Map.of(
+            RecipeMaps.assemblerRecipes,
+            "组装机",
+            RecipeMaps.compressorRecipes,
+            "压缩机",
+            RecipeMaps.fluidSolidifierRecipes,
+            "流体固化机",
+            RecipeMaps.furnaceRecipes,
+            "烧制");
+        for (var entry : titles.entrySet()) {
+            String category = entry.getValue();
+            ItemStack tagged = pattern.copy();
+            PatternRecipeMap.write(tagged, entry.getKey().unlocalizedName);
+            spareProvider.setCustomName(category);
+            var row = RecipeRoutingSearch.find(player, grid, tagged, category)
+                .rows()
+                .stream()
+                .filter(candidate -> candidate.provider() == spareProvider)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("missing exact wireless provider: " + category));
+            if (!row.available() || (row.flags() & ProviderScore.BY_NAME) == 0
+                || (row.flags() & ProviderScore.SETUP_FITS) != 0
+                || !RecipeRoutingSearch.canPlace(player, grid, tagged, row)) {
+                throw new AssertionError("expected an uploadable name-only match: " + row);
+            }
+        }
+        spareProvider.setCustomName("精密组装机");
+        ItemStack assembler = pattern.copy();
+        PatternRecipeMap.write(assembler, RecipeMaps.assemblerRecipes.unlocalizedName);
+        if (!RecipeRoutingSearch.find(player, grid, assembler, "组装机")
+            .rows()
+            .isEmpty()) {
+            throw new AssertionError("a short name must not match part of a different recipe pool");
         }
     }
 
@@ -1064,27 +1133,36 @@ public final class QuickTerminalRenderChecks {
         var results = container.getRecipePoolMatches();
         if (results == null) return;
         PatternRoutingPanel panel = PatternRoutingPanel.INSTANCE;
-        if (step == 0) {
+        if (field(PatternRoutingPanel.class, "observedResult").get(panel) != results) return;
+        if (step == 0 || step == 2) {
+            if (step == 2 && (!GTNRRecipeMaps.DISASSEMBLER_RECIPES.unlocalizedName.equals(results.poolId())
+                || System.currentTimeMillis() < field(PatternRoutingPanel.class, "statusUntil").getLong(panel))) return;
             if (++frames < 8 || !field(PatternRoutingPanel.class, "visible").getBoolean(panel)) return;
             assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
-            int row = machineIndexAt(
-                results,
-                overloadedProvider.xCoord,
-                overloadedProvider.yCoord,
-                overloadedProvider.zCoord);
-            if (!results.machines()
-                .get(row)
-                .available()) throw new AssertionError("the furnace provider row is unavailable");
-            screenshot("furnace-provider-routing");
+            var target = step == 0 ? overloadedProvider : spareProvider;
+            int row = machineIndexAt(results, target.xCoord, target.yCoord, target.zCoord);
+            var match = results.machines()
+                .get(row);
+            if (!match.available() || step == 2 && (match.flags() & ProviderScore.BY_NAME) == 0) {
+                throw new AssertionError("unexpected wireless provider match: " + match);
+            }
+            screenshot(step == 0 ? "furnace-provider-routing" : "named-provider-routing");
             Method click = method(QuickEncodingTerminalGui.class, "mouseClicked", int.class, int.class, int.class);
             clickPanelRow(terminal, panel, click, row);
+            frames = 0;
             step++;
-        } else if (recipePoolFixtureStep == 2) {
+        } else if (recipePoolFixtureStep == 2 || recipePoolFixtureStep == 5) {
+            if (container.getEncodedPatternOutput() != null || ++frames < 8) return;
             assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
-            if (container.getEncodedPatternOutput() != null
-                || field(PatternRoutingPanel.class, "observedResult").get(panel) != results) return;
-            screenshot("furnace-provider-uploaded");
-            System.out.println("[quick-terminal-render-qa] PASS bound vanilla furnace routing and pattern upload");
+            if (step == 1) {
+                screenshot("furnace-provider-uploaded");
+                frames = 0;
+                step++;
+                recipePoolFixtureStep = 3;
+                return;
+            }
+            screenshot("named-provider-uploaded");
+            System.out.println("[quick-terminal-render-qa] PASS bound furnace and named wireless provider uploads");
             finish(null);
         }
     }
