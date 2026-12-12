@@ -65,6 +65,17 @@ public final class AssemblerRecipes {
 
         GTRecipeBuilder.builder()
             .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.plate, MaterialLoader.magnesiumEuropiumLead(), 1),
+                GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.Aluminium, 4),
+                Materials.Glowstone.getDust(4))
+            .fluidInputs(Materials.Glass.getMolten(576))
+            .itemOutputs(GTNRItemList.MagnesiumEuropiumLeadCasing.get(4))
+            .duration(10 * SECONDS)
+            .eut(TierEU.RECIPE_ZPM)
+            .addTo(assemblerRecipes);
+
+        GTRecipeBuilder.builder()
+            .itemInputs(
                 GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.Copper, 32),
                 ItemList.GalliumArsenideCrystal.get(1))
             .circuit(4)

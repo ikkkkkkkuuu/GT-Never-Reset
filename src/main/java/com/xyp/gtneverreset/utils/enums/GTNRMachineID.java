@@ -43,7 +43,8 @@ public enum GTNRMachineID {
     LifeGenerator(29437),
     Sunwell(29438),
     BloodMeteorHarvester(29439),
-    // 预留：29440–29499（60 个）。
+    OrbitalRing(29440),
+    // 预留：29441–29499（59 个）。
     // endregion
 
     // region 舱室

@@ -22,6 +22,8 @@ public final class ModuleArtifactContracts {
                 "text/syntax/LuaSyntax", "client/input/KeyBindingLookup", "client/input/KeyBuffer",
                 "client/input/VanillaKeyEffects", "client/render/icon/PotionIcons", "world/ChunkCoords", "world/Facing",
                 "world/WorldTime", "text/TooltipLineWrapper", "utils/ImmutableCollections",
+                "client/fx/world/FxBlockMask", "client/fx/world/FxRotatingStructure",
+                "mixins/early/render/ChunkCacheBlockMaskMixin", "mixins/early/render/WorldSliceBlockMaskMixin",
                 "client/gui/ColorPickerScreen", "client/gui/ConfirmationScreen", "client/gui/TextPromptScreen",
                 "client/gui/MultilineEditorScreen", "client/gui/KeyBindingPickerScreen", "gui/widget/ScrollingDropdown",
                 "gui/widget/ItemStackSlot", "gui/theme/ModernGuiSkin" }) {
@@ -44,6 +46,10 @@ public final class ModuleArtifactContracts {
                 require(library.getEntry(resource) != null, "Missing framework resource: " + resource);
         }
         try (JarFile host = new JarFile(args[0])) {
+            for (String resource : new String[] { "multiblock/orbital_ring.mbs", "textures/blocks/iconsets/orbital_ring_front.png",
+                "lang/en_US/tooltip/orbital-ring.md", "lang/zh_CN/tooltip/orbital-ring.md" }) {
+                require(host.getEntry("assets/gtneverreset/" + resource) != null, "Missing orbital ring asset: " + resource);
+            }
             for (String type : new String[] { "client/radialmenu/render/SpriteAtlas",
                 "client/radialmenu/render/UserIconLoader", "client/radialmenu/render/PlayerHeadIcons",
                 "client/radialmenu/input/KeyInjector", "client/radialmenu/input/KeybindStateTracker",

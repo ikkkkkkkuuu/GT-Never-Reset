@@ -24,6 +24,14 @@ public enum GTNRLibMixins implements IMixins {
         .addClientMixins("animation.StructureDeploymentCameraMixin")
         .setPhase(Phase.EARLY)),
 
+    TERRAIN_MASK(new MixinBuilder("Client terrain masks").addClientMixins("render.ChunkCacheBlockMaskMixin")
+        .setPhase(Phase.EARLY)),
+
+    TERRAIN_MASK_ANGELICA(
+        new MixinBuilder("Client terrain masks for Angelica").addClientMixins("render.WorldSliceBlockMaskMixin")
+            .setPhase(Phase.EARLY)
+            .addRequiredMod(ModList.Angelica)),
+
     KEY_INPUT(new MixinBuilder("Key binding input access").addClientMixins("input.KeyBindingAccessor")
         .setPhase(Phase.EARLY)),
 
