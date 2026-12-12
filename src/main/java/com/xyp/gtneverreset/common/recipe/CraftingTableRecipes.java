@@ -75,6 +75,14 @@ public final class CraftingTableRecipes {
                 OrePrefixes.circuit.get(Materials.LV), 'F', ItemList.Casing_Firebricks.get(1), 'B',
                 ItemList.Machine_Bricked_BlastFurnace.get(1), 'H', ItemList.Hull_LV.get(1) });
 
+        GTModHandler.addCraftingRecipe(
+            GTNRItemList.PrimitiveMobFarm.get(1),
+            new Object[] { "CFC", "PRP", "CDC", 'C', "cobblestone", 'F', new ItemStack(Items.flint), 'P', "plankWood",
+                'R', new ItemStack(Items.rotten_flesh), 'D', new ItemStack(Blocks.dirt) });
+        GTModHandler.addCraftingRecipe(
+            GTNRItemList.MobFarmOutputBus.get(1),
+            new Object[] { "CPC", "PXP", "CPC", 'C', "cobblestone", 'P', "plankWood", 'X', "chestWood" });
+
         registerPackagedRecipes();
         registerWirelessTerminalRecipes(GTNRItemList.WirelessDualInterfaceTerminal.get(1));
         registerWirelessFrequencyCardRecipes();
