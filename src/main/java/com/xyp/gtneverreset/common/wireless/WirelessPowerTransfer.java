@@ -66,7 +66,6 @@ public final class WirelessPowerTransfer {
             tile.markDirty();
             return;
         }
-        connection.observeTile(tile);
         if (connection.paused() || !supports(tile) || !tile.canAcceptEnergyThisTick()) return;
         long voltage = tile.getInputVoltage();
         long room = Math.max(0, tile.getEUCapacity() - tile.getStoredEU());

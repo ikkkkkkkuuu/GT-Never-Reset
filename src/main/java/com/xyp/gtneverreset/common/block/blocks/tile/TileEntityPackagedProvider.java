@@ -155,7 +155,7 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
     }
 
     public void setAutoReturn(boolean value) {
-        if (!isServerSide()) return;
+        if (!isServerSide() || autoReturn == value || !value && !jobs.isEmpty()) return;
         autoReturn = value;
         markDirty();
     }
@@ -384,9 +384,10 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         boolean fast = adapter != null
             && (adapter.returnsImmediately() || adapter.maxInFlight() > 1 && !jobs.isEmpty());
         if ((fast || worldObj.getTotalWorldTime() % 20 == 0) && getProxy().isActive()) {
-            flushReturns();
-            if (autoReturn) collectCompleted();
-            flushReturns();
+            int blocked = flushReturns(0);
+            if (autoReturn && !jobs.isEmpty()) collectCompleted();
+            // The second pass also lets rate-limited storage accept more of a partial return.
+            if (blocked != -1) flushReturns(blocked);
         }
     }
 
@@ -418,6 +419,12 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         if (targets.isEmpty()) return Reason.NO_TARGETS;
         var adapter = PackagedCoreRegistry.get(inventory[CORE]);
         if (adapter == null) return Reason.NO_CORE;
+        if (!autoReturn && !adapter.returnsImmediately()) {
+            // Keep old receipts intact until collection is re-enabled or the owner interrupts the job.
+            if (!jobs.isEmpty()) return Reason.WORK_QUEUE_FULL;
+            if (!adapter.supportsExternalOutput()) return Reason.PROVIDER_DISABLED;
+            if (craftingLock == PackagedCraftingLock.Result) return Reason.CRAFTING_LOCKED;
+        }
         if (jobs.size() >= targets.size() * adapter.maxInFlight()) return Reason.WORK_QUEUE_FULL;
         return worldObj.getTotalWorldTime() < nextDispatch ? Reason.RETRY_COOLDOWN : null;
     }
@@ -443,13 +450,15 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
             ItemStack expected = adapter.dispatch(this, target, details, table);
             if (expected == null) continue;
             if (adapter.returnsImmediately()) arcaneDispatchTicks.put(target, worldObj.getTotalWorldTime());
-            else jobs.add(
-                new Job(
-                    target,
-                    ((ItemPackagedCore) inventory[CORE].getItem()).adapterId,
-                    expected.copy(),
-                    details.getPattern()));
-            if (!adapter.returnsImmediately()) altarStatus = AltarStatus.Running;
+            else if (autoReturn) {
+                jobs.add(
+                    new Job(
+                        target,
+                        ((ItemPackagedCore) inventory[CORE].getItem()).adapterId,
+                        expected.copy(),
+                        details.getPattern()));
+                altarStatus = AltarStatus.Running;
+            }
             if (craftingLock == PackagedCraftingLock.Pulse) {
                 pulseLocked = true;
                 previousRedstone = worldObj.isBlockIndirectlyGettingPowered(xCoord, yCoord, zCoord);
@@ -563,10 +572,11 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         return false;
     }
 
-    private void flushReturns() {
+    private int flushReturns(int blocked) {
         try {
             for (int slot = PATTERNS; slot < CORE; slot++) {
-                if (inventory[slot] == null) continue;
+                int bit = 1 << (slot - PATTERNS);
+                if (inventory[slot] == null || (blocked & bit) != 0) continue;
                 var left = Platform.poweredInsert(
                     getProxy().getEnergy(),
                     getProxy().getStorage()
@@ -574,7 +584,8 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
                     AEItemStack.create(inventory[slot]),
                     new MachineSource(this));
                 ItemStack remainder = left == null ? null : left.getItemStack();
-                if (remainder == null || remainder.stackSize != inventory[slot].stackSize) {
+                if (remainder != null && remainder.stackSize == inventory[slot].stackSize) blocked |= bit;
+                else {
                     if (unlockResult != null && sameItem(unlockResult, inventory[slot])) {
                         unlockResult.stackSize -= inventory[slot].stackSize
                             - (remainder == null ? 0 : remainder.stackSize);
@@ -584,7 +595,10 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
                     markDirty();
                 }
             }
-        } catch (GridAccessException ignored) {}
+        } catch (GridAccessException ignored) {
+            return -1;
+        }
+        return blocked;
     }
 
     public static boolean sameItem(ItemStack a, ItemStack b) {

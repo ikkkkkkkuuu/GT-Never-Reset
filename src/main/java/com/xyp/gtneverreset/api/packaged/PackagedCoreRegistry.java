@@ -47,6 +47,14 @@ public final class PackagedCoreRegistry {
             return false;
         }
 
+        /**
+         * External output routing does not create a collection job. Only opt in if dispatch checks that
+         * the target is idle with empty inputs and outputs when there is no previous job.
+         */
+        default boolean supportsExternalOutput() {
+            return false;
+        }
+
         boolean accepts(TileEntity target);
 
         /** Whether this core accepts AE2 fluid stacks as pattern ingredients. */

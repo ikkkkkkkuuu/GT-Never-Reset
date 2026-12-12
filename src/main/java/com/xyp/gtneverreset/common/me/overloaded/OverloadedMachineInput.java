@@ -219,9 +219,9 @@ public final class OverloadedMachineInput {
     }
 
     /** Moves accepted overflow into physical machine inputs as processing frees capacity. */
-    public static void refill(MTEBasicMachine machine, OverloadedMachineBuffer overflow) {
-        if (!(machine.getBaseMetaTileEntity() instanceof BaseMetaTileEntity tile)) return;
-        if (overflow.isEmpty() || overflow.getSide() == ForgeDirection.UNKNOWN) return;
+    public static boolean refill(MTEBasicMachine machine, OverloadedMachineBuffer overflow) {
+        if (!(machine.getBaseMetaTileEntity() instanceof BaseMetaTileEntity tile)) return false;
+        if (overflow.isEmpty() || overflow.getSide() == ForgeDirection.UNKNOWN) return false;
         ForgeDirection side = overflow.getSide();
         boolean changed = false;
         for (Iterator<FluidStack> iterator = overflow.getFluids()
@@ -258,6 +258,7 @@ public final class OverloadedMachineInput {
         overflow.clearIfEmpty();
         ((OverloadedMachineConfiguration) machine).gtnr$setPending(!overflow.isEmpty());
         if (changed) tile.markDirty();
+        return changed;
     }
 
     private static boolean hasInputFluids(MTEBasicMachine machine) {

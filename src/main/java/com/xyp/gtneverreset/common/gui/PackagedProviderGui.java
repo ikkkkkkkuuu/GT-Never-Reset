@@ -294,12 +294,9 @@ public final class PackagedProviderGui {
                 "gtnr.gui.packaged.auto_return",
                 state(auto.getBoolValue()),
                 jobs.getIntValue());
-        }, () -> {
-            if (tile.canConfigure(sync.getPlayer())) {
-                tile.setAutoReturn(!tile.getAutoReturn());
-                tile.markDirty();
-            }
-        }));
+        },
+            () -> { if (tile.canConfigure(sync.getPlayer())) tile.setAutoReturn(!tile.getAutoReturn()); },
+            () -> returnHint(auto.getBoolValue(), jobs.getIntValue(), PackagedCraftingLock.read(lock.getIntValue()))));
         panel.child(toolbar(-18, 89, icon("frequency_connect"), () -> {
             if (essentia.getBoolValue()) {
                 // #tr gtnr.gui.packaged.essentia_ae
@@ -351,8 +348,38 @@ public final class PackagedProviderGui {
         return panel;
     }
 
-    /** Toolbar art comes from the original AE2 atlas; no generic MUI button is drawn behind it. */
+    private static String returnHint(boolean enabled, int jobs, PackagedCraftingLock lock) {
+        if (jobs > 0) {
+            if (enabled) {
+                // #tr gtnr.gui.packaged.finish_before_disable
+                // # Wait for all active jobs to finish before disabling collection.
+                // # zh_CN 请等进行中的任务全部完成后再关闭自动回收。
+                return StatCollector.translateToLocal("gtnr.gui.packaged.finish_before_disable");
+            }
+            // #tr gtnr.gui.packaged.resume_collection
+            // # Re-enable collection for saved jobs. If outputs were removed, check the target list for recovery.
+            // # zh_CN 请重新开启自动回收以处理存档中的任务。若成品已取走，可在目标列表中手动恢复。
+            return StatCollector.translateToLocal("gtnr.gui.packaged.resume_collection");
+        }
+        if (lock == PackagedCraftingLock.Result) {
+            // #tr gtnr.gui.packaged.result_collection
+            // # Assembly lines and altars require auto-collection with the return lock.
+            // # zh_CN 等待成品返回模式下，装配线和祭坛需开启自动回收才能派单。
+            return StatCollector.translateToLocal("gtnr.gui.packaged.result_collection");
+        }
+        // #tr gtnr.gui.packaged.external_output
+        // # When off, route assembly line outputs to ME yourself. Prefetch and altar dispatch pause.
+        // # zh_CN 关闭后请自行将装配线成品送回 ME 网络。装配线暂停预取，祭坛暂停派单。
+        return StatCollector.translateToLocal("gtnr.gui.packaged.external_output");
+    }
+
     private static ButtonWidget<?> toolbar(int x, int y, IDrawable icon, Supplier<String> tooltip, Runnable action) {
+        return toolbar(x, y, icon, tooltip, action, null);
+    }
+
+    /** Toolbar art comes from the original AE2 atlas; no generic MUI button is drawn behind it. */
+    private static ButtonWidget<?> toolbar(int x, int y, IDrawable icon, Supplier<String> tooltip, Runnable action,
+        Supplier<String> hint) {
         return new ButtonWidget<>().pos(x, y)
             .size(18, 20)
             .background(BUTTON)
@@ -360,7 +387,10 @@ public final class PackagedProviderGui {
             .overlay((context, px, py, w, h, theme) -> icon.draw(context, px + 1, py + 1, 16, 16, theme))
             .hoverOverlay((context, px, py, w, h, theme) -> icon.draw(context, px + 1, py + 2, 16, 16, theme))
             .excludeAreaInRecipeViewer()
-            .tooltip(t -> t.addLine(IKey.dynamic(tooltip)))
+            .tooltip(t -> {
+                t.addLine(IKey.dynamic(tooltip));
+                if (hint != null) t.addLine(IKey.dynamic(hint));
+            })
             .syncHandler(
                 new InteractionSyncHandler().setOnMousePressed(mouse -> { if (!mouse.isClient()) action.run(); }));
     }

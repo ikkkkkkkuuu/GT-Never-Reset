@@ -369,7 +369,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             for (Iterator<RecipeThreadTask> iterator = threadTasks.values()
                 .iterator(); iterator.hasNext();) {
                 RecipeThreadTask task = iterator.next();
-                if (task.isFinished() && flushRecipeThreadOutputs(task)) {
+                if (task.isFinished() && task.getOutputs()
+                    .isDeliveryDue(tick, task.getThread()) && flushRecipeThreadOutputs(task)) {
                     iterator.remove();
                     firstFreeThreadHint = Math.min(firstFreeThreadHint, task.getThread());
                     recipesDone += task.getParallels();

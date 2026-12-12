@@ -32,63 +32,57 @@ tasks.register('collectLibraryArtifacts')
 tasks.named('assemble') { dependsOn 'collectLibraryArtifacts' }
 tasks.named('check') { dependsOn ':gtnrlib:check' }
 
-// Register contract checks when their local test sources are available.
-def localContract = { String taskName, String entryPoint, Closure options ->
-    if (file("src/test/java/${entryPoint.replace('.', '/')}.java").isFile() ||
-        file("src/qa/contracts/${entryPoint.replace('.', '/')}.java").isFile()) {
-        def contract = tasks.register(taskName, JavaExec) {
-            group = 'verification'
-            dependsOn tasks.named('testClasses')
-            classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
-            mainClass = entryPoint
-        }
-        contract.configure(options)
-        tasks.named('check') { dependsOn contract }
+// Always register the checks. A missing entry point must fail verification even on a clean checkout.
+def registerContract = { String taskName, String entryPoint, Closure options = null ->
+    def contract = tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        dependsOn tasks.named('testClasses')
+        classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
+        mainClass = entryPoint
+        javaLauncher = javaToolchains.launcherFor(java.toolchain)
     }
+    if (options != null) contract.configure(options)
+    tasks.named('check') { dependsOn contract }
 }
 
-localContract('checkConfigurationContracts',
-    'com.xyp.gtneverreset.config.ConfigurationContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-}
+registerContract('checkConfigurationContracts',
+    'com.xyp.gtneverreset.config.ConfigurationContracts')
 
-localContract('checkUniversalWandSearchContracts',
-    'com.xyp.gtneverreset.common.wand.UniversalWandSearchContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-}
+registerContract('checkUniversalWandSearchContracts',
+    'com.xyp.gtneverreset.common.wand.UniversalWandSearchContracts')
 
-localContract('checkMEOutputAcceleration',
-    'com.xyp.gtneverreset.common.me.MEOutputAccelerationContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-}
+registerContract('checkMEOutputAcceleration',
+    'com.xyp.gtneverreset.common.me.MEOutputAccelerationContracts')
 
-localContract('checkFluidCraftingRequestStress',
+registerContract('checkFluidCraftingRequestStress',
     'com.xyp.gtneverreset.qa.FluidCraftingRequestStressChecks') {
     description = 'Checks ME fluid request coalescing and scheduling limits with 4,000 request hosts.'
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
-localContract('checkStockingSlotMigration',
-    'com.xyp.gtneverreset.common.me.stockio.StockingSlotMigrationContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+registerContract('checkStockingSlotMigration',
+    'com.xyp.gtneverreset.common.me.stockio.StockingSlotMigrationContracts')
+
+registerContract('checkStockIODisplayContracts',
+    'com.xyp.gtneverreset.common.me.stockio.StockIODisplayContracts') {
+    description = 'Checks on-demand ME stock display refresh and sharing between viewers.'
 }
 
-localContract('checkVaultStorageTransfer',
-    'com.xyp.gtneverreset.common.me.vault.VaultStorageTransferContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+registerContract('checkRecipeThreadOutputContracts',
+    'com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadOutputContracts') {
+    description = 'Checks bounded retries for blocked recipe outputs and recovery after partial delivery.'
 }
 
-localContract('checkRadialRuntimeContracts',
-    'com.xyp.gtneverreset.client.radialmenu.script.RadialRuntimeContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-}
+registerContract('checkVaultStorageTransfer',
+    'com.xyp.gtneverreset.common.me.vault.VaultStorageTransferContracts')
 
-localContract('checkModuleArtifacts',
+registerContract('checkRadialRuntimeContracts',
+    'com.xyp.gtneverreset.client.radialmenu.script.RadialRuntimeContracts')
+
+registerContract('checkModuleArtifacts',
     'com.xyp.gtneverreset.ModuleArtifactContracts') {
     dependsOn tasks.named('reobfJar'), tasks.named('collectLibraryArtifacts')
     args layout.buildDirectory.file("libs/gtneverreset-${project.version}.jar").get().asFile.absolutePath,
         layout.buildDirectory.file("libs/gtnrlib-${project(":gtnrlib").version}.jar").get().asFile.absolutePath
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
 /** Validates the Formatter syntax remaining after Minecraft 1.7.10 loads a language entry. */
@@ -257,22 +251,20 @@ tasks.register('checkTranslationFormatValidator') {
 
 tasks.named('check') { dependsOn 'checkTranslationFormatValidator' }
 
-localContract('checkWirelessFrequencyContracts',
+registerContract('checkWirelessFrequencyContracts',
     'com.xyp.gtneverreset.common.wireless.WirelessFrequencyContracts') {
     description = 'Checks wireless frequency persistence, multi-source migration and merge/split provenance.'
 }
 
-localContract('checkWirelessTopologyContracts',
-    'com.xyp.gtneverreset.common.wireless.WirelessTopologyContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-}
+registerContract('checkWirelessTopologyContracts',
+    'com.xyp.gtneverreset.common.wireless.WirelessTopologyContracts')
 
-localContract('checkWirelessPowerContracts',
+registerContract('checkWirelessPowerContracts',
     'com.xyp.gtneverreset.common.wireless.WirelessPowerContracts') {
     description = 'Checks wireless power accounting limits, persistence and device ownership.'
 }
 
-localContract('checkWirelessComputationContracts',
+registerContract('checkWirelessComputationContracts',
     'com.xyp.gtneverreset.common.wireless.WirelessComputationContracts') {
     description = 'Checks wireless computation priorities, receiver limits and equal allocation.'
 }
@@ -515,23 +507,22 @@ afterEvaluate {
     }
 }
 
-localContract('checkMEDataAccessContracts',
+registerContract('checkMEDataAccessContracts',
     'com.xyp.gtneverreset.common.machine.hatch.MEDataAccessContracts') {
     description = 'Checks read-only ME research snapshots, invalidation and reconnect behavior.'
 }
 
-localContract('checkRecipeThreadInputPreflightContracts',
+registerContract('checkRecipeThreadInputPreflightContracts',
     'com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadInputPreflightContracts') {
     description = 'Checks ME energy rounding and real shortfalls for recipe input preflight.'
 }
 
-localContract('checkLifeGeneratorBoardContracts',
+registerContract('checkLifeGeneratorBoardContracts',
     'com.xyp.gtneverreset.common.machine.multiblock.LifeGeneratorBoardContracts') {
     description = 'Checks Dandelifeon Generator evolution, obstacles and settlement.'
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
-localContract('checkOverloadedProviderContracts',
+registerContract('checkOverloadedProviderContracts',
     'com.xyp.gtneverreset.common.block.blocks.tile.OverloadedProviderContracts') {
     description = 'Checks overloaded provider cache invalidation, batch accounting and overflow persistence.'
 }
@@ -580,12 +571,8 @@ tasks.named("sourcesJar", Jar) {
     from("licenses/overloaded-provider/LICENSE-CODE-LGPL-3.0.txt") { into "META-INF/licenses/overloaded-provider" }
 }
 
-localContract('checkAssemblerMatrixTaskContracts',
-    'com.xyp.gtneverreset.common.crafting.batch.AssemblerMatrixTaskContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-}
+registerContract('checkAssemblerMatrixTaskContracts',
+    'com.xyp.gtneverreset.common.crafting.batch.AssemblerMatrixTaskContracts')
 
-localContract('checkWildcardPatternStateContracts',
-    'com.xyp.gtneverreset.common.me.wildcard.WildcardPatternStateContracts') {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-}
+registerContract('checkWildcardPatternStateContracts',
+    'com.xyp.gtneverreset.common.me.wildcard.WildcardPatternStateContracts')
