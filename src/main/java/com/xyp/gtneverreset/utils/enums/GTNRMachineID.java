@@ -43,7 +43,8 @@ public enum GTNRMachineID {
     LifeGenerator(29437),
     Sunwell(29438),
     BloodMeteorHarvester(29439),
-    // 预留：29440–29499（60 个）。
+    PrimitiveMobFarm(29440),
+    // 预留：29441–29499（59 个）。
     // endregion
 
     // region 舱室
@@ -122,8 +123,9 @@ public enum GTNRMachineID {
     SuperRequestableMEInputHatch(29568),
     SuperRequestableMEInputBus(29569),
     SuperRequestableMEInputAssembly(29570),
+    MobFarmOutputBus(29571),
     // 29566–29567、29572–29578 已用于撤回的机器，保留作存档兼容。
-    // 预留：29571、29579–29599（22 个）。
+    // 预留：29579–29599（21 个）。
     // endregion
 
     // region 单方块机器

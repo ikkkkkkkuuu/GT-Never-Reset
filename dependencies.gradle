@@ -86,6 +86,13 @@ dependencies {
     implementation("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
     implementation("org.ow2.asm:asm-commons:9.8")
 
+    runtimeOnlyNonPublishable("kuba6000:Mobs-Info:${elytraModpackVersion.getModVersions()['Mobs Info']}") {
+        transitive = false
+        artifact {
+            name = "mobsinfo"
+            classifier = "dev"
+        }
+    }
     devOnlyNonPublishable(elytraModpackVersion.gtnhdev("ForestryMC") as String)
     devOnlyNonPublishable(elytraModpackVersion.gtnhdev("ServerUtilities") as String) { transitive = false }
     runtimeOnlyNonPublishable(elytraModpackVersion.gtnhdev("Galacticraft") as String)

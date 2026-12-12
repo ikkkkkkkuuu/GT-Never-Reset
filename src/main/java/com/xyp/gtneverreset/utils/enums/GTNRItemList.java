@@ -88,6 +88,7 @@ public enum GTNRItemList implements IItemContainer {
     LifeGenerator,
     Sunwell,
     BloodMeteorHarvester,
+    PrimitiveMobFarm,
 
     SuperMTEHatchCraftingInputME,
     CircuitMEPatternBuffer,
@@ -106,6 +107,7 @@ public enum GTNRItemList implements IItemContainer {
     VaultPortHatch,
     MEDataAccessHatch,
     FragmentDimensionHatch,
+    MobFarmOutputBus,
 
     StaticParallelControllerT1,
     StaticParallelControllerT2,

@@ -1,10 +1,12 @@
 // Run with: gradlew.bat -I src/test/resources/light-hunter-qa.init.gradle :runClient17 --no-configuration-cache
+// Add -Dgtnr.mob.farm.qa=true to run the primitive mob farm fixture instead.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
-    def fixture = 'LightHunterChecks'
-    def directoryName = 'light-hunter-qa'
-    def marker = 'gtnr.light.hunter.qa'
+    def mobFarm = Boolean.getBoolean('gtnr.mob.farm.qa')
+    def fixture = mobFarm ? 'PrimitiveMobFarmChecks' : 'LightHunterChecks'
+    def directoryName = mobFarm ? 'primitive-mob-farm-qa' : 'light-hunter-qa'
+    def marker = mobFarm ? 'gtnr.mob.farm.qa' : 'gtnr.light.hunter.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
 
     root.tasks.named('compileTestJava').configure {
