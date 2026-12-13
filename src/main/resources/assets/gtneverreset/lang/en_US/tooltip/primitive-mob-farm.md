@@ -1,4 +1,7 @@
-Needs no power or maintenance. Every {var:seconds} s, rolls drops once for each distinct monster type in the controller's biome. Each cycle produces {var:xp} L of Liquid XP in total.
-Cursed Earth shortens the cycle to {var:boosted} s. Looting improves eligible drops without wearing out the weapon.
-Accepts farm, steam and standard output buses. Fluid output hatches are optional. Excess items and fluids are always voided.
-Enable the filter to discard all gear, armor and enchanted items, even at full durability.
+{gold:Stone-age mob farm simulator requiring no power or maintenance}
+Every {white:{var:seconds} s}, rolls drops {white:once} per distinct hostile monster with a loot table in the controller's biome
+Skips player-only and conditional-kill drops; produces {green:{var:xp} L} of Liquid XP per cycle in total
+Insert {light_purple:Cursed Earth} in the controller slot to shorten the cycle to {white:{var:boosted} s}
+Insert a {aqua:Looting} weapon in the weapon slot to improve eligible drops {green:without durability loss}
+Toggle the filter in the GUI to discard all weapons, tools, armor, and enchanted items (including books and full durability)
+{yellow:Excess items and Liquid XP are always voided}; runs even without a fluid output hatch

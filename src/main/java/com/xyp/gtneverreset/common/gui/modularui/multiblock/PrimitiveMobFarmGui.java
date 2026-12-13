@@ -71,9 +71,11 @@ public final class PrimitiveMobFarmGui extends MTEMultiBlockBaseGui<PrimitiveMob
                             .singletonSlotGroup())
                     .background(GTGuiTextures.SLOT_ITEM_DARK, GTGuiTextures.OVERLAY_SLOT_BLOCK_STANDARD)
                     // #tr gtnr.gui.mob_farm.upgrade
-                    // # Insert Cursed Earth to speed up the next cycle.
-                    // # zh_CN 放入诅咒之土，从下一轮起加速。
-                    .tooltipBuilder(t -> t.addLine(IKey.lang("gtnr.gui.mob_farm.upgrade"))))
+                    // # Insert Cursed Earth to shorten cycles to %s s starting next cycle
+                    // # zh_CN 放入诅咒之土，从下一轮起周期缩短至 %s 秒
+                    .tooltipBuilder(
+                        t -> t.addLine(
+                            IKey.lang("gtnr.gui.mob_farm.upgrade", PrimitiveMobFarmController.CURSED_SECONDS))))
             .child(
                 new ItemSlot()
                     .slot(
@@ -107,18 +109,18 @@ public final class PrimitiveMobFarmGui extends MTEMultiBlockBaseGui<PrimitiveMob
                     .overlay(false, GTGuiTextures.OVERLAY_EEC_VOID_DAMAGED_OFF)
                     .overlay(true, GTGuiTextures.TT_OVERLAY_BUTTON_TRASH_CAN)
                     // #tr gtnr.gui.mob_farm.filter
-                    // # Discard all gear, armor and enchanted items starting next cycle
-                    // # zh_CN 从下一轮起销毁所有装备、护甲和附魔物品（包括满耐久）
+                    // # Next cycle: discard gear, tools, armor, enchanted books & items (even full durability)
+                    // # zh_CN 从下一轮起销毁武器、工具、护甲及附魔物品（含附魔书与满耐久）
                     .tooltipBuilder(t -> t.addLine(IKey.lang("gtnr.gui.mob_farm.filter"))))
             .child(
                 IKey.dynamic(
                     () -> filter.getBoolValue()
                         // #tr gtnr.gui.mob_farm.discard
-                        // # Loot filter on
+                        // # Discard gear & enchants
                         // # zh_CN 销毁装备和附魔物品
                         ? StatCollector.translateToLocal("gtnr.gui.mob_farm.discard")
                         // #tr gtnr.gui.mob_farm.keep
-                        // # Loot filter off
+                        // # Keep gear & enchants
                         // # zh_CN 保留装备和附魔物品
                         : StatCollector.translateToLocal("gtnr.gui.mob_farm.keep"))
                     .asWidget()

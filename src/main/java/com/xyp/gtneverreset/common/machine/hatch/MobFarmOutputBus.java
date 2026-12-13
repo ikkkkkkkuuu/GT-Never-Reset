@@ -19,6 +19,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.render.TextureFactory;
+import gregtech.api.util.tooltip.TooltipHelper;
 
 @IMetaTileEntity.SkipGenerateName
 @IMetaTileEntity.SkipGenerateDescription
@@ -89,10 +90,20 @@ public final class MobFarmOutputBus extends MTEHatch {
 
     @Override
     public String[] getDescription() {
-        // #tr gtnr.hatch.mob_farm_output.desc
-        // # Holds %s stacks for the Primitive Mob Farm only. Extract from the front.
-        // # zh_CN 原始刷怪塔模拟器专用，可存放 %s 组掉落物。可从正面抽取。
-        return new String[] { StatCollector.translateToLocalFormatted("gtnr.hatch.mob_farm_output.desc", SLOTS) };
+        String slots = TooltipHelper.coloredText(Integer.toString(SLOTS), TooltipHelper.AMOUNT_COLOR);
+        return new String[] {
+            // #tr gtnr.hatch.mob_farm_output.desc.0
+            // # Dedicated item output bus for the Primitive Mob Farm
+            // # zh_CN 原始刷怪塔模拟器专用物品输出总线
+            StatCollector.translateToLocal("gtnr.hatch.mob_farm_output.desc.0"),
+            // #tr gtnr.hatch.mob_farm_output.desc.1
+            // # Capacity: %s slots
+            // # zh_CN 容量：%s 格
+            StatCollector.translateToLocalFormatted("gtnr.hatch.mob_farm_output.desc.1", slots),
+            // #tr gtnr.hatch.mob_farm_output.desc.2
+            // # Does not auto-output; extract items from the front
+            // # zh_CN 不会自动弹出物品，需从正面抽取
+            StatCollector.translateToLocal("gtnr.hatch.mob_farm_output.desc.2") };
     }
 
     @Override

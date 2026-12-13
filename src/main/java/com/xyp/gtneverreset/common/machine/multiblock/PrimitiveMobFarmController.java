@@ -24,6 +24,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
 import net.minecraft.item.ItemTool;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
@@ -71,9 +72,10 @@ public final class PrimitiveMobFarmController extends MTEEnhancedMultiBlockBase<
     // # zh_CN 原始刷怪塔模拟器
     public static final String NAME_KEY = "gtnr.machine.primitive_mob_farm.name";
     public static final int WEAPON_SLOT = 0;
+    public static final int CURSED_SECONDS = 1;
     private static final String MAIN = "main";
     private static final int X = 2, Y = 4, Z = 0;
-    private static final int NORMAL_SECONDS = 5, CURSED_SECONDS = 1, XP_PER_CYCLE = 120;
+    private static final int NORMAL_SECONDS = 5, XP_PER_CYCLE = 120;
     private static final String FILTER_KEY = "discardEquipment";
 
     private static IStructureDefinition<PrimitiveMobFarmController> createStructure() {
@@ -281,6 +283,14 @@ public final class PrimitiveMobFarmController extends MTEEnhancedMultiBlockBase<
     }
 
     @Override
+    public String getTooltipMachineType() {
+        // #tr gtnr.machine.primitive_mob_farm.recipe_type
+        // # Mob Farm
+        // # zh_CN 刷怪塔
+        return StatCollector.translateToLocal("gtnr.machine.primitive_mob_farm.recipe_type");
+    }
+
+    @Override
     public String getTooltipPath() {
         return "primitive-mob-farm";
     }
@@ -288,6 +298,19 @@ public final class PrimitiveMobFarmController extends MTEEnhancedMultiBlockBase<
     @Override
     public Map<String, Object> getTooltipVars() {
         return Map.of("seconds", NORMAL_SECONDS, "boosted", CURSED_SECONDS, "xp", XP_PER_CYCLE);
+    }
+
+    @Override
+    public List<String> getTooltipStructureNotes() {
+        return List.of(
+            // #tr gtnr.machine.primitive_mob_farm.structure.hatches
+            // # Hatches only replace the {\\WHITE}bottom outer ring{\\GRAY}; supports steam output buses
+            // # zh_CN 仓室仅可替换{\\WHITE}底层外圈{\\GRAY}圆石；输出总线兼容蒸汽输出总线
+            StatCollector.translateToLocal("gtnr.machine.primitive_mob_farm.structure.hatches"),
+            // #tr gtnr.machine.primitive_mob_farm.structure.blocks
+            // # Floor accepts {\\WHITE}dirt or grass{\\GRAY}; walls accept {\\WHITE}any wooden planks{\\GRAY}
+            // # zh_CN 内部底板可用{\\WHITE}泥土或草方块{\\GRAY}，墙面可用{\\WHITE}任意木板{\\GRAY}
+            StatCollector.translateToLocal("gtnr.machine.primitive_mob_farm.structure.blocks"));
     }
 
     @Override
