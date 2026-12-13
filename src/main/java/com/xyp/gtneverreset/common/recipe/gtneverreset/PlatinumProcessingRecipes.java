@@ -47,10 +47,13 @@ import static gregtech.api.enums.OrePrefixes.dust;
 import static gregtech.api.enums.OrePrefixes.ingot;
 import static gregtech.api.enums.OrePrefixes.ingotHot;
 import static gregtech.api.enums.OrePrefixes.milled;
+import static gregtech.api.enums.OrePrefixes.shard;
+import static gregtech.api.recipe.RecipeMaps.autoclaveRecipes;
 import static gregtech.api.recipe.RecipeMaps.blastFurnaceRecipes;
 import static gregtech.api.recipe.RecipeMaps.centrifugeRecipes;
 import static gregtech.api.recipe.RecipeMaps.chemicalBathRecipes;
 import static gregtech.api.recipe.RecipeMaps.chemicalDehydratorRecipes;
+import static gregtech.api.recipe.RecipeMaps.chemicalPlantRecipes;
 import static gregtech.api.recipe.RecipeMaps.crackingRecipes;
 import static gregtech.api.recipe.RecipeMaps.distillationTowerRecipes;
 import static gregtech.api.recipe.RecipeMaps.electroMagneticSeparatorRecipes;
@@ -61,6 +64,7 @@ import static gregtech.api.recipe.RecipeMaps.fluidExtractionRecipes;
 import static gregtech.api.recipe.RecipeMaps.fluidHeaterRecipes;
 import static gregtech.api.recipe.RecipeMaps.fluidSolidifierRecipes;
 import static gregtech.api.recipe.RecipeMaps.hammerRecipes;
+import static gregtech.api.recipe.RecipeMaps.laserEngraverRecipes;
 import static gregtech.api.recipe.RecipeMaps.maceratorRecipes;
 import static gregtech.api.recipe.RecipeMaps.millingRecipes;
 import static gregtech.api.recipe.RecipeMaps.mixerNonCellRecipes;
@@ -76,6 +80,7 @@ import static gregtech.api.util.GTRecipeConstants.NFR_COIL_TIER;
 import static gtPlusPlus.core.material.MaterialMisc.RARE_EARTH_HIGH;
 import static gtPlusPlus.core.material.MaterialMisc.RARE_EARTH_LOW;
 import static gtPlusPlus.core.material.MaterialMisc.RARE_EARTH_MID;
+import static gtPlusPlus.core.material.MaterialMisc.STRONTIUM_HYDROXIDE;
 import static gtnhlanth.api.recipe.LanthanidesRecipeMaps.digesterRecipes;
 import static gtnhlanth.api.recipe.LanthanidesRecipeMaps.dissolutionTankRecipes;
 import static gtnhlanth.common.register.WerkstoffMaterialPool.AcidicMonazitePowder;
@@ -175,6 +180,7 @@ public final class PlatinumProcessingRecipes {
         registerFamily(2, PlatinumProcessingRecipes::indium);
         registerFamily(2, PlatinumProcessingRecipes::monazite);
         registerFamily(3, PlatinumProcessingRecipes::polybenzimidazole);
+        registerFamily(4, PlatinumProcessingRecipes::prismaticAcid);
         if (Mods.EtFuturumRequiem.isModLoaded()) registerFamily(4, PlatinumProcessingRecipes::netherite);
         for (RefiningRecipe recipe : FuelRefiningRecipeSource.naquadahFuels()) {
             registerFamily(4, () -> fuelRefining(recipe));
@@ -583,6 +589,40 @@ public final class PlatinumProcessingRecipes {
         route.batch.replenish(regeneration, sulfuricAcid);
     }
 
+    private static GTRecipeBuilder prismaticAcid() {
+        Route route = new Route();
+        FluidStack richSolution = Materials.PrismarineRichNitrobenzeneSolution.getFluid(1);
+        ItemStack precipitate = ItemList.Prismarine_Precipitate.get(1);
+        ItemStack crystal = ItemList.Prismatic_Crystal.get(1);
+        FluidStack gas = Materials.PrismaticGas.getFluid(1);
+        FluidStack acid = Materials.PrismaticAcid.getFluid(1);
+        route.add(chemicalPlantRecipes, -1, richSolution, precipitate, 1);
+        route.consume(laserEngraverRecipes, -1, precipitate, crystal);
+        route.consume(vacuumFurnaceRecipes, -1, crystal, gas);
+        route.consume(vacuumFreezerRecipes, -1, gas, acid);
+
+        // Use the returned solvent first, then extract the remaining solution with fresh nitrobenzene.
+        FluidStack peroxide = Materials.PrismarineContaminatedHydrogenPeroxide.getFluid(1);
+        route.consume(
+            chemicalBathRecipes,
+            1,
+            Materials.PrismarineContaminatedNitrobenzeSolution.getFluid(1),
+            richSolution);
+        route.replenish(chemicalBathRecipes, 1, new FluidStack(GTPPFluids.Nitrobenzene, 1), richSolution);
+        route.replenish(dissolutionTankRecipes, -1, peroxide, Materials.PrismarineSolution.getFluid(1));
+        ItemStack dimPrismarine = ItemList.Dim_Prismarine.get(1);
+        route
+            .replenish(laserEngraverRecipes, 1, dimPrismarine, GTOreDictUnificator.get(shard, Materials.Prismarine, 1));
+        route.replenish(autoclaveRecipes, -1, Materials.CertusQuartz.getDust(1), dimPrismarine);
+
+        ItemStack strontium = Materials.Strontium.getDust(1);
+        ItemStack strontiumIngot = Materials.Strontium.getIngots(1);
+        route.replenish(multiblockChemicalReactorRecipes, -1, strontium, STRONTIUM_HYDROXIDE.getDust(1));
+        route.consume(fluidSolidifierRecipes, -1, Materials.Strontium.getMolten(1), strontiumIngot);
+        route.replenish(maceratorRecipes, -1, strontiumIngot, strontium);
+        return route.build(new FluidStack[] { acid, peroxide }, Materials.NetherQuartz.getDust(1), strontiumIngot);
+    }
+
     private static GTRecipeBuilder netherite() {
         Route route = new Route();
         ItemStack scrap = getModItem(Mods.EtFuturumRequiem.ID, "netherite_scrap", 1);
@@ -679,6 +719,10 @@ public final class PlatinumProcessingRecipes {
             }
         }
 
+        private void replenish(RecipeMap<?> map, int circuit, Object input, ItemStack output) {
+            batch.replenish(find(map, circuit, input, recipe -> outputs(recipe, output)), output);
+        }
+
         private void replenish(RecipeMap<?> map, int circuit, Object input, FluidStack output) {
             batch.replenish(find(map, circuit, input, recipe -> outputs(recipe, output)), output);
         }
@@ -710,6 +754,7 @@ public final class PlatinumProcessingRecipes {
                     + "), found "
                     + candidates.size());
             GTRecipe source = candidates.get(0);
+            if (map == laserEngraverRecipes) batch.requireTools(source);
             if (map == blastFurnaceRecipes || map == vacuumFurnaceRecipes)
                 furnaceHeat = Math.max(furnaceHeat, source.getMetadataOrDefault(COIL_HEAT, source.mSpecialValue));
             if (map == digesterRecipes)
