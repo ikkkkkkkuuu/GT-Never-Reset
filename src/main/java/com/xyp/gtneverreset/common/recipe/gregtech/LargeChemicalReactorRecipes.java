@@ -7,6 +7,7 @@ import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import goodgenerator.items.GGMaterial;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.TierEU;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTRecipeBuilder;
@@ -33,6 +34,14 @@ public final class LargeChemicalReactorRecipes {
             .fluidOutputs(GGMaterial.P507.getFluidOrGas(1_000))
             .duration(GTRecipeBuilder.MINUTES)
             .eut(TierEU.RECIPE_EV)
+            .addTo(RecipeMaps.multiblockChemicalReactorRecipes);
+
+        GTRecipeBuilder.builder()
+            .itemInputs(Materials.Lithium.getDust(1))
+            .itemOutputs(GGMaterial.lithiumChloride.get(OrePrefixes.dust, 2))
+            .fluidInputs(Materials.Chlorine.getGas(1_000))
+            .duration(5 * GTRecipeBuilder.SECONDS)
+            .eut(TierEU.RECIPE_MV)
             .addTo(RecipeMaps.multiblockChemicalReactorRecipes);
     }
 
