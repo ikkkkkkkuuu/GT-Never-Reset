@@ -15,5 +15,5 @@
 {white:第 1 圈（主环）}  {yellow:铂族金属}、{yellow:火箭燃料}
 {aqua:第 2 圈}  {yellow:稀土}、{yellow:铟}、{yellow:独居石镧系}
 {green:第 3 圈}  {yellow:聚苯并咪唑（PBI）}
-{light_purple:第 4 圈}  {yellow:硅岩燃料}精炼；安装未来版本时解锁{yellow:下界合金}
+{light_purple:第 4 圈}  {yellow:海晶酸}、{yellow:硅岩燃料}精炼；安装未来版本时解锁{yellow:下界合金}
 {gold:第 5 圈}  完整升级形态
