@@ -15,6 +15,7 @@ repositories {
         }
         filter {
             includeModule("GTNewHorizons", "Chisel")
+            includeModule("kuba6000", "Mobs-Info")
             includeModule("GTNotLeisure", "AE2Things")
             includeModule("233max258", "Wtcts-1.7.10")
             includeModule("Yang120231", "GTNH-ECO-1.7.10")

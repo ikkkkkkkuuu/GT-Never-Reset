@@ -26,6 +26,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
+import com.xyp.gtneverreset.common.machine.multiblock.PrimitiveMobFarmController;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
@@ -51,6 +52,12 @@ public final class MultiblockLoader {
                 "gtneverreset.light_hunter_station",
                 StatCollector.translateToLocal("gtnr.machine.light_hunter.name")));
         registerSatellites();
+        register(
+            GTNRItemList.PrimitiveMobFarm,
+            new PrimitiveMobFarmController(
+                GTNRMachineID.PrimitiveMobFarm.id,
+                "gtneverreset.primitive_mob_farm",
+                StatCollector.translateToLocal(PrimitiveMobFarmController.NAME_KEY)));
         // #tr gtnr.machine.large_fragment_world_collector.name
         // # Large Fragment World Collector
         // # zh_CN 大型碎片世界采集器

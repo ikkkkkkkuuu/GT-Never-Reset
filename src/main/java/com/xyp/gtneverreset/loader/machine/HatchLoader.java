@@ -13,6 +13,7 @@ import com.xyp.gtneverreset.common.machine.hatch.MEDataAccessHatch;
 import com.xyp.gtneverreset.common.machine.hatch.MEOutputAssembly;
 import com.xyp.gtneverreset.common.machine.hatch.MaxCapacityMEOutputBus;
 import com.xyp.gtneverreset.common.machine.hatch.MaxCapacityMEOutputHatch;
+import com.xyp.gtneverreset.common.machine.hatch.MobFarmOutputBus;
 import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputBus;
 import com.xyp.gtneverreset.common.machine.hatch.SuperAdvancedMEInputHatch;
@@ -30,6 +31,12 @@ import com.xyp.gtneverreset.utils.text.AnimatedText;
 public final class HatchLoader {
 
     public static void registry() {
+        GTNRItemList.MobFarmOutputBus.set(
+            new MobFarmOutputBus(
+                GTNRMachineID.MobFarmOutputBus.id,
+                "gtneverreset.mob_farm_output_bus",
+                StatCollector.translateToLocal(MobFarmOutputBus.NAME_KEY)));
+        AnimatedTooltipHandler.addItemTooltip(GTNRItemList.MobFarmOutputBus.get(1), AnimatedText.GT_NEVER_RESET);
         GTNRItemList.FragmentDimensionHatch.set(
             new FragmentDimensionHatch(
                 GTNRMachineID.FragmentDimensionHatch.id,
