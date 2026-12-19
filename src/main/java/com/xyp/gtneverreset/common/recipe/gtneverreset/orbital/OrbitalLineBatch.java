@@ -189,6 +189,7 @@ final class OrbitalLineBatch {
             .fluidOutputs(liquids.toArray(FluidStack[]::new))
             .duration(duration)
             .eut(power)
+            .recipeCategory(GTNRRecipeMaps.ORBITAL_LINE_CATEGORIES.forLine(title))
             .metadata(PlatinumProcessingRecipes.STAGES, new Stages(title, List.copyOf(stages)))
             .ignoreCollision();
         // Building the GT input cache strips tags from non-sensitive templates, including culture dishes.

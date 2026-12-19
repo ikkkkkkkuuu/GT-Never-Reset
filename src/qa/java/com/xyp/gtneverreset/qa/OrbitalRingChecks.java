@@ -9,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
@@ -1456,6 +1458,7 @@ public final class OrbitalRingChecks {
                 capture(mc, "nei-unpack");
                 var handler = openPacking(mc, stack(GTNRMachineID.OrbitalRing.id), false, COMPRESSOR);
                 require(handler.numRecipes() == catalogueSize, "Orbital Ring catalyst opens all modules");
+                checkLineTabs((GuiRecipe<?>) mc.currentScreen, "controller U");
             }
             case 7 -> {
                 capture(mc, "nei-single");
@@ -1483,18 +1486,49 @@ public final class OrbitalRingChecks {
                 require(
                     GuiCraftingRecipe.openRecipeGui(GTNRRecipeMaps.ORBITAL_LINES.unlocalizedName),
                     "NEI opened orbital production lines");
-                selectLine((GuiRecipe<?>) mc.currentScreen, false);
+                var lines = (GuiRecipe<?>) mc.currentScreen;
+                checkLineTabs(lines, "map lookup");
+                var water = lineTab(lines, "purified_water");
+                require(water.numRecipes() == 8, "all eight water grades share one tab");
+                for (int grade = 1; grade <= 8; grade++) {
+                    var recipe = ((CachedDefaultRecipe) water.arecipes.get(grade - 1)).mRecipe;
+                    require(
+                        recipe.getMetadata(PlatinumProcessingRecipes.STAGES)
+                            .title()
+                            .equals("gtnr.orbital.preset.purified_water_" + grade),
+                        "water grades in order " + grade);
+                }
+                openLine(lines, water, 7);
             }
             case 10 -> {
+                capture(mc, "nei-lines-water");
+                var gui = (GuiRecipe<?>) mc.currentScreen;
+                openLine(gui, lineTab(gui, "naquadah_fuel"), 0);
+            }
+            case 11 -> {
+                capture(mc, "nei-lines-fuel");
+                selectLine((GuiRecipe<?>) mc.currentScreen, false);
+            }
+            case 12 -> {
                 capture(mc, "nei-lines-large");
                 scrollLine((GuiRecipe<?>) mc.currentScreen);
             }
-            case 11 -> {
+            case 13 -> {
                 capture(mc, "nei-lines-scrolled");
                 selectLine((GuiRecipe<?>) mc.currentScreen, true);
             }
-            default -> {
+            case 14 -> {
                 capture(mc, "nei-lines-fluid");
+                require(
+                    GuiCraftingRecipe.openRecipeGui("item", Materials.Kevlar.getPlates(1)),
+                    "NEI opened Kevlar output");
+                var gui = (GuiRecipe<?>) mc.currentScreen;
+                var kevlar = lineTab(gui, "kevlar");
+                require(lineTabs(gui).size() == 1 && kevlar.numRecipes() > 0, "R opens only the matching orbital line");
+                openLine(gui, kevlar, 0);
+            }
+            default -> {
+                capture(mc, "nei-lines-kevlar");
                 finish(null);
             }
         }
@@ -1566,40 +1600,103 @@ public final class OrbitalRingChecks {
             .orElseThrow(() -> new AssertionError("missing assembly material count " + count));
     }
 
-    private void selectLine(GuiRecipe<?> gui, boolean fluidOnly) {
-        var handler = (GTNEIDefaultHandler) gui.getHandler();
-        require(
-            handler.getRecipeMap() == GTNRRecipeMaps.ORBITAL_LINES
-                && handler.numRecipes() == GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes()
-                    .size(),
-            "all orbital lines are available in the GT handler");
-        int target = -1, largest = -1;
-        for (int i = 0; i < handler.numRecipes(); i++) {
-            var cached = (CachedDefaultRecipe) handler.arecipes.get(i);
-            var recipe = cached.mRecipe;
-            if (fluidOnly) {
-                if (recipe.mInputs.length != 0 || recipe.mOutputs.length != 0
-                    || recipe.mFluidInputs.length == 0
-                    || recipe.mFluidOutputs.length == 0) continue;
-            } else {
-                checkLineTransfer(handler, i);
-                if (cached.getScrollAreas()
-                    .isEmpty()) continue;
+    private static List<GTNEIDefaultHandler> lineTabs(GuiRecipe<?> gui) {
+        return gui.currenthandlers.stream()
+            .filter(GTNEIDefaultHandler.class::isInstance)
+            .map(GTNEIDefaultHandler.class::cast)
+            .filter(handler -> handler.getRecipeMap() == GTNRRecipeMaps.ORBITAL_LINES)
+            .toList();
+    }
+
+    private static GTNEIDefaultHandler lineTab(GuiRecipe<?> gui, String page) {
+        return lineTabs(gui).stream()
+            .filter(
+                h -> h.getOverlayIdentifier()
+                    .equals("gtnr.recipe.orbital_lines." + page))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("missing orbital page " + page));
+    }
+
+    private void checkLineTabs(GuiRecipe<?> gui, String source) {
+        var map = GTNRRecipeMaps.ORBITAL_LINES;
+        var seen = Collections.newSetFromMap(new IdentityHashMap<GTRecipe, Boolean>());
+        var names = new HashSet<String>();
+        int last = -1;
+        for (var page : lineTabs(gui)) {
+            String id = page.getOverlayIdentifier();
+            int position = GTNRRecipeMaps.ORBITAL_LINE_CATEGORIES.orderOf(id);
+            if (position <= last) throw new AssertionError("unexpected tab order at " + id);
+            last = position;
+            var info = GuiRecipeTab.getHandlerInfo(page);
+            var icon = info.getItemStack();
+            report.append(
+                source + " "
+                    + id
+                    + " ("
+                    + page.getRecipeTabName()
+                    + ") x"
+                    + page.numRecipes()
+                    + " icon "
+                    + (icon == null ? "none" : icon.getDisplayName())
+                    + "\n");
+            require(
+                page.numRecipes() > 0 && names.add(id)
+                    && !id.equals(map.unlocalizedName)
+                    && !page.getRecipeTabName()
+                        .equals(id)
+                    && icon != null
+                    && PatternRecipeMap.nameForImport(page.getRecipeMap())
+                        .equals(map.unlocalizedName),
+                source + " exposes " + id);
+            for (int i = 0; i < page.numRecipes(); i++) {
+                var recipe = ((CachedDefaultRecipe) page.arecipes.get(i)).mRecipe;
+                if (!seen.add(recipe) || !id.equals(recipe.getRecipeCategory().unlocalizedName))
+                    throw new AssertionError("duplicate or wrong tab " + id);
+                checkLineTransfer(page, i);
             }
-            int size = cached.mInputs.size() + cached.mOutputs.size();
-            if (size > largest) {
-                largest = size;
-                target = i;
+        }
+        require(
+            seen.size() == map.getAllRecipes()
+                .size() && seen.containsAll(map.getAllRecipes()),
+            source + " includes all " + seen.size() + " variants exactly once across " + names.size() + " tabs");
+    }
+
+    private void openLine(GuiRecipe<?> gui, GTNEIDefaultHandler handler, int target) {
+        gui.openTargetRecipe(RecipeId.of(handler, target));
+        require(
+            gui.getHandler() == handler && gui.getRecipeIndices()
+                .contains(target),
+            "switched to " + handler.getOverlayIdentifier());
+        checkLineTransfer(handler, target);
+    }
+
+    private void selectLine(GuiRecipe<?> gui, boolean fluidOnly) {
+        GTNEIDefaultHandler selected = null;
+        int target = -1, largest = -1;
+        for (var handler : lineTabs(gui)) {
+            for (int i = 0; i < handler.numRecipes(); i++) {
+                var cached = (CachedDefaultRecipe) handler.arecipes.get(i);
+                var recipe = cached.mRecipe;
+                if (fluidOnly) {
+                    if (recipe.mInputs.length != 0 || recipe.mOutputs.length != 0
+                        || recipe.mFluidInputs.length == 0
+                        || recipe.mFluidOutputs.length == 0) continue;
+                } else {
+                    if (cached.getScrollAreas()
+                        .isEmpty()) continue;
+                }
+                int size = cached.mInputs.size() + cached.mOutputs.size();
+                if (size > largest) {
+                    largest = size;
+                    target = i;
+                    selected = handler;
+                }
             }
         }
         String type = fluidOnly ? "fluid-only" : "scrollable";
         require(target >= 0, "found a " + type + " production line");
-        gui.openTargetRecipe(RecipeId.of(handler, target));
-        require(
-            gui.getRecipeIndices()
-                .contains(target),
-            "selected largest " + type + " recipe with " + largest + " stacks");
-        checkLineTransfer(handler, target);
+        openLine(gui, selected, target);
+        report.append("Largest " + type + " recipe has " + largest + " stacks\n");
     }
 
     private static void checkLineTransfer(GTNEIDefaultHandler handler, int index) {

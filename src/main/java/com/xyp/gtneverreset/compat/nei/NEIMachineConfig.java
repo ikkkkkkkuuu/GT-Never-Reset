@@ -1,5 +1,8 @@
 package com.xyp.gtneverreset.compat.nei;
 
+import java.util.Comparator;
+import java.util.List;
+
 import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.oredict.OreDictionary;
@@ -9,19 +12,48 @@ import com.xyp.gtneverreset.common.block.blocks.BlockEddingtonCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
 import com.xyp.gtneverreset.common.block.blocks.BlockMaterialCasings;
 import com.xyp.gtneverreset.common.gui.recipe.OrbitalPackingFrontend;
+import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.loader.ItemLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.api.API;
 import codechicken.nei.api.IConfigureNEI;
+import codechicken.nei.event.NEIConfigsLoadedEvent;
 import codechicken.nei.event.NEIRegisterHandlerInfosEvent;
 import codechicken.nei.recipe.FurnaceRecipeHandler;
+import codechicken.nei.recipe.GuiCraftingRecipe;
+import codechicken.nei.recipe.GuiUsageRecipe;
+import codechicken.nei.recipe.IRecipeHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.nei.GTNEIDefaultHandler;
 
 public final class NEIMachineConfig implements IConfigureNEI {
+
+    @SubscribeEvent
+    public void orderProductionLines(NEIConfigsLoadedEvent event) {
+        orderLineTabs(GuiCraftingRecipe.craftinghandlers);
+        orderLineTabs(GuiUsageRecipe.usagehandlers);
+    }
+
+    // GT registers from a hash map. Reorder only our own slots before NEI applies the player's priorities.
+    private static <T extends IRecipeHandler> void orderLineTabs(List<T> handlers) {
+        var ordered = handlers.stream()
+            .filter(NEIMachineConfig::isLineTab)
+            .sorted(
+                Comparator.comparingInt(
+                    handler -> GTNRRecipeMaps.ORBITAL_LINE_CATEGORIES.orderOf(handler.getOverlayIdentifier())))
+            .toList()
+            .iterator();
+        var slots = handlers.listIterator();
+        while (slots.hasNext()) if (isLineTab(slots.next())) slots.set(ordered.next());
+    }
+
+    private static boolean isLineTab(IRecipeHandler handler) {
+        return handler instanceof GTNEIDefaultHandler gt && gt.getRecipeMap() == GTNRRecipeMaps.ORBITAL_LINES;
+    }
 
     @SubscribeEvent
     public void registerHandlerInfo(NEIRegisterHandlerInfosEvent event) {

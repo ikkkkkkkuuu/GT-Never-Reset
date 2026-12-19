@@ -23,6 +23,7 @@ public final class OrbitalLineRecipes {
                 .fluidOutputs(batch.mFluidOutputs)
                 .duration(batch.mDuration)
                 .eut(batch.mEUt)
+                .recipeCategory(GTNRRecipeMaps.ORBITAL_LINE_CATEGORIES.forLine(stages.title()))
                 .metadata(PlatinumProcessingRecipes.STAGES, stages);
             int heat = batch.getMetadataOrDefault(GTRecipeConstants.COIL_HEAT, 0);
             if (heat > 0) line.metadata(GTRecipeConstants.COIL_HEAT, heat)

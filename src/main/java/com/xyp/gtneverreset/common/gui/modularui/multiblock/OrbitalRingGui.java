@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -613,6 +614,10 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                 all = GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes()
                     .stream()
                     .filter(recipe -> recipe.getMetadata(PlatinumProcessingRecipes.STAGES) != null)
+                    .sorted(
+                        Comparator.comparingInt(
+                            recipe -> GTNRRecipeMaps.ORBITAL_LINE_CATEGORIES
+                                .orderOf(recipe.getRecipeCategory().unlocalizedName)))
                     .map(LineEntry::of)
                     .toList();
             }

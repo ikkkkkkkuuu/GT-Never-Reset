@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.recipe;
 
 import java.util.Collections;
+import java.util.Comparator;
 
 import net.minecraft.util.StatCollector;
 
@@ -13,6 +14,7 @@ import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplica
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.WoodChemicalPlantBackend;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.orbital.OrbitalLineCategories;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import gregtech.api.enums.GTValues;
@@ -73,12 +75,16 @@ public final class GTNRRecipeMaps {
         .progressBarPos(78, 51)
         .logoPos(80, 22)
         .frontend(OrbitalLineRecipeFrontend::new)
+        // Keep native tier filtering and preserve registration order for equal-power variants.
+        .neiRecipeComparator(Comparator.comparingInt(recipe -> recipe.mEUt))
         .neiSpecialInfoFormatter(OrbitalLineRecipeFrontend::formatRequirements)
         .neiHandlerInfo(
             builder -> builder.setDisplayStack(GTNRItemList.OrbitalRing.get(1))
                 .setHeight(216)
                 .setMaxRecipesPerPage(1))
         .build();
+
+    public static final OrbitalLineCategories ORBITAL_LINE_CATEGORIES = new OrbitalLineCategories(ORBITAL_LINES);
 
     public static final RecipeMap<RecipeMapBackend> PETROCHEMICAL_PLANT = RecipeMapBuilder
         // #tr gtnr.recipe.petrochemical_plant
