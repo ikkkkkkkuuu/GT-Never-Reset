@@ -90,6 +90,11 @@ public final class BlockMaterialCasings extends Block {
     }
 
     @Override
+    public int getLightValue(IBlockAccess world, int x, int y, int z) {
+        return variantForMetadata(world.getBlockMetadata(x, y, z)) == Variant.MAGNESIUM_EUROPIUM_LEAD ? 15 : 0;
+    }
+
+    @Override
     public boolean canCreatureSpawn(EnumCreatureType type, IBlockAccess world, int x, int y, int z) {
         return false;
     }
@@ -109,13 +114,15 @@ public final class BlockMaterialCasings extends Block {
     @Override
     @SideOnly(Side.CLIENT)
     public void registerBlockIcons(IIconRegister register) {
-        // GregTech registers the Solid Steel icon in its block atlas.
+        // GregTech registers the casing icons in its block atlas.
     }
 
     @Override
     @SideOnly(Side.CLIENT)
     public IIcon getIcon(int side, int metadata) {
-        return Textures.BlockIcons.MACHINE_CASING_SOLID_STEEL.getIcon();
+        return variantForMetadata(metadata) == Variant.MAGNESIUM_EUROPIUM_LEAD
+            ? Textures.BlockIcons.MACHINE_CASING_PLASMA_HEATER.getIcon()
+            : Textures.BlockIcons.MACHINE_CASING_SOLID_STEEL.getIcon();
     }
 
     @Override

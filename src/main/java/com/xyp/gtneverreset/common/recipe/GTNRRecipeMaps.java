@@ -1,17 +1,20 @@
 package com.xyp.gtneverreset.common.recipe;
 
 import java.util.Collections;
+import java.util.Comparator;
 
 import net.minecraft.util.StatCollector;
 
 import com.cleanroommc.modularui.widgets.ProgressWidget;
 import com.gtnewhorizons.modularui.common.widget.ProgressBar;
 import com.xyp.gtneverreset.common.gui.recipe.FragmentWorldCollectionFrontend;
+import com.xyp.gtneverreset.common.gui.recipe.OrbitalLineRecipeFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.PlatinumGateRecipeFrontend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.WoodChemicalPlantBackend;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.orbital.OrbitalLineCategories;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import gregtech.api.enums.GTValues;
@@ -59,6 +62,29 @@ public final class GTNRRecipeMaps {
                 .setHeight(216)
                 .setMaxRecipesPerPage(1))
         .build();
+
+    public static final RecipeMap<RecipeMapBackend> ORBITAL_LINES = RecipeMapBuilder
+        // #tr gtnr.recipe.orbital_lines
+        // # Orbital Ring Production Lines
+        // # zh_CN 星环阵列预设产线
+        .of("gtnr.recipe.orbital_lines")
+        .maxIO(9, 9, 9, 9)
+        .unificateOutputNEI(false)
+        .progressBar(GTUITextures.PROGRESSBAR_ARROW_MULTIPLE)
+        .progressBarMUI2(GTGuiTextures.PROGRESSBAR_ARROW_MULTIPLE)
+        .progressBarPos(78, 51)
+        .logoPos(80, 22)
+        .frontend(OrbitalLineRecipeFrontend::new)
+        // Keep native tier filtering and preserve registration order for equal-power variants.
+        .neiRecipeComparator(Comparator.comparingInt(recipe -> recipe.mEUt))
+        .neiSpecialInfoFormatter(OrbitalLineRecipeFrontend::formatRequirements)
+        .neiHandlerInfo(
+            builder -> builder.setDisplayStack(GTNRItemList.OrbitalRing.get(1))
+                .setHeight(216)
+                .setMaxRecipesPerPage(1))
+        .build();
+
+    public static final OrbitalLineCategories ORBITAL_LINE_CATEGORIES = new OrbitalLineCategories(ORBITAL_LINES);
 
     public static final RecipeMap<RecipeMapBackend> PETROCHEMICAL_PLANT = RecipeMapBuilder
         // #tr gtnr.recipe.petrochemical_plant

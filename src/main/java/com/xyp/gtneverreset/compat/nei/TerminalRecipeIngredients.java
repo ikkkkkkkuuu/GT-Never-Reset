@@ -170,7 +170,7 @@ final class TerminalRecipeIngredients {
                 for (Ingredient<?> previous : result) {
                     if (previous.getStack() instanceof ItemStack existing && existing.isItemEqual(item)
                         && ItemStack.areItemStackTagsEqual(existing, item)
-                        && existing.stackSize + item.stackSize <= existing.getMaxStackSize()) {
+                        && (long) existing.stackSize + item.stackSize <= existing.getMaxStackSize()) {
                         existing.stackSize += item.stackSize;
                         merged = true;
                         break;

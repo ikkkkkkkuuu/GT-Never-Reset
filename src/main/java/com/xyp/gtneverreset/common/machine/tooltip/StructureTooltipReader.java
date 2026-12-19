@@ -21,6 +21,7 @@ import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.structurelib.StructureLibAPI;
 import com.gtnewhorizon.structurelib.alignment.constructable.ChannelDataAccessor;
+import com.gtnewhorizon.structurelib.structure.IChannelDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.IStructureElement.BlocksToPlace;
@@ -37,11 +38,14 @@ import com.xyp.gtneverreset.common.machine.tooltip.StructureSummary.TierDetails;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks.HatchRule;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks.PieceCall;
 
+import goodgenerator.blocks.tileEntity.MTENeutronActivator;
 import gregtech.api.enums.HatchElement;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEEnhancedMultiBlockBase;
 import gregtech.api.structure.IStructureChannels;
 import gregtech.api.structure.error.StructureError;
+import gregtech.api.util.GlassTier;
 import gregtech.common.misc.GTStructureChannels;
 
 public final class StructureTooltipReader {
@@ -65,6 +69,176 @@ public final class StructureTooltipReader {
                     .getName());
         }
         return detached;
+    }
+
+    /** Read the actual placement stacks, including the casing alternatives at shared hatch positions. */
+    public static List<ItemStack> constructionMaterials(MTEEnhancedMultiBlockBase<?> machine, int size) {
+        return constructionPlan(machine, size, Map.of()).materials();
+    }
+
+    /** Read the same projection for the bill and for its available independent parameters. */
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    public static ConstructionPlan constructionPlan(MTEEnhancedMultiBlockBase<?> machine, int size,
+        Map<String, Integer> settings) {
+        return readMaterials((MTEEnhancedMultiBlockBase) detachedCopy(machine), size, settings);
+    }
+
+    public record ConstructionPlan(List<ItemStack> materials, Map<String, IChannelDefinition> channels) {}
+
+    private static <T extends MTEEnhancedMultiBlockBase<T>> ConstructionPlan readMaterials(T probe, int size,
+        Map<String, Integer> settings) {
+        var structure = probe.getStructureDefinition();
+        Map<String, IChannelDefinition> declared = new LinkedHashMap<>();
+        for (var definition : structure.getChannelDefinitions()) {
+            if (selectable(definition.getChannel())) declared.put(definition.getChannel(), definition);
+        }
+        Set<String> reads = new LinkedHashSet<>();
+        ItemStack trigger = channelProbe(size, reads);
+        for (var entry : settings.entrySet()) {
+            String key = entry.getKey();
+            int value = entry.getValue();
+            var definition = declared.get(key);
+            if (!selectable(key) || value < 1
+                || (definition != null && !definition.isValueValid(value))
+                || value > upperLimit(definition))
+                throw new IllegalArgumentException("Invalid structure channel " + key);
+            ChannelDataAccessor.setChannelData(trigger, key, value);
+        }
+        reads.clear();
+        List<PieceCall> pieces = projection(probe, trigger);
+        for (String key : reads) if (selectable(key)) declared.putIfAbsent(key, IChannelDefinition.unbounded(key));
+        Map<IStructureElement<T>, Integer> counts = elementCounts(cells(structure, pieces));
+        Map<String, Integer> inferred = new LinkedHashMap<>();
+        List<ItemStack> materials = new ArrayList<>();
+        for (var entry : counts.entrySet()) {
+            var element = entry.getKey();
+            if (element == StructureUtility.<T>isAir()) continue;
+            // Some GT wrappers transform the trigger without forwarding getChannels (notably glass).
+            reads.clear();
+            ItemStack block = placementStack(probe, element, trigger);
+            reads.addAll(element.getChannels());
+            for (String name : reads) {
+                if (!selectable(name)) continue;
+                var channel = declared.computeIfAbsent(name, IChannelDefinition::unbounded);
+                if (channel.getMaximumValue() != Integer.MAX_VALUE) continue;
+                int last = materialLimit(probe, element, name);
+                if (last > 0) inferred.merge(name, last, Math::max);
+            }
+            if (block == null) {
+                List<String> keys = element.getDescription(probe);
+                if (keys != null && !keys.isEmpty()
+                    && keys.stream()
+                        .allMatch(key -> isHatchKey(key) || key.startsWith("GT5U.tooltip.structure.input_hatch_")))
+                    continue;
+                throw new IllegalStateException(
+                    "Missing construction stack for " + element.getClass()
+                        .getName());
+            }
+            block = block.copy();
+            block.stackSize = entry.getValue();
+            materials.add(block);
+        }
+        if (materials.isEmpty()) throw new IllegalStateException("No construction materials");
+        inferred.forEach((key, limit) -> declared.put(key, IChannelDefinition.bounded(key, 1, limit)));
+        declared.entrySet()
+            .removeIf(
+                entry -> entry.getValue()
+                    .getMaximumValue() == 1);
+        if (!declared.keySet()
+            .containsAll(settings.keySet())) throw new IllegalArgumentException("Unknown structure channel");
+        for (var setting : settings.entrySet()) if (!declared.get(setting.getKey())
+            .isValueValid(setting.getValue()))
+            throw new IllegalArgumentException("Invalid tier for " + setting.getKey());
+        return new ConstructionPlan(List.copyOf(materials), Collections.unmodifiableMap(declared));
+    }
+
+    private static boolean selectable(String key) {
+        return !key.isEmpty() && !"gt_hatch".equals(key) && !"show_error".equals(key);
+    }
+
+    private static List<PieceCall> projection(MTEEnhancedMultiBlockBase<?> probe, ItemStack trigger) {
+        return StructureTooltipHooks.record(probe, recording -> {
+            // Only the detached activator needs a Y coordinate to bound the height of its projection.
+            if (probe instanceof MTENeutronActivator) probe.setBaseMetaTileEntity(new BaseMetaTileEntity());
+            try {
+                probe.construct(trigger, true);
+            } finally {
+                if (probe instanceof MTENeutronActivator) probe.setBaseMetaTileEntity(null);
+            }
+            return List.copyOf(recording.pieces);
+        });
+    }
+
+    /** Last projector setting that changes a piece or its materials. Never re-walk all structure positions per tier. */
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    public static int projectorLimit(MTEEnhancedMultiBlockBase<?> machine) {
+        return measureProjector((MTEEnhancedMultiBlockBase) detachedCopy(machine));
+    }
+
+    private static <T extends MTEEnhancedMultiBlockBase<T>> int measureProjector(T probe) {
+        int limit = 1;
+        List<PieceCall> previous = List.of();
+        Set<IStructureElement<T>> tested = new HashSet<>();
+        var definition = probe.getStructureDefinition();
+        Set<String> visited = new HashSet<>();
+        for (int tier = 1; tier <= MAX_PROJECTOR_STACK; tier++) {
+            List<PieceCall> pieces;
+            try {
+                pieces = projection(probe, new ItemStack(Items.stick, tier));
+            } catch (RuntimeException endOfRange) {
+                break;
+            }
+            if (pieces.equals(previous)) continue;
+            limit = Math.max(limit, tier);
+            previous = pieces;
+            for (PieceCall part : pieces) {
+                if (!visited.add(part.piece())) continue;
+                for (var element : definition.getStructureFor(part.piece())) {
+                    if (element != null && tested.add(element))
+                        limit = Math.max(limit, materialLimit(probe, element, null));
+                }
+            }
+        }
+        return limit;
+    }
+
+    private static int upperLimit(IChannelDefinition channel) {
+        return channel == null || channel.getMaximumValue() == Integer.MAX_VALUE ? MAX_PROJECTOR_STACK
+            : channel.getMaximumValue();
+    }
+
+    private static <T> ItemStack placementStack(T probe, IStructureElement<T> element, ItemStack trigger) {
+        BlocksToPlace placement = element.getBlocksToPlace(probe, null, 0, 0, 0, trigger, null);
+        if (placement != null && placement.getStacks() != null) for (ItemStack candidate : placement.getStacks()) {
+            if (candidate != null && candidate.getItem() != null && candidate.getItemDamage() != 32767)
+                return candidate;
+        }
+        return null;
+    }
+
+    // Probe the distinct element, never every position in a large multiblock.
+    private static <T> int materialLimit(T probe, IStructureElement<T> element, String key) {
+        ItemStack trigger = new ItemStack(Items.stick);
+        ItemStack previous = null;
+        int last = 0;
+        // GT's list also contains cosmetic variants of the same voltage tier after the primary glasses.
+        int maximum = GTStructureChannels.BOROGLASS.get()
+            .equals(key) ? GlassTier.getMaxTierIndex() : MAX_PROJECTOR_STACK;
+        for (int tier = 1; tier <= maximum; tier++) {
+            if (key == null) trigger.stackSize = tier;
+            else ChannelDataAccessor.setChannelData(trigger, key, tier);
+            ItemStack current;
+            try {
+                current = placementStack(probe, element, trigger);
+            } catch (RuntimeException invalidTier) {
+                break;
+            }
+            if (current == null) break;
+            if (previous != null && ItemStack.areItemStacksEqual(previous, current)) break;
+            last = tier;
+            previous = current.copy();
+        }
+        return last;
     }
 
     public static StructureSummary readStructure(MTEEnhancedMultiBlockBase<?> machine) {

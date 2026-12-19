@@ -12,6 +12,7 @@ import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.quantum.QuantumCraftingClientEvents;
 import com.xyp.gtneverreset.client.quantum.RecursivePatternReport;
 import com.xyp.gtneverreset.client.render.FluxConnectorRender;
+import com.xyp.gtneverreset.client.render.OrbitalRingRenderer;
 import com.xyp.gtneverreset.client.render.PackagedCoreRenderer;
 import com.xyp.gtneverreset.client.render.StableEndCrystalRender;
 import com.xyp.gtneverreset.client.render.SunwellRenderer;
@@ -27,6 +28,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
 import com.xyp.gtneverreset.compat.betterquesting.QuestSkipMenu;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodMagicCompat;
 import com.xyp.gtneverreset.compat.botania.BotaniaCompat;
+import com.xyp.gtneverreset.compat.nei.NEIMachineConfig;
 import com.xyp.gtneverreset.compat.nei.NEIWirelessTerminalConfig;
 import com.xyp.gtneverreset.compat.nei.WildcardRecipeImport;
 import com.xyp.gtneverreset.compat.neoecoae.NeoEcoPatternUploadCompat;
@@ -65,6 +67,7 @@ public final class ClientLoader {
             .register(new WindowsTaskbarButton());
         registerPackagedCoreRenderers();
         MinecraftForge.EVENT_BUS.register(new WirelessConnectorRenderer());
+        MinecraftForge.EVENT_BUS.register(OrbitalRingRenderer.INSTANCE);
         if (SunwellController.isAvailable()) MinecraftForge.EVENT_BUS.register(SunwellRenderer.INSTANCE);
         RadialMenuLoader.init();
         RenderingRegistry.registerEntityRenderingHandler(StableEndCrystalEntity.class, new StableEndCrystalRender());
@@ -84,6 +87,7 @@ public final class ClientLoader {
         FMLCommonHandler.instance()
             .bus()
             .register(WirelessMonitorHud.INSTANCE);
+        if (ModList.NotEnoughItems.isModLoaded()) MinecraftForge.EVENT_BUS.register(new NEIMachineConfig());
         MinecraftForge.EVENT_BUS.register(new WildcardRecipeImport());
         if (ModList.NeoEcoAEExtension.isModLoaded()) {
             MinecraftForge.EVENT_BUS.register(new NeoEcoPatternUploadCompat());

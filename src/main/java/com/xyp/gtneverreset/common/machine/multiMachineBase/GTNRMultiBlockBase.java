@@ -33,6 +33,7 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThr
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
+import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipReader;
 import com.xyp.gtneverreset.common.me.PatternInputScheduler;
 import com.xyp.gtneverreset.mixins.late.gregtech.OverclockCalculatorAccessorMixin;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
@@ -99,6 +100,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     private int firstFreeThreadHint;
     private boolean useRemainingPower;
     private boolean paused = true;
+    private int progressPerTick;
     private boolean pendingThreadFill;
     private boolean pendingThreadAcceleration;
     private RecipeThreadTask pendingTask;
@@ -321,6 +323,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
 
     @Override
     protected final void runMachine(IGregTechTileEntity tile, long tick) {
+        progressPerTick = 0;
         paused = !tile.isAllowedToWork();
         if (paused) {
             if (pendingThreadFill) cancelThreadFill();
@@ -374,12 +377,13 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
                 || !polluteEnvironment(getPollutionPerTick(getControllerSlot()));
             if (!paused) {
                 int progress = getRecipeThreadProgressPerTick();
+                progressPerTick = progress;
                 for (RecipeThreadTask task : threadTasks.values()) {
                     if (!task.canRun(total)) continue;
                     task.advance(progress);
                     if (task.isFinished()) {
                         hasFinished = true;
-                        onRecipeThreadFinished();
+                        onRecipeThreadFinished(task);
                         releasedPower |= task.getEUt() > 0;
                     }
                 }
@@ -432,6 +436,10 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     /** Called once when processing reaches its final tick, even if outputs are still waiting for space. */
+    protected void onRecipeThreadFinished(RecipeThreadTask task) {
+        onRecipeThreadFinished();
+    }
+
     protected void onRecipeThreadFinished() {}
 
     protected boolean flushRecipeThreadOutputs(RecipeThreadTask task) {
@@ -714,6 +722,21 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             getTotalRecipeThreads());
     }
 
+    /** Evaluate one packaged work station using the machine's own formulas, without its thread or hatch bonuses. */
+    public final TooltipStats getPackedPerformance(long voltage, HeatingCoilLevel coil, int glassTier, int casingTier) {
+        var probe = (GTNRMultiBlockBase<?>) StructureTooltipReader.detachedCopy(this);
+        probe.tooltipProbeState = new TooltipProbeState(TieredPart.VOLTAGE, GTUtility.getTier(voltage), voltage);
+        probe.mCoilLevel = coil;
+        probe.mGlassTier = glassTier;
+        probe.mCasingTier = casingTier;
+        return new TooltipStats(
+            probe.getBaseParallelRecipes(),
+            probe.getBaseSpeedMultiplier(),
+            probe.getBaseEUtMultiplier(),
+            probe.hasPerfectOverclock(),
+            1);
+    }
+
     @Override
     public TooltipStats getTooltipStatsAtTier(TieredPart part, int tier) {
         if (part == null) throw new IllegalArgumentException("A tooltip probe needs a tiered part");
@@ -727,7 +750,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     /** Uses live structure state normally and the isolated formula input while a tooltip is being sampled. */
     protected final int getTooltipTier(TieredPart part, int runtimeTier) {
         if (tooltipProbeState == null) return runtimeTier;
-        return tooltipProbeState.part() == part ? tooltipProbeState.tier() : 0;
+        if (tooltipProbeState.part() == part) return tooltipProbeState.tier();
+        return tooltipProbeState.packedVoltage() >= 0 ? runtimeTier : 0;
     }
 
     /** Special energy getters should delegate to super while the detached tooltip inputs are active. */
@@ -776,6 +800,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     private long tooltipInputVoltage() {
+        if (tooltipProbeState.packedVoltage() >= 0) return tooltipProbeState.packedVoltage();
         return tooltipProbeState.part() == TieredPart.VOLTAGE ? GTValues.V[tooltipProbeState.tier()] : 0;
     }
 
@@ -914,7 +939,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     public boolean shouldDisplayCheckRecipeResult() {
         // A failed start can reflect power already used by a running thread. The GUI syncs its displayed duration.
         return super.shouldDisplayCheckRecipeResult()
-            && (mMaxProgresstime <= 0 || !(getCheckRecipeResult() instanceof ResultInsufficientPower));
+            && (mMaxProgresstime <= 0 || (!(getCheckRecipeResult() instanceof ResultInsufficientPower)
+                && !CheckRecipeResultRegistry.NO_RECIPE.equals(getCheckRecipeResult())));
     }
 
     @Override
@@ -1006,6 +1032,11 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (task.canRun(total)) running++;
         }
         return running;
+    }
+
+    /** Read the last applied rate. Querying the actual progress hook can consume machine resources. */
+    public final int lastRecipeProgressPerTick() {
+        return paused || !mMachine ? 0 : progressPerTick;
     }
 
     public final List<RecipeThreadTask> getRecipeThreadTasks() {
@@ -1134,7 +1165,12 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         return 1;
     }
 
-    private record TooltipProbeState(TieredPart part, int tier) {}
+    private record TooltipProbeState(TieredPart part, int tier, long packedVoltage) {
+
+        private TooltipProbeState(TieredPart part, int tier) {
+            this(part, tier, -1);
+        }
+    }
 
     private record CasingVoltageLimit(int tiersAbove, int unlockTier) {}
 

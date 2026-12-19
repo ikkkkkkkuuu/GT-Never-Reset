@@ -9,6 +9,7 @@ import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 import com.xyp.gtneverreset.common.item.items.HarvestRing;
 import com.xyp.gtneverreset.common.item.items.ItemAdvancedIOBus;
 import com.xyp.gtneverreset.common.item.items.ItemPackagedCore;
+import com.xyp.gtneverreset.common.item.items.ItemSealedMachine;
 import com.xyp.gtneverreset.common.item.items.ItemStockIOInterface;
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
 import com.xyp.gtneverreset.common.item.items.ItemWirelessConnector;
@@ -42,6 +43,7 @@ public final class ItemLoader {
     public static final HarvestRing harvestRing = new HarvestRing();
 
     public static final ItemWirelessConnector wirelessConnector = new ItemWirelessConnector();
+    public static final ItemSealedMachine sealedMachine = new ItemSealedMachine();
     public static final ItemPackagedCore basicPackagedCore = new ItemPackagedCore(false);
 
     // #tr item.assembly_line_packaged_core.name
@@ -87,6 +89,7 @@ public final class ItemLoader {
         GameRegistry.registerItem(harvestRing, "HarvestRing");
         GameRegistry.registerItem(wirelessConnector, "packaged_wireless_connector");
         GTNRItemList.ItemWirelessConnector.set(wirelessConnector);
+        GameRegistry.registerItem(sealedMachine, "sealed_machine");
         GameRegistry.registerItem(basicPackagedCore, "basic_packaged_core");
         GTNRItemList.BasicPackagedCore.set(basicPackagedCore);
         GameRegistry.registerItem(assemblyLineCore, "assembly_line_packaged_core");

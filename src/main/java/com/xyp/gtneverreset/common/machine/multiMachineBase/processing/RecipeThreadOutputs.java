@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 import javax.annotation.Nullable;
 
@@ -18,6 +19,8 @@ import com.xyp.gtneverreset.GTNeverReset;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.util.FluidEjectionHelper;
 import gregtech.api.util.GTUtility;
+import gregtech.api.util.GTUtility.FluidId;
+import gregtech.api.util.GTUtility.ItemId;
 import gregtech.api.util.ItemEjectionHelper;
 
 /** Compact output ledger: stack objects describe types, while quantities never pass through int or long. */
@@ -30,6 +33,7 @@ public final class RecipeThreadOutputs {
     final BigInteger[] itemAmounts;
     final BigInteger[] fluidAmounts;
     private int blockedAttempts;
+    private int deliveryRevision;
 
     public RecipeThreadOutputs(ItemStack[] items, FluidStack[] fluids) {
         this(items, fluids, 1, null);
@@ -125,7 +129,19 @@ public final class RecipeThreadOutputs {
         return largest;
     }
 
-    /** Adds detached stacks for the native GUI; the output ledger remains authoritative. */
+    /** Enumerate exact amounts without splitting them into int-sized transfer stacks. */
+    public void visitOutputs(BiConsumer<ItemId, BigInteger> item, BiConsumer<FluidId, BigInteger> fluid) {
+        for (int i = 0; i < items.length; i++)
+            if (itemAmounts[i].signum() > 0) item.accept(ItemId.create(items[i]), itemAmounts[i]);
+        for (int i = 0; i < fluids.length; i++)
+            if (fluidAmounts[i].signum() > 0) fluid.accept(FluidId.create(fluids[i]), fluidAmounts[i]);
+    }
+
+    public int deliveryRevision() {
+        return deliveryRevision;
+    }
+
+    /** Adds detached stacks for callers that require individual int-sized stacks. */
     public void appendDisplayItems(List<ItemStack> itemOutputs) {
         BigInteger stackLimit = BigInteger.valueOf(Integer.MAX_VALUE);
         for (int i = 0; i < items.length; i++) {
@@ -249,6 +265,7 @@ public final class RecipeThreadOutputs {
                 for (int i = 0; i < fluids.length; i++)
                     fluidAmounts[i] = fluidAmounts[i].subtract(BigInteger.valueOf(fluidSlice[i]));
             }
+            deliveryRevision++;
             machine.markDirty();
         }
         return true;
