@@ -396,9 +396,20 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         setProcessingGridSizeAction.send(4);
     }
 
+    public int visibleCraftingPinRows() {
+        return clampVisualPinRows(craftingPinRowsSync.get(), AEConfig.instance.maxCraftingPinRows);
+    }
+
+    public int visiblePlayerPinRows() {
+        return clampVisualPinRows(playerPinRowsSync.get(), AEConfig.instance.maxPlayerPinRows);
+    }
+
     public void requestPinRows(int craftingRows, int playerRows) {
+        // A lower local display limit must not shrink the other section on the server.
         int normalizedCrafting = clampVisualPinRows(craftingRows, AEConfig.instance.maxCraftingPinRows);
         int normalizedPlayer = clampVisualPinRows(playerRows, AEConfig.instance.maxPlayerPinRows);
+        if (normalizedCrafting == visibleCraftingPinRows()) normalizedCrafting = craftingPinRowsSync.get();
+        if (normalizedPlayer == visiblePlayerPinRows()) normalizedPlayer = playerPinRowsSync.get();
         craftingPinRowsSync.setLocalValue(normalizedCrafting);
         playerPinRowsSync.setLocalValue(normalizedPlayer);
         setPinRowsAction.send(packPinRows(normalizedCrafting, normalizedPlayer));
@@ -597,8 +608,17 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     public void restoreNativePinRows() {
         if (!Platform.isServer() || !nativePinRowsCaptured) return;
         nativePinRowsCaptured = false;
-        setPinsRows(nativeCraftingPinRows, nativePlayerPinRows);
+        super.setPinsRows(nativeCraftingPinRows, nativePlayerPinRows);
     }
+
+    /**
+     * This terminal configures its six-column pin rows exclusively via {@link #setPinRowsAction}.
+     * Ignoring native nine-column {@code PacketPinsUpdate} requests prevents AE2's pattern-terminal
+     * height cap from shrinking the server's pin rows behind {@link #craftingPinRowsSync} and
+     * {@link #playerPinRowsSync}, which would drop crafting pins and ping-pong GUI reinitializations.
+     */
+    @Override
+    public void setPinsRows(PinsRows craftingRows, PinsRows playerRows) {}
 
     /** Clearing the visible recipe also discards its workbench layout and recipe type. */
     @Override
@@ -842,7 +862,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         getDualTerminal().setPinRows(craftingRows, playerRows);
         craftingPinRowsSync.set(craftingRows);
         playerPinRowsSync.set(playerRows);
-        setPinsRows(PinsRows.fromOrdinal(craftingGroups), PinsRows.fromOrdinal(playerGroups));
+        super.setPinsRows(PinsRows.fromOrdinal(craftingGroups), PinsRows.fromOrdinal(playerGroups));
     }
 
     private static int clampVisualPinRows(int rows, int maxNativeGroups) {

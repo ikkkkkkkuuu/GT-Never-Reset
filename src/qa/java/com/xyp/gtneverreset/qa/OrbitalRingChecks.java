@@ -432,6 +432,23 @@ public final class OrbitalRingChecks {
                 .stream()
                 .allMatch(r -> r.getMetadata(PlatinumProcessingRecipes.STAGES) != null),
             "every preset declares all source steps");
+        var acid = map.getAllRecipes()
+            .stream()
+            .filter(
+                r -> "gtnr.orbital.line.prismatic_acid".equals(
+                    r.getMetadata(PlatinumProcessingRecipes.STAGES)
+                        .title()))
+            .findFirst()
+            .orElseThrow();
+        require(
+            acid.getMetadata(PlatinumProcessingRecipes.STAGES)
+                .entries()
+                .stream()
+                .anyMatch(stage -> stage.map() == RecipeMaps.laserEngraverRecipes)
+                && Arrays.stream(acid.mInputs)
+                    .anyMatch(
+                        stack -> stack != null && stack.stackSize == 0 && !GTUtility.isAnyIntegratedCircuit(stack)),
+            "prismatic acid retains its laser engraver and reusable tool");
         indium = map.getAllRecipes()
             .stream()
             .filter(

@@ -15,5 +15,5 @@ Build rings sequentially from front to back to unlock additional lines:
 {white:Ring 1 (Main)}  {yellow:Platinum-Group Metals}, {yellow:Rocket Fuels}
 {aqua:Ring 2}  {yellow:Rare Earth}, {yellow:Indium}, {yellow:Monazite Lanthanides}
 {green:Ring 3}  {yellow:Polybenzimidazole (PBI)}
-{light_purple:Ring 4}  {yellow:Naquadah Fuels}; also unlocks {yellow:Netherite} with Et Futurum Requiem
+{light_purple:Ring 4}  {yellow:Prismatic Acid}, {yellow:Naquadah Fuels}; also unlocks {yellow:Netherite} with Et Futurum Requiem
 {gold:Ring 5}  Full upgraded form

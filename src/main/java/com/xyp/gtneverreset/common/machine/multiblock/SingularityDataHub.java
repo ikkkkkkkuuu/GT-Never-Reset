@@ -126,6 +126,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     public long capacityPerItem = Long.MAX_VALUE;
     public long capacityPerFluid = Long.MAX_VALUE;
     public VaultPortHatch portHatch = null;
+    private VaultPortHatch scannedPort;
     public UUID ownerUUID;
     public int mCountCasing = 0;
     private IStructureDefinition<SingularityDataHub> structureDefinition;
@@ -160,18 +161,33 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     public void onBlockDestroyed() {
         locked = true;
         prepareStoragePickup();
-        if (portHatch != null) {
-            portHatch.updateCraftingIcon(null, getBaseMetaTileEntity());
-            portHatch.unbind();
-        }
+        disconnectPort();
         super.onBlockDestroyed();
     }
 
     @Override
+    public void onRemoval() {
+        disconnectPort();
+        super.onRemoval();
+    }
+
+    @Override
     public void onUnload() {
-        locked = true;
-        if (portHatch != null) portHatch.unbind();
+        disconnectPort();
         super.onUnload();
+    }
+
+    private void disconnectPort() {
+        locked = true;
+        if (hasBoundPort()) {
+            portHatch.updateCraftingIcon(null, getBaseMetaTileEntity());
+            portHatch.unbind();
+        }
+        portHatch = null;
+    }
+
+    private boolean hasBoundPort() {
+        return portHatch != null && portHatch.controller == this;
     }
 
     @Override
@@ -181,7 +197,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             boolean recovered = aTick % 20 == 0
                 && portableInventory.restore(aBaseMetaTileEntity, this::restoreContents);
             this.locked = portableInventory.isPending() || !aBaseMetaTileEntity.isActive();
-            if (recovered && portHatch != null) portHatch.refreshCellArray();
+            if (recovered && hasBoundPort()) portHatch.refreshCellArray();
         }
     }
 
@@ -195,7 +211,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
                 ofChain(
                     StructureTooltipHooks.describeAsHatch(
                         buildHatchAdder(SingularityDataHub.class).hatchClass(VaultPortHatch.class)
-                            .shouldReject(t -> t.portHatch != null)
+                            .shouldReject(t -> t.scannedPort != null)
                             .adder(SingularityDataHub::addPortBusToMachineList)
                             .casingIndex(16)
                             .hint(1)
@@ -216,7 +232,25 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         }
 
         collectTooltipStructureRequirements(errors);
-        if (errors.isEmpty()) setupParameters();
+    }
+
+    @Override
+    public void clearHatches() {
+        super.clearHatches();
+        // GregTech clears the scan before each check, even when the live ME port has not changed.
+        scannedPort = null;
+        wirelessMode = false;
+    }
+
+    @Override
+    protected void onStructureCheckFinished(IGregTechTileEntity tile) {
+        super.onStructureCheckFinished(tile);
+        if (!mMachine || portHatch != scannedPort) disconnectPort();
+        if (mMachine) {
+            portHatch = scannedPort;
+            setupParameters();
+        }
+        scannedPort = null;
     }
 
     public void setupParameters() {
@@ -228,7 +262,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     public void collectTooltipStructureRequirements(List<StructureError> errors) {
         if (!StructureTooltipHooks.onCheckCasingMin(this, 1)) checkCasingMin(errors, mCountCasing, 1);
 
-        if (!StructureTooltipHooks.onCheckHatchKeys(this, 1, 1, "gtnr.hatch.vault_port.name") && portHatch == null) {
+        if (!StructureTooltipHooks.onCheckHatchKeys(this, 1, 1, "gtnr.hatch.vault_port.name") && scannedPort == null) {
             // #tr gtnr.structure_error.need_vault_port_hatch
             // # Vault Port is required
             // # zh_CN 需要保险库接口
@@ -353,17 +387,6 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
 
     }
 
-    @Override
-    public void clearHatches() {
-        super.clearHatches();
-        wirelessMode = false;
-        locked = true;
-        if (portHatch != null) {
-            portHatch.unbind();
-            portHatch = null;
-        }
-    }
-
     private void rebuildStorageUsage() {
         storageUsage.clear();
         for (IAEItemStack item : storedItems) storageUsage.update(0, item.getStackSize(), ITEMS_PER_BYTE);
@@ -387,7 +410,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             }
             storageUsage.update(size, size + accepted, ITEMS_PER_BYTE);
             markDirty();
-            if (portHatch != null) portHatch.postUpdateItem(aItem, accepted);
+            if (hasBoundPort()) portHatch.postUpdateItem(aItem, accepted);
         }
         return doVoidExcess ? aItem.stackSize : (int) accepted;
     }
@@ -407,7 +430,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             }
             storageUsage.update(size, size + accepted, ITEMS_PER_BYTE);
             markDirty();
-            if (portHatch != null) portHatch.postUpdateItem(aItem.getItemStack(), accepted);
+            if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), accepted);
         }
         return doVoidExcess ? aItem.getStackSize() : accepted;
     }
@@ -429,7 +452,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             }
             storageUsage.update(size, size + accepted, FLUID_MB_PER_BYTE);
             markDirty();
-            if (portHatch != null) portHatch.postUpdateFluid(aFluid, accepted);
+            if (hasBoundPort()) portHatch.postUpdateFluid(aFluid, accepted);
         }
         return doVoidExcess ? aFluid.amount : (int) accepted;
     }
@@ -451,7 +474,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             }
             storageUsage.update(size, size + accepted, FLUID_MB_PER_BYTE);
             markDirty();
-            if (portHatch != null) portHatch.postUpdateFluid(aFluid.getFluidStack(), accepted);
+            if (hasBoundPort()) portHatch.postUpdateFluid(aFluid.getFluidStack(), accepted);
         }
         return doVoidExcess ? aFluid.getStackSize() : accepted;
     }
@@ -468,7 +491,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
                 aeItem.setStackSize(storedSize - requestSize);
                 storageUsage.update(storedSize, storedSize - requestSize, ITEMS_PER_BYTE);
                 markDirty();
-                if (portHatch != null) portHatch.postUpdateItem(aItem.getItemStack(), -requestSize);
+                if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), -requestSize);
             }
             return requestSize;
         } else {
@@ -476,7 +499,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
                 aeItem.setStackSize(0);
                 storageUsage.update(storedSize, 0, ITEMS_PER_BYTE);
                 markDirty();
-                if (portHatch != null) portHatch.postUpdateItem(aItem.getItemStack(), -storedSize);
+                if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), -storedSize);
             }
             return storedSize;
         }
@@ -494,7 +517,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
                 aeFluid.setStackSize(storedSize - requestSize);
                 storageUsage.update(storedSize, storedSize - requestSize, FLUID_MB_PER_BYTE);
                 markDirty();
-                if (portHatch != null) portHatch.postUpdateFluid(aFluid.getFluidStack(), -requestSize);
+                if (hasBoundPort()) portHatch.postUpdateFluid(aFluid.getFluidStack(), -requestSize);
             }
             return requestSize;
         } else {
@@ -502,7 +525,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
                 aeFluid.setStackSize(0);
                 storageUsage.update(storedSize, 0, FLUID_MB_PER_BYTE);
                 markDirty();
-                if (portHatch != null) portHatch.postUpdateFluid(aFluid.getFluidStack(), -storedSize);
+                if (hasBoundPort()) portHatch.postUpdateFluid(aFluid.getFluidStack(), -storedSize);
             }
             return storedSize;
         }
@@ -606,10 +629,11 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         if (aTileEntity != null) {
             final IMetaTileEntity aMetaTileEntity = aTileEntity.getMetaTileEntity();
             if (aMetaTileEntity instanceof VaultPortHatch vaultPortHatch) {
-                if (portHatch != null) return false;
+                if (scannedPort != null || (vaultPortHatch.controller != null && vaultPortHatch.controller != this))
+                    return false;
                 vaultPortHatch.updateTexture(aBaseCasingIndex);
                 vaultPortHatch.updateCraftingIcon(getMachineCraftingIcon(), getBaseMetaTileEntity());
-                portHatch = vaultPortHatch;
+                scannedPort = vaultPortHatch;
                 return true;
             }
         }
@@ -1015,9 +1039,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     }
 
     public void setStoragePriority(EntityPlayer player, int priority) {
-        if (priority == storagePriority || portHatch == null
-            || portHatch.controller != this
-            || !portHatch.canConfigureStoragePriority(player)) return;
+        if (priority == storagePriority || !hasBoundPort() || !portHatch.canConfigureStoragePriority(player)) return;
         storagePriority = priority;
         markDirty();
         portHatch.refreshCellArray();

@@ -6,13 +6,16 @@ import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
 import com.xyp.gtneverreset.common.machine.basicMachine.Disassembler;
 import com.xyp.gtneverreset.common.machine.basicMachine.EndCrystalResonator;
 import com.xyp.gtneverreset.common.machine.basicMachine.FragmentWorldCollector;
+import com.xyp.gtneverreset.common.machine.basicMachine.IndustrialNodeCharger;
 import com.xyp.gtneverreset.common.machine.basicMachine.ModernFluidMachine;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.enums.ModernMachineTextures;
 import com.xyp.gtneverreset.utils.text.AnimatedText;
+import com.xyp.gtnrlib.mod.ModList;
 
+import gregtech.api.enums.GTValues;
 import gregtech.api.enums.SoundResource;
 import gregtech.api.enums.VoltageIndex;
 
@@ -114,6 +117,16 @@ public final class BasicMachineLoader {
                 "gtneverreset.end_crystal_resonator.tier.14",
                 VoltageIndex.MAX));
         AnimatedTooltipHandler.addItemTooltip(GTNRItemList.EndCrystalResonatorMAX.get(1), AnimatedText.GT_NEVER_RESET);
+        if (ModList.Thaumcraft.isModLoaded()) registerIndustrialNodeChargers();
+    }
+
+    private static void registerIndustrialNodeChargers() {
+        for (int tier = VoltageIndex.HV; tier <= VoltageIndex.UXV; tier++) {
+            String name = "IndustrialNodeCharger" + GTValues.VN[tier];
+            GTNRItemList charger = GTNRItemList.valueOf(name);
+            charger.set(new IndustrialNodeCharger(GTNRMachineID.valueOf(name).id, tier));
+            AnimatedTooltipHandler.addItemTooltip(charger.get(1), AnimatedText.GT_NEVER_RESET);
+        }
     }
 
     private static void registerDisassemblers() {

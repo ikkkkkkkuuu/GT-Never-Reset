@@ -26,6 +26,7 @@ import WayofTime.alchemicalWizardry.ModBlocks;
 import appeng.api.AEApi;
 import cpw.mods.fml.common.registry.GameRegistry;
 import ggfab.GGItemList;
+import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
@@ -74,6 +75,14 @@ public final class CraftingTableRecipes {
                 OrePrefixes.circuit.get(Materials.LV), 'F', ItemList.Casing_Firebricks.get(1), 'B',
                 ItemList.Machine_Bricked_BlastFurnace.get(1), 'H', ItemList.Hull_LV.get(1) });
 
+        GTModHandler.addCraftingRecipe(
+            GTNRItemList.PrimitiveMobFarm.get(1),
+            new Object[] { "CFC", "PRP", "CDC", 'C', "cobblestone", 'F', new ItemStack(Items.flint), 'P', "plankWood",
+                'R', new ItemStack(Items.rotten_flesh), 'D', new ItemStack(Blocks.dirt) });
+        GTModHandler.addCraftingRecipe(
+            GTNRItemList.MobFarmOutputBus.get(1),
+            new Object[] { "CPC", "PXP", "CPC", 'C', "cobblestone", 'P', "plankWood", 'X', "chestWood" });
+
         registerPackagedRecipes();
         registerWirelessTerminalRecipes(GTNRItemList.WirelessDualInterfaceTerminal.get(1));
         registerWirelessFrequencyCardRecipes();
@@ -96,6 +105,19 @@ public final class CraftingTableRecipes {
         registerStableEndCrystalRecipe();
         registerFragmentWorldCollectorRecipes();
         registerDisassemblerRecipes();
+        if (ModList.Thaumcraft.isModLoaded() && ModList.Forestry.isModLoaded()) registerIndustrialNodeChargerRecipes();
+    }
+
+    private static void registerIndustrialNodeChargerRecipes() {
+        ItemStack honeyDrop = ModsItemlist.HoneyDrop.get(1);
+        if (honeyDrop == null) return;
+        for (int tier = VoltageIndex.HV; tier <= VoltageIndex.UXV; tier++) {
+            String voltage = GTValues.VN[tier];
+            GTModHandler.addShapelessCraftingRecipe(
+                GTNRItemList.valueOf("IndustrialNodeCharger" + voltage)
+                    .get(1),
+                new Object[] { ItemList.MACHINE_HULLS[tier], ItemList.valueOf("Emitter_" + voltage), honeyDrop });
+        }
     }
 
     private static void registerDisassemblerRecipes() {

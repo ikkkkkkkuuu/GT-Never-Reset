@@ -1,0 +1,7 @@
+{gold:Stone-age mob farm simulator requiring no power or maintenance}
+Every {white:{var:seconds} s}, rolls drops {white:once} per distinct hostile monster with a loot table in the controller's biome
+Skips player-only and conditional-kill drops; produces {green:{var:xp} L} of Liquid XP per cycle in total
+Insert {light_purple:Cursed Earth} in the controller slot to shorten the cycle to {white:{var:boosted} s}
+Insert a {aqua:Looting} weapon in the weapon slot to improve eligible drops {green:without durability loss}
+Toggle the filter in the GUI to discard all weapons, tools, armor, and enchanted items (including books and full durability)
+{yellow:Excess items and Liquid XP are always voided}; runs even without a fluid output hatch

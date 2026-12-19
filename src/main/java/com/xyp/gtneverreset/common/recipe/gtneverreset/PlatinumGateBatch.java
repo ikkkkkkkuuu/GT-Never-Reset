@@ -24,6 +24,7 @@ import gregtech.api.enums.GTValues;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipeBuilder;
+import gregtech.api.util.GTUtility;
 import gregtech.api.util.GTUtility.FluidId;
 import gregtech.api.util.GTUtility.ItemId;
 
@@ -36,6 +37,7 @@ final class PlatinumGateBatch {
     private final Map<FluidId, BigDecimal> fluids = new LinkedHashMap<>();
     private final Set<ItemId> producedItems = new HashSet<>();
     private final Set<FluidId> producedFluids = new HashSet<>();
+    private final Set<ItemId> tools = new LinkedHashSet<>();
 
     private final Map<GTRecipe, RecipeMap<?>> sourceMaps = new IdentityHashMap<>();
     private final List<Stage> stages = new ArrayList<>();
@@ -179,6 +181,14 @@ final class PlatinumGateBatch {
                     .getName()));
     }
 
+    void requireTools(GTRecipe recipe) {
+        for (ItemStack input : recipe.mInputs) {
+            if (input != null && input.stackSize == 0 && !GTUtility.isAnyIntegratedCircuit(input)) {
+                tools.add(ItemId.create(input));
+            }
+        }
+    }
+
     void replaceItemInput(ItemStack nativeInput, ItemStack gateInput) {
         ItemId nativeId = ItemId.create(nativeInput);
         BigDecimal amount = balance(items, producedItems, nativeId);
@@ -217,6 +227,7 @@ final class PlatinumGateBatch {
         if (itemInputs.isEmpty() && fluidInputs.isEmpty()) {
             throw new IllegalStateException("A merged recipe must consume external materials");
         }
+        for (ItemId tool : tools) itemInputs.add(tool.getItemStack(0));
         Set<ItemId> itemOutputIds = new LinkedHashSet<>();
         for (ItemStack stack : terminalItems) itemOutputIds.add(ItemId.create(stack));
         List<ItemStack> itemOutputs = new ArrayList<>();

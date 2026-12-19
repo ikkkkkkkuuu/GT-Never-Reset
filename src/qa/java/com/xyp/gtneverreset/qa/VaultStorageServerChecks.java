@@ -28,8 +28,10 @@ import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.xyp.gtneverreset.common.machine.hatch.VaultPortHatch;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.me.storage.MachineStorageTransfer;
+import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import appeng.util.item.AEFluidStack;
@@ -39,7 +41,9 @@ import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 
 @Mod(
     modid = "gtnrvaultstorageserverqa",
@@ -151,6 +155,7 @@ public final class VaultStorageServerChecks {
                 fluid != null && fluid.getStackSize() == FLUID_AMOUNT,
                 "vault did not restore the exact long fluid amount");
             verifyRegionContents();
+            verifyVaultPort(vault);
         } catch (Throwable failure) {
             finish(failure);
             return;
@@ -188,6 +193,97 @@ public final class VaultStorageServerChecks {
             }
         }
         throw new AssertionError("vault tile NBT was not in the region file");
+    }
+
+    private void verifyVaultPort(SingularityDataHub vault) {
+        var tile = vault.getBaseMetaTileEntity();
+        tile.setFrontFacing(ForgeDirection.NORTH);
+        vault.construct(new ItemStack(Items.stick), false);
+        world.setBlock(x, Y + 1, z, GregTechAPI.sBlockMachines, 0, 3);
+        var portTile = (BaseMetaTileEntity) world.getTileEntity(x, Y + 1, z);
+        portTile.setInitialValuesAsNBT(
+            null,
+            (short) GTNRItemList.VaultPortHatch.get(1)
+                .getItemDamage());
+        var port = new RecordingPort(portTile);
+        require(vault.checkStructure(true, tile) && port.controller == vault, "vault failed to bind the port");
+        require(port.updates == 2, "initial binding did not publish both stored types");
+        require(vault.checkStructure(true, tile) && port.controller == vault, "vault lost its unchanged port");
+        require(port.updates == 2, "unchanged structure repeated inventory updates: " + port.updates);
+
+        world.setBlockToAir(x + 1, Y + 1, z);
+        require(
+            !vault.checkStructure(true, tile) && port.controller == null && port.updates == 4,
+            "invalid structure must withdraw both stored types once");
+        world.setBlock(x + 1, Y + 1, z, BlockLoader.eddingtonWallCasing);
+        require(
+            vault.checkStructure(true, tile) && port.controller == vault && port.updates == 6,
+            "repaired vault did not rebind exactly once");
+        var replacement = new RecordingPort(portTile);
+        require(
+            vault.checkStructure(true, tile) && port.controller == null
+                && port.updates == 8
+                && replacement.controller == vault
+                && replacement.updates == 2,
+            "port replacement did not move the stock");
+        verifyPortAcceptance(vault, replacement);
+    }
+
+    private void verifyPortAcceptance(SingularityDataHub vault, RecordingPort port) {
+        var other = new SingularityDataHub("vault_qa") {
+
+            @Override
+            public long itemsCount() {
+                throw new AssertionError("AE scanned all stored item types");
+            }
+
+            @Override
+            public long fluidsCount() {
+                throw new AssertionError("AE scanned all stored fluid types");
+            }
+        };
+        var base = new BaseMetaTileEntity();
+        base.setWorldObj(world);
+        base.setMetaTileEntity(other);
+        other.setBaseMetaTileEntity(base);
+        other.mMachine = true;
+        other.portHatch = port;
+        port.bind(other);
+        require(
+            !vault.checkStructure(true, vault.getBaseMetaTileEntity()) && port.controller == other,
+            "vault took another controller's port");
+
+        var item = AEItemStack.create(new ItemStack(Items.diamond));
+        var fluid = AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 1));
+        require(
+            !port.itemHandler.canAccept(item) && !port.fluidHandler.canAccept(fluid),
+            "locked vault accepted stock");
+        other.locked = false;
+        var itemProbe = item.copy()
+            .setStackSize(0);
+        var fluidProbe = fluid.copy()
+            .setStackSize(0);
+        require(
+            port.itemHandler.canAccept(itemProbe) && port.fluidHandler.canAccept(fluidProbe)
+                && itemProbe.getStackSize() == 0
+                && fluidProbe.getStackSize() == 0
+                && other.getUsedStorageBytes() == 0,
+            "AE insertion probes must be read-only");
+        for (int i = 0; i < 8; i++) {
+            var bulk = AEItemStack.create(new ItemStack(Items.dye, 1, i))
+                .setStackSize(Long.MAX_VALUE);
+            require(other.injectItems(bulk, true) > 0, "could not fill the vault");
+        }
+        require(
+            other.getUsedStorageBytes() == Long.MAX_VALUE && !port.itemHandler.canAccept(item)
+                && !port.fluidHandler.canAccept(fluid),
+            "shared capacity did not limit both channels");
+        other.setDoVoidExcess(true);
+        require(
+            port.itemHandler.canAccept(item) && port.fluidHandler.canAccept(fluid),
+            "voiding did not accept overflow");
+        other.onUnload();
+        require(port.controller == null, "unloaded vault retained its port");
     }
 
     private boolean place(ItemStack item) {
@@ -233,5 +329,26 @@ public final class VaultStorageServerChecks {
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    private static final class RecordingPort extends VaultPortHatch {
+
+        private int updates;
+
+        private RecordingPort(BaseMetaTileEntity tile) {
+            super("vault_port_qa", 3, new String[0], null);
+            tile.setMetaTileEntity(this);
+            setBaseMetaTileEntity(tile);
+        }
+
+        @Override
+        public void postUpdateItem(ItemStack stack, long amount) {
+            updates++;
+        }
+
+        @Override
+        public void postUpdateFluid(FluidStack stack, long amount) {
+            updates++;
+        }
     }
 }
