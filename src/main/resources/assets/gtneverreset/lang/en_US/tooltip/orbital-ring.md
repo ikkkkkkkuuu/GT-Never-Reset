@@ -1,15 +1,15 @@
 {gold:Orbital structure modules}
-Insert a blank module and identical controllers. The setting matches the projector stack size.
-Use the {aqua:Materials} tab to supply the exact batch via loose stacks or one ME item cell.
-Place one sealed module per slot on the {aqua:Modules} tab or use {aqua:Auto install} to fill the first free slot.
-Each controller provides one station. Pick up modules after all jobs deliver their outputs.
-The {aqua:Super Cross-Recipe Pattern Input Buffer (ME)} dispatches typed patterns to idle machines.
-Ordinary inputs and untyped patterns use preset lines. Each line takes net inputs and reserves the machines it needs.
-Uses only the owner's {aqua:wireless network}. Pay actual EU each tick. New jobs use the highest affordable voltage tier.
-Each packaged machine provides one station with its supported parallel, speed, power and overclock settings.
-The lowest parallel limit among the stages governs a line. Mega blast furnaces heat up independently.
+Put a blank module in the module slot and identical controllers in the machine slot; structure tier matches projector stack size.
+Supply the exact blocks shown on the {aqua:Materials} tab using material slots and/or one regular ME item cell (no extra items).
+Place one sealed module per slot on the {aqua:Modules} tab, or click {aqua:Auto install} to fill the first free slot.
+Each sealed machine provides one station with its base parallel, speed, power, and overclock stats (excluding extra threads and custom mechanics).
+Remove modules once all jobs finish and clear their outputs; unpack in the module slot for a full refund.
+The {aqua:Super Cross-Recipe Pattern Input Buffer (ME)} routes NEI-encoded patterns to idle machines by recipe type.
+Regular inputs and untyped patterns run preset production lines, taking net inputs and reserving the required machines.
+Uses only the owner's {aqua:wireless grid}, draining actual EU/t each tick; new jobs pick the highest affordable voltage tier.
+A preset line's parallel cap is the lowest among its stages; each Mega Electric Blast Furnace heats up independently.
 {hr}
-Follow the walkway between the booths to the center of the pedestal's front panel.
-The chemically inert casings around the controller can be left in place or replaced with hatches.
-The floating planet and its tilted rings are checked again when you change them.
-Enable the formed controller to spin the outer ring, planet, tilted disk and both drums. Disabling it or breaking the structure stops rotation.
+Follow the walkway between the control rooms to the center of the central pedestal's front panel.
+The chemically inert casings around the controller can be replaced with input/output hatches or left intact.
+The floating planet and tilted rings are part of the structure; breaking them invalidates formation.
+Enabling the formed controller spins the outer ring, planet, tilted disk, and side drums; disabling or breaking stops rotation.

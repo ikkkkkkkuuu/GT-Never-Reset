@@ -241,8 +241,8 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
         } else
             if (OrbitalPackingFrontend.sliderAt(mouse) >= 0 && page.limit(OrbitalPackingFrontend.sliderAt(mouse)) > 1) {
                 // #tr gtnr.nei.orbital.adjust
-                // # Drag or scroll to adjust the packing preview.
-                // # zh_CN 拖动或使用滚轮调整封装预览
+                // # Drag or scroll to adjust structure tier or machine count
+                // # zh_CN 拖动或滚轮调整结构档位 / 台数（对应投影仪堆叠数）
                 tip.add(StatCollector.translateToLocal("gtnr.nei.orbital.adjust"));
             }
         return tip;
@@ -360,8 +360,8 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
                 amounts.add(String.valueOf(amount));
                 var slot = new MaterialStack(block, i);
                 // #tr gtnr.nei.orbital.amount
-                // # Batch quantity: %s
-                // # zh_CN 本批数量：%s
+                // # Total needed: %s
+                // # zh_CN 总计需求：%s 个
                 slot.setTooltip(
                     List.of(
                         StatCollector

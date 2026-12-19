@@ -60,11 +60,10 @@ public final class OrbitalPackingInventory extends ItemStackHandler {
         if (getStackInSlot(OUTPUT) != null) return Result.OUTPUT;
         if (!MachinePackage.module(carrier) || MachinePackage.displayOnly(carrier)
             || carrier.stackSize != 1
-            || MachinePackage.sealed(carrier) != unpack) return Result.CARRIER;
+            || MachinePackage.sealed(carrier) != unpack) return unpack ? Result.NEED_SEALED : Result.NEED_BLANK;
+        if (unpack && getStackInSlot(MACHINE) != null) return Result.CLEAR_MACHINE;
         ItemStack machine = unpack ? MachinePackage.controller(carrier) : getStackInSlot(MACHINE);
-        if (machine == null || MachinePackage.module(machine)
-            || (!unpack && design == null)
-            || (unpack && getStackInSlot(MACHINE) != null)) return Result.CONTROLLER;
+        if (machine == null || MachinePackage.module(machine) || (!unpack && design == null)) return Result.CONTROLLER;
         int count = unpack ? MachinePackage.quantity(carrier) : machine.stackSize;
         if (count < 1 || count > Math.min(64, machine.getMaxStackSize())) return Result.CONTROLLER;
         List<ItemStack> required = unpack ? MachinePackage.contents(carrier) : design.missing(null);
@@ -74,7 +73,7 @@ public final class OrbitalPackingInventory extends ItemStackHandler {
         for (int i = DISK; i < OUTPUT; i++) {
             ItemStack stack = getStackInSlot(i);
             if (stack == null) continue;
-            if (i >= MATERIAL && unpack) return Result.MATERIALS;
+            if (i >= MATERIAL && unpack) return Result.CLEAR_MATERIALS;
             staged.setStackInSlot(i, stack.copy());
         }
         ItemStack disk = staged.getStackInSlot(DISK);
@@ -159,10 +158,14 @@ public final class OrbitalPackingInventory extends ItemStackHandler {
         OK,
         FORM,
         OUTPUT,
-        CARRIER,
+        NEED_BLANK,
+        NEED_SEALED,
         CONTROLLER,
+        CLEAR_MACHINE,
+        CLEAR_MATERIALS,
         MATERIALS,
         DISK,
-        SPACE
+        SPACE,
+        INSTALL_FAILED
     }
 }

@@ -171,7 +171,13 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         sync.syncValue("orbitalPower", power = new LongSyncValue(multiblock::currentConsumption));
         sync.syncValue("orbitalRunning", running = new IntSyncValue(multiblock::getRunningRecipeThreads));
         sync.syncValue("orbitalStations", stations = new IntSyncValue(multiblock::getMaxRecipeThreads));
-        sync.syncValue("orbitalPrepared", prepared = new IntSyncValue(() -> MachinePackage.quantity(preparedModule())));
+        sync.syncValue("orbitalPrepared", prepared = new IntSyncValue(() -> {
+            var output = multiblock.bench()
+                .getStackInSlot(OrbitalPackingInventory.OUTPUT);
+            if (MachinePackage.sealed(output)) return MachinePackage.quantity(output);
+            var carrier = multiblock.getControllerSlot();
+            return MachinePackage.sealed(carrier) ? -MachinePackage.quantity(carrier) : 0;
+        }));
         sync.syncValue("orbitalBatch", count = new IntSyncValue(() -> {
             var stack = multiblock.bench()
                 .getStackInSlot(OrbitalPackingInventory.MACHINE);
@@ -225,18 +231,22 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
             GTGuiTextures.PICTURE_GT_LOGO_STANDARD.asWidget()
                 .pos(11, 8)
                 .size(18));
-        main.child(label(() -> tr("gtnr.machine.orbital_ring.name"), 36, 10, 117, INK).scale(1.1f));
+        main.child(label(() -> tr("gtnr.machine.orbital_ring.name"), 34, 10, 102, INK).scale(1f));
         // #tr gtnr.orbital.wireless
         // # Wireless %s
         // # zh_CN 无线 %s
+        // #tr gtnr.orbital.wireless_hint
+        // # Powered by the owner's wireless grid; new jobs pick the highest affordable voltage tier
+        // # zh_CN 由主机所有者的无线电网供电，新任务自动按当前余额选用最高可用电压档
         main.child(label(() -> {
             long v = wirelessVoltage.getLongValue();
             return tr(
                 "gtnr.orbital.wireless",
                 v > 0 ? gregtech.api.enums.GTValues.VN[gregtech.api.util.GTUtility.getTier(v)] : "—");
-        }, 130, 10, 58, SELECTED).scale(.9f));
+        }, 138, 10, 56, SELECTED).scale(.88f)
+            .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.wireless_hint"))));
         main.child(
-            label(() -> currentPower(power.getLongValue()), 188, 10, 84, INK).scale(.9f)
+            label(() -> currentPower(power.getLongValue()), 194, 10, 82, INK).scale(.88f)
                 .textAlign(Alignment.CenterRight));
         main.child(
             createVoidExcessButton(sync).size(18)
@@ -352,7 +362,7 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                 .pos(161, 5));
         // #tr gtnr.orbital.stations
         // # Machines
-        // # zh_CN 加工工位
+        // # zh_CN 已装机器
         body.child(label(() -> tr("gtnr.orbital.stations"), 6, 110, 69, MUTED).textAlign(Alignment.Center));
         body.child(label(() -> String.valueOf(stations.getIntValue()), 6, 123, 69, CYAN).textAlign(Alignment.Center));
         body.child(label(() -> tr("gtnr.orbital.pools"), 81, 110, 69, MUTED).textAlign(Alignment.Center));
@@ -382,11 +392,11 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     private ParentWidget<?> modulePage(boolean client) {
         var body = page();
         // #tr gtnr.orbital.module_hint
-        // # One sealed module per slot. Pick up a module to remove it.
-        // # zh_CN 每格放入一个已封装模组，直接点击即可取出
+        // # One sealed module per slot. Click to remove when idle.
+        // # zh_CN 每格放 1 个已封装模组，空闲时点击即可取出
         // #tr gtnr.orbital.busy
-        // # Jobs in progress. Modules can be added but not removed.
-        // # zh_CN 任务进行中，可新增模组，全部出货后可取出
+        // # Jobs running: you can add modules; remove after all outputs finish.
+        // # zh_CN 任务运行中，可继续安装，全部完成并输出完毕后可取出
         body.child(
             label(() -> tr(locked.getBoolValue() ? "gtnr.orbital.busy" : "gtnr.orbital.module_hint"), 5, 0, 384, MUTED)
                 .color(() -> locked.getBoolValue() ? GOLD : MUTED)
@@ -450,8 +460,8 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     private ParentWidget<?> poolPage() {
         var body = page();
         // #tr gtnr.orbital.pool_hint
-        // # ME patterns use the recipe map saved during NEI encoding
-        // # zh_CN 跨配方样板总成按 NEI 编码时记录的配方池下单
+        // # Cross-recipe ME patterns use the recipe type recorded from NEI
+        // # zh_CN 从 NEI 直接编码的跨配方样板会自动按对应配方池下单
         body.child(label(() -> tr("gtnr.orbital.pool_hint"), 6, 3, 382, CYAN));
         for (int row = 0; row < 12; row++) {
             int i = row;
@@ -486,8 +496,8 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         var body = page();
         List<GTRecipe> recipes = List.copyOf(GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes());
         // #tr gtnr.orbital.line_hint
-        // # Required maps installed · hover a line for details
-        // # zh_CN 已安装配方池 / 所需配方池 悬停查看工序需求
+        // # Ready / required maps on the right · hover a line for details
+        // # zh_CN 右侧为 已就绪 / 所需配方池 · 悬停产线查看详情
         body.child(label(() -> tr("gtnr.orbital.line_hint"), 6, 3, 380, MUTED));
         for (int row = 0; row < 6; row++) {
             int i = row;
@@ -499,7 +509,7 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                     recipe.getMetadata(PlatinumProcessingRecipes.STAGES)
                         .title())
                     + "   ·   "
-                    + recipe.mEUt
+                    + String.format("%,d", recipe.mEUt)
                     + " EU/t";
             }, 8, 21 + row * 16, 285, TEXT);
             label.tooltipDynamic(tooltip -> {
@@ -546,13 +556,14 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     private ParentWidget<?> billPage() {
         var body = page();
         // #tr gtnr.orbital.bill_hint
-        // # Required blocks for %s machine(s) · match quantities exactly
-        // # zh_CN 本批 %s 台主机所需材料 请按总数准确装料
+        // # Blocks for %s machine(s) · exact match, no extra items
+        // # zh_CN 当前 %s 台主机所需方块 · 不多不少，不可多放其他物品
         body.child(
             label(
                 () -> prepared.getIntValue() > 0 ? tr("gtnr.orbital.pack_result", prepared.getIntValue())
-                    : count.getIntValue() <= 0 ? tr("gtnr.orbital.controller")
-                        : tr("gtnr.orbital.bill_hint", count.getIntValue()),
+                    : prepared.getIntValue() < 0 ? tr("gtnr.orbital.unpack_ready", -prepared.getIntValue())
+                        : count.getIntValue() <= 0 ? tr("gtnr.orbital.controller")
+                            : tr("gtnr.orbital.bill_hint", count.getIntValue()),
                 6,
                 3,
                 385,
@@ -589,8 +600,10 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                 int index = offsets[4] + i;
                 return index < materials.getValue()
                     .size() ? "× "
-                        + (long) materials.getValue()
-                            .get(index).stackSize * count.getIntValue()
+                        + String.format(
+                            "%,d",
+                            (long) materials.getValue()
+                                .get(index).stackSize * count.getIntValue())
                         : "";
             }, 304, y + 1, 77, GOLD).textAlign(Alignment.CenterRight));
         }
@@ -632,22 +645,37 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     }
 
     private void workspace(ParentWidget<?> main) {
-        // #tr gtnr.orbital.inventory_hint
-        // # Hover slots for instructions
-        // # zh_CN 悬停槽位查看用法
-        main.child(
-            label(() -> tr("gtnr.orbital.inventory_hint"), 63, 189, 111, INK).textAlign(Alignment.CenterRight)
-                .scale(.75f));
         // #tr gtnr.orbital.setting
-        // # Packing · Setting %s
-        // # zh_CN 结构封装 · 参数 %s
-        main.child(label(() -> tr("gtnr.orbital.setting", settingValue.getIntValue()), 197, 189, 151, INK));
-        main.child(serverButton("-", 360, 187, 19, () -> setting = Math.max(1, setting - 1)));
-        main.child(serverButton("+", 382, 187, 19, () -> setting = Math.min(MachinePackage.MAX_SETTING, setting + 1)));
+        // # Packing · Tier %s
+        // # zh_CN 结构封装 · 档位 %s
+        // #tr gtnr.orbital.setting_hint
+        // # Structure tier (matches projector stack size for coils, casings, or layers)
+        // # zh_CN 结构档位：对应全息投影仪堆叠数，用于选择线圈、外壳或层数配置
+        main.child(
+            label(() -> tr("gtnr.orbital.setting", settingValue.getIntValue()), 197, 189, 158, INK)
+                .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.setting_hint"))));
+        main.child(
+            serverButton("-", 360, 187, 19, () -> setting = Math.max(1, setting - 1))
+                .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.setting_hint"))));
+        main.child(
+            serverButton("+", 382, 187, 19, () -> setting = Math.min(MachinePackage.MAX_SETTING, setting + 1))
+                .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.setting_hint"))));
+        // #tr gtnr.orbital.inventory_hint
+        // # Hover slots for usage
+        // # zh_CN 悬停下方槽位查看用法
+        main.child(
+            IKey.dynamic(() -> tr("gtnr.orbital.inventory_hint"))
+                .asWidget()
+                .pos(245, 202)
+                .size(108, 10)
+                .color(INK)
+                .shadow(false)
+                .textAlign(Alignment.Center)
+                .scale(.72f));
         var bench = multiblock.bench();
         // #tr gtnr.orbital.carrier
-        // # Carrier · blank or filled orbital structure module
-        // # zh_CN 载体槽 · 放入空白或已封装的星环结构模组
+        // # Module slot · blank module to pack, sealed module to unpack or install
+        // # zh_CN 模组槽 · 封装放空白模组，拆封或安装放已封装模组
         main.child(
             slot(
                 "orbitalCarrier",
@@ -658,8 +686,8 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                 GTGuiTextures.SLOT_ITEM_PURPLE,
                 "gtnr.orbital.carrier"));
         // #tr gtnr.orbital.controller
-        // # Insert identical processing machines in the machine slot
-        // # zh_CN 在主机槽放入同一种加工机器，数量决定封装台数
+        // # Machine slot · insert identical processing controllers; stack size sets machine count
+        // # zh_CN 主机槽 · 放入同种加工机器控制器，数量即封装台数
         main.child(
             slot(
                 "orbitalMachine",
@@ -671,8 +699,8 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                 SLOT,
                 "gtnr.orbital.controller"));
         // #tr gtnr.orbital.disk
-        // # ME item cell · exact materials for packing, sufficient free space for unpacking
-        // # zh_CN ME 物品盘 · 封装时按清单装料，拆封时预留足够空间
+        // # ME item storage cell · exact blocks to pack, free space to unpack (no creative/void/overflow)
+        // # zh_CN ME 物品存储元件 · 封装按清单装料，拆封预留空位（不支持创造/销毁/溢出盘）
         main.child(
             slot(
                 "orbitalCell",
@@ -683,8 +711,8 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                 GTGuiTextures.SLOT_ITEM_GOLD,
                 "gtnr.orbital.disk"));
         // #tr gtnr.orbital.output
-        // # Result · take the module or install directly
-        // # zh_CN 结果槽 · 取走模组或直接点击安装
+        // # Result slot · take the module or click Auto install
+        // # zh_CN 结果槽 · 取走模组，或直接点“自动安装”
         main.child(
             slot(
                 "orbitalOutput",
@@ -696,8 +724,8 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                 "gtnr.orbital.output"));
         for (int i = 0; i < 12; i++) {
             // #tr gtnr.orbital.material
-            // # Structure blocks · see the Materials tab for exact counts
-            // # zh_CN 结构材料槽 · 在右侧装料清单查看所需种类和数量
+            // # Material slots · place structure blocks matching the Materials tab
+            // # zh_CN 材料槽 · 对照“装料清单”放入对应种类和数量的结构方块
             main.child(
                 slot(
                     "orbitalMaterial" + i,
@@ -709,8 +737,8 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                     "gtnr.orbital.material"));
         }
         // #tr gtnr.orbital.carrier_short
-        // # Base
-        // # zh_CN 载体
+        // # Mod
+        // # zh_CN 模组
         main.child(caption("gtnr.orbital.carrier_short", 194, 206));
         // #tr gtnr.orbital.machine_short
         // # Unit
@@ -718,7 +746,7 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         main.child(caption("gtnr.orbital.machine_short", 219, 206));
         // #tr gtnr.orbital.cell_short
         // # Cell
-        // # zh_CN 盘
+        // # zh_CN 元件
         main.child(caption("gtnr.orbital.cell_short", 354, 206));
         // #tr gtnr.orbital.result_short
         // # Out
@@ -781,44 +809,64 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     private String message() {
         return switch (Result.values()[result.getIntValue()]) {
             // #tr gtnr.orbital.form
-            // # Form the array first
-            // # zh_CN 请先完成星环阵列结构
+            // # Form the Orbital Ring first
+            // # zh_CN 请先完成星环阵列成型
             case FORM -> tr("gtnr.orbital.form");
             // #tr gtnr.orbital.clear
-            // # Clear the result slot
+            // # Clear the result slot first
             // # zh_CN 请先清空结果槽
             case OUTPUT -> tr("gtnr.orbital.clear");
-            // #tr gtnr.orbital.need_module
-            // # Check the module in the carrier slot
-            // # zh_CN 请检查载体槽中的模组
-            case CARRIER -> tr("gtnr.orbital.need_module");
+            // #tr gtnr.orbital.need_blank
+            // # Put 1 blank module in the module slot
+            // # zh_CN 请在模组槽放入 1 个空白结构模组
+            case NEED_BLANK -> tr("gtnr.orbital.need_blank");
+            // #tr gtnr.orbital.need_sealed
+            // # Put a sealed module in the module slot
+            // # zh_CN 请在模组槽放入已封装的结构模组
+            case NEED_SEALED -> tr("gtnr.orbital.need_sealed");
             // #tr gtnr.orbital.check_unit
-            // # Check machine slot or structure setting
-            // # zh_CN 请检查主机槽及结构参数，拆封前须清空主机槽
+            // # Insert a supported machine or change tier
+            // # zh_CN 请放入支持封装的机器或调整结构档位
             case CONTROLLER -> tr("gtnr.orbital.check_unit");
+            // #tr gtnr.orbital.clear_machine
+            // # Clear the machine slot before unpacking
+            // # zh_CN 拆封前请先清空主机槽
+            case CLEAR_MACHINE -> tr("gtnr.orbital.clear_machine");
+            // #tr gtnr.orbital.clear_materials
+            // # Clear material slots before unpacking
+            // # zh_CN 拆封前请先清空材料槽
+            case CLEAR_MATERIALS -> tr("gtnr.orbital.clear_materials");
             // #tr gtnr.orbital.mismatch
-            // # Check materials and cell against the bill
-            // # zh_CN 材料槽和物品盘内的材料须与装料清单完全一致
+            // # Materials must match bill with no extras
+            // # zh_CN 材料不足或有多余物品（含存储元件内）
             case MATERIALS -> tr("gtnr.orbital.mismatch");
             // #tr gtnr.orbital.invalid_cell
-            // # Insert one standard ME item storage cell
-            // # zh_CN 请放入一张普通 ME 物品存储元件
+            // # Use a regular ME item storage cell
+            // # zh_CN 请放入常规 ME 物品存储元件
             case DISK -> tr("gtnr.orbital.invalid_cell");
             // #tr gtnr.orbital.space
-            // # Insufficient space · use a larger ME item cell
-            // # zh_CN 返还空间不足，请放入容量足够的 ME 物品盘
+            // # Not enough space; use a larger ME cell
+            // # zh_CN 返还空间不足，请放入容量更大的 ME 元件
             case SPACE -> tr("gtnr.orbital.space");
+            // #tr gtnr.orbital.install_failed
+            // # Module is invalid and cannot be installed
+            // # zh_CN 该结构模组无效或不完整，无法安装
+            case INSTALL_FAILED -> tr("gtnr.orbital.install_failed");
             case OK -> {
                 // #tr gtnr.orbital.pack_result
-                // # Module ready · %s machines · install or take
-                // # zh_CN 结构模组已就绪 · 内含 %s 台主机，可安装或取走
+                // # Ready · %s machine(s) · install or take
+                // # zh_CN 封装完成 · 内含 %s 台主机，可安装或取走
                 if (prepared.getIntValue() > 0) yield tr("gtnr.orbital.pack_result", prepared.getIntValue());
+                // #tr gtnr.orbital.unpack_ready
+                // # Loaded · %s machine(s) · unpack or install
+                // # zh_CN 已放入模组 · 内含 %s 台主机，可拆封或安装
+                if (prepared.getIntValue() < 0) yield tr("gtnr.orbital.unpack_ready", -prepared.getIntValue());
                 // #tr gtnr.orbital.input
-                // # Insert module and controller · see Materials
-                // # zh_CN 放入空白模组和主机，在装料清单查看用料
+                // # Insert blank module and machine controller
+                // # zh_CN 放入空白模组与主机，在装料清单看用料
                 // #tr gtnr.orbital.plan
-                // # %s machines · %s materials
-                // # zh_CN 本批 %s 台 · 需 %s 种结构材料
+                // # %s machine(s) · %s block type(s) needed
+                // # zh_CN 当前 %s 台主机 · 需 %s 种结构方块
                 yield count.getIntValue() < 0 ? tr("gtnr.orbital.check_unit")
                     : count.getIntValue() == 0 ? tr("gtnr.orbital.input")
                         : tr(
@@ -996,18 +1044,14 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
             }
             if (value.furnace()) {
                 // #tr gtnr.orbital.thermal
-                // # Energy discount and heat overclocks depend on recipe heat
-                // # zh_CN 节能与热超频按工位炉温和配方温度计算
+                // # Energy discount and heat overclocks depend on furnace and recipe heat
+                // # zh_CN 节能与热超频按单台炉温和配方温度计算
                 tip.addLine(tr("gtnr.orbital.thermal"));
             } else {
                 // #tr gtnr.orbital.rates
                 // # Speed ×%s · EU/t ×%s
                 // # zh_CN 速度 ×%s · 耗电 ×%s
-                tip.addLine(
-                    tr(
-                        "gtnr.orbital.rates",
-                        String.format(Locale.ROOT, "%.3g", value.speed()),
-                        String.format(Locale.ROOT, "%.3g", value.energy())));
+                tip.addLine(tr("gtnr.orbital.rates", formatFactor(value.speed()), formatFactor(value.energy())));
                 if (value.perfect()) {
                     // #tr gtnr.orbital.perfect
                     // # Perfect overclocking
@@ -1015,6 +1059,14 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                     tip.addLine(tr("gtnr.orbital.perfect"));
                 }
             }
+        }
+
+        private static String formatFactor(double value) {
+            if (Math.abs(value - Math.rint(value)) < 1e-4) return String.format(Locale.ROOT, "%,.0f", value);
+            if (value >= 100) return String.format(Locale.ROOT, "%,.1f", value);
+            return String.format(Locale.ROOT, "%.2f", value)
+                .replaceAll("0+$", "")
+                .replaceAll("\\.$", "");
         }
 
         private String range(int low, int high) {

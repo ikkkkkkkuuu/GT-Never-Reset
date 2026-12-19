@@ -307,8 +307,8 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
     @Override
     protected CheckRecipeResult doCheckRecipe() {
         // #tr GT5U.gui.text.recipe_result.gtnr.orbital.no_power
-        // # Insufficient wireless energy in the owner's network
-        // # zh_CN 主机所有者的无线电网电量不足
+        // # Insufficient energy in owner's wireless grid
+        // # zh_CN 所有者无线电网电量不足
         if (getMaxInputVoltage() == 0 || availableThreadPower() <= 0)
             return SimpleCheckRecipeResult.ofFailure("gtnr.orbital.no_power");
         return super.doCheckRecipe();
@@ -414,8 +414,8 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
             case INSTALL -> {
                 boolean fromOutput = MachinePackage.sealed(output);
                 ItemStack module = fromOutput ? output : slot;
-                if (!MachinePackage.sealed(module)) return Result.CARRIER;
-                if (!rack.install(rack.firstFreeSlot(), module)) return Result.CONTROLLER;
+                if (!MachinePackage.sealed(module) || MachinePackage.displayOnly(module)) return Result.NEED_SEALED;
+                if (!rack.install(rack.firstFreeSlot(), module)) return Result.INSTALL_FAILED;
                 if (fromOutput) bench.setStackInSlot(OrbitalPackingInventory.OUTPUT, null);
                 else setInventorySlotContents(getControllerSlotIndex(), null);
             }
@@ -598,8 +598,8 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
             }
             selected = rack.select(map, recipe, getRecipeThreadTasks(), getMaxInputVoltage());
             // #tr GT5U.gui.text.recipe_result.gtnr.orbital.unavailable
-            // # No suitable idle machine for this operation
-            // # zh_CN 缺少满足工序要求的空闲封装机器
+            // # No idle packed machine available (busy, missing type, or tier/heat too low)
+            // # zh_CN 没有可用的空闲封装机器（可能繁忙、缺对应设备或等级/炉温不足）
             if (selected == null) return SimpleCheckRecipeResult.ofFailure("gtnr.orbital.unavailable");
             // GT samples the controller before lookup. Each candidate must use its own station for both
             // the input/power preflight and the final overclock calculation.

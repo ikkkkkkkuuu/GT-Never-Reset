@@ -73,7 +73,9 @@ public final class PlatinumGateRecipeFrontend extends RecipeMapFrontend {
             lines.add(StatCollector.translateToLocal("gtnr.orbital.required_maps"));
             stages.entries()
                 .stream()
-                .map(stage -> stage.map().unlocalizedName)
+                .map(
+                    stage -> stage.map()
+                        .getDefaultRecipeCategory().unlocalizedName)
                 .distinct()
                 .map(StatCollector::translateToLocal)
                 .forEach(lines::add);

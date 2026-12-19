@@ -78,19 +78,19 @@ public final class OrbitalPackingFrontend {
         // # zh_CN 拆封
         text(tr(unload ? "gtnr.nei.orbital.unpack" : "gtnr.nei.orbital.pack"), 79, 27, 33, INK);
         // #tr gtnr.nei.orbital.setting
-        // # Setting
-        // # zh_CN 结构参数
+        // # Tier
+        // # zh_CN 结构档位
         slider(STRUCTURE_Y, tr("gtnr.nei.orbital.setting"), setting, settingLimit);
         // #tr gtnr.nei.orbital.count
         // # Machines
         // # zh_CN 主机台数
         slider(COUNT_Y, tr("gtnr.nei.orbital.count"), machine.stackSize, countLimit);
         // #tr gtnr.nei.orbital.blocks
-        // # Blocks × %s
-        // # zh_CN 结构材料 × %s
+        // # Blocks (%s total)
+        // # zh_CN 结构材料（共 %s 个）
         // #tr gtnr.nei.orbital.refund
-        // # Returned blocks × %s
-        // # zh_CN 返还材料 × %s
+        // # Returned (%s total)
+        // # zh_CN 返还材料（共 %s 个）
         text(
             tr(unload ? "gtnr.nei.orbital.refund" : "gtnr.nei.orbital.blocks", String.format("%,d", blocks)),
             10,
@@ -124,14 +124,14 @@ public final class OrbitalPackingFrontend {
         if (maps.size() > 1) pool = "[" + (firstMap + 1) + "/" + maps.size() + "] " + pool;
         text(pool, 10, h - 34, 146, 0xfff7d080);
         // #tr gtnr.nei.orbital.cell
-        // # Loose blocks or one ME item cell
-        // # zh_CN 可用散装材料和一张 ME 物品盘
+        // # Use material slots and/or one regular ME item cell
+        // # zh_CN 可用材料槽，或搭配一张常规 ME 存储元件
         // #tr gtnr.nei.orbital.saved
-        // # Original bill stored in module
-        // # zh_CN 用料来自模组保存的原始清单
+        // # Shown from this module's saved bill
+        // # zh_CN 按该模组封装时的实际清单显示
         // #tr gtnr.nei.orbital.return
-        // # Clear slots or supply a free ME cell
-        // # zh_CN 清空材料槽或放入可用 ME 物品盘
+        // # Clear material slots first; add a free ME cell if needed
+        // # zh_CN 须先清空材料槽；材料过多时放入 ME 存储元件
         text(
             tr(unload ? "gtnr.nei.orbital.return" : saved ? "gtnr.nei.orbital.saved" : "gtnr.nei.orbital.cell"),
             8,
@@ -152,7 +152,7 @@ public final class OrbitalPackingFrontend {
         } else {
             // #tr gtnr.nei.orbital.fixed
             // # Fixed
-            // # zh_CN 固定
+            // # zh_CN 不可调整
             text(tr("gtnr.nei.orbital.fixed"), TRACK_LEFT, y + 3, 75, NOTE);
         }
     }
