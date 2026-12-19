@@ -15,6 +15,7 @@ import com.gtnewhorizon.cropsnh.api.CropsNHItemList;
 import com.gtnewhorizon.cropsnh.init.CropsNHFluids;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
 import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
+import com.xyp.gtneverreset.loader.ItemLoader;
 import com.xyp.gtneverreset.loader.MaterialLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
@@ -44,6 +45,18 @@ public final class AssemblerRecipes {
 
     public static void register() {
         registerLightHunterCasings();
+
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTNRItemList.MagnesiumEuropiumLeadCasing.get(1),
+                ItemList.Sensor_LuV.get(1),
+                new Object[] { OrePrefixes.circuit.get(Materials.ZPM), 1 })
+            .circuit(14)
+            .fluidInputs(Materials.SolderingAlloy.getMolten(144))
+            .itemOutputs(new ItemStack(ItemLoader.sealedMachine))
+            .duration(10 * SECONDS)
+            .eut(TierEU.RECIPE_ZPM)
+            .addTo(assemblerRecipes);
 
         Materials nitrobenzeneNitrogen = MaterialLoader.nitrobenzeneNitrogen();
         GTRecipeBuilder.builder()

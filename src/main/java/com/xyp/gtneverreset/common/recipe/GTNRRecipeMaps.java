@@ -60,6 +60,22 @@ public final class GTNRRecipeMaps {
                 .setMaxRecipesPerPage(1))
         .build();
 
+    public static final RecipeMap<RecipeMapBackend> ORBITAL_LINES = RecipeMapBuilder
+        // #tr gtnr.recipe.orbital_lines
+        // # Orbital Ring Production Lines
+        // # zh_CN 星环阵列预设产线
+        .of("gtnr.recipe.orbital_lines")
+        .maxIO(16, 27, 16, 3)
+        .progressBar(GTUITextures.PROGRESSBAR_ARROW_MULTIPLE)
+        .progressBarMUI2(GTGuiTextures.PROGRESSBAR_ARROW_MULTIPLE)
+        .frontend(PlatinumGateRecipeFrontend::new)
+        .neiSpecialInfoFormatter(PlatinumGateRecipeFrontend::formatOrbitalRequirements)
+        .neiHandlerInfo(
+            builder -> builder.setDisplayStack(GTNRItemList.OrbitalRing.get(1))
+                .setHeight(216)
+                .setMaxRecipesPerPage(1))
+        .build();
+
     public static final RecipeMap<RecipeMapBackend> PETROCHEMICAL_PLANT = RecipeMapBuilder
         // #tr gtnr.recipe.petrochemical_plant
         // # Integrated Petrochemistry

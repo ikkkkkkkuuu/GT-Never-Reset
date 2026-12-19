@@ -67,6 +67,49 @@ public final class StructureTooltipReader {
         return detached;
     }
 
+    /** Read the actual placement stacks, including the casing alternatives at shared hatch positions. */
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    public static List<ItemStack> constructionMaterials(MTEEnhancedMultiBlockBase<?> machine, int size) {
+        return readMaterials((MTEEnhancedMultiBlockBase) detachedCopy(machine), new ItemStack(Items.stick, size));
+    }
+
+    private static <T extends MTEEnhancedMultiBlockBase<T>> List<ItemStack> readMaterials(T probe, ItemStack trigger) {
+        List<PieceCall> pieces = StructureTooltipHooks.record(probe, recording -> {
+            probe.construct(trigger, true);
+            return List.copyOf(recording.pieces);
+        });
+        Map<IStructureElement<T>, Integer> counts = elementCounts(cells(probe.getStructureDefinition(), pieces));
+        List<ItemStack> materials = new ArrayList<>();
+        for (var entry : counts.entrySet()) {
+            var element = entry.getKey();
+            if (element == StructureUtility.<T>isAir()) continue;
+            BlocksToPlace placement = element.getBlocksToPlace(probe, null, 0, 0, 0, trigger, null);
+            ItemStack block = null;
+            if (placement != null && placement.getStacks() != null) {
+                for (ItemStack candidate : placement.getStacks()) {
+                    if (candidate != null && candidate.getItem() != null && candidate.getItemDamage() != 32767) {
+                        block = candidate.copy();
+                        break;
+                    }
+                }
+            }
+            if (block == null) {
+                List<String> keys = element.getDescription(probe);
+                if (keys != null && !keys.isEmpty()
+                    && keys.stream()
+                        .allMatch(StructureTooltipReader::isHatchKey))
+                    continue;
+                throw new IllegalStateException(
+                    "Missing construction stack for " + element.getClass()
+                        .getName());
+            }
+            block.stackSize = entry.getValue();
+            materials.add(block);
+        }
+        if (materials.isEmpty()) throw new IllegalStateException("No construction materials");
+        return materials;
+    }
+
     public static StructureSummary readStructure(MTEEnhancedMultiBlockBase<?> machine) {
         return readDetachedStructure(detachedCopy(machine));
     }

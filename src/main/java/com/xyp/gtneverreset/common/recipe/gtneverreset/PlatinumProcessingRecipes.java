@@ -157,6 +157,8 @@ public final class PlatinumProcessingRecipes {
         .create(Integer.class, "gtnr_platinum_processing_ring_requirement");
     public static final RecipeMetadataKey<Integer> DIGESTER_HEAT = SimpleRecipeMetadataKey
         .create(Integer.class, "gtnr_platinum_processing_digester_heat");
+    public static final RecipeMetadataKey<Stages> STAGES = SimpleRecipeMetadataKey
+        .create(Stages.class, "gtnr_processing_stages");
     public static final int STATION_COUNT = 4;
 
     private static final int PLATINUM_CONCENTRATE_BATCHES = 20;
@@ -210,7 +212,10 @@ public final class PlatinumProcessingRecipes {
     }
 
     private static GTRecipeBuilder platinum() {
-        Route route = new Route();
+        // #tr gtnr.orbital.line.platinum
+        // # Platinum group metals
+        // # zh_CN 铂族金属
+        Route route = new Route("gtnr.orbital.line.platinum");
         route.add(
             multiblockChemicalReactorRecipes,
             9,
@@ -332,7 +337,10 @@ public final class PlatinumProcessingRecipes {
     }
 
     private static GTRecipeBuilder rareEarth() {
-        Route route = new Route();
+        // #tr gtnr.orbital.line.rare_earth
+        // # Rare earths
+        // # zh_CN 稀土
+        Route route = new Route("gtnr.orbital.line.rare_earth");
         List<ItemStack> products = new ArrayList<>();
         processRareEarth(route, RARE_EARTH_LOW, Materials.SulfuricAcid.getFluid(1), products);
         processRareEarth(route, RARE_EARTH_MID, Materials.HydrochloricAcid.getFluid(1), products);
@@ -362,7 +370,10 @@ public final class PlatinumProcessingRecipes {
     }
 
     private static GTRecipeBuilder indium() {
-        Route route = new Route();
+        // #tr gtnr.orbital.line.indium
+        // # Indium
+        // # zh_CN 铟处理
+        Route route = new Route("gtnr.orbital.line.indium");
         ItemStack purifiedGalena = GTOreDictUnificator.get(crushedPurified, Materials.Galena, 1);
         ItemStack purifiedSphalerite = GTOreDictUnificator.get(crushedPurified, Materials.Sphalerite, 1);
         FluidStack concentrate = new FluidStack(ItemList.sIndiumConcentrate, 1);
@@ -384,7 +395,10 @@ public final class PlatinumProcessingRecipes {
     }
 
     private static GTRecipeBuilder monazite() {
-        Route route = new Route();
+        // #tr gtnr.orbital.line.monazite
+        // # Monazite
+        // # zh_CN 独居石
+        Route route = new Route("gtnr.orbital.line.monazite");
         ItemStack crushedMonazite = GTOreDictUnificator.get(crushed, Materials.Monazite, 1);
         route.add(
             digesterRecipes,
@@ -534,7 +548,10 @@ public final class PlatinumProcessingRecipes {
     }
 
     private static GTRecipeBuilder polybenzimidazole() {
-        Route route = new Route();
+        // #tr gtnr.orbital.line.pbi
+        // # Polybenzimidazole
+        // # zh_CN 聚苯并咪唑
+        Route route = new Route("gtnr.orbital.line.pbi");
         FluidStack benzene = Materials.Benzene.getFluid(1);
         FluidStack xylene = Materials.Dimethylbenzene.getFluid(1);
         FluidStack phthalicAcid = Materials.PhthalicAcid.getFluid(1);
@@ -584,7 +601,10 @@ public final class PlatinumProcessingRecipes {
     }
 
     private static GTRecipeBuilder netherite() {
-        Route route = new Route();
+        // #tr gtnr.orbital.line.netherite
+        // # Netherite
+        // # zh_CN 下界合金
+        Route route = new Route("gtnr.orbital.line.netherite");
         ItemStack scrap = getModItem(Mods.EtFuturumRequiem.ID, "netherite_scrap", 1);
         if (scrap == null) throw new IllegalStateException("missing Et Futurum netherite scrap");
         ItemStack hotScrap = ItemList.Hot_Netherite_Scrap.get(1);
@@ -660,11 +680,21 @@ public final class PlatinumProcessingRecipes {
         return material.getFluidOrGas(1);
     }
 
+    /** Native inputs to the net batch calculation, retained for machines executing the individual stages. */
+    public record Stage(RecipeMap<?> map, GTRecipe recipe, double work) {}
+
+    public record Stages(String title, List<Stage> entries) {}
+
     private static final class Route {
 
+        private final String title;
         private final PlatinumGateBatch batch = new PlatinumGateBatch();
         private int furnaceHeat;
         private int digesterHeat;
+
+        private Route(String title) {
+            this.title = title;
+        }
 
         private void add(RecipeMap<?> map, int circuit, Object input, Object output, long count) {
             batch.add(find(map, circuit, input, recipe -> outputs(recipe, output)), count);
@@ -710,6 +740,7 @@ public final class PlatinumProcessingRecipes {
                     + "), found "
                     + candidates.size());
             GTRecipe source = candidates.get(0);
+            batch.rememberSource(map, source);
             if (map == blastFurnaceRecipes || map == vacuumFurnaceRecipes)
                 furnaceHeat = Math.max(furnaceHeat, source.getMetadataOrDefault(COIL_HEAT, source.mSpecialValue));
             if (map == digesterRecipes)
@@ -727,6 +758,7 @@ public final class PlatinumProcessingRecipes {
                 .divide(BigDecimal.valueOf(eut), 0, RoundingMode.CEILING)
                 .intValueExact();
             GTRecipeBuilder builder = batch.build(products, fluidProducts)
+                .metadata(STAGES, new Stages(title, batch.stages()))
                 .duration(duration)
                 .eut(eut)
                 .specialValue(furnaceHeat);

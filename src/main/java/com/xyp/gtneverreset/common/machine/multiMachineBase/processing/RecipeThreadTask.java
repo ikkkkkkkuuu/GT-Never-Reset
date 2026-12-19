@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.machine.multiMachineBase.processing;
 
+import java.util.function.IntConsumer;
+
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.common.util.Constants.NBT;
 
@@ -7,7 +9,9 @@ import gregtech.api.util.OverclockCalculator;
 
 public final class RecipeThreadTask {
 
+    private static final int[] NO_RESERVATIONS = new int[0];
     private final int thread;
+    private int[] reservedStations = NO_RESERVATIONS;
     private final int station;
     private final int parallels;
     private final RecipeThreadOutputs outputs;
@@ -65,12 +69,24 @@ public final class RecipeThreadTask {
         return station;
     }
 
+    void reserveStations(int[] stations) {
+        if (stations != null && stations.length > 0) reservedStations = stations.clone();
+    }
+
+    public void forEachReservedStation(IntConsumer consumer) {
+        for (int station : reservedStations) consumer.accept(station);
+    }
+
     public long getEUt() {
         return eut;
     }
 
     public int getDuration() {
         return duration;
+    }
+
+    public int durationAtCurrentRate() {
+        return fullDurationAtCurrentRate > 0 ? fullDurationAtCurrentRate : duration;
     }
 
     public int getParallels() {
@@ -145,6 +161,7 @@ public final class RecipeThreadTask {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setInteger("thread", thread);
         if (station >= 0) tag.setInteger("station", station);
+        if (reservedStations.length > 0) tag.setIntArray("reservedStations", reservedStations);
         tag.setLong("eut", eut);
         tag.setInteger("duration", duration);
         tag.setInteger("progress", progress);
@@ -169,6 +186,7 @@ public final class RecipeThreadTask {
             RecipeThreadOutputs.load(tag.getCompoundTag("outputs")),
             tag.getInteger("progress"),
             tag.hasKey("station", NBT.TAG_INT) ? tag.getInteger("station") : -1);
+        if (tag.hasKey("reservedStations")) task.reserveStations(tag.getIntArray("reservedStations"));
         if (tag.hasKey("overclock", 10)) {
             NBTTagCompound settings = tag.getCompoundTag("overclock");
             int rateDuration = settings.getInteger("rateDuration");

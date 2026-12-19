@@ -1,0 +1,1029 @@
+package com.xyp.gtneverreset.common.gui.modularui.multiblock;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.StatCollector;
+
+import com.cleanroommc.modularui.api.drawable.IDrawable;
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.IWidget;
+import com.cleanroommc.modularui.drawable.DynamicDrawable;
+import com.cleanroommc.modularui.drawable.GuiTextures;
+import com.cleanroommc.modularui.drawable.ItemDrawable;
+import com.cleanroommc.modularui.drawable.Rectangle;
+import com.cleanroommc.modularui.drawable.UITexture;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.network.NetworkUtils;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.utils.item.IItemHandlerModifiable;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
+import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.InteractionSyncHandler;
+import com.cleanroommc.modularui.value.sync.LongSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.Widget;
+import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.PageButton;
+import com.cleanroommc.modularui.widgets.PagedWidget;
+import com.cleanroommc.modularui.widgets.SlotGroupWidget;
+import com.cleanroommc.modularui.widgets.TextWidget;
+import com.cleanroommc.modularui.widgets.ToggleButton;
+import com.cleanroommc.modularui.widgets.layout.Flow;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
+import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController.Operation;
+import com.xyp.gtneverreset.common.machine.orbital.MachinePackage;
+import com.xyp.gtneverreset.common.machine.orbital.OrbitalMachineRack.ModulePerformance;
+import com.xyp.gtneverreset.common.machine.orbital.OrbitalPackingInventory;
+import com.xyp.gtneverreset.common.machine.orbital.OrbitalPackingInventory.Result;
+import com.xyp.gtneverreset.common.me.PatternRecipeMap;
+import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes;
+import com.xyp.gtneverreset.loader.ItemLoader;
+import com.xyp.gtneverreset.utils.enums.GTNRItemList;
+
+import gregtech.api.GregTechAPI;
+import gregtech.api.enums.ItemList;
+import gregtech.api.modularui2.GTGuiTextures;
+import gregtech.api.modularui2.GTWidgetThemes;
+import gregtech.api.recipe.RecipeMap;
+import gregtech.api.util.GTRecipe;
+import gregtech.common.modularui2.factory.GTBaseGuiBuilder;
+
+public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingController> {
+
+    private static final int WIDTH = 472, HEIGHT = 300, ROWS = 5;
+    private static final int TEXT = 0xffe5f4ff, MUTED = 0xff95aec9, GOLD = 0xffffc979, CYAN = 0xff6ce8ee,
+        ERROR = 0xffff9480;
+    private static final int INK = 0xff303030, SELECTED = 0xff113c68, WARNING = 0xff9d1616;
+    private static final UITexture SLOT = GTGuiTextures.SLOT_ITEM_STANDARD;
+    private static final UITexture BUTTON = GTGuiTextures.BUTTON_STANDARD;
+    private static final UITexture PRESSED = GTGuiTextures.BUTTON_STANDARD_PRESSED;
+    private static final UITexture PLANET = UITexture.fullImage(GTNeverReset.MODID, "gui/orbital/planet");
+    private static final int MODULE_TAB = 1, MODULE_COLUMNS = 6, PAGE_SIZE = MODULE_COLUMNS * 3;
+    private static final String MODULES = "orbitalModuleSlots";
+    private static final String MATERIALS = "orbitalMaterials";
+    private final PagedWidget.Controller tabs = new PagedWidget.Controller();
+    private final int[] offsets = new int[5];
+    private int setting = 1;
+    private boolean viewingModules;
+    private int modulePage;
+    private BooleanSyncValue moduleTab, locked;
+    private GenericListSyncHandler<ModulePerformance> performance;
+    private IntSyncValue pageNumber, pageCount, installedCount;
+    private IntSyncValue prepared;
+    private Result feedback = Result.OK;
+    private GenericListSyncHandler<ItemStack> materials;
+    private GenericListSyncHandler<String> maps;
+    private IntSyncValue settingValue, result, running, stations, count;
+    private LongSyncValue power, wirelessVoltage;
+    private List<RecipeMap<?>> lastMaps;
+    private List<String> poolNames = List.of();
+
+    public OrbitalRingGui(OrbitalRingController machine) {
+        super(machine);
+    }
+
+    @Override
+    protected int getBasePanelWidth() {
+        return WIDTH;
+    }
+
+    @Override
+    protected int getBasePanelHeight() {
+        return HEIGHT;
+    }
+
+    @Override
+    protected ModularPanel getBasePanel(PosGuiData data, PanelSyncManager sync, UISettings settings) {
+        return new GTBaseGuiBuilder(multiblock, data, sync, settings).setWidth(WIDTH)
+            .setHeight(HEIGHT)
+            .doesAddTitle(false)
+            .doesAddGregTechLogo(false)
+            .doesBindPlayerInventory(false)
+            .build()
+            .background(
+                GTGuiTextures.BACKGROUND_STANDARD.asIcon()
+                    .size(418, HEIGHT)
+                    .alignment(Alignment.CenterLeft))
+            .disableHoverBackground();
+    }
+
+    @Override
+    protected void registerSyncValues(PanelSyncManager sync) {
+        super.registerSyncValues(sync);
+        sync.registerSlotGroup(MATERIALS, 6);
+        sync.syncValue(
+            "orbitalSetting",
+            settingValue = new IntSyncValue(
+                () -> MachinePackage.sealed(preparedModule()) ? MachinePackage.size(preparedModule()) : setting));
+        sync.registerSlotGroup(MODULES, MODULE_COLUMNS);
+        sync.syncValue(
+            "orbitalModuleTab",
+            moduleTab = new BooleanSyncValue(() -> viewingModules, v -> viewingModules = v).allowC2S());
+        sync.syncValue("orbitalModulePage", pageNumber = new IntSyncValue(() -> modulePage));
+        sync.syncValue(
+            "orbitalModulePages",
+            pageCount = new IntSyncValue(() -> Math.max(lastModulePage(), modulePage) + 1));
+        performance = new GenericListSyncHandler<>(
+            this::visiblePerformance,
+            ignored -> {},
+            buf -> new ModulePerformance(
+                buf.readInt(),
+                buf.readInt(),
+                buf.readDouble(),
+                buf.readDouble(),
+                buf.readBoolean(),
+                buf.readInt(),
+                buf.readInt(),
+                buf.readBoolean()),
+            (buf, value) -> {
+                buf.writeInt(value.minParallel())
+                    .writeInt(value.maxParallel())
+                    .writeDouble(value.speed())
+                    .writeDouble(value.energy())
+                    .writeBoolean(value.perfect())
+                    .writeInt(value.minHeat())
+                    .writeInt(value.maxHeat())
+                    .writeBoolean(value.furnace());
+            },
+            ModulePerformance::equals,
+            value -> value);
+        sync.syncValue("orbitalPerformance", performance);
+        sync.syncValue("orbitalLocked", locked = new BooleanSyncValue(multiblock::modulesLocked));
+        sync.syncValue("orbitalResult", result = new IntSyncValue(() -> feedback.ordinal()));
+        sync.syncValue("orbitalVoltage", wirelessVoltage = new LongSyncValue(multiblock::getMaxInputVoltage));
+        sync.syncValue("orbitalPower", power = new LongSyncValue(multiblock::currentConsumption));
+        sync.syncValue("orbitalRunning", running = new IntSyncValue(multiblock::getRunningRecipeThreads));
+        sync.syncValue("orbitalStations", stations = new IntSyncValue(multiblock::getMaxRecipeThreads));
+        sync.syncValue("orbitalPrepared", prepared = new IntSyncValue(() -> MachinePackage.quantity(preparedModule())));
+        sync.syncValue("orbitalBatch", count = new IntSyncValue(() -> {
+            var stack = multiblock.bench()
+                .getStackInSlot(OrbitalPackingInventory.MACHINE);
+            if (MachinePackage.sealed(preparedModule())) return MachinePackage.quantity(preparedModule());
+            if (stack == null) return 0;
+            return multiblock.preview(setting) == null ? -1 : stack.stackSize;
+        }));
+        sync.syncValue("orbitalModules", installedCount = new IntSyncValue(multiblock::installedCount));
+        sync.syncValue("orbitalBill", materials = stacks(() -> multiblock.requiredMaterials(setting)));
+        sync.syncValue(
+            "orbitalTypes",
+            maps = GenericListSyncHandler.<String>builder()
+                .getter(this::poolNames)
+                .serializer(NetworkUtils::writeStringSafe)
+                .deserializer(NetworkUtils::readStringSafe)
+                .build());
+    }
+
+    private ItemStack preparedModule() {
+        var output = multiblock.bench()
+            .getStackInSlot(OrbitalPackingInventory.OUTPUT);
+        return MachinePackage.sealed(output) ? output : multiblock.getControllerSlot();
+    }
+
+    private List<String> poolNames() {
+        var available = multiblock.getAvailableRecipeMaps();
+        if (lastMaps != available) {
+            lastMaps = available;
+            poolNames = available.stream()
+                .filter(map -> map != GTNRRecipeMaps.ORBITAL_LINES)
+                .map(map -> map.unlocalizedName)
+                .toList();
+        }
+        return poolNames;
+    }
+
+    private static GenericListSyncHandler<ItemStack> stacks(Supplier<List<ItemStack>> getter) {
+        return new GenericListSyncHandler<>(
+            getter,
+            ignored -> {},
+            GTNRMultiBlockBaseGui::readRecipeOutputItem,
+            GTNRMultiBlockBaseGui::writeRecipeOutputItem,
+            ItemStack::areItemStacksEqual,
+            ItemStack::copy);
+    }
+
+    @Override
+    public Flow createMainColumn(ModularPanel panel, PanelSyncManager sync) {
+        ParentWidget<?> main = new ParentWidget<>().size(WIDTH, HEIGHT);
+        main.child(
+            GTGuiTextures.PICTURE_GT_LOGO_STANDARD.asWidget()
+                .pos(11, 8)
+                .size(18));
+        main.child(label(() -> tr("gtnr.machine.orbital_ring.name"), 36, 10, 117, INK).scale(1.1f));
+        // #tr gtnr.orbital.wireless
+        // # Wireless %s
+        // # zh_CN 无线 %s
+        main.child(label(() -> {
+            long v = wirelessVoltage.getLongValue();
+            return tr(
+                "gtnr.orbital.wireless",
+                v > 0 ? gregtech.api.enums.GTValues.VN[gregtech.api.util.GTUtility.getTier(v)] : "—");
+        }, 130, 10, 58, SELECTED).scale(.9f));
+        main.child(
+            label(() -> currentPower(power.getLongValue()), 188, 10, 84, INK).scale(.9f)
+                .textAlign(Alignment.CenterRight));
+        main.child(
+            createVoidExcessButton(sync).size(18)
+                .pos(280, 8));
+        main.child(
+            createInputSeparationButton(sync).size(18)
+                .pos(300, 8));
+        main.child(
+            createBatchModeButton(sync).size(18)
+                .pos(320, 8));
+        if (multiblock.canBeMuffled()) main.child(
+            createMuffleButton().size(18)
+                .right(WIDTH - 358)
+                .top(8));
+        main.child(
+            ((ToggleButton) createStructureUpdateButton(sync)).size(18)
+                .pos(366, 8));
+        main.child(
+            createPowerSwitchButton().name("orbitalPowerButton")
+                .size(18)
+                .pos(388, 8));
+        main.child(
+            new ParentWidget<>().pos(7, 31)
+                .size(404, 151)
+                .widgetTheme(GTWidgetThemes.BACKGROUND_TERMINAL));
+        var pages = new PagedWidget<>().controller(tabs)
+            .name("orbitalPages")
+            .pos(12, 37)
+            .size(394, 140);
+        pages.addPage(overview(panel, sync));
+        pages.onPageChange(index -> { if (sync.isClient()) moduleTab.setBoolValue(index == MODULE_TAB, true, true); });
+        pages.addPage(modulePage(baseMetaTileEntity.isClientSide()));
+        pages.addPage(poolPage());
+        pages.addPage(linePage());
+        pages.addPage(billPage());
+        main.child(pages);
+        // #tr gtnr.orbital.overview
+        // # Status
+        // # zh_CN 运行信息
+        main.child(tab(0, "gtnr.orbital.overview"));
+        // #tr gtnr.orbital.modules
+        // # Modules
+        // # zh_CN 结构模组
+        main.child(tab(MODULE_TAB, "gtnr.orbital.modules"));
+        // #tr gtnr.orbital.pools
+        // # Recipes
+        // # zh_CN 配方池
+        main.child(tab(2, "gtnr.orbital.pools"));
+        // #tr gtnr.orbital.lines
+        // # Lines
+        // # zh_CN 预设产线
+        main.child(tab(3, "gtnr.orbital.lines"));
+        // #tr gtnr.orbital.bill
+        // # Materials
+        // # zh_CN 装料清单
+        main.child(tab(4, "gtnr.orbital.bill"));
+        main.child(
+            new ParentWidget<>().pos(8, 184)
+                .size(178, 108)
+                .background(GTGuiTextures.BACKGROUND_STANDARD));
+        main.child(
+            new ParentWidget<>().pos(189, 184)
+                .size(221, 108)
+                .background(GTGuiTextures.BACKGROUND_STANDARD));
+        // #tr gtnr.orbital.inventory
+        // # Inventory
+        // # zh_CN 玩家背包
+        main.child(label(() -> tr("gtnr.orbital.inventory"), 16, 189, 145, INK));
+        main.child(
+            SlotGroupWidget.playerInventory((i, slot) -> slot.background(SLOT))
+                .pos(16, 209));
+        workspace(main);
+        return Flow.column()
+            .size(WIDTH, HEIGHT)
+            .child(main);
+    }
+
+    private PageButton tab(int index, String key) {
+        IDrawable icon = switch (index) {
+            case 0 -> new ItemDrawable(GTNRItemList.OrbitalRing.get(1));
+            case 1 -> new ItemDrawable(ItemLoader.sealedMachine);
+            case 2 -> new ItemDrawable(ItemList.Tool_DataStick.get(1));
+            case 3 -> new ItemDrawable(ItemList.Machine_Multi_Assemblyline.get(1));
+            default -> new ItemDrawable(Items.book);
+        };
+        IDrawable title = IKey.lang(key)
+            .color(() -> tabs.isInitialised() && tabs.getActivePageIndex() == index ? SELECTED : INK)
+            .scale(0.9f)
+            .alignment(Alignment.Center);
+        return new PageButton(index, tabs).name("orbitalTab" + index)
+            .pos(414, 31 + 46 * index)
+            .size(55, 43)
+            .background(true, panelTab(true))
+            .background(false, panelTab(false))
+            .disableHoverBackground()
+            .overlay((context, x, y, w, h, theme) -> {
+                icon.draw(context, x + 19, y + 5, 18, 18, theme);
+                title.draw(context, x + 2, y + 25, w - 4, 12, theme);
+            })
+            .disableHoverOverlay();
+    }
+
+    private ParentWidget<?> overview(ModularPanel panel, PanelSyncManager sync) {
+        var body = page();
+        body.child(
+            PLANET.asWidget()
+                .pos(3, 2)
+                .size(153, 107));
+        body.child(
+            new Rectangle().color(0xff555565)
+                .asWidget()
+                .size(1, 128)
+                .pos(161, 5));
+        // #tr gtnr.orbital.stations
+        // # Machines
+        // # zh_CN 加工工位
+        body.child(label(() -> tr("gtnr.orbital.stations"), 6, 110, 69, MUTED).textAlign(Alignment.Center));
+        body.child(label(() -> String.valueOf(stations.getIntValue()), 6, 123, 69, CYAN).textAlign(Alignment.Center));
+        body.child(label(() -> tr("gtnr.orbital.pools"), 81, 110, 69, MUTED).textAlign(Alignment.Center));
+        body.child(
+            label(
+                () -> String.valueOf(
+                    maps.getValue()
+                        .size()),
+                81,
+                123,
+                69,
+                GOLD).textAlign(Alignment.Center));
+        // #tr gtnr.orbital.running
+        // # Active jobs %s
+        // # zh_CN 运行任务 %s
+        body.child(label(() -> tr("gtnr.orbital.running", running.getIntValue()), 171, 3, 116, CYAN));
+        body.child(
+            label(() -> tr("gtnr.orbital.modules") + "  " + installedCount.getIntValue(), 285, 3, 100, GOLD)
+                .textAlign(Alignment.CenterRight));
+        body.child(
+            super.createTerminalTextWidget(sync, panel).pos(171, 21)
+                .size(217, 114)
+                .showScrollShadows(false));
+        return body;
+    }
+
+    private ParentWidget<?> modulePage(boolean client) {
+        var body = page();
+        // #tr gtnr.orbital.module_hint
+        // # One sealed module per slot. Pick up a module to remove it.
+        // # zh_CN 每格放入一个已封装模组，直接点击即可取出
+        // #tr gtnr.orbital.busy
+        // # Jobs in progress. Modules can be added but not removed.
+        // # zh_CN 任务进行中，可新增模组，全部出货后可取出
+        body.child(
+            label(() -> tr(locked.getBoolValue() ? "gtnr.orbital.busy" : "gtnr.orbital.module_hint"), 5, 0, 384, MUTED)
+                .color(() -> locked.getBoolValue() ? GOLD : MUTED)
+                .textAlign(Alignment.Center));
+        IItemHandlerModifiable inventory = client ? new ItemStackHandler(PAGE_SIZE) : new ModuleWindow();
+        for (int i = 0; i < PAGE_SIZE; i++) {
+            int x = 2 + i % MODULE_COLUMNS * 65, y = 16 + i / MODULE_COLUMNS * 34;
+            ModuleSlot slot = new ModuleSlot(inventory, i, client);
+            body.child(
+                new ItemSlot().name("orbitalModule" + i)
+                    .slot(slot)
+                    .pos(x + 23, y)
+                    .size(18)
+                    .background(SLOT));
+            body.child(label(slot::quantityLabel, x + 42, y + 2, 22, GOLD).scale(.75f));
+            body.child(
+                new Widget<>().pos(x + 1, y + 19)
+                    .size(62, 13)
+                    .background(BUTTON)
+                    .overlay((context, left, top, width, height, theme) -> {
+                        String name = slot.machineName();
+                        var font = context.getFontRenderer();
+                        int limit = (int) ((width - 4) / .8f);
+                        if (font.getStringWidth(name) > limit)
+                            name = font.trimStringToWidth(name, limit - font.getStringWidth("…")) + "…";
+                        IKey.str(name)
+                            .alignment(Alignment.Center)
+                            .color(INK)
+                            .scale(.8f)
+                            .draw(context, left, top, width, height, theme);
+                    })
+                    .tooltipDynamic(slot::details)
+                    .tooltipAutoUpdate(true));
+        }
+        body.child(
+            serverButton("<", 5, 119, 21, () -> modulePage = Math.max(0, modulePage - 1)).name("orbitalModulePrev"));
+        body.child(
+            serverButton(">", 368, 119, 21, () -> modulePage = Math.min(lastModulePage(), modulePage + 1))
+                .name("orbitalModuleNext"));
+        body.child(
+            label(() -> (pageNumber.getIntValue() + 1) + " / " + pageCount.getIntValue(), 126, 121, 142, CYAN)
+                .textAlign(Alignment.Center));
+        return body;
+    }
+
+    private List<ModulePerformance> visiblePerformance() {
+        if (!viewingModules) return List.of();
+        List<ModulePerformance> page = new ArrayList<>(PAGE_SIZE);
+        long supply = multiblock.getMaxInputVoltage();
+        for (int slot = modulePage * PAGE_SIZE; slot < (modulePage + 1) * PAGE_SIZE
+            && slot < multiblock.moduleSlotExtent(); slot++) {
+            page.add(multiblock.modulePerformance(slot, supply));
+        }
+        return page;
+    }
+
+    private int lastModulePage() {
+        return multiblock.moduleSlotExtent() / PAGE_SIZE;
+    }
+
+    private ParentWidget<?> poolPage() {
+        var body = page();
+        // #tr gtnr.orbital.pool_hint
+        // # ME patterns use the recipe map saved during NEI encoding
+        // # zh_CN 跨配方样板总成按 NEI 编码时记录的配方池下单
+        body.child(label(() -> tr("gtnr.orbital.pool_hint"), 6, 3, 382, CYAN));
+        for (int row = 0; row < 12; row++) {
+            int i = row;
+            int left = 5 + 193 * (row / 6), top = 20 + 16 * (row % 6);
+            body.child(label(() -> {
+                int index = offsets[2] + i;
+                if (index >= maps.getValue()
+                    .size()) return "";
+                return poolLabel(
+                    maps.getValue()
+                        .get(index));
+            }, left, top, 190, row % 2 == 0 ? TEXT : MUTED).scale(0.86f));
+        }
+        // #tr gtnr.orbital.empty
+        // # No modules installed
+        // # zh_CN 尚未安装结构模组
+        body.child(
+            label(() -> tr("gtnr.orbital.empty"), 5, 60, 384, MUTED).textAlign(Alignment.Center)
+                .setEnabledIf(
+                    widget -> maps.getValue()
+                        .isEmpty()));
+        pager(
+            body,
+            2,
+            12,
+            () -> maps.getValue()
+                .size());
+        return body;
+    }
+
+    private ParentWidget<?> linePage() {
+        var body = page();
+        List<GTRecipe> recipes = List.copyOf(GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes());
+        // #tr gtnr.orbital.line_hint
+        // # Required maps installed · hover a line for details
+        // # zh_CN 已安装配方池 / 所需配方池 悬停查看工序需求
+        body.child(label(() -> tr("gtnr.orbital.line_hint"), 6, 3, 380, MUTED));
+        for (int row = 0; row < 6; row++) {
+            int i = row;
+            var label = label(() -> {
+                int idx = offsets[3] + i;
+                if (idx >= recipes.size()) return "";
+                var recipe = recipes.get(idx);
+                return tr(
+                    recipe.getMetadata(PlatinumProcessingRecipes.STAGES)
+                        .title())
+                    + "   ·   "
+                    + recipe.mEUt
+                    + " EU/t";
+            }, 8, 21 + row * 16, 285, TEXT);
+            label.tooltipDynamic(tooltip -> {
+                int idx = offsets[3] + i;
+                if (idx >= recipes.size()) return;
+                for (String type : requiredMaps(recipes.get(idx))) {
+                    tooltip.addLine(
+                        IKey.str(poolLabel(type))
+                            .color(
+                                maps.getValue()
+                                    .contains(type) ? CYAN : ERROR));
+                }
+            })
+                .tooltipAutoUpdate(true);
+            body.child(label);
+            body.child(label(() -> {
+                int idx = offsets[3] + i;
+                if (idx >= recipes.size()) return "";
+                var needed = requiredMaps(recipes.get(idx));
+                long present = needed.stream()
+                    .filter(maps.getValue()::contains)
+                    .count();
+                return present + " / " + needed.size();
+            }, 297, 21 + row * 16, 82, GOLD).textAlign(Alignment.CenterRight));
+        }
+        pager(body, 3, 6, recipes::size);
+        return body;
+    }
+
+    private static List<String> requiredMaps(GTRecipe line) {
+        return line.getMetadata(PlatinumProcessingRecipes.STAGES)
+            .entries()
+            .stream()
+            .map(stage -> stage.map().unlocalizedName)
+            .distinct()
+            .toList();
+    }
+
+    private static String poolLabel(String id) {
+        var map = PatternRecipeMap.resolve(id);
+        return tr(map == null ? id : map.getDefaultRecipeCategory().unlocalizedName);
+    }
+
+    private ParentWidget<?> billPage() {
+        var body = page();
+        // #tr gtnr.orbital.bill_hint
+        // # Required blocks for %s machine(s) · match quantities exactly
+        // # zh_CN 本批 %s 台主机所需材料 请按总数准确装料
+        body.child(
+            label(
+                () -> prepared.getIntValue() > 0 ? tr("gtnr.orbital.pack_result", prepared.getIntValue())
+                    : count.getIntValue() <= 0 ? tr("gtnr.orbital.controller")
+                        : tr("gtnr.orbital.bill_hint", count.getIntValue()),
+                6,
+                3,
+                385,
+                CYAN));
+        // #tr gtnr.orbital.no_blocks
+        // # This machine requires no additional blocks.
+        // # zh_CN 此机器无需额外结构材料
+        body.child(
+            label(() -> tr("gtnr.orbital.no_blocks"), 6, 60, 382, MUTED).textAlign(Alignment.Center)
+                .setEnabledIf(
+                    widget -> count.getIntValue() > 0 && materials.getValue()
+                        .isEmpty()));
+        for (int row = 0; row < ROWS; row++) {
+            int i = row;
+            int y = 20 + row * 19;
+            body.child(new DynamicDrawable(() -> {
+                int index = offsets[4] + i;
+                return index < materials.getValue()
+                    .size() ? new ItemDrawable(
+                        materials.getValue()
+                            .get(index))
+                        : IDrawable.EMPTY;
+            }).asWidget()
+                .pos(7, y)
+                .size(16));
+            body.child(label(() -> {
+                int index = offsets[4] + i;
+                return index < materials.getValue()
+                    .size() ? materials.getValue()
+                        .get(index)
+                        .getDisplayName() : "";
+            }, 30, y + 1, 274, TEXT));
+            body.child(label(() -> {
+                int index = offsets[4] + i;
+                return index < materials.getValue()
+                    .size() ? "× "
+                        + (long) materials.getValue()
+                            .get(index).stackSize * count.getIntValue()
+                        : "";
+            }, 304, y + 1, 77, GOLD).textAlign(Alignment.CenterRight));
+        }
+        pager(
+            body,
+            4,
+            ROWS,
+            () -> materials.getValue()
+                .size());
+        return body;
+    }
+
+    private void pager(ParentWidget<?> body, int page, int rows, IntSupplier total) {
+        body.child(navButton("<", 5, () -> offsets[page] = Math.max(0, offsets[page] - rows)));
+        body.child(navButton(">", 368, () -> { if (offsets[page] + rows < total.getAsInt()) offsets[page] += rows; }));
+        body.child(label(() -> {
+            if (offsets[page] >= total.getAsInt()) offsets[page] = 0;
+            return number(offsets[page], total.getAsInt(), rows);
+        }, 130, 121, 134, CYAN).textAlign(Alignment.Center));
+    }
+
+    private static String number(int offset, int count, int rows) {
+        return (offset / rows + 1) + " / " + Math.max(1, (count + rows - 1) / rows);
+    }
+
+    private static ButtonWidget<?> navButton(String label, int x, Runnable action) {
+        return new ButtonWidget<>().pos(x, 119)
+            .size(21, 18)
+            .background(BUTTON)
+            .hoverBackground(PRESSED)
+            .overlay(
+                IKey.str(label)
+                    .color(INK))
+            .onMousePressed(button -> {
+                if (button != 0) return false;
+                action.run();
+                return true;
+            });
+    }
+
+    private void workspace(ParentWidget<?> main) {
+        // #tr gtnr.orbital.inventory_hint
+        // # Hover slots for instructions
+        // # zh_CN 悬停槽位查看用法
+        main.child(
+            label(() -> tr("gtnr.orbital.inventory_hint"), 63, 189, 111, INK).textAlign(Alignment.CenterRight)
+                .scale(.75f));
+        // #tr gtnr.orbital.setting
+        // # Packing · Setting %s
+        // # zh_CN 结构封装 · 参数 %s
+        main.child(label(() -> tr("gtnr.orbital.setting", settingValue.getIntValue()), 197, 189, 151, INK));
+        main.child(serverButton("-", 360, 187, 19, () -> setting = Math.max(1, setting - 1)));
+        main.child(serverButton("+", 382, 187, 19, () -> setting = Math.min(MachinePackage.MAX_SETTING, setting + 1)));
+        var bench = multiblock.bench();
+        // #tr gtnr.orbital.carrier
+        // # Carrier · blank or filled orbital structure module
+        // # zh_CN 载体槽 · 放入空白或已封装的星环结构模组
+        main.child(
+            slot(
+                "orbitalCarrier",
+                new ModularSlot(multiblock.inventoryHandler, multiblock.getControllerSlotIndex()).singletonSlotGroup()
+                    .filter(MachinePackage::module),
+                197,
+                219,
+                GTGuiTextures.SLOT_ITEM_PURPLE,
+                "gtnr.orbital.carrier"));
+        // #tr gtnr.orbital.controller
+        // # Insert identical processing machines in the machine slot
+        // # zh_CN 在主机槽放入同一种加工机器，数量决定封装台数
+        main.child(
+            slot(
+                "orbitalMachine",
+                new ModularSlot(bench, OrbitalPackingInventory.MACHINE).singletonSlotGroup()
+                    .filter(
+                        stack -> stack != null && stack.getItem() == Item.getItemFromBlock(GregTechAPI.sBlockMachines)),
+                222,
+                219,
+                SLOT,
+                "gtnr.orbital.controller"));
+        // #tr gtnr.orbital.disk
+        // # ME item cell · exact materials for packing, sufficient free space for unpacking
+        // # zh_CN ME 物品盘 · 封装时按清单装料，拆封时预留足够空间
+        main.child(
+            slot(
+                "orbitalCell",
+                new ModularSlot(bench, OrbitalPackingInventory.DISK).singletonSlotGroup()
+                    .filter(OrbitalPackingInventory::itemCell),
+                357,
+                219,
+                GTGuiTextures.SLOT_ITEM_GOLD,
+                "gtnr.orbital.disk"));
+        // #tr gtnr.orbital.output
+        // # Result · take the module or install directly
+        // # zh_CN 结果槽 · 取走模组或直接点击安装
+        main.child(
+            slot(
+                "orbitalOutput",
+                new ModularSlot(bench, OrbitalPackingInventory.OUTPUT).singletonSlotGroup()
+                    .canPut(false),
+                383,
+                219,
+                GTGuiTextures.SLOT_ITEM_GREEN,
+                "gtnr.orbital.output"));
+        for (int i = 0; i < 12; i++) {
+            // #tr gtnr.orbital.material
+            // # Structure blocks · see the Materials tab for exact counts
+            // # zh_CN 结构材料槽 · 在右侧装料清单查看所需种类和数量
+            main.child(
+                slot(
+                    "orbitalMaterial" + i,
+                    new ModularSlot(bench, OrbitalPackingInventory.MATERIAL + i).slotGroup(MATERIALS)
+                        .filter(stack -> !MachinePackage.module(stack) && !OrbitalPackingInventory.itemCell(stack)),
+                    245 + (i % 6) * 18,
+                    212 + (i / 6) * 18,
+                    SLOT,
+                    "gtnr.orbital.material"));
+        }
+        // #tr gtnr.orbital.carrier_short
+        // # Base
+        // # zh_CN 载体
+        main.child(caption("gtnr.orbital.carrier_short", 194, 206));
+        // #tr gtnr.orbital.machine_short
+        // # Unit
+        // # zh_CN 主机
+        main.child(caption("gtnr.orbital.machine_short", 219, 206));
+        // #tr gtnr.orbital.cell_short
+        // # Cell
+        // # zh_CN 盘
+        main.child(caption("gtnr.orbital.cell_short", 354, 206));
+        // #tr gtnr.orbital.result_short
+        // # Out
+        // # zh_CN 结果
+        main.child(caption("gtnr.orbital.result_short", 380, 206));
+        main.child(
+            label(this::message, 196, 250, 206, INK).scale(.82f)
+                .textAlign(Alignment.Center)
+                .color(() -> result.getIntValue() == 0 ? SELECTED : WARNING));
+        // #tr gtnr.orbital.pack
+        // # Pack
+        // # zh_CN 封装
+        main.child(action(Operation.PACK, "gtnr.orbital.pack", 197));
+        // #tr gtnr.orbital.unpack
+        // # Unpack
+        // # zh_CN 拆封
+        main.child(action(Operation.UNPACK, "gtnr.orbital.unpack", 266));
+        // #tr gtnr.orbital.install
+        // # Auto install
+        // # zh_CN 自动安装
+        main.child(action(Operation.INSTALL, "gtnr.orbital.install", 335));
+    }
+
+    private static IWidget caption(String key, int x, int y) {
+        return label(() -> tr(key), x, y, 24, INK).scale(.75f)
+            .textAlign(Alignment.Center);
+    }
+
+    private ItemSlot slot(String name, ModularSlot slot, int x, int y, UITexture background, String key) {
+        return new ItemSlot().name(name)
+            .slot(slot.changeListener((stack, onlyAmount, client, init) -> { if (!client) feedback = Result.OK; }))
+            .pos(x, y)
+            .size(18)
+            .background(background)
+            .tooltip(t -> t.addLine(IKey.lang(key)));
+    }
+
+    private ButtonWidget<?> action(Operation op, String key, int x) {
+        return serverButton("", x, 267, 66, () -> { feedback = multiblock.manageMachine(op, setting); }).name(key)
+            .overlay(
+                IKey.lang(key)
+                    .color(INK));
+    }
+
+    private ButtonWidget<?> serverButton(String text, int x, int y, int width, Runnable action) {
+        return new ButtonWidget<>().pos(x, y)
+            .size(width, 18)
+            .background(BUTTON)
+            .hoverBackground(PRESSED)
+            .overlay(
+                IKey.str(text)
+                    .color(INK))
+            .syncHandler(new InteractionSyncHandler().setOnMousePressed(mouse -> {
+                if (mouse.isClient() || mouse.mouseButton != 0) return;
+                feedback = Result.OK;
+                action.run();
+            }));
+    }
+
+    private String message() {
+        return switch (Result.values()[result.getIntValue()]) {
+            // #tr gtnr.orbital.form
+            // # Form the array first
+            // # zh_CN 请先完成星环阵列结构
+            case FORM -> tr("gtnr.orbital.form");
+            // #tr gtnr.orbital.clear
+            // # Clear the result slot
+            // # zh_CN 请先清空结果槽
+            case OUTPUT -> tr("gtnr.orbital.clear");
+            // #tr gtnr.orbital.need_module
+            // # Check the module in the carrier slot
+            // # zh_CN 请检查载体槽中的模组
+            case CARRIER -> tr("gtnr.orbital.need_module");
+            // #tr gtnr.orbital.check_unit
+            // # Check machine slot or structure setting
+            // # zh_CN 请检查主机槽及结构参数，拆封前须清空主机槽
+            case CONTROLLER -> tr("gtnr.orbital.check_unit");
+            // #tr gtnr.orbital.mismatch
+            // # Check materials and cell against the bill
+            // # zh_CN 材料槽和物品盘内的材料须与装料清单完全一致
+            case MATERIALS -> tr("gtnr.orbital.mismatch");
+            // #tr gtnr.orbital.invalid_cell
+            // # Insert one standard ME item storage cell
+            // # zh_CN 请放入一张普通 ME 物品存储元件
+            case DISK -> tr("gtnr.orbital.invalid_cell");
+            // #tr gtnr.orbital.space
+            // # Insufficient space · use a larger ME item cell
+            // # zh_CN 返还空间不足，请放入容量足够的 ME 物品盘
+            case SPACE -> tr("gtnr.orbital.space");
+            case OK -> {
+                // #tr gtnr.orbital.pack_result
+                // # Module ready · %s machines · install or take
+                // # zh_CN 结构模组已就绪 · 内含 %s 台主机，可安装或取走
+                if (prepared.getIntValue() > 0) yield tr("gtnr.orbital.pack_result", prepared.getIntValue());
+                // #tr gtnr.orbital.input
+                // # Insert module and controller · see Materials
+                // # zh_CN 放入空白模组和主机，在装料清单查看用料
+                // #tr gtnr.orbital.plan
+                // # %s machines · %s materials
+                // # zh_CN 本批 %s 台 · 需 %s 种结构材料
+                yield count.getIntValue() < 0 ? tr("gtnr.orbital.check_unit")
+                    : count.getIntValue() == 0 ? tr("gtnr.orbital.input")
+                        : tr(
+                            "gtnr.orbital.plan",
+                            count.getIntValue(),
+                            materials.getValue()
+                                .size());
+            }
+        };
+    }
+
+    private static ParentWidget<?> page() {
+        return new ParentWidget<>().size(394, 140);
+    }
+
+    private static TextWidget<?> label(Supplier<String> value, int x, int y, int width, int color) {
+        return IKey.dynamic(value)
+            .asWidget()
+            .pos(x, y)
+            .size(width, 14)
+            .color(color)
+            .shadow(false)
+            .textAlign(Alignment.CenterLeft);
+    }
+
+    private static String currentPower(long value) {
+        String text = value < 1000000 ? String.format("%,d", value)
+            : gregtech.api.util.GTUtility.formatShortenedLong(value);
+        return text + " EU/t";
+    }
+
+    private static String tr(String key, Object... args) {
+        return StatCollector.translateToLocalFormatted(key, args);
+    }
+
+    private static IDrawable panelTab(boolean selected) {
+        UITexture texture = GuiTextures.TAB_RIGHT.getStart(selected);
+        return (context, x, y, width, height, theme) -> texture.draw(
+            context,
+            x,
+            y,
+            width,
+            height,
+            context.getMuiContext()
+                .getTheme()
+                .getPanelTheme()
+                .getTheme());
+    }
+
+    /** Each open container has its own window. ItemSlotSH mirrors only these slots to the client. */
+    private final class ModuleWindow implements IItemHandlerModifiable {
+
+        private int absolute(int slot) {
+            return modulePage * PAGE_SIZE + slot;
+        }
+
+        @Override
+        public int getSlots() {
+            return PAGE_SIZE;
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return 1;
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            return multiblock.installed(absolute(slot));
+        }
+
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return viewingModules && multiblock.canInsertModule(absolute(slot), stack);
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            if (!isItemValid(slot, stack)) return stack;
+            return simulate || multiblock.insertModule(absolute(slot), stack) ? null : stack;
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            if (!viewingModules || amount <= 0 || multiblock.modulesLocked()) return null;
+            return simulate ? getStackInSlot(slot) : multiblock.extractModule(absolute(slot));
+        }
+
+        @Override
+        public void setStackInSlot(int slot, ItemStack stack) {
+            if (stack == null || stack.stackSize <= 0) extractItem(slot, 1, false);
+            else insertItem(slot, stack, false);
+        }
+    }
+
+    private final class ModuleSlot extends ModularSlot {
+
+        private final int position;
+        private final boolean client;
+        private ItemStack controller;
+        private int quantity;
+
+        private ModuleSlot(IItemHandlerModifiable inventory, int slot, boolean client) {
+            super(inventory, slot);
+            this.position = slot;
+            this.client = client;
+            slotGroup(MODULES);
+            changeListener((stack, amountOnly, onClient, init) -> {
+                if (onClient) {
+                    controller = MachinePackage.controller(stack);
+                    quantity = MachinePackage.quantity(stack);
+                }
+            });
+        }
+
+        private boolean visible() {
+            return client ? tabs.isInitialised() && tabs.getActivePageIndex() == MODULE_TAB : viewingModules;
+        }
+
+        @Override
+        public boolean func_111238_b() {
+            return visible() && super.func_111238_b();
+        }
+
+        @Override
+        public boolean canDragIntoSlot() {
+            return visible() && super.canDragIntoSlot();
+        }
+
+        @Override
+        public boolean canTakeStack(EntityPlayer player) {
+            return visible() && (!client || !locked.getBoolValue()) && super.canTakeStack(player);
+        }
+
+        @Override
+        public boolean isItemValid(ItemStack stack) {
+            // SlotItemHandler normally clears a slot temporarily to probe a replacement. Never detach live stations.
+            return visible() && !getHasStack()
+                && MachinePackage.sealed(stack)
+                && stack.stackSize == 1
+                && (client || getItemHandler().isItemValid(position, stack));
+        }
+
+        @Override
+        public int getItemStackLimit(ItemStack stack) {
+            return 1;
+        }
+
+        @Override
+        public int getSlotStackLimit() {
+            return 1;
+        }
+
+        private String machineName() {
+            return controller == null ? "—" : controller.getDisplayName();
+        }
+
+        private void details(com.cleanroommc.modularui.screen.RichTooltip tip) {
+            if (!getHasStack()) return;
+            tip.addLine(machineName() + " ×" + quantity);
+            if (position >= performance.getValue()
+                .size()) return;
+            var value = performance.getValue()
+                .get(position);
+            if (value.minParallel() == 0) return;
+            // #tr gtnr.orbital.capacity
+            // # Parallels per machine: %s
+            // # zh_CN 单台并行上限：%s
+            tip.addLine(tr("gtnr.orbital.capacity", range(value.minParallel(), value.maxParallel())));
+            if (value.minHeat() > 0) {
+                // #tr gtnr.orbital.heat
+                // # Heat: %s K
+                // # zh_CN 炉温：%s K
+                tip.addLine(tr("gtnr.orbital.heat", range(value.minHeat(), value.maxHeat())));
+            }
+            if (value.furnace()) {
+                // #tr gtnr.orbital.thermal
+                // # Energy discount and heat overclocks depend on recipe heat
+                // # zh_CN 节能与热超频按工位炉温和配方温度计算
+                tip.addLine(tr("gtnr.orbital.thermal"));
+            } else {
+                // #tr gtnr.orbital.rates
+                // # Speed ×%s · EU/t ×%s
+                // # zh_CN 速度 ×%s · 耗电 ×%s
+                tip.addLine(
+                    tr(
+                        "gtnr.orbital.rates",
+                        String.format(Locale.ROOT, "%.3g", value.speed()),
+                        String.format(Locale.ROOT, "%.3g", value.energy())));
+                if (value.perfect()) {
+                    // #tr gtnr.orbital.perfect
+                    // # Perfect overclocking
+                    // # zh_CN 无损超频
+                    tip.addLine(tr("gtnr.orbital.perfect"));
+                }
+            }
+        }
+
+        private String range(int low, int high) {
+            return low == high ? String.valueOf(low) : low + "–" + high;
+        }
+
+        private String quantityLabel() {
+            return quantity == 0 ? "" : "×" + quantity;
+        }
+    }
+
+}

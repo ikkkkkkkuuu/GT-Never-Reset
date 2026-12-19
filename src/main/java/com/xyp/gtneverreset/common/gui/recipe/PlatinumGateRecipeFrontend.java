@@ -63,6 +63,27 @@ public final class PlatinumGateRecipeFrontend extends RecipeMapFrontend {
         return (count + COLUMNS - 1) / COLUMNS;
     }
 
+    public static List<String> formatOrbitalRequirements(RecipeDisplayInfo info) {
+        List<String> lines = new ArrayList<>();
+        var stages = info.recipe.getMetadata(PlatinumProcessingRecipes.STAGES);
+        if (stages != null) {
+            // #tr gtnr.orbital.required_maps
+            // # Required machine recipes
+            // # zh_CN 所需机器配方池
+            lines.add(StatCollector.translateToLocal("gtnr.orbital.required_maps"));
+            stages.entries()
+                .stream()
+                .map(stage -> stage.map().unlocalizedName)
+                .distinct()
+                .map(StatCollector::translateToLocal)
+                .forEach(lines::add);
+        }
+        if (info.recipe.getMetadataOrDefault(COIL_HEAT, 0) > 0) {
+            lines.addAll(HeatingCoilSpecialValueFormatter.INSTANCE.format(info));
+        }
+        return lines;
+    }
+
     public static List<String> formatRequirements(RecipeDisplayInfo info) {
         var recipe = info.recipe;
         int ring = recipe.getMetadataOrDefault(PlatinumProcessingRecipes.RING_REQUIREMENT, 1);
