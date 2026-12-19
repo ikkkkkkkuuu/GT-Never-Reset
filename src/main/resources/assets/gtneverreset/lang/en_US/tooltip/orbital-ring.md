@@ -2,6 +2,7 @@
 {hr}
 {aqua:{bold:Machine Packing}}
 {white:Pack}  Put a blank module in the module slot and identical controllers in the machine slot; tier matches projector stack size
+{white:Parameters}  Adjust glass, coils and casings separately in {aqua:Parameters}. Unset parts follow the structure tier.
 {white:Materials}  Match the {aqua:Materials} tab exactly via material slots and/or one regular ME item cell (no extra items)
 {white:Install}  Place on the {aqua:Modules} tab or click {aqua:Auto install}; remove and unpack for a full refund once outputs clear
 {hr}

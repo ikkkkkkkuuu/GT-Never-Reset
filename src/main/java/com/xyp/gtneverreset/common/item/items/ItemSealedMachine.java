@@ -11,6 +11,7 @@ import net.minecraft.util.StatCollector;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
+import com.xyp.gtneverreset.common.gui.recipe.OrbitalPackingFrontend;
 import com.xyp.gtneverreset.common.machine.orbital.MachinePackage;
 
 import cpw.mods.fml.relauncher.Side;
@@ -81,6 +82,17 @@ public final class ItemSealedMachine extends Item {
             lines.add(StatCollector.translateToLocal("gtnr.orbital.module.nei"));
             return;
         }
+        MachinePackage.channelValues(stack)
+            .forEach((key, value) -> {
+                // #tr gtnr.orbital.module.channel
+                // # {\\GRAY}%s {\\AQUA}%s{\\RESET}
+                // # zh_CN {\\GRAY}%s {\\AQUA}%s{\\RESET}
+                lines.add(
+                    StatCollector.translateToLocalFormatted(
+                        "gtnr.orbital.module.channel",
+                        OrbitalPackingFrontend.channelLabel(key),
+                        value));
+            });
         if (MachinePackage.displayOnly(stack)) {
             // #tr gtnr.orbital.preview
             // # {\\YELLOW}NEI preview only{\\RESET} · Structure tier {\\AQUA}%s{\\RESET} (not usable)

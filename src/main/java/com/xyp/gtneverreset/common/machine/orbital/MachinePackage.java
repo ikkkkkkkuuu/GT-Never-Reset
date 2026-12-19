@@ -1,8 +1,11 @@
 package com.xyp.gtneverreset.common.machine.orbital;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.block.Block;
 import net.minecraft.item.Item;
@@ -10,14 +13,19 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 
+import com.gtnewhorizon.structurelib.structure.IChannelDefinition;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource.TooltipStats;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
+import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipReader;
 import com.xyp.gtneverreset.loader.ItemLoader;
 
 import goodgenerator.api.recipe.GoodGeneratorRecipeMaps;
+import goodgenerator.blocks.tileEntity.MTEComponentAssemblyLine;
+import goodgenerator.blocks.tileEntity.MTEPreciseAssembler;
+import goodgenerator.loader.Loaders;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.HeatingCoilLevel;
@@ -31,6 +39,7 @@ import gregtech.api.recipe.maps.FuelBackend;
 import gregtech.api.recipe.maps.LargeBoilerFuelBackend;
 import gregtech.api.util.CasingTier;
 import gregtech.api.util.GlassTier;
+import gregtech.common.misc.GTStructureChannels;
 import gregtech.common.tileentities.machines.multi.MTENaquadahFuelRefinery;
 import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.MTEQuantumForceTransformer;
 import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.chemplant.MTEChemicalPlant;
@@ -46,12 +55,17 @@ public final class MachinePackage {
     private static final String MATERIALS = "materials";
     private static final String AMOUNT = "amount";
     private static final String SETTING = "setting";
+    private static final String CHANNELS = "structureChannels";
     private static final String PREVIEW = "displayOnly";
     private static final String COUNT = "machineCount";
     private static final String TOTAL = "total";
+    private static final Map<Integer, Integer> PROJECTOR_LIMITS = new ConcurrentHashMap<>();
 
     private final ItemStack controller;
     private final int size;
+    private final Map<String, IChannelDefinition> channels;
+    private final List<String> channelNames;
+    private final Map<String, Integer> channelValues;
     private final List<ItemStack> materials;
     private final List<RecipeMap<?>> maps;
     private final long voltage;
@@ -63,9 +77,16 @@ public final class MachinePackage {
     private volatile Performance lastPerformance;
 
     private MachinePackage(ItemStack controller, int size, List<ItemStack> materials, List<RecipeMap<?>> maps,
-        long voltage, HeatingCoilLevel coil, int glassTier, int casingTier) {
+        long voltage, HeatingCoilLevel coil, int glassTier, int casingTier, Map<String, IChannelDefinition> channels,
+        Map<String, Integer> channelValues) {
         this.controller = controller;
         this.size = size;
+        this.channels = channels;
+        this.channelNames = channels.keySet()
+            .stream()
+            .sorted(java.util.Comparator.comparingInt(key -> key.equals("glass") ? 0 : key.equals("coil") ? 1 : 2))
+            .toList();
+        this.channelValues = Map.copyOf(channelValues);
         this.materials = materials;
         this.maps = maps;
         this.voltage = voltage;
@@ -80,6 +101,10 @@ public final class MachinePackage {
 
     /** Resolve one controller without building it in a world. Shared by the packing bench and the NEI catalogue. */
     public static MachinePackage inspect(ItemStack stack, int setting) {
+        return inspect(stack, setting, Map.of());
+    }
+
+    public static MachinePackage inspect(ItemStack stack, int setting, Map<String, Integer> overrides) {
         ItemStack controller = sealed(stack) ? controller(stack) : stack;
         if (controller == null || controller.stackSize < 1
             || controller.stackSize > controller.getMaxStackSize()
@@ -92,6 +117,7 @@ public final class MachinePackage {
         if (!(machine instanceof RecipeMapWorkable workable) || machine instanceof OrbitalRingController) return null;
         int size = sealed(stack) ? size(stack) : setting;
         if (size < 1 || size > MAX_SETTING) return null;
+        Map<String, Integer> values = sealed(stack) ? channelValues(stack) : overrides;
         try {
             var maps = workable.getAvailableRecipeMaps()
                 .stream()
@@ -101,6 +127,7 @@ public final class MachinePackage {
                 .toList();
             if (maps.isEmpty()) return null;
             if (machine instanceof MTEBasicMachine basic) {
+                if (!values.isEmpty()) return null;
                 return new MachinePackage(
                     controller,
                     1,
@@ -109,13 +136,20 @@ public final class MachinePackage {
                     GTValues.V[basic.mTier],
                     HeatingCoilLevel.None,
                     -1,
-                    -1);
+                    -1,
+                    Map.of(),
+                    Map.of());
             }
             if (!(machine instanceof MTEEnhancedMultiBlockBase<?>multiblock)) return null;
             List<ItemStack> materials = new ArrayList<>();
             HeatingCoilLevel coil = HeatingCoilLevel.None;
             int glassTier = -1, casingTier = -1;
-            for (ItemStack block : StructureTooltipReader.constructionMaterials(multiblock, size)) {
+            var configured = new LinkedHashMap<>(values);
+            var structure = new LinkedHashMap<>(values);
+            structure.keySet()
+                .removeIf(key -> OrbitalToolParts.supports(machine, key));
+            var plan = StructureTooltipReader.constructionPlan(multiblock, size, structure);
+            for (ItemStack block : plan.materials()) {
                 Block material = Block.getBlockFromItem(block.getItem());
                 if (material instanceof IHeatingCoil heatingCoil) {
                     HeatingCoilLevel level = heatingCoil.getCoilHeat(block);
@@ -128,7 +162,20 @@ public final class MachinePackage {
                 if (existing == null) materials.add(block);
                 else existing.stackSize = Math.addExact(existing.stackSize, block.stackSize);
             }
-            return new MachinePackage(controller, size, materials, maps, Long.MAX_VALUE, coil, glassTier, casingTier);
+            var channels = new LinkedHashMap<>(plan.channels());
+            OrbitalToolParts.configure(machine, size, configured, channels, materials);
+            long voltage = OrbitalMachineLimits.voltage(machine, materials, glassTier);
+            return new MachinePackage(
+                controller,
+                size,
+                materials,
+                maps,
+                voltage,
+                coil,
+                glassTier,
+                casingTier,
+                channels,
+                configured);
         } catch (RuntimeException | LinkageError failure) {
             GTNeverReset.LOG.warn("cannot read orbital machine {} at setting {}: {}", id, size, failure.toString());
             return null;
@@ -143,7 +190,22 @@ public final class MachinePackage {
     /** Special casings are not covered by GT's generic casing tier registry. Read the paid parts once. */
     private int readProcessingTier() {
         var prototype = GregTechAPI.METATILEENTITIES[machineId()];
-        if (prototype instanceof MTEChemicalPlant) return Math.min(size, 8) - 1;
+        if (prototype instanceof MTEChemicalPlant)
+            return Math.min(channelValue(GTStructureChannels.METAL_MACHINE_CASING.get()), 8) - 1;
+        if (prototype instanceof MTEPreciseAssembler) {
+            for (var part : materials) {
+                Integer tier = MTEPreciseAssembler
+                    .getCasingBlockTier(Block.getBlockFromItem(part.getItem()), part.getItemDamage());
+                if (tier != null) return tier + 1;
+            }
+            return -1;
+        }
+        if (prototype instanceof MTEComponentAssemblyLine) {
+            for (var stack : materials)
+                if (Block.getBlockFromItem(stack.getItem()) == Loaders.componentAssemblylineCasing)
+                    return stack.getItemDamage() + 1;
+            return -1;
+        }
         if (prototype instanceof MTEDEFusionCrafter) {
             int coreTier = -1;
             boolean reinforced = false;
@@ -159,8 +221,9 @@ public final class MachinePackage {
         var converter = prototype instanceof MTEQuantumForceTransformer
             ? MTEQuantumForceTransformer.craftingTierConverter()
             : maps.contains(GoodGeneratorRecipeMaps.naquadahFuelRefineFactoryRecipes)
-                ? MTENaquadahFuelRefinery.fieldCoilTierConverter()
-                : null;
+                || prototype instanceof PlatinumProcessingPlantController
+                    ? MTENaquadahFuelRefinery.fieldCoilTierConverter()
+                    : null;
         if (converter == null) return -1;
         int tier = -1;
         for (var stack : materials) {
@@ -205,6 +268,15 @@ public final class MachinePackage {
         return controller.getItemDamage();
     }
 
+    boolean matchesImprint(Object required) {
+        if (!(required instanceof ItemStack item) || !controller.hasTagCompound()) return false;
+        String key = bartworks.common.tileentities.multis.MTECircuitAssemblyLine.IMPRINT_ID_KEY;
+        var tag = controller.getTagCompound();
+        if (!tag.hasKey(key, 3)) return false;
+        var imprint = bartworks.API.enums.CircuitImprint.IMPRINT_LOOKUPS_BY_IDS.get(tag.getInteger(key));
+        return imprint != null && gregtech.api.util.GTUtility.areStacksEqual(item, imprint.imprint.get(1));
+    }
+
     public HeatingCoilLevel coil() {
         return coil;
     }
@@ -229,11 +301,13 @@ public final class MachinePackage {
     public TooltipStats performance(long voltage) {
         if (voltage <= 0) return null;
         voltage = Math.min(this.voltage, voltage);
+        if (voltage <= 0) return null;
         Performance previous = lastPerformance;
         if (previous != null && previous.voltage() == voltage) return previous.stats();
         TooltipStats stats = null;
         if (!(GregTechAPI.METATILEENTITIES[machineId()] instanceof GTNRMultiBlockBase<?>machine)) {
-            stats = NativeMachinePerformance.read(this, voltage);
+            stats = OrbitalToolParts.performance(GregTechAPI.METATILEENTITIES[machineId()], materials, voltage);
+            if (stats == null) stats = NativeMachinePerformance.read(this, voltage);
         } else {
             try {
                 TooltipStats sampled = machine.getPackedPerformance(voltage, coil, glassTier, casingTier);
@@ -253,8 +327,67 @@ public final class MachinePackage {
         return size;
     }
 
+    public int settingLimit() {
+        if (singleBlock()) return 1;
+        return PROJECTOR_LIMITS.computeIfAbsent(machineId(), id -> {
+            var prototype = (MTEEnhancedMultiBlockBase<?>) GregTechAPI.METATILEENTITIES[id];
+            return Math.max(OrbitalToolParts.settingLimit(prototype), StructureTooltipReader.projectorLimit(prototype));
+        });
+    }
+
+    public List<String> channelNames() {
+        return channelNames;
+    }
+
+    public Map<String, Integer> channelValues() {
+        return channelValues;
+    }
+
+    public int channelMinimum(String key) {
+        return channels.get(key)
+            .getMinimumValue();
+    }
+
+    public int channelLimit(String key) {
+        int maximum = channels.get(key)
+            .getMaximumValue();
+        return maximum == Integer.MAX_VALUE ? MAX_SETTING : maximum;
+    }
+
+    int channelValue(String key) {
+        int value = channelValues.getOrDefault(key, size);
+        var definition = channels.get(key);
+        return definition == null ? value : definition.normalizeValue(value);
+    }
+
+    /** Effective values are read from the paid parts; a projector index is not a GT voltage tier. */
+    public String channelRating(String key) {
+        int tier = switch (key) {
+            case "glass" -> glassTier;
+            case "component_casing" -> processingTier;
+            case "machine_casing" -> casingTier - 1;
+            default -> -1;
+        };
+        if (tier >= 0 && tier < GTValues.VN.length) return GTValues.VN[tier];
+        if ("coil".equals(key) && heat() > 0) return heat() + " K";
+        return OrbitalToolParts.rating(key, materials);
+    }
+
+    public static Map<String, Integer> channelValues(ItemStack stack) {
+        if (!sealed(stack) || !stack.getTagCompound()
+            .hasKey(CHANNELS, 10)) return Map.of();
+        var data = stack.getTagCompound()
+            .getCompoundTag(CHANNELS);
+        Map<String, Integer> values = new LinkedHashMap<>();
+        for (Object name : data.func_150296_c()) {
+            String key = (String) name;
+            values.put(key, data.getInteger(key));
+        }
+        return values;
+    }
+
     public boolean singleBlock() {
-        return voltage != Long.MAX_VALUE;
+        return GregTechAPI.METATILEENTITIES[machineId()] instanceof MTEBasicMachine;
     }
 
     public static boolean module(ItemStack stack) {
@@ -309,6 +442,7 @@ public final class MachinePackage {
             && quantity(stack) > 0
             && quantity(stack) <= controller.getMaxStackSize()
             && size(stack) == size
+            && channelValues.equals(channelValues(stack))
             && ItemStack.areItemStacksEqual(controller, controller(stack))
             && missing(stack).isEmpty();
     }
@@ -348,6 +482,11 @@ public final class MachinePackage {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setTag(CONTROLLER, controller.writeToNBT(new NBTTagCompound()));
         tag.setInteger(SETTING, size);
+        if (!channelValues.isEmpty()) {
+            var parameters = new NBTTagCompound();
+            channelValues.forEach(parameters::setInteger);
+            tag.setTag(CHANNELS, parameters);
+        }
         tag.setInteger(TOTAL, totalBlocks);
         tag.setInteger(COUNT, count);
         result.setTagCompound(tag);

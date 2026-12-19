@@ -14,6 +14,7 @@ import static gregtech.api.util.GTStructureUtility.ofSheetMetal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import javax.annotation.Nonnull;
@@ -147,6 +148,7 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
     private final OrbitalPackingInventory bench = new OrbitalPackingInventory(this::markDirty);
     private ItemStack inspected;
     private int inspectedSetting;
+    private Map<String, Integer> inspectedChannels = Map.of();
     private MachinePackage preview;
     private List<ItemStack> missing = List.of();
     private final IBlockStateListener structureChanges = pos -> onMachineBlockUpdate();
@@ -335,22 +337,32 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
     }
 
     public MachinePackage preview(int setting) {
+        return preview(setting, Map.of());
+    }
+
+    public MachinePackage preview(int setting, Map<String, Integer> channels) {
         ItemStack stack = bench.getStackInSlot(OrbitalPackingInventory.MACHINE);
         var output = bench.getStackInSlot(OrbitalPackingInventory.OUTPUT);
         if (MachinePackage.sealed(output)) stack = output;
         else if (MachinePackage.sealed(getControllerSlot())) stack = getControllerSlot();
         if (stack == null || MachinePackage.module(bench.getStackInSlot(OrbitalPackingInventory.MACHINE))) return null;
-        if (inspectedSetting != setting || !ItemStack.areItemStacksEqual(inspected, stack)) {
+        if (inspectedSetting != setting || !inspectedChannels.equals(channels)
+            || !ItemStack.areItemStacksEqual(inspected, stack)) {
             inspected = stack.copy();
             inspectedSetting = setting;
-            preview = MachinePackage.inspect(stack, setting);
+            inspectedChannels = Map.copyOf(channels);
+            preview = MachinePackage.inspect(stack, setting, inspectedChannels);
             missing = preview == null ? List.of() : preview.missing(null);
         }
         return preview;
     }
 
     public List<ItemStack> requiredMaterials(int setting) {
-        return preview(setting) == null ? List.of() : missing;
+        return requiredMaterials(setting, Map.of());
+    }
+
+    public List<ItemStack> requiredMaterials(int setting, Map<String, Integer> channels) {
+        return preview(setting, channels) == null ? List.of() : missing;
     }
 
     public int installedCount() {
@@ -397,6 +409,10 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
     }
 
     public Result manageMachine(Operation operation, int setting) {
+        return manageMachine(operation, setting, Map.of());
+    }
+
+    public Result manageMachine(Operation operation, int setting, Map<String, Integer> channels) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (tile == null || !tile.isServerSide() || !mMachine || setting < 1 || setting > MachinePackage.MAX_SETTING)
             return Result.FORM;
@@ -406,7 +422,7 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
             case PACK, UNPACK -> {
                 Result result = bench.process(
                     slot,
-                    operation == Operation.PACK ? preview(setting) : null,
+                    operation == Operation.PACK ? preview(setting, channels) : null,
                     operation == Operation.UNPACK);
                 if (result != Result.OK) return result;
                 setInventorySlotContents(getControllerSlotIndex(), null);

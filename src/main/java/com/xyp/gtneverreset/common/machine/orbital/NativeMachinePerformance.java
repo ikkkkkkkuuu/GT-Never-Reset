@@ -8,7 +8,9 @@ import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource.TooltipStats;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipReader;
 import com.xyp.gtneverreset.mixins.late.gregtech.MultiblockProcessingAccessor;
 
+import goodgenerator.blocks.tileEntity.MTEFuelRefineFactoryLegacy;
 import goodgenerator.blocks.tileEntity.MTENeutronActivator;
+import goodgenerator.blocks.tileEntity.MTEPreciseAssembler;
 import goodgenerator.blocks.tileEntity.base.MTELargeFusionComputer;
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.ITexture;
@@ -18,6 +20,7 @@ import gregtech.api.metatileentity.implementations.MTEBasicMachineWithRecipe;
 import gregtech.api.metatileentity.implementations.MTEEnhancedMultiBlockBase;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.util.GTUtility;
+import gregtech.common.misc.GTStructureChannels;
 import gregtech.common.tileentities.machines.multi.MTEAbstractMultiFurnace;
 import gregtech.common.tileentities.machines.multi.MTENaquadahFuelRefinery;
 import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.chemplant.MTEChemicalPlant;
@@ -48,12 +51,18 @@ final class NativeMachinePerformance {
             // These controllers set their modifiers only after a structure scan or a successful recipe match.
             if (prototype instanceof MTELargeFusionComputer reactor)
                 return new TooltipStats(reactor.getMaxPara() * reactor.extraPara(0), 1, 1, false);
+            if (prototype instanceof MTEPreciseAssembler)
+                return new TooltipStats(1 << (4 + machine.processingTier()), 2, 1, false);
+            if (prototype instanceof MTEFuelRefineFactoryLegacy) return new TooltipStats(1, 1, 1, true);
             if (prototype instanceof MTENaquadahFuelRefinery)
                 return new TooltipStats(4 * Math.max(1, machine.processingTier()), 1, 1, true);
-            if (prototype instanceof MTENeutronActivator)
-                return new TooltipStats(1, 1 / Math.pow(0.9, Math.max(0, machine.setting() - 4)), 1, false);
+            if (prototype instanceof MTENeutronActivator) return new TooltipStats(
+                1,
+                1 / Math.pow(0.9, Math.max(0, machine.channelValue(GTStructureChannels.STRUCTURE_HEIGHT.get()) - 4)),
+                1,
+                false);
             if (prototype instanceof MTEChemicalPlant) {
-                int pipeTier = Math.min(machine.setting(), 4);
+                int pipeTier = Math.min(machine.channelValue(GTStructureChannels.PIPE_CASING.get()), 4);
                 int coilTier = Math.max(
                     0,
                     machine.coil()

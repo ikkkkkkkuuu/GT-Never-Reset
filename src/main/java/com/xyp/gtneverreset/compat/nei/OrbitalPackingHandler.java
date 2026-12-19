@@ -2,7 +2,9 @@ package com.xyp.gtneverreset.compat.nei;
 
 import java.awt.Point;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
@@ -15,6 +17,7 @@ import org.lwjgl.input.Mouse;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.gui.recipe.OrbitalPackingFrontend;
+import com.xyp.gtneverreset.common.gui.recipe.OrbitalPackingFrontend.Slider;
 import com.xyp.gtneverreset.common.machine.orbital.MachinePackage;
 import com.xyp.gtneverreset.loader.ItemLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
@@ -37,6 +40,7 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
     private static List<Entry> catalogue;
     private int dragging = -1;
     private int slider;
+    private String draggedChannel;
 
     @Override
     public String getHandlerId() {
@@ -156,7 +160,7 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
 
     @Override
     public int getRecipeHeight(int recipe) {
-        return OrbitalPackingFrontend.height(page(recipe).types());
+        return page(recipe).height();
     }
 
     @Override
@@ -164,9 +168,7 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
         PackingRecipe page = page(recipe);
         OrbitalPackingFrontend.draw(
             page.controller,
-            page.setting,
-            page.settingLimit(),
-            page.countLimit(),
+            page.sliders,
             page.amounts,
             page.blocks,
             page.maps(),
@@ -180,14 +182,22 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
 
     @Override
     public boolean mouseClicked(GuiRecipe<?> gui, int button, int recipe) {
-        if (button != 0) return false;
         Point mouse = gui.getRecipeMousePosition(recipe);
-        int row = OrbitalPackingFrontend.sliderAt(mouse);
         PackingRecipe page = page(recipe);
-        if (row < 0 || page.limit(row) <= 1) return false;
+        int row = OrbitalPackingFrontend.sliderAt(mouse, page.sliders.size());
+        if (row < 0) return false;
+        var control = page.sliders.get(row);
+        if (control.locked()) return false;
+        if (button == 1 && control.channel() != null) {
+            dragging = -1;
+            page.change(gui, row, 0);
+            return true;
+        }
+        if (button != 0) return false;
         dragging = recipe;
         slider = row;
-        page.change(gui, slider, OrbitalPackingFrontend.sliderValue(mouse.x, page.limit(slider)));
+        draggedChannel = control.channel();
+        page.change(gui, row, control.drag(mouse.x));
         return true;
     }
 
@@ -206,8 +216,19 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
             return;
         }
         PackingRecipe page = page(dragging);
-        int value = OrbitalPackingFrontend.sliderValue(gui.getRecipeMousePosition(dragging).x, page.limit(slider));
-        page.change(gui, slider, value);
+        // A changed structure can expose a different set of channels while dragging.
+        if (slider >= page.sliders.size() || !Objects.equals(
+            draggedChannel,
+            page.sliders.get(slider)
+                .channel())) {
+            dragging = -1;
+            return;
+        }
+        page.change(
+            gui,
+            slider,
+            page.sliders.get(slider)
+                .drag(gui.getRecipeMousePosition(dragging).x));
     }
 
     @Override
@@ -222,9 +243,14 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
                     .size());
             return true;
         }
-        int row = OrbitalPackingFrontend.sliderAt(mouse);
-        if (row < 0 || page.limit(row) <= 1) return false;
-        page.change(gui, row, page.value(row) + Integer.signum(scroll));
+        int row = OrbitalPackingFrontend.sliderAt(mouse, page.sliders.size());
+        if (row < 0 || page.sliders.get(row)
+            .locked()) return false;
+        page.change(
+            gui,
+            row,
+            page.sliders.get(row)
+                .scroll(scroll));
         return true;
     }
 
@@ -238,13 +264,30 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
             // # zh_CN 支持的配方池 · 滚轮切换
             tip.add(StatCollector.translateToLocal("gtnr.nei.orbital.maps"));
             for (var map : page.maps()) tip.add(OrbitalPackingFrontend.mapName(map));
-        } else
-            if (OrbitalPackingFrontend.sliderAt(mouse) >= 0 && page.limit(OrbitalPackingFrontend.sliderAt(mouse)) > 1) {
+        } else {
+            int row = OrbitalPackingFrontend.sliderAt(mouse, page.sliders.size());
+            if (row < 0) return tip;
+            var control = page.sliders.get(row);
+            tip.add(control.caption());
+            if (control.locked()) {
+                // #tr gtnr.nei.orbital.fixed
+                // # Fixed
+                // # zh_CN 不可调整
+                tip.add(StatCollector.translateToLocal("gtnr.nei.orbital.fixed"));
+            } else {
                 // #tr gtnr.nei.orbital.adjust
-                // # Drag or scroll to adjust structure tier or machine count
-                // # zh_CN 拖动或滚轮调整结构档位 / 台数（对应投影仪堆叠数）
-                tip.add(StatCollector.translateToLocal("gtnr.nei.orbital.adjust"));
+                // # Drag or scroll to adjust (%s–%s)
+                // # zh_CN 拖动或滚轮调整（%s–%s）
+                tip.add(
+                    StatCollector.translateToLocalFormatted("gtnr.nei.orbital.adjust", control.min(), control.max()));
+                if (control.channel() != null) {
+                    // #tr gtnr.nei.orbital.reset_channel
+                    // # Right-click to unset and follow the structure tier
+                    // # zh_CN 右键清除设置，恢复跟随结构档位
+                    tip.add(StatCollector.translateToLocal("gtnr.nei.orbital.reset_channel"));
+                }
             }
+        }
         return tip;
     }
 
@@ -257,8 +300,8 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
     /** NEI normally abbreviates e.g. 18,406 to 18k. The frontend draws the exact amount beside this slot. */
     private static final class MaterialStack extends PositionedStack {
 
-        private MaterialStack(ItemStack stack, int index) {
-            super(stack, OrbitalPackingFrontend.materialX(index), OrbitalPackingFrontend.materialY(index));
+        private MaterialStack(ItemStack stack, int index, int channels) {
+            super(stack, OrbitalPackingFrontend.materialX(index), OrbitalPackingFrontend.materialY(index, channels));
         }
 
         @Override
@@ -279,6 +322,7 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
         private PositionedStack result;
         private long blocks;
         private List<String> amounts;
+        private List<Slider> sliders;
 
         PackingRecipe(ItemStack machine, MachinePackage design, ItemStack module, boolean unpack) {
             controller = machine.copy();
@@ -291,56 +335,48 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
         }
 
         boolean saved() {
-            return original != null && setting == MachinePackage.size(original)
-                && controller.stackSize == MachinePackage.quantity(original);
+            return original != null;
         }
 
         List<RecipeMap<?>> maps() {
             return design == null ? List.of() : design.maps();
         }
 
-        int settingLimit() {
-            return unpack || design == null || design.singleBlock() ? 1 : MachinePackage.MAX_SETTING;
-        }
-
-        int countLimit() {
-            return unpack || design == null ? 1 : Math.min(64, controller.getMaxStackSize());
-        }
-
-        int limit(int row) {
-            return row == OrbitalPackingFrontend.STRUCTURE_Y ? settingLimit() : countLimit();
-        }
-
-        int value(int row) {
-            return row == OrbitalPackingFrontend.STRUCTURE_Y ? setting : controller.stackSize;
-        }
-
         void change(GuiRecipe<?> gui, int row, int target) {
-            if (target < 1 || target > limit(row) || target == value(row)) return;
-            int previous = types();
-            if (row == OrbitalPackingFrontend.STRUCTURE_Y) {
-                MachinePackage next = MachinePackage.inspect(controller, target);
+            Slider control = sliders.get(row);
+            if (control.locked() || control.value() == target) return;
+            int previous = height();
+            if (row == 1) {
+                controller.stackSize = target;
+            } else {
+                var channels = new LinkedHashMap<>(design.channelValues());
+                if (control.channel() != null) {
+                    if (target == 0) channels.remove(control.channel());
+                    else channels.put(control.channel(), target);
+                }
+                MachinePackage next = MachinePackage.inspect(controller, row == 0 ? target : setting, channels);
                 if (next == null) return;
                 design = next;
-                setting = target;
+                setting = next.setting();
                 pool = 0;
-            } else controller.stackSize = target;
+            }
             update();
             // A full refresh drops NEI's current search. NEI also re-reads changed groups on its next cycle.
-            if (previous != types() && gui.getFilteredRecipes()
+            if (previous != height() && gui.getFilteredRecipes()
                 .size() == numRecipes()) gui.forceRefreshPage();
         }
 
-        int types() {
-            return amounts.size();
+        int height() {
+            return OrbitalPackingFrontend.height(amounts.size(), sliders.size() - 2);
         }
 
         boolean overPools(Point mouse) {
-            int top = OrbitalPackingFrontend.height(types()) - 38;
+            int top = height() - 38;
             return !maps().isEmpty() && mouse.x >= 6 && mouse.x < 160 && mouse.y >= top && mouse.y < top + 16;
         }
 
         void update() {
+            sliders = OrbitalPackingFrontend.sliders(design, controller, setting, saved() || unpack);
             int count = controller.stackSize;
             var bill = saved() ? MachinePackage.contents(original) : design.missing(null);
             ItemStack packed = saved() ? original.copy() : design.preview(count);
@@ -358,7 +394,7 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
                 blocks += amount;
                 block.stackSize = (int) Math.min(Integer.MAX_VALUE, amount);
                 amounts.add(String.valueOf(amount));
-                var slot = new MaterialStack(block, i);
+                var slot = new MaterialStack(block, i, sliders.size() - 2);
                 // #tr gtnr.nei.orbital.amount
                 // # Total needed: %s
                 // # zh_CN 总计需求：%s 个
@@ -379,6 +415,8 @@ public final class OrbitalPackingHandler extends TemplateRecipeHandler {
         }
 
         private void replace(PositionedStack old, PositionedStack next) {
+            old.relx = next.relx;
+            old.rely = next.rely;
             old.item = next.item;
             old.items = next.items;
             old.setTooltip(next.getTooltip());

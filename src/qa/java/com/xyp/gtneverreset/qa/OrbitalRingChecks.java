@@ -28,8 +28,10 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
+import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.PageButton;
+import com.cleanroommc.modularui.widgets.SliderWidget;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.xyp.gtneverreset.common.gui.recipe.OrbitalPackingFrontend;
@@ -106,6 +108,8 @@ public final class OrbitalRingChecks {
     private int catalogueSize;
     private boolean launched;
     private volatile boolean done, ready;
+    private volatile boolean restorePackingInputs;
+    private int channelStep;
     private int ticks, stage, frames, serverTicks;
     private final StringBuilder report = new StringBuilder();
     private OrbitalRingController machine;
@@ -242,9 +246,15 @@ public final class OrbitalRingChecks {
                     "task lengths " + tasks.stream()
                         .map(t -> t.getDuration())
                         .toList() + "\n");
-                loadInputs(REACTOR, 2);
+                machine.bench()
+                    .setStackInSlot(OrbitalPackingInventory.MACHINE, stack(32026));
                 require(machine.onRightclick(tile, player), "opened controller UI");
                 ready = true;
+            }
+            if (restorePackingInputs) {
+                clearBench();
+                loadInputs(REACTOR, 2);
+                restorePackingInputs = false;
             }
             if (inserted && !unlocked && tasks.isEmpty()) {
                 require(
@@ -494,6 +504,8 @@ public final class OrbitalRingChecks {
         var furnace = MachinePackage.inspect(stack(GTNRMachineID.MegaElectricBlastFurnace.id), 1);
         var upgraded = MachinePackage.inspect(stack(GTNRMachineID.MegaElectricBlastFurnace.id), 4);
         require(furnace.heat() > 0 && upgraded.heat() > furnace.heat(), "heating coils from actual structure setting");
+        checkStructureParameters();
+        OrbitalRestrictionChecks.verify();
         require(
             RecipeMaps.assemblerRecipes.getAllRecipes()
                 .stream()
@@ -698,10 +710,14 @@ public final class OrbitalRingChecks {
     }
 
     private ItemStack module(int id, int setting, int count) {
+        return module(id, setting, count, java.util.Map.of());
+    }
+
+    private ItemStack module(int id, int setting, int count, java.util.Map<String, Integer> channels) {
         var bench = new OrbitalPackingInventory(() -> {});
         var controller = stack(id);
         controller.stackSize = count;
-        var plan = MachinePackage.inspect(controller, setting);
+        var plan = MachinePackage.inspect(controller, setting, channels);
         var disk = AEApi.instance()
             .definitions()
             .items()
@@ -721,6 +737,98 @@ public final class OrbitalRingChecks {
             bench.process(new ItemStack(ItemLoader.sealedMachine), plan, false) == Result.OK,
             "sealed performance sample " + id);
         return bench.getStackInSlot(OrbitalPackingInventory.OUTPUT);
+    }
+
+    private void checkStructureParameters() {
+        var component = stack(32026);
+        var base = MachinePackage.inspect(component, 1);
+        report.append("Casing channels ")
+            .append(base.channelNames())
+            .append("\n");
+        require(
+            base.channelNames()
+                .containsAll(List.of("glass", "component_casing")) && base.channelLimit("component_casing") == 14,
+            "component assembly line reports both native channels");
+        report.append("Component tiers ")
+            .append(base.settingLimit())
+            .append(" glass ")
+            .append(base.channelLimit("glass"))
+            .append(" casing ")
+            .append(base.channelLimit("component_casing"))
+            .append("\n");
+        require(
+            base.settingLimit() == 14 && base.channelLimit("glass") == gregtech.api.util.GlassTier.getMaxTierIndex(),
+            "no repeated projector or decorative glass tiers");
+        var selection = java.util.Map.of("glass", 6, "component_casing", 7);
+        var plan = MachinePackage.inspect(component, 1, selection);
+        require(
+            plan != null && plan.glassTier() == VoltageIndex.UV && plan.setting() == 1,
+            "UV glass independent of projector level");
+        var packed = module(32026, 1, 2, selection);
+        var restored = ItemStack.loadItemStackFromNBT(packed.writeToNBT(new NBTTagCompound()));
+        var recovered = MachinePackage.inspect(restored, 12, java.util.Map.of("glass", 1));
+        require(
+            recovered != null && recovered.channelValues()
+                .equals(selection)
+                && recovered.complete(restored)
+                && !base.complete(restored)
+                && MachinePackage.quantity(restored) == 2,
+            "paid channel choices survive save and override attempts");
+        var rack = new OrbitalMachineRack();
+        require(rack.install(0, restored), "install channel-specific module");
+        var pool = goodgenerator.api.recipe.GoodGeneratorRecipeMaps.componentAssemblyLineRecipes;
+        var lower = pool.getAllRecipes()
+            .stream()
+            .filter(recipe -> recipe.mSpecialValue == 5)
+            .findFirst()
+            .orElseThrow();
+        var higher = pool.getAllRecipes()
+            .stream()
+            .filter(recipe -> recipe.mSpecialValue == 8)
+            .findFirst()
+            .orElseThrow();
+        var task = rack.select(pool, lower, List.of(), Long.MAX_VALUE);
+        require(
+            task != null && task.speed() == 4 && rack.select(pool, higher, List.of(), Long.MAX_VALUE) == null,
+            "component casing speed and minimum recipe tier");
+        var chemical = MachinePackage.inspect(stack(998), 1, java.util.Map.of("pipe", 3, "coil", 4, "casing", 6));
+        report.append("Chemical plant tiers ")
+            .append(chemical.settingLimit())
+            .append(" ")
+            .append(
+                chemical.channelNames()
+                    .stream()
+                    .map(k -> k + "=" + chemical.channelLimit(k))
+                    .toList())
+            .append("\n");
+        require(
+            chemical.channelLimit("pipe") == 4 && chemical.channelLimit("casing") == 8
+                && chemical.channelLimit("machine_casing") == 10
+                && chemical.channelLimit("coil") == 14,
+            "native limits for chemical plant casings, pipes and coils");
+        require(
+            chemical != null && chemical.performance(512)
+                .parallels() == 6
+                && chemical.performance(512)
+                    .speed() == 2,
+            "separate chemical plant pipe and coil performance");
+        var copy = MachinePackage
+            .inspect(stack(GTNRMachineID.MegaElectricBlastFurnace.id), 1, java.util.Map.of("coil", 4));
+        require(
+            copy != null && copy.heat() == MachinePackage.inspect(stack(GTNRMachineID.MegaElectricBlastFurnace.id), 4)
+                .heat(),
+            "packed furnace receives selected coil heat");
+        var tower = MachinePackage.inspect(stack(32013), 1);
+        require(
+            tower != null && tower.channelMinimum("height") == 4 && tower.channelLimit("height") == 256,
+            "explicit height honors structure bounds");
+        require(
+            MachinePackage.inspect(stack(COMPRESSOR), 1)
+                .channelNames()
+                .isEmpty()
+                && MachinePackage.inspect(stack(COMPRESSOR), 1)
+                    .settingLimit() == 1,
+            "single block shows no material parameters");
     }
 
     private void testStationPerformance() {
@@ -1079,6 +1187,7 @@ public final class OrbitalRingChecks {
         try {
             var main = gui.getScreen()
                 .getMainPanel();
+            if (stage == 4 && !checkChannelControls(mc, gui)) return;
             var names = new String[] { "overview", "modules", "pools", "lines", "materials", "packed" };
             if (stage < names.length) capture(mc, names[stage]);
             if (stage == 1) {
@@ -1087,11 +1196,18 @@ public final class OrbitalRingChecks {
                     MachinePackage.sealed(slot.getStack()) && !slot.canTakeStack(mc.thePlayer),
                     "running module shown and locked");
             }
-            if (stage < 4) {
+            if (stage < 3) {
                 var tab = (PageButton) find(main, "orbitalTab" + (stage + 1));
                 require(tab != null, "right-hand tab " + (stage + 1));
                 tab.onMousePressed(0);
                 require(tab.isActive(), "tab activation " + (stage + 1));
+            } else if (stage == 3) {
+                var button = (ButtonWidget<?>) find(main, "orbitalChannels");
+                require(button.isEnabled(), "component assembly line exposes the structure parameters");
+                button.onMousePressed(0);
+                require(
+                    ((PageButton) find(main, "orbitalTab4")).isActive(),
+                    "parameter button opens the live material list");
             } else if (stage == 4) {
                 var packButton = (ButtonWidget<?>) find(main, "gtnr.orbital.pack");
                 require(packButton != null, "pack action visible in main panel");
@@ -1144,6 +1260,75 @@ public final class OrbitalRingChecks {
         } catch (Throwable t) {
             finish(t);
         }
+    }
+
+    private boolean checkChannelControls(Minecraft mc, GuiContainerWrapper gui) {
+        var main = gui.getScreen()
+            .getMainPanel();
+        if (channelStep >= 4) {
+            if (restorePackingInputs) return false;
+            var raw = slot(main, "orbitalMachine").getStack();
+            return raw != null && raw.getItemDamage() == REACTOR;
+        }
+        var controller = stack(32026);
+        var plan = MachinePackage.inspect(controller, 1);
+        int glass = plan.channelNames()
+            .indexOf("glass");
+        int casing = plan.channelNames()
+            .indexOf("component_casing");
+        var glassSlider = (SliderWidget) find(main, "orbitalChannelSlider" + glass);
+        var casingSlider = (SliderWidget) find(main, "orbitalChannelSlider" + casing);
+        switch (channelStep++) {
+            case 0 -> {
+                require(
+                    glassSlider != null && casingSlider != null && glassSlider.isEnabled() && casingSlider.isEnabled(),
+                    "independent glass and component casing controls visible");
+                glassSlider.setValue(3, true);
+            }
+            case 1 -> {
+                require(
+                    glassSlider.getSliderValue() == 3 && casingSlider.getSliderValue() == 0,
+                    "glass control leaves component casing unset");
+                var plus = (ButtonWidget<?>) find(main, "orbitalChannelPlus" + casing);
+                plus.onMousePressed(0);
+                plus.onMousePressed(0);
+            }
+            case 2 -> {
+                require(
+                    glassSlider.getSliderValue() == 3 && casingSlider.getSliderValue() == 2,
+                    "casing control preserves selected glass");
+                var expected = MachinePackage.inspect(
+                    controller,
+                    1,
+                    java.util.Map.of(
+                        "glass",
+                        plan.channelMinimum("glass") + 2,
+                        "component_casing",
+                        plan.channelMinimum("component_casing") + 1));
+                var bill = (GenericListSyncHandler<?>) gui.getScreen()
+                    .getSyncManager()
+                    .getMainPSM()
+                    .findSyncHandlerNullable("orbitalBill", 0);
+                var parts = expected.missing(null);
+                require(
+                    parts.size() == bill.getValue()
+                        .size() && parts.stream()
+                            .allMatch(
+                                part -> bill.getValue()
+                                    .stream()
+                                    .anyMatch(item -> ItemStack.areItemStacksEqual(part, (ItemStack) item))),
+                    "live client bill matches both selected parameters");
+                capture(mc, "channels");
+                ((ButtonWidget<?>) find(main, "orbitalChannelReset")).onMousePressed(0);
+            }
+            case 3 -> {
+                require(
+                    glassSlider.getSliderValue() == 0 && casingSlider.getSliderValue() == 0,
+                    "reset restores both projector defaults");
+                restorePackingInputs = true;
+            }
+        }
+        return false;
     }
 
     private void checkNEI(Minecraft mc) {
@@ -1243,6 +1428,12 @@ public final class OrbitalRingChecks {
                 capture(mc, "nei-setting");
                 var handler = openPacking(mc, sealedForNEI, true, REACTOR);
                 require(
+                    !handler.mouseScrolled(
+                        new SliderEvent((GuiRecipe<?>) mc.currentScreen, OrbitalPackingFrontend.COUNT_Y),
+                        1,
+                        0),
+                    "a paid module's original batch is read-only");
+                require(
                     ItemStack.areItemStacksEqual(handler.getResultStack(0).item, sealedForNEI),
                     "R on filled module preserves original batch NBT");
                 require(
@@ -1268,16 +1459,37 @@ public final class OrbitalRingChecks {
             }
             case 7 -> {
                 capture(mc, "nei-single");
+                int assembly = gregtech.api.enums.MetaTileEntityIDs.ComponentAssemblyLine.ID;
+                openPacking(mc, stack(assembly), false, assembly);
+            }
+            case 8 -> {
+                capture(mc, "nei-assembly-default");
+                checkAssemblyChannels((GuiRecipe<?>) mc.currentScreen);
+            }
+            case 9 -> {
+                capture(mc, "nei-assembly-channels");
+                var gui = (GuiRecipe<?>) mc.currentScreen;
+                var handler = (OrbitalPackingHandler) gui.getHandler();
+                var configured = MachinePackage.inspect(handler.getResultStack(0).item, 1);
+                require(
+                    handler.mouseClicked(channelControl(gui, configured, "glass"), 1, 0)
+                        && MachinePackage.channelValues(handler.getResultStack(0).item)
+                            .equals(
+                                java.util.Map.of(
+                                    "component_casing",
+                                    configured.channelValues()
+                                        .get("component_casing"))),
+                    "right-click resets only glass");
                 require(
                     GuiCraftingRecipe.openRecipeGui(GTNRRecipeMaps.ORBITAL_LINES.unlocalizedName),
                     "NEI opened orbital production lines");
                 selectLine((GuiRecipe<?>) mc.currentScreen, false);
             }
-            case 8 -> {
+            case 10 -> {
                 capture(mc, "nei-lines-large");
                 scrollLine((GuiRecipe<?>) mc.currentScreen);
             }
-            case 9 -> {
+            case 11 -> {
                 capture(mc, "nei-lines-scrolled");
                 selectLine((GuiRecipe<?>) mc.currentScreen, true);
             }
@@ -1286,6 +1498,72 @@ public final class OrbitalRingChecks {
                 finish(null);
             }
         }
+    }
+
+    private SliderEvent channelControl(GuiRecipe<?> gui, MachinePackage plan, String name) {
+        int index = plan.channelNames()
+            .indexOf(name);
+        require(index >= 0, "NEI exposes " + name);
+        return new SliderEvent(
+            gui,
+            OrbitalPackingFrontend.CHANNEL_Y
+                + index * (OrbitalPackingFrontend.COUNT_Y - OrbitalPackingFrontend.STRUCTURE_Y));
+    }
+
+    private void checkAssemblyChannels(GuiRecipe<?> gui) {
+        var handler = (OrbitalPackingHandler) gui.getHandler();
+        var original = MachinePackage.inspect(handler.getResultStack(0).item, 1);
+        require(
+            original.channelValues()
+                .isEmpty(),
+            "assembly channels start unset");
+        require(handler.mouseClicked(channelControl(gui, original, "glass"), 0, 0), "adjust glass by slider");
+        var glass = MachinePackage.inspect(handler.getResultStack(0).item, 1);
+        require(
+            glass.channelValues()
+                .keySet()
+                .equals(java.util.Set.of("glass")) && glass.glassTier() > original.glassTier()
+                && assemblyPart(original, 43).isItemEqual(assemblyPart(glass, 43)),
+            "glass tier changes without altering the 43 component casings");
+        var casing = channelControl(gui, glass, "component_casing");
+        require(
+            handler.mouseScrolled(casing, 1, 0) && handler.mouseScrolled(casing, 1, 0),
+            "independent casing wheel control");
+        var preview = handler.getResultStack(0).item;
+        var selected = MachinePackage.inspect(preview, 1);
+        require(
+            MachinePackage.displayOnly(preview) && MachinePackage.size(preview) == 1
+                && MachinePackage.channelValues(preview)
+                    .equals(
+                        java.util.Map.of(
+                            "glass",
+                            glass.channelValues()
+                                .get("glass"),
+                            "component_casing",
+                            glass.channelMinimum("component_casing") + 1)),
+            "preview NBT persists both overrides on the default structure");
+        require(
+            assemblyPart(selected, 280).isItemEqual(assemblyPart(glass, 280))
+                && !assemblyPart(selected, 43).isItemEqual(assemblyPart(glass, 43)),
+            "new component casings preserve all 280 selected glass blocks");
+        var bill = handler.getIngredientStacks(0);
+        require(
+            bill.size() == selected.missing(null)
+                .size() + 2 && selected.missing(null)
+                    .stream()
+                    .allMatch(
+                        expected -> bill.stream()
+                            .skip(2)
+                            .anyMatch(part -> ItemStack.areItemStacksEqual(part.item, expected))),
+            "NEI displays the exact bill from preview NBT");
+    }
+
+    private static ItemStack assemblyPart(MachinePackage plan, int count) {
+        return plan.missing(null)
+            .stream()
+            .filter(stack -> stack.stackSize == count)
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("missing assembly material count " + count));
     }
 
     private void selectLine(GuiRecipe<?> gui, boolean fluidOnly) {

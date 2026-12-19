@@ -1,8 +1,10 @@
 package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
@@ -27,6 +29,7 @@ import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.utils.item.IItemHandlerModifiable;
 import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.DoubleValue;
 import com.cleanroommc.modularui.value.StringValue;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
@@ -39,6 +42,7 @@ import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.PageButton;
 import com.cleanroommc.modularui.widgets.PagedWidget;
+import com.cleanroommc.modularui.widgets.SliderWidget;
 import com.cleanroommc.modularui.widgets.SlotGroupWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.ToggleButton;
@@ -47,6 +51,7 @@ import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.gui.recipe.OrbitalPackingFrontend;
 import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
 import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController.Operation;
 import com.xyp.gtneverreset.common.machine.orbital.MachinePackage;
@@ -78,10 +83,12 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     private static final UITexture PRESSED = GTGuiTextures.BUTTON_STANDARD_PRESSED;
     private static final UITexture PLANET = UITexture.fullImage(GTNeverReset.MODID, "gui/orbital/planet");
     private static final int MODULE_TAB = 1, MODULE_COLUMNS = 6, PAGE_SIZE = MODULE_COLUMNS * 3;
+    private static final int BILL_TAB = 4;
     private static final String MODULES = "orbitalModuleSlots";
     private static final String MATERIALS = "orbitalMaterials";
     private final PagedWidget.Controller tabs = new PagedWidget.Controller();
     private final int[] offsets = new int[5];
+    private final ChannelEditor channels = new ChannelEditor();
     private int setting = 1;
     private boolean viewingModules;
     private int modulePage;
@@ -92,7 +99,7 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     private Result feedback = Result.OK;
     private GenericListSyncHandler<ItemStack> materials;
     private GenericListSyncHandler<String> maps;
-    private IntSyncValue settingValue, result, running, stations, count;
+    private IntSyncValue settingValue, settingLimit, result, running, stations, count;
     private LongSyncValue power, wirelessVoltage;
     private List<RecipeMap<?>> lastMaps;
     private List<String> poolNames = List.of();
@@ -130,10 +137,15 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     protected void registerSyncValues(PanelSyncManager sync) {
         super.registerSyncValues(sync);
         sync.registerSlotGroup(MATERIALS, 6);
+        sync.syncValue("orbitalSettingLimit", settingLimit = new IntSyncValue(() -> {
+            var plan = multiblock.preview(setting, channels.selection());
+            return plan == null ? 1 : plan.settingLimit();
+        }));
         sync.syncValue(
             "orbitalSetting",
             settingValue = new IntSyncValue(
                 () -> MachinePackage.sealed(preparedModule()) ? MachinePackage.size(preparedModule()) : setting));
+        channels.register(sync);
         sync.registerSlotGroup(MODULES, MODULE_COLUMNS);
         sync.syncValue(
             "orbitalModuleTab",
@@ -185,10 +197,12 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                 .getStackInSlot(OrbitalPackingInventory.MACHINE);
             if (MachinePackage.sealed(preparedModule())) return MachinePackage.quantity(preparedModule());
             if (stack == null) return 0;
-            return multiblock.preview(setting) == null ? -1 : stack.stackSize;
+            return multiblock.preview(setting, channels.selection()) == null ? -1 : stack.stackSize;
         }));
         sync.syncValue("orbitalModules", installedCount = new IntSyncValue(multiblock::installedCount));
-        sync.syncValue("orbitalBill", materials = stacks(() -> multiblock.requiredMaterials(setting)));
+        sync.syncValue(
+            "orbitalBill",
+            materials = stacks(() -> multiblock.requiredMaterials(setting, channels.selection())));
         sync.syncValue(
             "orbitalTypes",
             maps = GenericListSyncHandler.<String>builder()
@@ -304,7 +318,7 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         // #tr gtnr.orbital.bill
         // # Materials
         // # zh_CN 装料清单
-        main.child(tab(4, "gtnr.orbital.bill"));
+        main.child(tab(BILL_TAB, "gtnr.orbital.bill"));
         main.child(
             new ParentWidget<>().pos(8, 184)
                 .size(178, 108)
@@ -657,24 +671,41 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
 
     private ParentWidget<?> billPage() {
         var body = page();
+        body.child(materialList(394).setEnabledIf(widget -> !channels.present()));
+        body.child(
+            channels.controls()
+                .setEnabledIf(widget -> channels.present()));
+        body.child(
+            materialList(208).pos(186, 0)
+                .setEnabledIf(widget -> channels.present()));
+        return body;
+    }
+
+    private ParentWidget<?> materialList(int width) {
+        var body = new ParentWidget<>().size(width, 140);
+        boolean compact = width < 394;
+        // #tr gtnr.orbital.channel_materials
+        // # Materials for %s machine(s)
+        // # zh_CN 装料清单 · 共 %s 台主机
         // #tr gtnr.orbital.bill_hint
         // # Blocks for %s machine(s) · exact match, no extra items
         // # zh_CN 当前 %s 台主机所需方块 · 不多不少，不可多放其他物品
         body.child(
             label(
-                () -> prepared.getIntValue() > 0 ? tr("gtnr.orbital.pack_result", prepared.getIntValue())
-                    : prepared.getIntValue() < 0 ? tr("gtnr.orbital.unpack_ready", -prepared.getIntValue())
-                        : count.getIntValue() <= 0 ? tr("gtnr.orbital.controller")
-                            : tr("gtnr.orbital.bill_hint", count.getIntValue()),
+                () -> compact ? tr("gtnr.orbital.channel_materials", count.getIntValue())
+                    : prepared.getIntValue() > 0 ? tr("gtnr.orbital.pack_result", prepared.getIntValue())
+                        : prepared.getIntValue() < 0 ? tr("gtnr.orbital.unpack_ready", -prepared.getIntValue())
+                            : count.getIntValue() <= 0 ? tr("gtnr.orbital.controller")
+                                : tr("gtnr.orbital.bill_hint", count.getIntValue()),
                 6,
                 3,
-                385,
+                width - 12,
                 CYAN));
         // #tr gtnr.orbital.no_blocks
         // # This machine requires no additional blocks.
         // # zh_CN 此机器无需额外结构材料
         body.child(
-            label(() -> tr("gtnr.orbital.no_blocks"), 6, 60, 382, MUTED).textAlign(Alignment.Center)
+            label(() -> tr("gtnr.orbital.no_blocks"), 6, 60, width - 12, MUTED).textAlign(Alignment.Center)
                 .setEnabledIf(
                     widget -> count.getIntValue() > 0 && materials.getValue()
                         .isEmpty()));
@@ -691,13 +722,17 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
             }).asWidget()
                 .pos(7, y)
                 .size(16));
-            body.child(label(() -> {
+            Supplier<String> material = () -> {
                 int index = offsets[4] + i;
                 return index < materials.getValue()
                     .size() ? materials.getValue()
                         .get(index)
                         .getDisplayName() : "";
-            }, 30, y + 1, 274, TEXT));
+            };
+            body.child(
+                label(material, 28, y + 1, width - 98, TEXT).scale(compact ? .82f : 1f)
+                    .tooltipDynamic(tip -> tip.addLine(material.get()))
+                    .tooltipAutoUpdate(true));
             body.child(label(() -> {
                 int index = offsets[4] + i;
                 return index < materials.getValue()
@@ -707,24 +742,31 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                             (long) materials.getValue()
                                 .get(index).stackSize * count.getIntValue())
                         : "";
-            }, 304, y + 1, 77, GOLD).textAlign(Alignment.CenterRight));
+            }, width - 69, y + 1, 62, GOLD).textAlign(Alignment.CenterRight)
+                .scale(.86f));
         }
         pager(
             body,
-            4,
+            BILL_TAB,
             ROWS,
             () -> materials.getValue()
-                .size());
+                .size(),
+            width);
         return body;
     }
 
     private void pager(ParentWidget<?> body, int page, int rows, IntSupplier total) {
+        pager(body, page, rows, total, 394);
+    }
+
+    private void pager(ParentWidget<?> body, int page, int rows, IntSupplier total, int width) {
         body.child(navButton("<", 5, () -> offsets[page] = Math.max(0, offsets[page] - rows)));
-        body.child(navButton(">", 368, () -> { if (offsets[page] + rows < total.getAsInt()) offsets[page] += rows; }));
+        body.child(
+            navButton(">", width - 26, () -> { if (offsets[page] + rows < total.getAsInt()) offsets[page] += rows; }));
         body.child(label(() -> {
             if (offsets[page] >= total.getAsInt()) offsets[page] = 0;
             return number(offsets[page], total.getAsInt(), rows);
-        }, 130, 121, 134, CYAN).textAlign(Alignment.Center));
+        }, (width - 134) / 2, 121, 134, CYAN).textAlign(Alignment.Center));
     }
 
     private static String number(int offset, int count, int rows) {
@@ -732,12 +774,17 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     }
 
     private static ButtonWidget<?> navButton(String label, int x, Runnable action) {
-        return new ButtonWidget<>().pos(x, 119)
-            .size(21, 18)
+        return localButton(() -> label, x, 119, 21, 18, action);
+    }
+
+    private static ButtonWidget<?> localButton(Supplier<String> label, int x, int y, int width, int height,
+        Runnable action) {
+        return new ButtonWidget<>().pos(x, y)
+            .size(width, height)
             .background(BUTTON)
             .hoverBackground(PRESSED)
             .overlay(
-                IKey.str(label)
+                IKey.dynamic(label)
                     .color(INK))
             .onMousePressed(button -> {
                 if (button != 0) return false;
@@ -746,21 +793,321 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
             });
     }
 
+    private record Channel(int machine, String name, int minimum, int maximum, int value, String rating) {
+
+        // Position zero means the projector decides. The first explicit setting can be greater than one.
+        private int position() {
+            return value == 0 ? 0 : value - minimum + 1;
+        }
+
+        private int steps() {
+            return maximum - minimum + 1;
+        }
+
+        private int at(int position) {
+            return position <= 0 ? 0 : minimum + Math.min(position, steps()) - 1;
+        }
+    }
+
+    private final class ChannelEditor {
+
+        private static final int VISIBLE = 3;
+        private static final String EDIT = "orbitalChannelEdit";
+        private static final int PLUS = -1, MINUS = -2;
+        private PanelSyncManager sync;
+        private GenericListSyncHandler<Channel> entries;
+        private int machine = -1, offset;
+        private Map<String, Integer> selected = Map.of();
+        private MachinePackage lastPlan;
+        private List<Channel> options = List.of();
+        private Channel lastDrag;
+        private int dragValue;
+
+        private void register(PanelSyncManager manager) {
+            sync = manager;
+            entries = new GenericListSyncHandler<>(
+                this::snapshot,
+                ignored -> {},
+                buf -> new Channel(
+                    buf.readInt(),
+                    NetworkUtils.readStringSafe(buf),
+                    buf.readInt(),
+                    buf.readInt(),
+                    buf.readInt(),
+                    NetworkUtils.readStringSafe(buf)),
+                (buf, channel) -> {
+                    buf.writeInt(channel.machine());
+                    NetworkUtils.writeStringSafe(buf, channel.name());
+                    buf.writeInt(channel.minimum())
+                        .writeInt(channel.maximum())
+                        .writeInt(channel.value());
+                    NetworkUtils.writeStringSafe(buf, channel.rating());
+                },
+                Channel::equals,
+                value -> value);
+            manager.syncValue("orbitalChannels", entries);
+            manager.registerSyncedAction(EDIT, false, true, buf -> edit(buf.readInt(), buf.readInt(), buf.readInt()));
+        }
+
+        private Map<String, Integer> selection() {
+            var input = multiblock.bench()
+                .getStackInSlot(OrbitalPackingInventory.MACHINE);
+            int id = input == null ? -1 : input.getItemDamage();
+            if (id != machine) {
+                machine = id;
+                selected = Map.of();
+                setting = 1;
+            }
+            return selected;
+        }
+
+        private List<Channel> snapshot() {
+            var plan = multiblock.preview(setting, selection());
+            if (plan != lastPlan) {
+                lastPlan = plan;
+                options = plan == null ? List.of()
+                    : plan.channelNames()
+                        .stream()
+                        .map(
+                            key -> new Channel(
+                                plan.machineId(),
+                                key,
+                                plan.channelMinimum(key),
+                                plan.channelLimit(key),
+                                plan.channelValues()
+                                    .getOrDefault(key, 0),
+                                plan.channelRating(key)))
+                        .toList();
+            }
+            return options;
+        }
+
+        private void edit(int id, int index, int request) {
+            if (MachinePackage.sealed(preparedModule())) return;
+            var list = snapshot();
+            if (list.isEmpty() || id != machine) return;
+            if (index == -1 && request == 0) {
+                selected = Map.of();
+                feedback = Result.OK;
+                return;
+            }
+            if (index < 0 || index >= list.size()) return;
+            Channel channel = list.get(index);
+            int value = switch (request) {
+                case PLUS -> channel.at(channel.position() + 1);
+                case MINUS -> channel.at(channel.position() - 1);
+                default -> request;
+            };
+            if (value == channel.value() || value != 0 && (value < channel.minimum() || value > channel.maximum()))
+                return;
+            var next = new HashMap<>(selected);
+            if (value == 0) next.remove(channel.name());
+            else next.put(channel.name(), value);
+            var plan = multiblock.preview(setting, next);
+            if (plan == null) {
+                feedback = Result.CONTROLLER;
+                return;
+            }
+            selected = plan.channelValues();
+            feedback = Result.OK;
+        }
+
+        private boolean present() {
+            return !entries.getValue()
+                .isEmpty();
+        }
+
+        private Channel row(int i) {
+            var list = entries.getValue();
+            if (offset >= list.size()) offset = 0;
+            return offset + i < list.size() ? list.get(offset + i) : null;
+        }
+
+        private void send(int i, int request) {
+            Channel channel = row(Math.max(0, i));
+            if (channel == null || prepared.getIntValue() != 0) return;
+            lastDrag = null;
+            sync.callSyncedAction(
+                EDIT,
+                buf -> buf.writeInt(channel.machine())
+                    .writeInt(i == -1 ? -1 : offset + i)
+                    .writeInt(request));
+        }
+
+        private void slide(int i, double position) {
+            var channel = row(i);
+            if (channel == null) return;
+            int value = channel.at((int) Math.round(position));
+            // While the server's reply is in flight, compare against the last request for this snapshot.
+            if (value == (lastDrag == channel ? dragValue : channel.value())) return;
+            send(i, value);
+            lastDrag = channel;
+            dragValue = value;
+        }
+
+        private ParentWidget<?> controls() {
+            var body = new ParentWidget<>().size(184, 140);
+            body.child(
+                new Rectangle().color(0xff555565)
+                    .asWidget()
+                    .pos(182, 2)
+                    .size(1, 135));
+            // #tr gtnr.orbital.channel_locked
+            // # Sealed · read only
+            // # zh_CN 已封装 · 仅供查看
+            body.child(
+                label(
+                    () -> prepared.getIntValue() == 0 ? tr("gtnr.orbital.channels") : tr("gtnr.orbital.channel_locked"),
+                    6,
+                    3,
+                    165,
+                    CYAN));
+            for (int i = 0; i < VISIBLE; i++) body.child(control(i));
+            body.child(
+                navButton("<", 6, () -> offset = Math.max(0, offset - VISIBLE)).setEnabledIf(
+                    widget -> entries.getValue()
+                        .size() > VISIBLE));
+            body.child(
+                navButton(
+                    ">",
+                    153,
+                    () -> {
+                        if (offset + VISIBLE < entries.getValue()
+                            .size()) offset += VISIBLE;
+                    }).setEnabledIf(
+                        widget -> entries.getValue()
+                            .size() > VISIBLE));
+            body.child(
+                label(
+                    () -> number(
+                        offset,
+                        entries.getValue()
+                            .size(),
+                        VISIBLE),
+                    112,
+                    3,
+                    61,
+                    MUTED).textAlign(Alignment.CenterRight)
+                        .setEnabledIf(
+                            widget -> entries.getValue()
+                                .size() > VISIBLE));
+            // #tr gtnr.orbital.channel_reset
+            // # Reset all
+            // # zh_CN 全部还原
+            body.child(
+                localButton(() -> tr("gtnr.orbital.channel_reset"), 48, 119, 84, 18, () -> send(-1, 0))
+                    .name("orbitalChannelReset")
+                    .setEnabledIf(widget -> prepared.getIntValue() == 0));
+            return body;
+        }
+
+        private ParentWidget<?> control(int i) {
+            var body = new ParentWidget<>().pos(6, 17 + 33 * i)
+                .size(168, 32)
+                .setEnabledIf(widget -> row(i) != null);
+            body.child(
+                label(
+                    () -> row(i) == null ? ""
+                        : OrbitalPackingFrontend.channelLabel(row(i).name(), row(i).machine(), row(i).rating()),
+                    0,
+                    0,
+                    118,
+                    TEXT).scale(.86f)
+                        .tooltipDynamic(tip -> {
+                            var channel = row(i);
+                            if (channel == null) return;
+                            tip.addLine(
+                                OrbitalPackingFrontend.channelLabel(channel.name()) + " (" + channel.name() + ")");
+                            tip.addLine(channel.minimum() + " – " + channel.maximum());
+                        })
+                        .tooltipAutoUpdate(true));
+            // #tr gtnr.orbital.channel_unset
+            // # Default
+            // # zh_CN 未设置
+            body.child(label(() -> {
+                var channel = row(i);
+                return channel == null || channel.value() == 0 ? tr("gtnr.orbital.channel_unset")
+                    : channel.value() + " / " + channel.maximum();
+            }, 118, 0, 49, GOLD).scale(.86f)
+                .textAlign(Alignment.CenterRight));
+            body.child(
+                localButton(() -> "-", 0, 14, 16, 16, () -> send(i, MINUS)).name("orbitalChannelMinus" + i)
+                    .setEnabledIf(widget -> prepared.getIntValue() == 0));
+            body.child(
+                localButton(() -> "+", 152, 14, 16, 16, () -> send(i, PLUS)).name("orbitalChannelPlus" + i)
+                    .setEnabledIf(widget -> prepared.getIntValue() == 0));
+            body.child(
+                new SliderWidget().name("orbitalChannelSlider" + i)
+                    .pos(19, 15)
+                    .size(130, 14)
+                    .background(PRESSED)
+                    .sliderSize(12, 14)
+                    .sliderTexture(BUTTON)
+                    .bounds(0, 1)
+                    .usingScrollStep()
+                    .scrollValues(1, 1, 4, 8)
+                    .value(
+                        new DoubleValue.Dynamic(() -> row(i) == null ? 0 : row(i).position(), value -> slide(i, value)))
+                    .onUpdateListener(widget -> {
+                        var channel = row(i);
+                        if (channel != null && widget.getMax() != channel.steps()) widget.bounds(0, channel.steps());
+                    })
+                    .setEnabledIf(widget -> prepared.getIntValue() == 0));
+            return body;
+        }
+    }
+
+    private void changeSetting(int delta) {
+        if (MachinePackage.sealed(preparedModule())) return;
+        var overrides = channels.selection();
+        var plan = multiblock.preview(setting, overrides);
+        if (plan == null) return;
+        int next = Math.max(1, Math.min(plan.settingLimit(), setting + delta));
+        if (!overrides.isEmpty() && multiblock.preview(next, overrides) == null) {
+            feedback = Result.CONTROLLER;
+            return;
+        }
+        setting = next;
+    }
+
     private void workspace(ParentWidget<?> main) {
         // #tr gtnr.orbital.setting
         // # Packing · Tier %s
         // # zh_CN 结构封装 · 档位 %s
         // #tr gtnr.orbital.setting_hint
-        // # Structure tier (matches projector stack size for coils, casings, or layers)
-        // # zh_CN 结构档位：对应全息投影仪堆叠数，用于选择线圈、外壳或层数配置
+        // # Default projector tier. Set individual parts under Parameters.
+        // # zh_CN 档位对应投影仪堆叠数。可在结构参数中单独指定部件档位。
         main.child(
-            label(() -> tr("gtnr.orbital.setting", settingValue.getIntValue()), 197, 189, 158, INK)
+            label(
+                () -> tr(
+                    "gtnr.orbital.setting",
+                    prepared.getIntValue() != 0 || settingLimit.getIntValue() <= 1
+                        ? Integer.toString(settingValue.getIntValue())
+                        : settingValue.getIntValue() + "/" + settingLimit.getIntValue()),
+                197,
+                189,
+                95,
+                INK).scale(.89f)
+                    .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.setting_hint"))));
+        // #tr gtnr.orbital.channels
+        // # Parameters
+        // # zh_CN 结构参数
+        // #tr gtnr.orbital.channels_hint
+        // # View the material list and configure each supported part independently.
+        // # zh_CN 查看装料清单，独立调整这台机器支持的各项参数。
+        main.child(
+            localButton(() -> tr("gtnr.orbital.channels"), 295, 187, 62, 18, () -> tabs.setPage(BILL_TAB))
+                .name("orbitalChannels")
+                .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.channels_hint")))
+                .setEnabledIf(widget -> channels.present()));
+        main.child(
+            serverButton("-", 360, 187, 19, () -> changeSetting(-1)).name("orbitalSettingMinus")
+                .setEnabledIf(widget -> prepared.getIntValue() == 0 && settingValue.getIntValue() > 1)
                 .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.setting_hint"))));
         main.child(
-            serverButton("-", 360, 187, 19, () -> setting = Math.max(1, setting - 1))
-                .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.setting_hint"))));
-        main.child(
-            serverButton("+", 382, 187, 19, () -> setting = Math.min(MachinePackage.MAX_SETTING, setting + 1))
+            serverButton("+", 382, 187, 19, () -> changeSetting(1)).name("orbitalSettingPlus")
+                .setEnabledIf(
+                    widget -> prepared.getIntValue() == 0 && settingValue.getIntValue() < settingLimit.getIntValue())
                 .tooltip(t -> t.addLine(IKey.lang("gtnr.orbital.setting_hint"))));
         // #tr gtnr.orbital.inventory_hint
         // # Hover slots for usage
@@ -887,10 +1234,15 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     }
 
     private ButtonWidget<?> action(Operation op, String key, int x) {
-        return serverButton("", x, 267, 66, () -> { feedback = multiblock.manageMachine(op, setting); }).name(key)
-            .overlay(
-                IKey.lang(key)
-                    .color(INK));
+        return serverButton(
+            "",
+            x,
+            267,
+            66,
+            () -> { feedback = multiblock.manageMachine(op, setting, channels.selection()); }).name(key)
+                .overlay(
+                    IKey.lang(key)
+                        .color(INK));
     }
 
     private ButtonWidget<?> serverButton(String text, int x, int y, int width, Runnable action) {
