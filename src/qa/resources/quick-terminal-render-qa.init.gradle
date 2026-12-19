@@ -4,6 +4,7 @@
 // Add -Dgtnr.quick.terminal.render.mode=11 to check terminal layout, narrow processing and button themes.
 // Add -Dgtnr.quick.terminal.render.mode=12 to check craftable ingredients on the NEI recipe page.
 // Add -Dgtnr.quick.terminal.render.mode=13 to check wireless uploads by furnace binding and recipe pool name.
+// Add -Dgtnr.quick.terminal.render.mode=14 to check pin synchronization while a real crafting CPU is busy.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.16-dev.jar to check upload buttons, circuit routing and undo.
 // Combine with -PpatternProgrammableHatchesTest=true and its dev jar in build/proghatches-qa/dependencies.
@@ -32,7 +33,8 @@ gradle.projectsEvaluated {
         : renderMode == '10' ? 'quick-terminal-fluid-provider-qa'
         : renderMode == '11' ? 'quick-terminal-panel-layout-qa'
         : renderMode == '12' ? 'quick-terminal-nei-recipe-badge-qa'
-        : renderMode == '13' ? 'quick-terminal-furnace-provider-qa' : 'quick-terminal-render-qa'
+        : renderMode == '13' ? 'quick-terminal-furnace-provider-qa'
+        : renderMode == '14' ? 'quick-terminal-pin-sync-qa' : 'quick-terminal-render-qa'
     def marker = neoEcoJar != null ? 'gtnr.quick.terminal.neoeco.qa'
         : sorting ? 'gtnr.quick.terminal.sorting.qa' : 'gtnr.quick.terminal.render.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
@@ -68,14 +70,15 @@ gradle.projectsEvaluated {
         systemProperty 'gtnr.quick.terminal.render.mode', renderMode
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
-        args '--width', '1920', '--height', '1009'
+        args '--width', '1920', '--height', (renderMode == '14' ? '1080' : '1009')
         notCompatibleWithConfigurationCache('isolated live-client verification')
         doFirst {
             def output = root.file("build/${directoryName}")
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
-            if (neoEcoJar != null || renderMode in ['11', '13']) {
+            def guarded = neoEcoJar != null || renderMode in ['11', '13', '14']
+            if (guarded) {
                 def config = new File(workingDir, 'config')
                 config.mkdirs()
                 new File(config, 'splash.properties').text = 'enabled=false\n'
@@ -112,12 +115,13 @@ gradle.projectsEvaluated {
                 java.nio.file.Files.copy(neoEcoJar.toPath(), new File(mods, 'neoecoae-dev.jar').toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             }
+            def guiScale = renderMode == '14' ? 4 : 3
             new File(workingDir, 'options.txt').setText(
-                'lang:zh_CN\nguiScale:3\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n'
+                "lang:zh_CN\nguiScale:${guiScale}\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n"
                     + (renderMode == '11' ? 'resourcePacks:["qa-dark-ae2-buttons"]\n' : '')
-                    + (renderMode in ['11', '13'] ? 'showInventoryAchievementHint:false\n' : ''),
+                    + (renderMode in ['11', '13', '14'] ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
-            if (System.getProperty('os.name').startsWith('Windows') && (neoEcoJar != null || renderMode in ['11', '13'])) {
+            if (System.getProperty('os.name').startsWith('Windows') && guarded) {
                 def ready = new File(output, 'window-helper.ready')
                 java.nio.file.Files.deleteIfExists(ready.toPath())
                 def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',

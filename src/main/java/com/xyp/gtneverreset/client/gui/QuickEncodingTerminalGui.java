@@ -290,8 +290,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         // GuiMEMonitorable#adjustPinsSize never shrinks pins or loops reinit on small screens.
         return PinRowPolicy.nativeRowsForPins(
             super.calculateRowsCount(),
-            patternContainer.craftingPinRowsSync.get(),
-            patternContainer.playerPinRowsSync.get(),
+            patternContainer.visibleCraftingPinRows(),
+            patternContainer.visiblePlayerPinRows(),
             activeCrafting == null ? 0 : activeCrafting.ordinal(),
             activePlayer == null ? 0 : activePlayer.ordinal(),
             AEConfig.instance.maxCraftingPinRows,
@@ -307,11 +307,11 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     public void setPinsRows(PinsRows craftingRows, PinsRows playerRows) {
         int targetCrafting = PinRowPolicy.incomingNativePinGroups(
             craftingRows,
-            patternContainer.craftingPinRowsSync.get(),
+            patternContainer.visibleCraftingPinRows(),
             AEConfig.instance.maxCraftingPinRows);
         int targetPlayer = PinRowPolicy.incomingNativePinGroups(
             playerRows,
-            patternContainer.playerPinRowsSync.get(),
+            patternContainer.visiblePlayerPinRows(),
             AEConfig.instance.maxPlayerPinRows);
         applyNativePinRows(PinsRows.fromOrdinal(targetCrafting), PinsRows.fromOrdinal(targetPlayer));
     }
@@ -676,8 +676,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return;
         }
 
-        int craftingLimit = Math.max(0, patternContainer.craftingPinRowsSync.get()) * ITEM_COLUMNS;
-        int playerLimit = Math.max(0, patternContainer.playerPinRowsSync.get()) * ITEM_COLUMNS;
+        int craftingLimit = patternContainer.visibleCraftingPinRows() * ITEM_COLUMNS;
+        int playerLimit = patternContainer.visiblePlayerPinRows() * ITEM_COLUMNS;
         int craftingIndex = 0;
         int playerIndex = 0;
         List<VirtualMEPinSlot> visible = new ArrayList<>();
@@ -697,8 +697,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private int countPinDisplayRows() {
-        return Math.max(0, patternContainer.craftingPinRowsSync.get())
-            + Math.max(0, patternContainer.playerPinRowsSync.get());
+        return patternContainer.visibleCraftingPinRows() + patternContainer.visiblePlayerPinRows();
     }
 
     private void updateItemScrollBar() {
@@ -1098,11 +1097,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private void synchronizeNativePinRows() {
-        int maxCrafting = Math.max(0, AEConfig.instance.maxCraftingPinRows);
-        int maxPlayer = Math.max(0, AEConfig.instance.maxPlayerPinRows);
-        int targetCrafting = Math
-            .min(PinRowPolicy.nativePinGroups(patternContainer.craftingPinRowsSync.get()), maxCrafting);
-        int targetPlayer = Math.min(PinRowPolicy.nativePinGroups(patternContainer.playerPinRowsSync.get()), maxPlayer);
+        int targetCrafting = PinRowPolicy.nativePinGroups(patternContainer.visibleCraftingPinRows());
+        int targetPlayer = PinRowPolicy.nativePinGroups(patternContainer.visiblePlayerPinRows());
         applyNativePinRows(PinsRows.fromOrdinal(targetCrafting), PinsRows.fromOrdinal(targetPlayer));
     }
 
@@ -1538,8 +1534,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return;
         }
         if (button == pinStateButton) {
-            int craftingRows = patternContainer.craftingPinRowsSync.get();
-            int playerRows = patternContainer.playerPinRowsSync.get();
+            int craftingRows = patternContainer.visibleCraftingPinRows();
+            int playerRows = patternContainer.visiblePlayerPinRows();
             int change = Mouse.isButtonDown(1) ? -1 : 1;
             if (isCtrlKeyDown()) {
                 craftingRows += change;

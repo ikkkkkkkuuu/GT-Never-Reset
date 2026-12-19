@@ -396,9 +396,20 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         setProcessingGridSizeAction.send(4);
     }
 
+    public int visibleCraftingPinRows() {
+        return clampVisualPinRows(craftingPinRowsSync.get(), AEConfig.instance.maxCraftingPinRows);
+    }
+
+    public int visiblePlayerPinRows() {
+        return clampVisualPinRows(playerPinRowsSync.get(), AEConfig.instance.maxPlayerPinRows);
+    }
+
     public void requestPinRows(int craftingRows, int playerRows) {
+        // A lower local display limit must not shrink the other section on the server.
         int normalizedCrafting = clampVisualPinRows(craftingRows, AEConfig.instance.maxCraftingPinRows);
         int normalizedPlayer = clampVisualPinRows(playerRows, AEConfig.instance.maxPlayerPinRows);
+        if (normalizedCrafting == visibleCraftingPinRows()) normalizedCrafting = craftingPinRowsSync.get();
+        if (normalizedPlayer == visiblePlayerPinRows()) normalizedPlayer = playerPinRowsSync.get();
         craftingPinRowsSync.setLocalValue(normalizedCrafting);
         playerPinRowsSync.setLocalValue(normalizedPlayer);
         setPinRowsAction.send(packPinRows(normalizedCrafting, normalizedPlayer));

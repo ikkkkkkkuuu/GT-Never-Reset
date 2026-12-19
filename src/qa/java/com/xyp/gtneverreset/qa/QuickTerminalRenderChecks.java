@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Future;
 
 import javax.imageio.ImageIO;
 
@@ -90,6 +91,9 @@ import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.implementations.tiles.IWirelessAccessPoint;
 import appeng.api.networking.IGridConnection;
+import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.networking.crafting.ICraftingGrid;
+import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ITerminalHost;
@@ -104,6 +108,7 @@ import appeng.client.gui.implementations.GuiInterfaceTerminal;
 import appeng.client.gui.implementations.GuiMEMonitorable;
 import appeng.client.gui.implementations.GuiPatternTerm;
 import appeng.client.gui.slots.VirtualMEMonitorableSlot;
+import appeng.client.gui.slots.VirtualMEPinSlot;
 import appeng.client.gui.widgets.GuiScrollbar;
 import appeng.client.gui.widgets.MEGuiTextField;
 import appeng.container.implementations.ContainerInterfaceTerminal;
@@ -170,6 +175,7 @@ public final class QuickTerminalRenderChecks {
     private static final int PANEL_LAYOUT_MODE = 11;
     private static final int NEI_RECIPE_BADGE_MODE = 12;
     private static final int FURNACE_PROVIDER_MODE = 13;
+    private static final int PIN_SYNC_MODE = 14;
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -186,6 +192,10 @@ public final class QuickTerminalRenderChecks {
     private boolean triedStaleExtraction;
     private RecipePoolMatches matchesBeforeActionTimeout;
     private volatile int panelLayoutFixtureStep;
+    private Future<ICraftingJob> pinPlan;
+    private ICraftingCPU pinCpu;
+    private int pinLayoutVersion;
+    private int originalCraftingLimit;
     private TileWireless recipePoolAccess;
     private final List<PartP2PInterface> recipePoolTunnels = new ArrayList<>();
     private PartPatternRepeater providerRepeater;
@@ -278,7 +288,7 @@ public final class QuickTerminalRenderChecks {
                 checkFurnaceProviderServer(player);
                 return;
             }
-            if (mode == PANEL_LAYOUT_MODE) {
+            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE) {
                 checkPanelLayoutServer(player);
                 return;
             }
@@ -468,10 +478,11 @@ public final class QuickTerminalRenderChecks {
                 checkFurnaceProviderClient(mc);
                 return;
             }
-            if (mode == PANEL_LAYOUT_MODE) {
+            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE) {
                 if (++frames >= 8) {
                     frames = 0;
-                    checkPanelLayoutClient(mc);
+                    if (mode == PIN_SYNC_MODE) checkPinSyncClient(mc);
+                    else checkPanelLayoutClient(mc);
                 }
                 return;
             }
@@ -1173,7 +1184,7 @@ public final class QuickTerminalRenderChecks {
         }
     }
 
-    private void checkPanelLayoutServer(EntityPlayerMP player) {
+    private void checkPanelLayoutServer(EntityPlayerMP player) throws Exception {
         if (recipePoolAccess == null) {
             World world = player.worldObj;
             int x = (int) Math.floor(player.posX) + 2;
@@ -1225,6 +1236,20 @@ public final class QuickTerminalRenderChecks {
                     .maybeStack(1)
                     .get());
             panelLayoutInterface = (TileInterface) world.getTileEntity(x, y, z + 1);
+            if (mode == PIN_SYNC_MODE) {
+                placeFixtureBlock(
+                    world,
+                    x,
+                    y,
+                    z - 1,
+                    blocks.craftingStorage1k()
+                        .maybeStack(1)
+                        .get());
+            }
+            return;
+        }
+        if (mode == PIN_SYNC_MODE && panelLayoutFixtureStep != 0) {
+            checkPinSyncServer(player);
             return;
         }
         if (panelLayoutFixtureStep == 0) {
@@ -1247,6 +1272,12 @@ public final class QuickTerminalRenderChecks {
                 .getPatterns()
                 .setInventorySlotContents(0, pattern(7));
             player.inventory.setInventorySlotContents(2, new ItemStack(Items.flint, 3));
+            if (mode == PIN_SYNC_MODE) {
+                panelLayoutInterface.getInterfaceDuality()
+                    .updateCraftingList();
+                panelLayoutFixtureStep = 1;
+                return;
+            }
             var container = openFixtureTerminal(player, "Panel layout QA");
             encodedPatterns(container).setInventorySlotContents(0, blankPattern());
             var cells = container.getCellViewSlots();
@@ -1284,6 +1315,171 @@ public final class QuickTerminalRenderChecks {
                 }
                 panelLayoutFixtureStep = 9;
             }
+        }
+    }
+
+    private void checkPinSyncServer(EntityPlayerMP player) throws Exception {
+        // The interface advertises a processing pattern but has no machine to return its output.
+        if (panelLayoutFixtureStep == 1) {
+            var grid = recipePoolAccess.getGrid();
+            var crafting = grid.<ICraftingGrid>getCache(ICraftingGrid.class);
+            var source = new PlayerSource(player, recipePoolAccess);
+            if (pinPlan == null) {
+                var request = AEItemStack.create(new ItemStack(Items.stick, 7));
+                if (crafting.getCpus()
+                    .isEmpty()
+                    || crafting.getCraftingFor(request, null, 0, player.worldObj)
+                        .isEmpty())
+                    return;
+                pinCpu = crafting.getCpus()
+                    .iterator()
+                    .next();
+                pinPlan = crafting.beginCraftingJob(player.worldObj, grid, source, request, null);
+                return;
+            }
+            if (!pinPlan.isDone()) return;
+            var job = pinPlan.get();
+            if (job.isSimulation() || crafting.submitJob(job, null, pinCpu, false, source) == null) {
+                throw new AssertionError("the pin fixture could not start a real processing job");
+            }
+            panelLayoutFixtureStep = 2;
+            return;
+        }
+        if (!pinCpu.isBusy()) throw new AssertionError("the processing CPU did not stay busy");
+        if (panelLayoutFixtureStep == 2) {
+            openFixtureTerminal(player, "Busy CPU QA");
+            panelLayoutFixtureStep = 3;
+        } else if (panelLayoutFixtureStep == 4 && player.openContainer == player.inventoryContainer) {
+            WirelessTerminalSession.open(player, 0, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
+            panelLayoutFixtureStep = 5;
+        }
+    }
+
+    private void checkPinSyncClient(Minecraft minecraft) throws Exception {
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+        var type = QuickEncodingTerminalGui.class;
+        int layout = field(type, "guiLayoutVersion").getInt(terminal);
+        if (step > 1 && terminal == gui && layout != pinLayoutVersion) {
+            throw new AssertionError("pin update rebuilt the terminal at step " + step);
+        }
+        var itemPanel = field(type, "itemPanel").get(terminal);
+        var interfacePanel = field(type, "interfacePanel").get(terminal);
+        var patternPanel = field(type, "patternPanel").get(terminal);
+        var search = (MEGuiTextField) field(GuiMEMonitorable.class, "searchField").get(terminal);
+        var key = method(type, "keyTyped", char.class, int.class);
+        switch (step) {
+            case 0 -> {
+                if (findFixtureStorageSlot(terminal, false) == null) return;
+                container.requestPinRows(0, 0);
+            }
+            case 1 -> {
+                assertPinLayout(terminal, 0, 0);
+                gui = terminal;
+                pinLayoutVersion = layout;
+                searchInterfaceOutput(terminal, interfacePanel);
+            }
+            case 2 -> {
+                screenshot("busy-no-pins");
+                container.requestPinRows(2, 2);
+            }
+            case 3, 4 -> {
+                assertPinLayout(terminal, 2, 2);
+                var output = (MEGuiTextField) field(GuiInterfaceTerminal.class, "searchFieldOutputs")
+                    .get(embeddedInterface(terminal));
+                if (!output.isFocused() || !new ItemStack(Items.stick).getDisplayName()
+                    .equals(output.getText())) {
+                    throw new AssertionError("pin update interrupted the interface output search");
+                }
+                container.requestPinRefresh();
+            }
+            case 5 -> {
+                screenshot("busy-four-rows");
+                clickAt(terminal, mapPanelPoint(itemPanel, search.x + search.w / 2, search.y + search.h / 2));
+                typeRecipePoolSearch(terminal, key, "ir");
+                container.requestPinRows(1, 2);
+            }
+            case 6 -> {
+                assertPinLayout(terminal, 1, 2);
+                typeRecipePoolSearch(terminal, key, "on");
+                if (!search.isFocused() || !"iron".equals(search.getText())) {
+                    throw new AssertionError("shrinking the pin section interrupted the ME search");
+                }
+                var tab = (GuiButton) field(type, "craftingModeButton").get(terminal);
+                clickAt(terminal, mapPanelPoint(patternPanel, tab.xPosition + 8, tab.yPosition + 8));
+            }
+            case 7 -> {
+                if (terminal.isCraftingEncodingMode()) throw new AssertionError("processing mode did not open");
+                clickPlayerSlot(terminal, interfacePanel, 2);
+            }
+            case 8 -> {
+                var held = minecraft.thePlayer.inventory.getItemStack();
+                if (held == null || held.getItem() != Items.flint)
+                    throw new AssertionError("missing pattern ingredient");
+                var slot = terminal.getCraftingSlots()[0];
+                clickAt(terminal, panelSlotPosition(terminal, patternPanel, slot.getX(), slot.getY()));
+                container.requestPinRows(2, 2);
+            }
+            case 9 -> {
+                clickPlayerSlot(terminal, interfacePanel, 2);
+                container.requestPinRefresh();
+            }
+            case 10 -> {
+                assertPinLayout(terminal, 2, 2);
+                if (terminal.isCraftingEncodingMode()
+                    || !(terminal.getCraftingSlots()[0].getAEStack() instanceof IAEItemStack input)
+                    || input.getItem() != Items.flint) throw new AssertionError("pin refresh reset the pattern input");
+                screenshot("busy-pattern-input");
+                // Keep the synchronized 2+2 rows intact while simulating a lower client limit.
+                originalCraftingLimit = AEConfig.instance.maxCraftingPinRows;
+                AEConfig.instance.maxCraftingPinRows = 1;
+            }
+            case 11 -> {
+                try {
+                    assertPinLayout(terminal, 1, 2);
+                    if (container.craftingPinRowsSync.get() != 2) throw new AssertionError("lost server pin setting");
+                    screenshot("busy-limited-pins");
+                } finally {
+                    AEConfig.instance.maxCraftingPinRows = originalCraftingLimit;
+                }
+            }
+            case 12 -> {
+                assertPinLayout(terminal, 2, 2);
+                minecraft.thePlayer.closeScreen();
+                panelLayoutFixtureStep = 4;
+            }
+            case 13 -> {
+                if (panelLayoutFixtureStep != 5 || terminal == gui) return;
+                assertPinLayout(terminal, 2, 2);
+                screenshot("busy-reopened");
+                System.out.println(
+                    "[quick-terminal-render-qa] PASS busy CPU, searches, pattern input, pin limits and reopen");
+                finish(null);
+            }
+        }
+        step++;
+    }
+
+    private static void assertPinLayout(QuickEncodingTerminalGui terminal, int craftingRows, int playerRows)
+        throws Exception {
+        var type = QuickEncodingTerminalGui.class;
+        int rows = field(type, "pinDisplayRows").getInt(terminal);
+        var pins = (VirtualMEPinSlot[]) field(type, "visiblePinSlots").get(terminal);
+        int crafting = 0;
+        for (var pin : pins) if (pin.isCraftingSlot()) crafting++;
+        int columns = QuickEncodingTerminalContainer.STORAGE_COLUMNS;
+        if (rows != craftingRows + playerRows || crafting != craftingRows * columns || pins.length != rows * columns) {
+            throw new AssertionError(
+                "expected " + craftingRows
+                    + "+"
+                    + playerRows
+                    + " full pin rows, found "
+                    + rows
+                    + " rows with "
+                    + crafting
+                    + "+"
+                    + (pins.length - crafting)
+                    + " slots");
         }
     }
 
