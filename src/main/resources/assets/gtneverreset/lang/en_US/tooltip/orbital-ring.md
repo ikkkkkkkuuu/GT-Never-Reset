@@ -1,17 +1,19 @@
-{gold:Orbital structure modules}
-Put a blank module in the module slot and identical controllers in the machine slot; structure tier matches projector stack size.
-Supply the exact blocks shown on the {aqua:Materials} tab using material slots and/or one regular ME item cell (no extra items).
-Place one sealed module per slot on the {aqua:Modules} tab, or click {aqua:Auto install} to fill the first free slot.
-Each sealed machine provides one station with its base parallel, speed, power, and overclock stats (excluding extra threads and custom mechanics).
-Remove modules once all jobs finish and clear their outputs; unpack in the module slot for a full refund.
-The {aqua:Super Cross-Recipe Pattern Input Buffer (ME)} routes NEI-encoded patterns to idle machines by recipe type.
-Regular inputs and untyped patterns run preset production lines, taking net inputs and reserving the required machines.
-Encode the final product's complete NEI recipe as one pattern. The array handles intermediate steps.
-For example, order grade 8 purified water from ordinary water. Supply tools marked 0 in shared slots.
-Uses only the owner's {aqua:wireless grid}, draining actual EU/t each tick; new jobs pick the highest affordable voltage tier.
-A preset line's parallel cap is the lowest among its stages; each Mega Electric Blast Furnace heats up independently.
+{gold:Pack processing machines into structure modules for cross-recipe and full-line processing}
 {hr}
-Follow the walkway between the control rooms to the center of the central pedestal's front panel.
-The chemically inert casings around the controller can be replaced with input/output hatches or left intact.
-The floating planet and tilted rings are part of the structure; breaking them invalidates formation.
-Enabling the formed controller spins the outer ring, planet, tilted disk, and side drums; disabling or breaking stops rotation.
+{aqua:{bold:Machine Packing}}
+{white:Pack}  Put a blank module in the module slot and identical controllers in the machine slot; tier matches projector stack size
+{white:Materials}  Match the {aqua:Materials} tab exactly via material slots and/or one regular ME item cell (no extra items)
+{white:Install}  Place on the {aqua:Modules} tab or click {aqua:Auto install}; remove and unpack for a full refund once outputs clear
+{hr}
+{gold:{bold:Processing & Power}}
+{white:Stations}  Each packed machine provides 1 station with its base parallel, speed, power, and overclock stats
+{white:Cross-Recipe}  {aqua:Super Cross-Recipe Pattern Input Buffer (ME)} routes NEI-encoded patterns by recipe type
+{white:Preset Lines}  Regular inputs and untyped patterns run net-input lines; parallel cap is the lowest stage limit
+{white:Full-Line Patterns}  Encode a complete NEI line in one pattern (e.g., water straight to grade 8 purified water); place 0-count tools in shared slots
+{white:Wireless}  Drains actual {EU}/t from the owner's {aqua:wireless grid}; new jobs pick the highest affordable voltage tier
+{white:Mega EBF}  Each packed Mega Electric Blast Furnace tracks and raises its own heat independently
+{hr}
+{green:{bold:Structure Notes}}
+{white:Controller}  Follow the walkway between the control rooms to the center of the central pedestal's front panel
+{white:Hatches}  Chemically inert casings around the controller can be replaced with I/O hatches or left intact
+{white:Motion}  The floating planet and tilted rings are part of the structure; parts spin when enabled and stop when off or broken

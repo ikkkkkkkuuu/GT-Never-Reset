@@ -68,19 +68,23 @@ public final class ItemSealedMachine extends Item {
     public void addInformation(ItemStack stack, EntityPlayer player, List<String> lines, boolean advanced) {
         if (!MachinePackage.sealed(stack)) {
             // #tr gtnr.orbital.module.blank
-            // # Place in the Orbital Ring module slot with controllers and structure blocks to pack.
-            // # zh_CN 放入星环阵列的模组槽，配齐主机与结构材料即可封装。
+            // # Put in {\\GOLD}Orbital Ring{\\RESET} {\\AQUA}module slot{\\RESET} with machines & blocks to pack
+            // # zh_CN 放入{\\GOLD}星环阵列{\\RESET}的{\\AQUA}模组槽{\\RESET}，配齐同种主机与结构材料即可封装
             lines.add(StatCollector.translateToLocal("gtnr.orbital.module.blank"));
             // #tr gtnr.orbital.module.cell
-            // # Supply structure blocks in the material slots and/or one regular ME item storage cell.
-            // # zh_CN 结构材料可放在材料槽中，也可搭配一张常规 ME 物品存储元件。
+            // # Supply blocks in material slots and/or one regular {\\YELLOW}ME item storage cell{\\RESET}
+            // # zh_CN 结构材料可放入材料槽，也可搭配一张常规 {\\YELLOW}ME 物品存储元件{\\RESET}
             lines.add(StatCollector.translateToLocal("gtnr.orbital.module.cell"));
+            // #tr gtnr.orbital.module.nei
+            // # {\\GRAY}Press U in NEI to browse all supported machines and block bills{\\RESET}
+            // # zh_CN {\\GRAY}按 U 可在 NEI 中查询所有可封装机器与所需材料{\\RESET}
+            lines.add(StatCollector.translateToLocal("gtnr.orbital.module.nei"));
             return;
         }
         if (MachinePackage.displayOnly(stack)) {
             // #tr gtnr.orbital.preview
-            // # NEI preview only · Structure tier %s
-            // # zh_CN 仅供 NEI 预览 · 结构档位 %s
+            // # {\\YELLOW}NEI preview only{\\RESET} · Structure tier {\\AQUA}%s{\\RESET} (not usable)
+            // # zh_CN {\\YELLOW}仅供 NEI 预览{\\RESET} · 结构档位 {\\AQUA}%s{\\RESET}（不可直接安装或拆封）
             lines.add(StatCollector.translateToLocalFormatted("gtnr.orbital.preview", MachinePackage.size(stack)));
             return;
         }
@@ -88,13 +92,13 @@ public final class ItemSealedMachine extends Item {
         int paid = MachinePackage.paidCount(stack);
         if (total <= 0) {
             // #tr gtnr.orbital.package.single
-            // # Singleblock machine · no structure blocks needed
-            // # zh_CN 单方块机器 · 无需结构方块
+            // # {\\AQUA}Singleblock machine{\\RESET} · no structure blocks needed
+            // # zh_CN {\\AQUA}单方块机器{\\RESET} · 无需结构方块
             lines.add(StatCollector.translateToLocal("gtnr.orbital.package.single"));
         } else if (paid == total) {
             // #tr gtnr.orbital.package
-            // # Structure tier %s · %s structure blocks per machine
-            // # zh_CN 结构档位 %s · 每台含 %s 个结构方块
+            // # Structure tier {\\AQUA}%s{\\RESET} · {\\YELLOW}%s{\\RESET} structure blocks per machine
+            // # zh_CN 结构档位 {\\AQUA}%s{\\RESET} · 每台含 {\\YELLOW}%s{\\RESET} 个结构方块
             lines.add(
                 StatCollector.translateToLocalFormatted(
                     "gtnr.orbital.package",
@@ -102,8 +106,8 @@ public final class ItemSealedMachine extends Item {
                     String.format("%,d", total)));
         } else {
             // #tr gtnr.orbital.package.partial
-            // # Structure tier %s · %s / %s blocks per machine
-            // # zh_CN 结构档位 %s · 每台含 %s / %s 个结构方块
+            // # Structure tier {\\AQUA}%s{\\RESET} · {\\YELLOW}%s / %s{\\RESET} blocks per machine
+            // # zh_CN 结构档位 {\\AQUA}%s{\\RESET} · 每台含 {\\YELLOW}%s / %s{\\RESET} 个结构方块
             lines.add(
                 StatCollector.translateToLocalFormatted(
                     "gtnr.orbital.package.partial",
@@ -112,8 +116,8 @@ public final class ItemSealedMachine extends Item {
                     String.format("%,d", total)));
         }
         // #tr gtnr.orbital.package.hint
-        // # Place on the Modules tab to use, or unpack in the module slot to recover everything.
-        // # zh_CN 放入星环阵列“结构模组”页即可生效；放回模组槽拆封可全额取回。
+        // # Install on {\\AQUA}Modules{\\RESET} tab; unpack in {\\GOLD}module slot{\\RESET} for full refund
+        // # zh_CN 放入{\\GOLD}星环阵列{\\RESET}的{\\AQUA}结构模组{\\RESET}页即可生效；放回模组槽拆封可全额取回
         lines.add(StatCollector.translateToLocal("gtnr.orbital.package.hint"));
     }
 }
