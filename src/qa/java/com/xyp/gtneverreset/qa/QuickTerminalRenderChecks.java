@@ -1395,7 +1395,9 @@ public final class QuickTerminalRenderChecks {
             }
             case 5 -> {
                 screenshot("busy-four-rows");
-                clickAt(terminal, mapPanelPoint(itemPanel, search.x + search.w / 2, search.y + search.h / 2));
+                assertStorageToolbar(terminal, itemPanel);
+                clickAt(terminal, mapPanelPoint(itemPanel, search.x + 8, search.y + search.h / 2));
+                if (!search.isFocused()) throw new AssertionError("the toolbar intercepted the ME search click");
                 typeRecipePoolSearch(terminal, key, "ir");
                 container.requestPinRows(1, 2);
             }
@@ -1515,6 +1517,7 @@ public final class QuickTerminalRenderChecks {
             case 0 -> {
                 if (findFixtureStorageSlot(terminal, false) == null) return;
                 checkButtonThemeWithDarkPack();
+                assertStorageToolbar(terminal, itemPanel);
                 screenshot("panel-layout-default");
                 int centerX = terminal.getGuiLeft();
                 int centerY = terminal.getGuiTop();
@@ -2080,6 +2083,25 @@ public final class QuickTerminalRenderChecks {
             if (matches) return slot;
         }
         return null;
+    }
+
+    private static void assertStorageToolbar(QuickEncodingTerminalGui terminal, Object panel) throws Exception {
+        var buttons = (List<?>) field(QuickEncodingTerminalGui.class, "storageButtons").get(terminal);
+        int left = panelLayout(panel).x();
+        int right = (int) method(panel.getClass(), "right").invoke(panel);
+        if (right > terminal.getGuiLeft() - 18) throw new AssertionError("ME panel covers the interface controls");
+        int visible = 0;
+        for (Object value : buttons) {
+            var button = (GuiButton) value;
+            if (!button.visible) continue;
+            visible++;
+            var start = mapPanelPoint(panel, button.xPosition, button.yPosition);
+            var end = mapPanelPoint(panel, button.xPosition + button.width, button.yPosition + button.height);
+            if (start.x < 0 || start.y < 0 || end.x > left || end.y > terminal.height) {
+                throw new AssertionError("ME toolbar overlaps the grid or leaves the screen: " + start + " to " + end);
+            }
+        }
+        if (visible == 0) throw new AssertionError("missing ME toolbar");
     }
 
     private static void assertStoragePanelOverlap(QuickEncodingTerminalGui terminal, Object panel) throws Exception {

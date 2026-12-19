@@ -770,10 +770,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         storageButtonsPerColumn = Math.max(
             storageButtonsPerColumn,
             (storageButtons.size() + availableStorageColumns - 1) / availableStorageColumns);
-        int storageColumns = (storageButtons.size() + storageButtonsPerColumn - 1) / storageButtonsPerColumn;
-        storageColumnX = Math.max((storageColumns - 1) * BUTTON_COLUMN_WIDTH, storageColumnX);
-        int storageButtonRows = Math.min(storageButtons.size(), storageButtonsPerColumn);
-        storageTop = Math.min(storageTop, Math.max(0, height - storageButtonRows * 18));
+        // Keep the toolbar in panel coordinates, even when its unscaled origin is off-screen.
+        // The floating panel fits and moves both the buttons and the six-column grid together.
         for (int i = 0; i < storageButtons.size(); i++) {
             GuiButton button = storageButtons.get(i);
             int column = i / storageButtonsPerColumn;
@@ -2846,6 +2844,10 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         private float fitScale() {
             int availableWidth = usesDefaultPatternPosition() ? Math.max(1, width - defaultX()) : width;
+            if (this == itemPanel && !preferences.positioned && logicalX < toolbarWidth) {
+                // The toolbar and grid round their scaled widths up separately.
+                availableWidth = Math.max(1, logicalX + logicalWidth - 1);
+            }
             return fitScale(availableWidth, height, logicalWidth + toolbarWidth, totalHeight);
         }
 
