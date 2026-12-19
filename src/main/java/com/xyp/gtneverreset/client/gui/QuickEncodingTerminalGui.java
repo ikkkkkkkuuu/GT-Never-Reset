@@ -68,6 +68,7 @@ import com.xyp.gtneverreset.config.ClientConfig.WirelessTerminal.PanelLayout;
 import com.xyp.gtneverreset.loader.ConfigLoader;
 import com.xyp.gtneverreset.mixins.early.client.AccessorGuiContainer;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorAEBaseGui;
+import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorGuiMEMonitorable;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorGuiScrollbar;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.InterfaceEntryViewportAccessor;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
@@ -77,6 +78,7 @@ import appeng.api.config.ActionItems;
 import appeng.api.config.ItemSubstitution;
 import appeng.api.config.PatternBeSubstitution;
 import appeng.api.config.PatternSlotConfig;
+import appeng.api.config.PinSectionOrder;
 import appeng.api.config.PinsRows;
 import appeng.api.config.SearchBoxMode;
 import appeng.api.config.Settings;
@@ -120,6 +122,7 @@ import appeng.core.sync.packets.PacketMonitorableAction;
 import appeng.core.sync.packets.PacketSwitchGuis;
 import appeng.helpers.ICustomButtonProvider;
 import appeng.helpers.MonitorableAction;
+import appeng.items.contents.PinList;
 import appeng.util.Platform;
 import appeng.util.item.AEFluidStack;
 import cpw.mods.fml.relauncher.Side;
@@ -276,6 +279,41 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         super(inventoryPlayer, host, container);
         patternContainer = container;
         interfaceTerminal = new EmbeddedInterfaceTerminal(container, interfacePanel);
+    }
+
+    @Override
+    protected int calculateRowsCount() {
+        AccessorGuiMEMonitorable monitorable = (AccessorGuiMEMonitorable) (Object) this;
+        PinsRows activeCrafting = monitorable.gtnr$getCraftingPinsRows();
+        PinsRows activePlayer = monitorable.gtnr$getPlayerPinsRows();
+        // Reserve enough native rows for the independent six-column pin panel so
+        // GuiMEMonitorable#adjustPinsSize never shrinks pins or loops reinit on small screens.
+        return PinRowPolicy.nativeRowsForPins(
+            super.calculateRowsCount(),
+            patternContainer.craftingPinRowsSync.get(),
+            patternContainer.playerPinRowsSync.get(),
+            activeCrafting == null ? 0 : activeCrafting.ordinal(),
+            activePlayer == null ? 0 : activePlayer.ordinal(),
+            AEConfig.instance.maxCraftingPinRows,
+            AEConfig.instance.maxPlayerPinRows);
+    }
+
+    @Override
+    protected void reinitalize() {
+        reinitializePreservingUiState(super::reinitalize, false);
+    }
+
+    @Override
+    public void setPinsRows(PinsRows craftingRows, PinsRows playerRows) {
+        int targetCrafting = PinRowPolicy.incomingNativePinGroups(
+            craftingRows,
+            patternContainer.craftingPinRowsSync.get(),
+            AEConfig.instance.maxCraftingPinRows);
+        int targetPlayer = PinRowPolicy.incomingNativePinGroups(
+            playerRows,
+            patternContainer.playerPinRowsSync.get(),
+            AEConfig.instance.maxPlayerPinRows);
+        applyNativePinRows(PinsRows.fromOrdinal(targetCrafting), PinsRows.fromOrdinal(targetPlayer));
     }
 
     @Override
@@ -1018,7 +1056,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
         if (configuredTerminalStyle != currentTerminalStyle()
             || configuredInterfaceScale != ClientConfig.wirelessTerminal.interfacePanelScalePercent) {
-            setWorldAndResolution(mc, width, height);
+            reinitializePreservingUiState(() -> setWorldAndResolution(mc, width, height), true);
         }
         synchronizeNativePinRows();
         interfaceTerminal.refreshButtons();
@@ -1060,13 +1098,113 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     private void synchronizeNativePinRows() {
-        int craftingGroups = (Math.max(0, patternContainer.craftingPinRowsSync.get()) * ITEM_COLUMNS + 8) / 9;
-        int playerGroups = (Math.max(0, patternContainer.playerPinRowsSync.get()) * ITEM_COLUMNS + 8) / 9;
-        // The custom six-wide row values commonly arrive after AE2 has already
-        // built its initial nine-wide virtual pin array. Updating AE2's private
-        // row state through its public hook rebuilds that array on the first
-        // synchronized frame; subsequent calls are no-ops.
-        setPinsRows(PinsRows.fromOrdinal(craftingGroups), PinsRows.fromOrdinal(playerGroups));
+        int maxCrafting = Math.max(0, AEConfig.instance.maxCraftingPinRows);
+        int maxPlayer = Math.max(0, AEConfig.instance.maxPlayerPinRows);
+        int targetCrafting = Math
+            .min(PinRowPolicy.nativePinGroups(patternContainer.craftingPinRowsSync.get()), maxCrafting);
+        int targetPlayer = Math.min(PinRowPolicy.nativePinGroups(patternContainer.playerPinRowsSync.get()), maxPlayer);
+        applyNativePinRows(PinsRows.fromOrdinal(targetCrafting), PinsRows.fromOrdinal(targetPlayer));
+    }
+
+    private void applyNativePinRows(PinsRows craftingRows, PinsRows playerRows) {
+        AccessorGuiMEMonitorable monitorable = (AccessorGuiMEMonitorable) (Object) this;
+        int craftingGroups = craftingRows.ordinal();
+        int playerGroups = playerRows.ordinal();
+        boolean rowsChanged = monitorable.gtnr$getCraftingPinsRows() != craftingRows
+            || monitorable.gtnr$getPlayerPinsRows() != playerRows;
+        int expectedSlots = (craftingGroups + playerGroups) * 9;
+        boolean slotsMissing = pinSlots == null || pinSlots.length != expectedSlots;
+        if (!rowsChanged && !slotsMissing) return;
+
+        monitorable.gtnr$setCraftingPinsRows(craftingRows);
+        monitorable.gtnr$setPlayerPinsRows(playerRows);
+        if (itemRepo == null) return;
+
+        rebuildPinSlots(itemRepo, craftingGroups, playerGroups);
+        itemRepo.setVisiblePinRows(craftingGroups, playerGroups);
+        updateItemGeometry();
+        configureItemPanel();
+        layoutButtons();
+        layoutFloatingPanels();
+    }
+
+    private void rebuildPinSlots(ItemRepo repo, int craftingGroups, int playerGroups) {
+        virtualSlots().removeIf(VirtualMEPinSlot.class::isInstance);
+        VirtualMEPinSlot[] updated = new VirtualMEPinSlot[(craftingGroups + playerGroups) * 9];
+        boolean playerFirst = AEConfig.instance.pinSectionOrder == PinSectionOrder.PLAYER_FIRST;
+        int firstGroups = playerFirst ? playerGroups : craftingGroups;
+        int secondGroups = playerFirst ? craftingGroups : playerGroups;
+        boolean firstIsCrafting = !playerFirst;
+        int index = populatePinSection(updated, 0, repo, firstGroups, firstIsCrafting);
+        populatePinSection(updated, index, repo, secondGroups, !firstIsCrafting);
+        pinSlots = updated;
+    }
+
+    private int populatePinSection(VirtualMEPinSlot[] target, int startIndex, ItemRepo repo, int groups,
+        boolean crafting) {
+        int baseIndex = crafting ? 0 : PinList.PLAYER_OFFSET;
+        int slotCount = groups * 9;
+        for (int i = 0; i < slotCount; i++) {
+            VirtualMEPinSlot slot = new VirtualMEPinSlot(
+                0,
+                0,
+                repo,
+                baseIndex + i,
+                type -> typeFilters == null || typeFilters.isEnabled(type),
+                crafting);
+            target[startIndex++] = slot;
+            registerVirtualSlots(slot);
+        }
+        return startIndex;
+    }
+
+    static final class PinRowPolicy {
+
+        private PinRowPolicy() {}
+
+        static int nativePinGroups(int visualRows) {
+            return (Math.max(0, visualRows) * ITEM_COLUMNS + 8) / 9;
+        }
+
+        static int nativeRowsForPins(int baseRows, int syncedCraftingVisualRows, int syncedPlayerVisualRows,
+            int activeCraftingGroups, int activePlayerGroups, int maxCraftingGroups, int maxPlayerGroups) {
+            int maxCrafting = Math.max(0, maxCraftingGroups);
+            int maxPlayer = Math.max(0, maxPlayerGroups);
+            int syncedCrafting = Math.min(nativePinGroups(syncedCraftingVisualRows), maxCrafting);
+            int syncedPlayer = Math.min(nativePinGroups(syncedPlayerVisualRows), maxPlayer);
+            int activeCrafting = Math.min(Math.max(0, activeCraftingGroups), maxCrafting);
+            int activePlayer = Math.min(Math.max(0, activePlayerGroups), maxPlayer);
+            int requiredPinRows = Math.max(syncedCrafting + syncedPlayer, activeCrafting + activePlayer);
+            return Math.max(baseRows, requiredPinRows + 1);
+        }
+
+        static int incomingNativePinGroups(PinsRows incoming, int syncedVisualRows, int maxGroups) {
+            int max = Math.max(0, maxGroups);
+            int synced = Math.min(nativePinGroups(syncedVisualRows), max);
+            int received = Math.min(incoming == null ? 0 : incoming.ordinal(), max);
+            return Math.max(received, synced);
+        }
+    }
+
+    private void reinitializePreservingUiState(Runnable reinit, boolean preserveEmptySearch) {
+        String itemSearch = searchField.getText();
+        boolean itemFocused = searchField.isFocused();
+        MEGuiTextField interfaceSearch = interfaceTerminal.focusedSearch();
+        int interfaceScroll = interfaceTerminal.scrollPosition();
+        boolean routingFocused = PatternRoutingPanel.INSTANCE.isSearchFocused(this);
+        interfaceTerminal.rememberSearchText();
+        reinit.run();
+        if (preserveEmptySearch || !itemSearch.isEmpty()) {
+            if (!itemSearch.equals(searchField.getText())) {
+                searchField.setText(itemSearch, true);
+                if (itemRepo != null) itemRepo.setSearchString(itemSearch);
+            }
+            searchField.setCursorPositionEnd();
+        }
+        searchField.setFocused(itemFocused);
+        if (interfaceSearch != null) interfaceSearch.setFocused(true);
+        interfaceTerminal.setScrollPosition(interfaceScroll);
+        if (routingFocused) PatternRoutingPanel.INSTANCE.focusSearch(this);
     }
 
     private void applyPendingRecipeSearch() {
@@ -1409,6 +1547,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 playerRows += change;
             }
             patternContainer.requestPinRows(craftingRows, playerRows);
+            synchronizeNativePinRows();
             updateItemGeometry();
             configureItemPanel();
             layoutButtons();
@@ -1455,7 +1594,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             boolean changesTerminalStyle = button instanceof GuiImgButton image
                 && image.getSetting() == Settings.TERMINAL_STYLE;
             interfaceTerminal.perform(button);
-            if (changesTerminalStyle) setWorldAndResolution(mc, width, height);
+            if (changesTerminalStyle) {
+                reinitializePreservingUiState(() -> setWorldAndResolution(mc, width, height), true);
+            }
             return;
         }
         if (button == keepNonConsumablesButton) {
@@ -1921,15 +2062,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         if (next == current) return;
         ClientConfig.wirelessTerminal.interfacePanelScalePercent = next;
         if (configuredInterfaceScale > 100 || next > 100) {
-            String itemSearch = searchField.getText();
-            boolean itemFocused = searchField.isFocused();
-            MEGuiTextField interfaceSearch = interfaceTerminal.focusedSearch();
-            int interfaceScroll = interfaceTerminal.scrollPosition();
-            setWorldAndResolution(mc, width, height);
-            searchField.setText(itemSearch);
-            searchField.setFocused(itemFocused);
-            if (interfaceSearch != null) interfaceSearch.setFocused(true);
-            interfaceTerminal.setScrollPosition(interfaceScroll);
+            reinitializePreservingUiState(() -> setWorldAndResolution(mc, width, height), true);
         } else {
             configuredInterfaceScale = next;
             interfacePanel.layout(Math.min(next / 100.0F, interfaceScaleLimit(xSize)));

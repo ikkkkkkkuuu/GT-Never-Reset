@@ -188,6 +188,16 @@ public final class PatternRoutingPanel {
         return screen == gui && gui != null && (dialogFor != null || search != null && search.isFocused());
     }
 
+    boolean isSearchFocused(Object screen) {
+        return screen == gui && gui != null && search != null && search.isFocused();
+    }
+
+    void focusSearch(Object screen) {
+        if (screen == gui && gui != null && search != null && search.getVisible()) {
+            search.setFocused(true);
+        }
+    }
+
     /**
      * A key in the terminal (from the AE2 GUI mixin): typed into the search field while it has focus, and eaten so AE2,
      * NEI and the inventory key don't act on it. Esc and Enter only leave the field.
@@ -224,6 +234,7 @@ public final class PatternRoutingPanel {
     @SubscribeEvent
     public void onInitGui(GuiScreenEvent.InitGuiEvent.Post e) {
         if (!isPatternTerm(e.gui)) return;
+        boolean restoreSearchFocus = gui == e.gui && search != null && search.isFocused();
         if (gui != e.gui) resetList();
         gui = (GuiContainer) e.gui;
         rows.clear();
@@ -275,6 +286,7 @@ public final class PatternRoutingPanel {
         e.buttonList.add(dialogNo);
         layoutHorizontal();
         relayout();
+        if (restoreSearchFocus && search.getVisible()) search.setFocused(true);
     }
 
     @SubscribeEvent

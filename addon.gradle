@@ -81,6 +81,11 @@ registerContract('checkVaultStorageTransfer',
 registerContract('checkRadialRuntimeContracts',
     'com.xyp.gtneverreset.client.radialmenu.script.RadialRuntimeContracts')
 
+registerContract('checkQuickEncodingTerminalPinContracts',
+    'com.xyp.gtneverreset.client.gui.QuickEncodingTerminalPinContracts') {
+    description = 'Checks dual interface terminal pin row reservation, shrink-packet immunity, and in-place pin updates.'
+}
+
 registerContract('checkModuleArtifacts',
     'com.xyp.gtneverreset.ModuleArtifactContracts') {
     dependsOn tasks.named('reobfJar'), tasks.named('collectLibraryArtifacts')
