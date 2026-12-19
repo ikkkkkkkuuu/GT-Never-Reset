@@ -64,12 +64,14 @@ import appeng.util.inv.MEInventoryCrafting;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import codechicken.nei.NEIClientConfig;
+import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.GuiRecipeTab;
 import codechicken.nei.recipe.GuiUsageRecipe;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.Recipe.RecipeId;
+import codechicken.nei.recipe.StackInfo;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
@@ -86,6 +88,9 @@ import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gregtech.common.misc.WirelessNetworkManager;
+import gregtech.nei.GTNEIDefaultHandler;
+import gregtech.nei.GTNEIDefaultHandler.CachedDefaultRecipe;
+import gregtech.nei.NEIScrollArea;
 
 @Mod(
     modid = "gtnrorbitalringqa",
@@ -290,6 +295,7 @@ public final class OrbitalRingChecks {
                 require(
                     paper == 1 && emerald == 1 && indiumDust == expected && expected > 0,
                     "exact output counts: paper " + paper + ", emerald " + emerald + ", indium " + indiumDust);
+                checkLargeOrder();
                 sealedForNEI = machine.installed(17);
             }
         } catch (Throwable t) {
@@ -354,10 +360,124 @@ public final class OrbitalRingChecks {
             machine.checkStructure(true, tile) && machine.mDualInputHatches.contains(hatch),
             "physical cross-recipe buffer recognized");
         int supported = 0;
+        List<String> machines = new ArrayList<>();
         for (var candidate : GregTechAPI.METATILEENTITIES) {
-            if (candidate instanceof gregtech.api.interfaces.tileentity.RecipeMapWorkable
-                && MachinePackage.inspect(candidate.getStackForm(1), 1) != null) supported++;
+            if (candidate == null) continue;
+            MachinePackage inspected = MachinePackage.inspect(candidate.getStackForm(1), 1);
+            if (inspected == null) continue;
+            supported++;
+            machines.add(
+                inspected.machineId() + " "
+                    + candidate.getClass()
+                        .getSimpleName()
+                    + " "
+                    + inspected.maps()
+                        .stream()
+                        .map(m -> m.unlocalizedName)
+                        .toList());
         }
+        Files.write(Path.of("stations.txt"), machines);
+        List<String> stages = new ArrayList<>();
+        List<String> batches = new ArrayList<>();
+        var titles = new HashSet<String>();
+        int validInputs = 0;
+        for (var recipe : GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes()) {
+            var line = recipe.getMetadata(PlatinumProcessingRecipes.STAGES);
+            titles.add(line.title());
+            batches.add(
+                line.title() + " | "
+                    + line.entries()
+                        .size()
+                    + " | "
+                    + Arrays.stream(recipe.mInputs)
+                        .map(i -> i.getDisplayName() + "=" + i.stackSize)
+                        .toList()
+                    + " | "
+                    + Arrays.stream(recipe.mFluidInputs)
+                        .map(
+                            i -> i.getFluid()
+                                .getName() + "="
+                                + i.amount)
+                        .toList()
+                    + " | "
+                    + Arrays.stream(recipe.mOutputs)
+                        .map(i -> i.getDisplayName() + "=" + i.stackSize)
+                        .toList()
+                    + " | "
+                    + Arrays.stream(recipe.mFluidOutputs)
+                        .map(
+                            i -> i.getFluid()
+                                .getName() + "="
+                                + i.amount)
+                        .toList());
+            var inputs = Arrays.stream(recipe.mInputs)
+                .map(i -> {
+                    var copy = i.copy();
+                    copy.stackSize = Math.max(1, i.stackSize);
+                    return copy;
+                })
+                .toArray(ItemStack[]::new);
+            if (GTNRRecipeMaps.ORBITAL_LINES.findRecipeQuery()
+                .items(inputs)
+                .fluids(recipe.mFluidInputs)
+                .findAll()
+                .anyMatch(match -> match == recipe)) validInputs++;
+            else report.append("Missing input match for ")
+                .append(batches.get(batches.size() - 1))
+                .append("\n");
+            for (var step : line.entries()) {
+                stages.add(
+                    line.title() + " "
+                        + step.map().unlocalizedName
+                        + " "
+                        + step.recipe().mEUt
+                        + " "
+                        + step.recipe().mDuration
+                        + " "
+                        + step.recipe().mSpecialValue);
+            }
+        }
+        Files.write(Path.of("stages.txt"), stages);
+        Files.write(Path.of("production-lines.txt"), batches);
+        report.append("Registered route titles ")
+            .append(titles.size())
+            .append(" input matches ")
+            .append(validInputs)
+            .append("/")
+            .append(batches.size())
+            .append("\n");
+        for (int grade = 1; grade <= 8; grade++) {
+            String title = "gtnr.orbital.preset.purified_water_" + grade;
+            int expected = grade;
+            require(
+                GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes()
+                    .stream()
+                    .anyMatch(recipe -> {
+                        var line = recipe.getMetadata(PlatinumProcessingRecipes.STAGES);
+                        return title.equals(line.title()) && line.entries()
+                            .size() >= expected
+                            && Arrays.stream(recipe.mFluidInputs)
+                                .anyMatch(f -> f.isFluidEqual(Materials.Water.getFluid(1)))
+                            && Arrays.stream(recipe.mFluidInputs)
+                                .noneMatch(
+                                    f -> f.getFluid()
+                                        .getName()
+                                        .contains("purifiedwater"))
+                            && Arrays.stream(recipe.mFluidOutputs)
+                                .anyMatch(
+                                    f -> f.getFluid()
+                                        .getName()
+                                        .equals("grade" + expected + "purifiedwater"));
+                    }),
+                "direct water to grade " + grade);
+        }
+        OrbitalLineStationChecks.verify();
+        require(validInputs == batches.size(), "all preset recipes match their full net inputs");
+        require(
+            titles.contains("gtnr.orbital.preset.kevlar") && titles.contains("gtnr.orbital.preset.xenoxene")
+                && titles.contains("gtnr.orbital.preset.naquadah_fuel_6")
+                && titles.contains("gtnr.orbital.preset.magmatter"),
+            "terminal routes are available");
         catalogueSize = supported;
         report.append("Detected machine IDs at setting 1: " + supported + "\n");
         require(
@@ -846,6 +966,52 @@ public final class OrbitalRingChecks {
         require(perform(Operation.PACK) && perform(Operation.INSTALL), "paid and installed " + id);
     }
 
+    private void checkLargeOrder() {
+        var map = GTNRRecipeMaps.ORBITAL_LINES;
+        var qgp = map.getAllRecipes()
+            .stream()
+            .filter(
+                recipe -> recipe.getMetadata(PlatinumProcessingRecipes.STAGES)
+                    .title()
+                    .endsWith(".quark_gluon_plasma"))
+            .findFirst()
+            .orElseThrow();
+        var encoded = pattern(qgp, map);
+        hatch.onPatternChange(3, encoded);
+        var slots = hatch.inventories();
+        while (slots.hasNext()) {
+            var slot = slots.next();
+            var details = slot.getPatternDetails();
+            if (details == null || !ItemStack.areItemStackTagsEqual(details.getPattern(), encoded)) continue;
+            var input = details.getAEInputs();
+            int expected = (int) Arrays.stream(qgp.mInputs)
+                .filter(i -> i.stackSize > 0)
+                .count() + qgp.mFluidInputs.length;
+            require(input.length == expected && expected > 64, "one QGP pattern contains all " + expected + " inputs");
+            var delivery = new MEInventoryCrafting(new ContainerNull(), input.length, 1);
+            for (int i = 0; i < input.length; i++) delivery.setInventorySlotContents(i, input[i].copy());
+            require(hatch.pushPattern(details, delivery), "accepted one complete QGP order");
+            var items = slot.getItemInputs();
+            var fluids = slot.getFluidInputs();
+            require(
+                map.findRecipeQuery()
+                    .items(items)
+                    .fluids(fluids)
+                    .findAll()
+                    .anyMatch(recipe -> recipe == qgp),
+                "complete QGP order resolves against the registered recipe");
+            require(
+                map.findRecipeQuery()
+                    .items(Arrays.copyOf(items, items.length - 1))
+                    .fluids(fluids)
+                    .findAll()
+                    .noneMatch(recipe -> recipe == qgp),
+                "missing one QGP material prevents processing");
+            return;
+        }
+        throw new AssertionError("missing large pattern on cross-recipe hatch");
+    }
+
     private void push() {
         var patterns = hatch.inventories();
         int count = 0;
@@ -1100,11 +1266,112 @@ public final class OrbitalRingChecks {
                 var handler = openPacking(mc, stack(GTNRMachineID.OrbitalRing.id), false, COMPRESSOR);
                 require(handler.numRecipes() == catalogueSize, "Orbital Ring catalyst opens all modules");
             }
-            default -> {
+            case 7 -> {
                 capture(mc, "nei-single");
+                require(
+                    GuiCraftingRecipe.openRecipeGui(GTNRRecipeMaps.ORBITAL_LINES.unlocalizedName),
+                    "NEI opened orbital production lines");
+                selectLine((GuiRecipe<?>) mc.currentScreen, false);
+            }
+            case 8 -> {
+                capture(mc, "nei-lines-large");
+                scrollLine((GuiRecipe<?>) mc.currentScreen);
+            }
+            case 9 -> {
+                capture(mc, "nei-lines-scrolled");
+                selectLine((GuiRecipe<?>) mc.currentScreen, true);
+            }
+            default -> {
+                capture(mc, "nei-lines-fluid");
                 finish(null);
             }
         }
+    }
+
+    private void selectLine(GuiRecipe<?> gui, boolean fluidOnly) {
+        var handler = (GTNEIDefaultHandler) gui.getHandler();
+        require(
+            handler.getRecipeMap() == GTNRRecipeMaps.ORBITAL_LINES
+                && handler.numRecipes() == GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes()
+                    .size(),
+            "all orbital lines are available in the GT handler");
+        int target = -1, largest = -1;
+        for (int i = 0; i < handler.numRecipes(); i++) {
+            var cached = (CachedDefaultRecipe) handler.arecipes.get(i);
+            var recipe = cached.mRecipe;
+            if (fluidOnly) {
+                if (recipe.mInputs.length != 0 || recipe.mOutputs.length != 0
+                    || recipe.mFluidInputs.length == 0
+                    || recipe.mFluidOutputs.length == 0) continue;
+            } else {
+                checkLineTransfer(handler, i);
+                if (cached.getScrollAreas()
+                    .isEmpty()) continue;
+            }
+            int size = cached.mInputs.size() + cached.mOutputs.size();
+            if (size > largest) {
+                largest = size;
+                target = i;
+            }
+        }
+        String type = fluidOnly ? "fluid-only" : "scrollable";
+        require(target >= 0, "found a " + type + " production line");
+        gui.openTargetRecipe(RecipeId.of(handler, target));
+        require(
+            gui.getRecipeIndices()
+                .contains(target),
+            "selected largest " + type + " recipe with " + largest + " stacks");
+        checkLineTransfer(handler, target);
+    }
+
+    private static void checkLineTransfer(GTNEIDefaultHandler handler, int index) {
+        var recipe = ((CachedDefaultRecipe) handler.arecipes.get(index)).mRecipe;
+        var in = handler.getIngredientStacks(index);
+        var out = handler.getResultStacks(index);
+        if (in.size() != recipe.mInputs.length + recipe.mFluidInputs.length
+            || out.size() != recipe.mOutputs.length + recipe.mFluidOutputs.length)
+            throw new AssertionError("incomplete NEI transfer for orbital line " + index);
+        for (var stack : recipe.mOutputs) {
+            if (out.stream()
+                .noneMatch(p -> ItemStack.areItemStacksEqual(stack, p.item)))
+                throw new AssertionError("wrong NEI item yield for orbital line " + index + " " + stack);
+        }
+        for (var stack : recipe.mFluidOutputs) {
+            if (out.stream()
+                .map(p -> StackInfo.getFluid(p.item))
+                .noneMatch(fluid -> fluid != null && stack.isFluidEqual(fluid) && stack.amount == fluid.amount))
+                throw new AssertionError("wrong NEI fluid yield for orbital line " + index + " " + stack);
+        }
+    }
+
+    private void scrollLine(GuiRecipe<?> gui) {
+        var handler = (GTNEIDefaultHandler) gui.getHandler();
+        int index = gui.getRecipeIndices()
+            .get(0);
+        var cached = (CachedDefaultRecipe) handler.arecipes.get(index);
+        var stacks = new ArrayList<PositionedStack>(handler.getIngredientStacks(index));
+        stacks.addAll(handler.getResultStacks(index));
+        var hidden = stacks.stream()
+            .filter(p -> !NEIScrollArea.isShown(p))
+            .toList();
+        require(!hidden.isEmpty(), "off-screen stacks retained in the same NEI recipe");
+        for (var area : cached.getScrollAreas()) {
+            require(
+                stacks.stream()
+                    .anyMatch(p -> area.onMouseWheel(-1, p.relx, p.rely)),
+                "GT scroll area accepted mouse wheel input");
+        }
+        require(
+            hidden.stream()
+                .anyMatch(NEIScrollArea::isShown),
+            "scroll exposes hidden stacks");
+        checkLineTransfer(handler, index);
+        require(
+            stacks.size() == handler.getIngredientStacks(index)
+                .size()
+                + handler.getResultStacks(index)
+                    .size(),
+            "scrolling preserves the entire one-pattern transfer");
     }
 
     private OrbitalPackingHandler openPacking(Minecraft mc, ItemStack stack, boolean recipe, int id) {

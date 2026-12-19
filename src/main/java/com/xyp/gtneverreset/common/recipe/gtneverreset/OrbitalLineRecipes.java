@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.recipe.gtneverreset;
 
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.orbital.OrbitalLineCompiler;
 
 import gregtech.api.enums.GTValues;
 import gregtech.api.util.GTRecipeConstants;
@@ -28,5 +29,6 @@ public final class OrbitalLineRecipes {
                 .specialValue(heat);
             line.addTo(GTNRRecipeMaps.ORBITAL_LINES);
         }
+        OrbitalLineCompiler.register();
     }
 }

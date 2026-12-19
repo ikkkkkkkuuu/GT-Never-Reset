@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 
 import com.xyp.gtneverreset.common.me.routing.RoutingItems;
 import com.xyp.gtneverreset.common.me.routing.machine.MachineInventory;
+import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 
 import gregtech.api.recipe.RecipeMap;
 
@@ -38,7 +39,10 @@ public enum RecipeFit {
      */
     public static RecipeFit of(RecipeMap<?> map, PatternContents contents, MachineInventory machine) {
         if (contents.recipeIn(map, machine.items) == null) return NONE;
-        if (contents.startsOtherRecipe(map, machine.items)) return CONFLICTING;
+        // The ring validates the declared products and their batch ratios before reserving any machine.
+        // A shorter line that also accepts these materials cannot steal this explicitly mapped order.
+        if ((contents.explicitMap() != map || map != GTNRRecipeMaps.ORBITAL_LINES)
+            && contents.startsOtherRecipe(map, machine.items)) return CONFLICTING;
         for (ItemStack setupItem : machine.setupItems) {
             List<ItemStack> without = new ArrayList<>();
             for (ItemStack h : machine.items) if (!RoutingItems.sameItem(h, setupItem)) without.add(h);

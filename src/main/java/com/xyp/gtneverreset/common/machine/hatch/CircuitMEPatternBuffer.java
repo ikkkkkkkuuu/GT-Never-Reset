@@ -90,6 +90,10 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
         return new CircuitSlot(pattern, saved, this);
     }
 
+    protected int patternTypesPerChannel() {
+        return LongCircuitBuffer.DEFAULT_TYPES_PER_CHANNEL;
+    }
+
     @Override
     protected boolean usesDefaultPatternRefunds() {
         return false;
@@ -349,7 +353,12 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
 
         protected CircuitSlot(ItemStack pattern, NBTTagCompound saved, CircuitMEPatternBuffer parent) {
             super(pattern, null, parent, null);
-            buffer = new LongCircuitBuffer(saved, parent::markDirty, itemInventory, fluidInventory);
+            buffer = new LongCircuitBuffer(
+                saved,
+                parent::markDirty,
+                itemInventory,
+                fluidInventory,
+                parent.patternTypesPerChannel());
             wildcard = WildcardPatternGenerator.isWildcardPattern(pattern)
                 && !WildcardPatternGenerator.isGeneratedPattern(pattern);
             legacyInventory = saved != null && !saved.hasKey("longItems") && !saved.hasKey("longFluids");

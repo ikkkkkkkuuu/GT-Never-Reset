@@ -7,6 +7,7 @@ import net.minecraft.util.StatCollector;
 import com.cleanroommc.modularui.widgets.ProgressWidget;
 import com.gtnewhorizons.modularui.common.widget.ProgressBar;
 import com.xyp.gtneverreset.common.gui.recipe.FragmentWorldCollectionFrontend;
+import com.xyp.gtneverreset.common.gui.recipe.OrbitalLineRecipeFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.PlatinumGateRecipeFrontend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
@@ -65,11 +66,14 @@ public final class GTNRRecipeMaps {
         // # Orbital Ring Production Lines
         // # zh_CN 星环阵列预设产线
         .of("gtnr.recipe.orbital_lines")
-        .maxIO(16, 27, 16, 3)
+        .maxIO(9, 9, 9, 9)
+        .unificateOutputNEI(false)
         .progressBar(GTUITextures.PROGRESSBAR_ARROW_MULTIPLE)
         .progressBarMUI2(GTGuiTextures.PROGRESSBAR_ARROW_MULTIPLE)
-        .frontend(PlatinumGateRecipeFrontend::new)
-        .neiSpecialInfoFormatter(PlatinumGateRecipeFrontend::formatOrbitalRequirements)
+        .progressBarPos(78, 51)
+        .logoPos(80, 22)
+        .frontend(OrbitalLineRecipeFrontend::new)
+        .neiSpecialInfoFormatter(OrbitalLineRecipeFrontend::formatRequirements)
         .neiHandlerInfo(
             builder -> builder.setDisplayStack(GTNRItemList.OrbitalRing.get(1))
                 .setHeight(216)

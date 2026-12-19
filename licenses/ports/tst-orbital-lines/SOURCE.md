@@ -1,0 +1,7 @@
+# Orbital production lines
+
+The orbital recipe declarations and preprocessing adapt work by the Twist Space Technology contributors from [Twist Space Technology 0.8.6](https://github.com/Nxer/Twist-Space-Technology-Mod/tree/bfbb9f2bfd0f7ef1c6c9ca1bd7246cd20aa8f453/src/main/java/com/Nxer/TwistSpaceTechnology/recipe/machineRecipe/expanded/BottledChaosRecipes) under the [GNU General Public License, version 3](LICENSE-GPL-3.0.txt).
+
+Adapted on 2026-12-19 from `recipePool/`, `BottledChaosRecipeResources`, `BottledChaosRecipeCatalog`, `BottledChaosRecipeSupport`, `BottledChaosSourceResolver`, and the dust normalization portion of `util/recipes/RecipeMaterialUtils`. GTNR keeps the material and recipe selectors in `common.recipe.gtneverreset.orbital`, resolves the installed GregTech maps, and composes net one-pattern recipes at registration. The existing orbital rack assigns actual packaged stations and calculates their performance. No TST installation, credential, or capacity allocation is required.
+
+Recipe quantities used for optional steps were checked against [NewHorizonsCoreMod 2.9.106](https://github.com/GTNewHorizons/NewHorizonsCoreMod/tree/2.9.106/src/main/java/com/dreammaster), particularly `scripts/ScriptCoreMod`, `ScriptGalaxySpace`, `ScriptTCCoreMod`, `ScriptAvaritiaAddons`, `ScriptGregtechPlusPlus`, `ScriptEnderIO` and `gthandler/recipes/ExtractorRecipes`. These steps are local to the preset compiler and do not register additional machine recipes.

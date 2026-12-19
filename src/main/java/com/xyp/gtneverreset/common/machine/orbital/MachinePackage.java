@@ -17,6 +17,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipReader;
 import com.xyp.gtneverreset.loader.ItemLoader;
 
+import goodgenerator.api.recipe.GoodGeneratorRecipeMaps;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.HeatingCoilLevel;
@@ -30,6 +31,12 @@ import gregtech.api.recipe.maps.FuelBackend;
 import gregtech.api.recipe.maps.LargeBoilerFuelBackend;
 import gregtech.api.util.CasingTier;
 import gregtech.api.util.GlassTier;
+import gregtech.common.tileentities.machines.multi.MTENaquadahFuelRefinery;
+import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.MTEQuantumForceTransformer;
+import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.chemplant.MTEChemicalPlant;
+import kubatech.loaders.BlockLoader;
+import kubatech.tileentity.gregtech.multiblock.MTEDEFusionCrafter;
+import tectech.recipe.TecTechRecipeMaps;
 
 /** The paid materials travel with the controller. A changed structure can always be unpacked at its original cost. */
 public final class MachinePackage {
@@ -51,6 +58,7 @@ public final class MachinePackage {
     private final HeatingCoilLevel coil;
     private final int glassTier;
     private final int casingTier;
+    private final int processingTier;
     private final int totalBlocks;
     private volatile Performance lastPerformance;
 
@@ -64,6 +72,7 @@ public final class MachinePackage {
         this.coil = coil;
         this.glassTier = glassTier;
         this.casingTier = casingTier;
+        this.processingTier = readProcessingTier();
         this.totalBlocks = materials.stream()
             .mapToInt(item -> item.stackSize)
             .sum();
@@ -131,11 +140,49 @@ public final class MachinePackage {
         return current < 0 ? tier : Math.min(current, tier);
     }
 
+    /** Special casings are not covered by GT's generic casing tier registry. Read the paid parts once. */
+    private int readProcessingTier() {
+        var prototype = GregTechAPI.METATILEENTITIES[machineId()];
+        if (prototype instanceof MTEChemicalPlant) return Math.min(size, 8) - 1;
+        if (prototype instanceof MTEDEFusionCrafter) {
+            int coreTier = -1;
+            boolean reinforced = false;
+            for (var stack : materials) {
+                Block block = Block.getBlockFromItem(stack.getItem());
+                int meta = stack.getItemDamage();
+                if (block == BlockLoader.defcCasingBlock && meta >= 8 && meta <= 12)
+                    coreTier = lowestTier(coreTier, meta - 7);
+                if (block == GregTechAPI.sBlockCasings4 && meta == 8) reinforced = true;
+            }
+            return coreTier > 3 && !reinforced ? -1 : coreTier;
+        }
+        var converter = prototype instanceof MTEQuantumForceTransformer
+            ? MTEQuantumForceTransformer.craftingTierConverter()
+            : maps.contains(GoodGeneratorRecipeMaps.naquadahFuelRefineFactoryRecipes)
+                ? MTENaquadahFuelRefinery.fieldCoilTierConverter()
+                : null;
+        if (converter == null) return -1;
+        int tier = -1;
+        for (var stack : materials) {
+            Block block = Block.getBlockFromItem(stack.getItem());
+            tier = lowestTier(tier, converter.convert(block, stack.getItemDamage()));
+        }
+        return tier;
+    }
+
+    static boolean presetOnly(RecipeMap<?> map) {
+        // Native activations consume accelerator power; the exotic recipe map holds only NEI previews.
+        return map == GoodGeneratorRecipeMaps.neutronActivatorRecipes
+            || map == TecTechRecipeMaps.godforgeExoticMatterRecipes;
+    }
+
     private static boolean processingMap(RecipeMap<?> map) {
         if (map.getBackend() instanceof FuelBackend || map.getBackend() instanceof LargeBoilerFuelBackend
             || map == RecipeMaps.liquidFluorineThoriumReactorRecipes
             || map == RecipeMaps.thermalBoilerRecipes
             || RecipeMap.ALL_RECIPE_MAPS.get(map.unlocalizedName) != map) return false;
+        // The furnace backend resolves its recipes on demand, so its stored recipe list is empty.
+        if (map == RecipeMaps.furnaceRecipes || presetOnly(map)) return true;
         return map.getAllRecipes()
             .stream()
             .anyMatch(
@@ -172,6 +219,10 @@ public final class MachinePackage {
 
     public int casingTier() {
         return casingTier;
+    }
+
+    int processingTier() {
+        return processingTier;
     }
 
     /** Structure inputs are immutable and shared by identical stations. Cache only the last supply voltage. */

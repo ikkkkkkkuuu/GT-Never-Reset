@@ -27,6 +27,7 @@ import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.utils.item.IItemHandlerModifiable;
 import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.StringValue;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
@@ -44,6 +45,7 @@ import com.cleanroommc.modularui.widgets.ToggleButton;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
 import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController.Operation;
@@ -280,7 +282,7 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         pages.onPageChange(index -> { if (sync.isClient()) moduleTab.setBoolValue(index == MODULE_TAB, true, true); });
         pages.addPage(modulePage(baseMetaTileEntity.isClientSide()));
         pages.addPage(poolPage());
-        pages.addPage(linePage());
+        pages.addPage(linePage(baseMetaTileEntity.isClientSide()));
         pages.addPage(billPage());
         main.child(pages);
         // #tr gtnr.orbital.overview
@@ -492,60 +494,160 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         return body;
     }
 
-    private ParentWidget<?> linePage() {
+    private ParentWidget<?> linePage(boolean client) {
         var body = page();
-        List<GTRecipe> recipes = List.copyOf(GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes());
+        var lines = new LineBrowser(client);
+        // #tr gtnr.orbital.line_search
+        // # Search lines, inputs or outputs
+        // # zh_CN 搜索产线、原料或产物
+        body.child(
+            new TextFieldWidget().name("orbitalLineSearch")
+                .value(lines.search)
+                .setMaxLength(96)
+                .autoUpdateOnChange(true)
+                .hintText(tr("gtnr.orbital.line_search"))
+                .pos(5, 0)
+                .size(164, 17));
         // #tr gtnr.orbital.line_hint
         // # Ready / required maps on the right · hover a line for details
         // # zh_CN 右侧为 已就绪 / 所需配方池 · 悬停产线查看详情
-        body.child(label(() -> tr("gtnr.orbital.line_hint"), 6, 3, 380, MUTED));
+        body.child(
+            label(() -> tr("gtnr.orbital.line_hint"), 173, 2, 213, MUTED).scale(.76f)
+                .textAlign(Alignment.CenterRight));
         for (int row = 0; row < 6; row++) {
             int i = row;
-            var label = label(() -> {
-                int idx = offsets[3] + i;
-                if (idx >= recipes.size()) return "";
-                var recipe = recipes.get(idx);
-                return tr(
-                    recipe.getMetadata(PlatinumProcessingRecipes.STAGES)
-                        .title())
-                    + "   ·   "
-                    + String.format("%,d", recipe.mEUt)
-                    + " EU/t";
-            }, 8, 21 + row * 16, 285, TEXT);
-            label.tooltipDynamic(tooltip -> {
-                int idx = offsets[3] + i;
-                if (idx >= recipes.size()) return;
-                for (String type : requiredMaps(recipes.get(idx))) {
-                    tooltip.addLine(
-                        IKey.str(poolLabel(type))
-                            .color(
-                                maps.getValue()
-                                    .contains(type) ? CYAN : ERROR));
-                }
-            })
-                .tooltipAutoUpdate(true);
-            body.child(label);
+            int y = 21 + row * 16;
+            body.child(
+                new Widget<>().pos(7, y)
+                    .size(229, 14)
+                    .overlay((context, x, top, width, height, theme) -> {
+                        var line = lines.row(i);
+                        if (line == null) return;
+                        var font = context.getFontRenderer();
+                        int limit = (int) (width / .9f);
+                        String name = line.name();
+                        if (font.getStringWidth(name) > limit)
+                            name = font.trimStringToWidth(name, limit - font.getStringWidth("…")) + "…";
+                        IKey.str(name)
+                            .color(TEXT)
+                            .scale(.9f)
+                            .alignment(Alignment.CenterLeft)
+                            .draw(context, x, top, width, height, theme);
+                    })
+                    .tooltipDynamic(tooltip -> {
+                        var line = lines.row(i);
+                        if (line == null) return;
+                        tooltip.addLine(line.name());
+                        tooltip.addLine(String.format("%,d EU/t", line.eut()));
+                        for (String type : line.pools()) tooltip.addLine(
+                            IKey.str(poolLabel(type))
+                                .color(
+                                    maps.getValue()
+                                        .contains(type) ? CYAN : ERROR));
+                    })
+                    .tooltipAutoUpdate(true));
             body.child(label(() -> {
-                int idx = offsets[3] + i;
-                if (idx >= recipes.size()) return "";
-                var needed = requiredMaps(recipes.get(idx));
-                long present = needed.stream()
+                var line = lines.row(i);
+                return line == null ? "" : currentPower(line.eut());
+            }, 237, y, 85, MUTED).scale(.85f)
+                .textAlign(Alignment.CenterRight));
+            body.child(label(() -> {
+                var line = lines.row(i);
+                if (line == null) return "";
+                long present = line.pools()
+                    .stream()
                     .filter(maps.getValue()::contains)
                     .count();
-                return present + " / " + needed.size();
-            }, 297, 21 + row * 16, 82, GOLD).textAlign(Alignment.CenterRight));
+                return present + " / "
+                    + line.pools()
+                        .size();
+            }, 324, y, 62, GOLD).textAlign(Alignment.CenterRight));
         }
-        pager(body, 3, 6, recipes::size);
+        // #tr gtnr.orbital.no_lines
+        // # No matching production lines
+        // # zh_CN 没有匹配的预设产线
+        body.child(
+            label(() -> tr("gtnr.orbital.no_lines"), 5, 60, 384, MUTED).textAlign(Alignment.Center)
+                .setEnabledIf(
+                    widget -> lines.filtered()
+                        .isEmpty()));
+        pager(
+            body,
+            3,
+            6,
+            () -> lines.filtered()
+                .size());
         return body;
     }
 
-    private static List<String> requiredMaps(GTRecipe line) {
-        return line.getMetadata(PlatinumProcessingRecipes.STAGES)
-            .entries()
-            .stream()
-            .map(stage -> stage.map().unlocalizedName)
-            .distinct()
-            .toList();
+    /** Both sides register the recipes locally. Only installed map names need to cross the network. */
+    private final class LineBrowser {
+
+        private final boolean client;
+        private final StringValue search = new StringValue("");
+        private List<LineEntry> all;
+        private List<LineEntry> filtered;
+        private String lastSearch;
+
+        private LineBrowser(boolean client) {
+            this.client = client;
+        }
+
+        private List<LineEntry> filtered() {
+            if (!client) return List.of();
+            if (all == null) {
+                all = GTNRRecipeMaps.ORBITAL_LINES.getAllRecipes()
+                    .stream()
+                    .filter(recipe -> recipe.getMetadata(PlatinumProcessingRecipes.STAGES) != null)
+                    .map(LineEntry::of)
+                    .toList();
+            }
+            String query = search.getStringValue();
+            if (!query.equals(lastSearch)) {
+                lastSearch = query;
+                String match = query.trim()
+                    .toLowerCase(Locale.ROOT);
+                filtered = match.isEmpty() ? all
+                    : all.stream()
+                        .filter(
+                            line -> line.lookup()
+                                .contains(match))
+                        .toList();
+                offsets[3] = 0;
+            }
+            return filtered;
+        }
+
+        private LineEntry row(int i) {
+            var lines = filtered();
+            int index = offsets[3] + i;
+            return index < lines.size() ? lines.get(index) : null;
+        }
+    }
+
+    private record LineEntry(String name, String lookup, int eut, List<String> pools) {
+
+        private static LineEntry of(GTRecipe recipe) {
+            var stages = recipe.getMetadata(PlatinumProcessingRecipes.STAGES);
+            String title = tr(stages.title());
+            List<String> inputs = new ArrayList<>(), outputs = new ArrayList<>();
+            for (var item : recipe.mInputs) if (item != null && item.stackSize > 0) inputs.add(item.getDisplayName());
+            for (var fluid : recipe.mFluidInputs) if (fluid != null) inputs.add(fluid.getLocalizedName());
+            for (var item : recipe.mOutputs) if (item != null) outputs.add(item.getDisplayName());
+            for (var fluid : recipe.mFluidOutputs) if (fluid != null) outputs.add(fluid.getLocalizedName());
+            // #tr gtnr.orbital.line_products
+            // # %s products
+            // # zh_CN %s 种产物
+            String product = outputs.size() == 1 ? outputs.get(0) : tr("gtnr.orbital.line_products", outputs.size());
+            String name = inputs.isEmpty() ? title : title + "   ·   " + inputs.get(0) + " → " + product;
+            String lookup = title + " " + String.join(" ", inputs) + " " + String.join(" ", outputs);
+            var pools = stages.entries()
+                .stream()
+                .map(stage -> stage.map().unlocalizedName)
+                .distinct()
+                .toList();
+            return new LineEntry(name, lookup.toLowerCase(Locale.ROOT), recipe.mEUt, pools);
+        }
     }
 
     private static String poolLabel(String id) {

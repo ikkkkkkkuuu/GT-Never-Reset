@@ -6,6 +6,8 @@ Each sealed machine provides one station with its base parallel, speed, power, a
 Remove modules once all jobs finish and clear their outputs; unpack in the module slot for a full refund.
 The {aqua:Super Cross-Recipe Pattern Input Buffer (ME)} routes NEI-encoded patterns to idle machines by recipe type.
 Regular inputs and untyped patterns run preset production lines, taking net inputs and reserving the required machines.
+Encode the final product's complete NEI recipe as one pattern. The array handles intermediate steps.
+For example, order grade 8 purified water from ordinary water. Supply tools marked 0 in shared slots.
 Uses only the owner's {aqua:wireless grid}, draining actual EU/t each tick; new jobs pick the highest affordable voltage tier.
 A preset line's parallel cap is the lowest among its stages; each Mega Electric Blast Furnace heats up independently.
 {hr}

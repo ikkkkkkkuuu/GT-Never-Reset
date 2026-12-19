@@ -19,11 +19,20 @@ import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes.Stage;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
+import bartworks.API.recipe.BartWorksRecipeMaps;
+import goodgenerator.api.recipe.GoodGeneratorRecipeMaps;
+import goodgenerator.blocks.tileEntity.base.MTELargeFusionComputer;
+import gregtech.api.GregTechAPI;
+import gregtech.api.enums.GTValues;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipeConstants;
 import gregtech.api.util.GTUtility;
+import gregtech.common.tileentities.machines.multi.MTEFusionComputer;
+import gtnhlanth.api.recipe.LanthanidesRecipeMaps;
+import kubatech.loaders.DEFCRecipes;
+import tectech.recipe.TecTechRecipeMaps;
 
 public final class OrbitalMachineRack {
 
@@ -196,13 +205,14 @@ public final class OrbitalMachineRack {
         for (var task : running) task.forEachReservedStation(occupied::add);
         Set<Integer> selected = new LinkedHashSet<>();
         if (map != GTNRRecipeMaps.ORBITAL_LINES) {
-            int index = selectStation(map, recipe, occupied, selected);
+            if (MachinePackage.presetOnly(map)) return null;
+            int index = selectStation(map, recipe, null, occupied, selected);
             if (index < 0) return null;
             Station station = stations.get(index);
             var stats = station.stats;
             return new Assignment(
                 new int[] { index },
-                station.machine.voltage(),
+                station.voltage(map),
                 stats.parallels(),
                 stats.speed(),
                 station.energy(recipe),
@@ -211,20 +221,24 @@ public final class OrbitalMachineRack {
         }
 
         var line = recipe.getMetadata(PlatinumProcessingRecipes.STAGES);
-        if (line == null || line.entries()
-            .isEmpty()) return null;
+        if (recipe.mEUt <= 0 || line == null
+            || line.entries()
+                .isEmpty())
+            return null;
         // Net lines run sequential stages. Weight their time and EU/t by the original work at line power.
         double work = 0, duration = 0, energy = 0;
         int parallels = Integer.MAX_VALUE;
         long limit = Long.MAX_VALUE;
         boolean perfect = true;
         for (Stage stage : line.entries()) {
-            int index = selectStation(stage.map(), stage.recipe(), occupied, selected);
+            int index = selectStation(stage.map(), stage.recipe(), recipe, occupied, selected);
             if (index < 0) return null;
             selected.add(index);
             Station station = stations.get(index);
-            limit = Math.min(limit, station.machine.voltage());
-            parallels = Math.min(parallels, station.parallels());
+            // A low-tier machine limits the overclocks of its own operation, not another step's base EU/t.
+            long factor = station.powerFactor(stage);
+            if (factor < Long.MAX_VALUE / recipe.mEUt) limit = Math.min(limit, factor * recipe.mEUt);
+            parallels = Math.min(parallels, station.parallelLimit(stage));
             perfect &= station.stats.perfectOverclock();
             double time = stage.work() / station.stats.speed();
             work += stage.work();
@@ -244,46 +258,83 @@ public final class OrbitalMachineRack {
             0);
     }
 
-    private int selectStation(RecipeMap<?> map, GTRecipe recipe, Set<Integer> occupied, Set<Integer> selected) {
+    private int selectStation(RecipeMap<?> map, GTRecipe recipe, GTRecipe line, Set<Integer> occupied,
+        Set<Integer> selected) {
         int best = -1;
         for (int index : providers.getOrDefault(map, List.of())) {
             if (occupied.contains(index)) continue;
             Station station = stations.get(index);
-            if (!canProcess(station, map, recipe)) continue;
+            if (!canProcess(station, map, recipe, line)) continue;
             if (selected.contains(index)) return index;
-            if (best < 0 || station.preferredTo(stations.get(best))) best = index;
+            if (best < 0 || station.preferredTo(stations.get(best), map)) best = index;
         }
         return best;
     }
 
-    private static boolean canProcess(Station station, RecipeMap<?> map, GTRecipe recipe) {
+    private static boolean canProcess(Station station, RecipeMap<?> map, GTRecipe recipe, GTRecipe line) {
         if (station.parallels() <= 0) return false;
         MachinePackage machine = station.machine;
         if (recipe.getMetadata(GTRecipeConstants.FUEL_VALUE) != null) return false;
-        if (recipe.mFakeRecipe || !recipe.mEnabled
-            || recipe.mEUt <= 0
+        if ((recipe.mFakeRecipe && (line == null || map != TecTechRecipeMaps.godforgeExoticMatterRecipes))
+            || !recipe.mEnabled
+            || recipe.mEUt < 0
+            || (recipe.mEUt == 0 && (line == null || map != GoodGeneratorRecipeMaps.neutronActivatorRecipes))
             || recipe.mDuration <= 0
-            || recipe.mEUt > machine.voltage()) return false;
+            || recipe.mEUt > station.voltage(map)) return false;
         int heat = recipe.getMetadataOrDefault(
             GTRecipeConstants.COIL_HEAT,
             map == RecipeMaps.blastFurnaceRecipes ? recipe.mSpecialValue : 0);
-        if (heat > station.heat() || station.furnace() && recipe.mSpecialValue > station.heat()) return false;
-        if (recipe.getMetadataOrDefault(GTRecipeConstants.NANO_FORGE_TIER, 0) > 0
-            || recipe.getMetadataOrDefault(GTRecipeConstants.DEFC_CASING_TIER, 0) > 0
-            || recipe.getMetadataOrDefault(GTRecipeConstants.QFT_FOCUS_TIER, 0) > 0
-            || recipe.getMetadata(GTRecipeConstants.NANITE_TIERS) != null) return false;
-        if (machine.singleBlock() && recipe.getMetadataOrDefault(GTRecipeConstants.COMPRESSION_TIER, 0) > 0)
-            return false;
+        if (station.furnace() || map == RecipeMaps.vacuumFurnaceRecipes || map == LanthanidesRecipeMaps.digesterRecipes)
+            heat = Math.max(heat, recipe.mSpecialValue);
+        if (heat > 0 && heat > station.heat()) return false;
+        if (recipe.getMetadata(GTRecipeConstants.RESEARCH_ITEM) != null
+            || recipe.getMetadataOrDefault(GTRecipeConstants.NANO_FORGE_TIER, 0) > 0
+            || recipe.getMetadata(GTRecipeConstants.NANITE_TIERS) != null
+            || (machine.singleBlock() && recipe.getMetadataOrDefault(GTRecipeConstants.COMPRESSION_TIER, 0) > 0)
+            || recipe.getMetadataOrDefault(GTRecipeConstants.PRECISE_ASSEMBLER_CASING_TIER, 0) > 0) return false;
+        if (line != null) {
+            int glass = recipe.getMetadataOrDefault(GTRecipeConstants.GLASS, 0);
+            if (glass > 0 && glass > machine.glassTier()) return false;
+            if (map == BartWorksRecipeMaps.bacterialVatRecipes && recipe.mSpecialItems instanceof ItemStack culture
+                && !suppliesTool(line, culture)) return false;
+            if (map == RecipeMaps.fusionRecipes) {
+                long startup = recipe.getMetadataOrDefault(GTRecipeConstants.FUSION_THRESHOLD, 0L);
+                var controller = GregTechAPI.METATILEENTITIES[machine.machineId()];
+                if (controller instanceof MTEFusionComputer reactor)
+                    return startup <= reactor.capableStartupCanonical();
+                if (controller instanceof MTELargeFusionComputer reactor)
+                    return startup <= reactor.capableStartupCanonical();
+                return false;
+            }
+            if (map == GoodGeneratorRecipeMaps.naquadahFuelRefineFactoryRecipes)
+                return machine.processingTier() > 0 && machine.processingTier()
+                    >= recipe.getMetadataOrDefault(GTRecipeConstants.NFR_COIL_TIER, recipe.mSpecialValue);
+            if (map == DEFCRecipes.fusionCraftingRecipes)
+                return machine.processingTier() >= recipe.getMetadataOrDefault(GTRecipeConstants.DEFC_CASING_TIER, 1);
+            if (map == RecipeMaps.chemicalPlantRecipes) return machine.processingTier()
+                >= recipe.getMetadataOrDefault(GTRecipeConstants.CHEMPLANT_CASING_TIER, recipe.mSpecialValue);
+            if (map == RecipeMaps.quantumForceTransformerRecipes) {
+                // Only the native, unfocused output chances are included in the line.
+                ItemStack catalyst = recipe.getMetadata(GTRecipeConstants.QFT_CATALYST);
+                return machine.processingTier() >= recipe.mSpecialValue && catalyst != null
+                    && suppliesTool(line, catalyst);
+            }
+        }
         if (map == GTNRRecipeMaps.PLATINUM_PROCESSING
             && (recipe.getMetadataOrDefault(PlatinumProcessingRecipes.RING_REQUIREMENT, 1) > machine.setting()
                 || recipe.getMetadataOrDefault(PlatinumProcessingRecipes.DIGESTER_HEAT, 0) > 0))
             return false;
         // Do not turn a display recipe, a research gate or a machine-specific catalyst into free processing.
-        return recipe.getMetadata(GTRecipeConstants.RESEARCH_ITEM) == null
+        return recipe.getMetadataOrDefault(GTRecipeConstants.DEFC_CASING_TIER, 0) <= 0
+            && recipe.getMetadataOrDefault(GTRecipeConstants.QFT_FOCUS_TIER, 0) <= 0
             && recipe.getMetadata(GTRecipeConstants.QFT_CATALYST) == null
             && recipe.getMetadataOrDefault(GTRecipeConstants.FUSION_THRESHOLD, 0L) <= 0
-            && recipe.getMetadataOrDefault(GTRecipeConstants.NFR_COIL_TIER, 0) <= 0
-            && recipe.getMetadataOrDefault(GTRecipeConstants.PRECISE_ASSEMBLER_CASING_TIER, 0) <= 0;
+            && recipe.getMetadataOrDefault(GTRecipeConstants.NFR_COIL_TIER, 0) <= 0;
+    }
+
+    private static boolean suppliesTool(GTRecipe line, ItemStack required) {
+        for (var input : line.mInputs) if (GTUtility.areStacksEqual(input, required)) return true;
+        return false;
     }
 
     public void save(NBTTagCompound tag) {
@@ -360,6 +411,36 @@ public final class OrbitalMachineRack {
             return stats == null ? 0 : stats.parallels();
         }
 
+        private int parallelLimit(Stage stage) {
+            if (stage.map() == RecipeMaps.fusionRecipes
+                && GregTechAPI.METATILEENTITIES[machine.machineId()] instanceof MTELargeFusionComputer reactor) {
+                long startup = stage.recipe()
+                    .getMetadataOrDefault(GTRecipeConstants.FUSION_THRESHOLD, 0L);
+                return reactor.getMaxPara() * reactor.extraPara(startup);
+            }
+            return parallels();
+        }
+
+        private long powerFactor(Stage stage) {
+            GTRecipe recipe = stage.recipe();
+            if (stage.map() == GoodGeneratorRecipeMaps.neutronActivatorRecipes) return 1;
+            if (stage.map() == GoodGeneratorRecipeMaps.naquadahFuelRefineFactoryRecipes) {
+                int tier = recipe.getMetadataOrDefault(GTRecipeConstants.NFR_COIL_TIER, recipe.mSpecialValue);
+                return 1L << (2 * (machine.processingTier() - Math.max(0, tier)));
+            }
+            long voltage = voltage(stage.map());
+            return voltage == Long.MAX_VALUE ? Long.MAX_VALUE : voltage / recipe.mEUt;
+        }
+
+        private long voltage(RecipeMap<?> map) {
+            if (map == RecipeMaps.fusionRecipes) {
+                var controller = GregTechAPI.METATILEENTITIES[machine.machineId()];
+                if (controller instanceof MTEFusionComputer reactor) return GTValues.V[reactor.tier()];
+                if (controller instanceof MTELargeFusionComputer reactor) return GTValues.V[reactor.tier()];
+            }
+            return machine.voltage();
+        }
+
         private int heat() {
             return furnace() ? heats[unit] : machine.heat();
         }
@@ -368,13 +449,14 @@ public final class OrbitalMachineRack {
             return furnace() ? MegaElectricBlastFurnace.recipeEnergyMultiplier(recipe, heat()) : stats.energyUsage();
         }
 
-        private boolean preferredTo(Station other) {
+        private boolean preferredTo(Station other, RecipeMap<?> map) {
             int modes = machine.maps()
                 .size(),
                 otherModes = other.machine.maps()
                     .size();
             if (modes != otherModes) return modes < otherModes;
-            return parallels() * stats.speed() > other.parallels() * other.stats.speed();
+            double rate = parallels() * stats.speed(), otherRate = other.parallels() * other.stats.speed();
+            return rate != otherRate ? rate > otherRate : voltage(map) > other.voltage(map);
         }
     }
 }

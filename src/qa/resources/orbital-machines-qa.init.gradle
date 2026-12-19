@@ -11,12 +11,13 @@ gradle.projectsEvaluated {
         options.incremental = false
         options.release.set(17)
         destinationDirectory.set(new File(output, 'test-classes'))
-        setSource(root.files(source))
+        setSource(root.files(source, new File(source.parentFile, 'OrbitalLineStationChecks.java')))
     }
     def snapshot = root.tasks.register('snapshotOrbitalRingQA', Sync) {
         dependsOn root.tasks.named('testClasses')
         from new File(output, 'test-classes')
         include "**/OrbitalRingChecks*.class"
+        include "**/OrbitalLineStationChecks*.class"
         into classes
     }
     root.tasks.named('runClient17').configure {

@@ -37,8 +37,10 @@ import com.xyp.gtneverreset.common.machine.tooltip.StructureSummary.TierDetails;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks.HatchRule;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks.PieceCall;
 
+import goodgenerator.blocks.tileEntity.MTENeutronActivator;
 import gregtech.api.enums.HatchElement;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEEnhancedMultiBlockBase;
 import gregtech.api.structure.IStructureChannels;
 import gregtech.api.structure.error.StructureError;
@@ -75,7 +77,13 @@ public final class StructureTooltipReader {
 
     private static <T extends MTEEnhancedMultiBlockBase<T>> List<ItemStack> readMaterials(T probe, ItemStack trigger) {
         List<PieceCall> pieces = StructureTooltipHooks.record(probe, recording -> {
-            probe.construct(trigger, true);
+            // Only the detached activator needs a Y coordinate to bound the height of its projection.
+            if (probe instanceof MTENeutronActivator) probe.setBaseMetaTileEntity(new BaseMetaTileEntity());
+            try {
+                probe.construct(trigger, true);
+            } finally {
+                if (probe instanceof MTENeutronActivator) probe.setBaseMetaTileEntity(null);
+            }
             return List.copyOf(recording.pieces);
         });
         Map<IStructureElement<T>, Integer> counts = elementCounts(cells(probe.getStructureDefinition(), pieces));
@@ -97,7 +105,7 @@ public final class StructureTooltipReader {
                 List<String> keys = element.getDescription(probe);
                 if (keys != null && !keys.isEmpty()
                     && keys.stream()
-                        .allMatch(StructureTooltipReader::isHatchKey))
+                        .allMatch(key -> isHatchKey(key) || key.startsWith("GT5U.tooltip.structure.input_hatch_")))
                     continue;
                 throw new IllegalStateException(
                     "Missing construction stack for " + element.getClass()
