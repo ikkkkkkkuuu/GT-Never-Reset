@@ -8,7 +8,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,10 +17,7 @@ import java.util.Set;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
-import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes.Stage;
-
 import gregtech.api.enums.GTValues;
-import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipeBuilder;
 import gregtech.api.util.GTUtility;
@@ -39,18 +35,8 @@ final class PlatinumGateBatch {
     private final Set<FluidId> producedFluids = new HashSet<>();
     private final Set<ItemId> tools = new LinkedHashSet<>();
 
-    private final Map<GTRecipe, RecipeMap<?>> sourceMaps = new IdentityHashMap<>();
-    private final List<Stage> stages = new ArrayList<>();
     private BigDecimal energy = BigDecimal.ZERO;
     private int maxEut;
-
-    void rememberSource(RecipeMap<?> map, GTRecipe recipe) {
-        sourceMaps.put(recipe, map);
-    }
-
-    List<Stage> stages() {
-        return List.copyOf(stages);
-    }
 
     void add(GTRecipe recipe, long repeats) {
         add(recipe, BigDecimal.valueOf(repeats));
@@ -100,11 +86,7 @@ final class PlatinumGateBatch {
         }
         BigDecimal ticks = BigDecimal.valueOf(recipe.mDuration)
             .multiply(repeats, DECIMAL128);
-        BigDecimal work = ticks.multiply(BigDecimal.valueOf(recipe.mEUt), DECIMAL128);
-        energy = energy.add(work, DECIMAL128);
-        // A reagent may be fully recycled. Only operations that actually ran consume station time.
-        RecipeMap<?> map = sourceMaps.get(recipe);
-        if (map != null) stages.add(new Stage(map, recipe, work.doubleValue()));
+        energy = energy.add(ticks.multiply(BigDecimal.valueOf(recipe.mEUt), DECIMAL128), DECIMAL128);
         maxEut = Math.max(maxEut, recipe.mEUt);
     }
 

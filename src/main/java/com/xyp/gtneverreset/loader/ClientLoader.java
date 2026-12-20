@@ -28,7 +28,6 @@ import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
 import com.xyp.gtneverreset.compat.betterquesting.QuestSkipMenu;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodMagicCompat;
 import com.xyp.gtneverreset.compat.botania.BotaniaCompat;
-import com.xyp.gtneverreset.compat.nei.NEIMachineConfig;
 import com.xyp.gtneverreset.compat.nei.NEIWirelessTerminalConfig;
 import com.xyp.gtneverreset.compat.nei.WildcardRecipeImport;
 import com.xyp.gtneverreset.compat.neoecoae.NeoEcoPatternUploadCompat;
@@ -87,7 +86,6 @@ public final class ClientLoader {
         FMLCommonHandler.instance()
             .bus()
             .register(WirelessMonitorHud.INSTANCE);
-        if (ModList.NotEnoughItems.isModLoaded()) MinecraftForge.EVENT_BUS.register(new NEIMachineConfig());
         MinecraftForge.EVENT_BUS.register(new WildcardRecipeImport());
         if (ModList.NeoEcoAEExtension.isModLoaded()) {
             MinecraftForge.EVENT_BUS.register(new NeoEcoPatternUploadCompat());

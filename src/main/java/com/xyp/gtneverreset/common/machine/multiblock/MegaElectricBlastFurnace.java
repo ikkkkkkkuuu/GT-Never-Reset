@@ -84,25 +84,14 @@ public final class MegaElectricBlastFurnace extends CrossRecipeMultiblockBase<Me
     private static final List<RecipeMap<?>> RECIPE_MAPS = List
         .of(RecipeMaps.blastFurnaceRecipes, RecipeMaps.alloyBlastSmelterRecipes);
 
-    public static int initialHeat(HeatingCoilLevel coils, int voltageTier) {
+    private static int initialHeat(HeatingCoilLevel coils, int voltageTier) {
         return (int) coils.getHeat() + HEAT_PER_VOLTAGE_TIER * Math.max(0, voltageTier - VoltageIndex.LV);
     }
 
-    public static int parallelLimit(HeatingCoilLevel coils, int heat) {
+    private static int parallelLimit(HeatingCoilLevel coils, int heat) {
         if (coils == HeatingCoilLevel.None) return 0;
         long coilMultiplier = 1L << ((coils.getTier() + 1) / 2);
         return (int) Math.min(Integer.MAX_VALUE, PARALLELS_PER_KELVIN * coilMultiplier * heat);
-    }
-
-    public static int completedHeat(int heat) {
-        return (int) Math.min(Integer.MAX_VALUE, (long) heat + HEAT_PER_RECIPE);
-    }
-
-    public static double recipeEnergyMultiplier(GTRecipe recipe, int heatingCapacity) {
-        if (recipe.mSpecialValue < HEAT_PER_DISCOUNT || recipe.mEUt <= 0) return 1;
-        int steps = (heatingCapacity - recipe.mSpecialValue) / HEAT_PER_DISCOUNT;
-        int discountedEUt = Math.max(MIN_DISCOUNTED_EUT, recipe.mEUt >> Math.min(30, Math.max(0, steps)));
-        return (double) discountedEUt / recipe.mEUt;
     }
 
     private int heatingCapacity;
@@ -193,7 +182,7 @@ public final class MegaElectricBlastFurnace extends CrossRecipeMultiblockBase<Me
 
     @Override
     protected void onRecipeThreadFinished() {
-        heatingCapacity = completedHeat(heatingCapacity);
+        heatingCapacity = (int) Math.min(Integer.MAX_VALUE, (long) heatingCapacity + HEAT_PER_RECIPE);
     }
 
     @Override
@@ -356,6 +345,13 @@ public final class MegaElectricBlastFurnace extends CrossRecipeMultiblockBase<Me
         return heatingCapacity;
     }
 
+    private double getRecipeEnergyMultiplier(GTRecipe recipe) {
+        if (recipe.mSpecialValue < HEAT_PER_DISCOUNT || recipe.mEUt <= 0) return 1;
+        int steps = (heatingCapacity - recipe.mSpecialValue) / HEAT_PER_DISCOUNT;
+        int discountedEUt = Math.max(MIN_DISCOUNTED_EUT, recipe.mEUt >> Math.min(30, Math.max(0, steps)));
+        return (double) discountedEUt / recipe.mEUt;
+    }
+
     private static final class Structure {
 
         private static final IStructureDefinition<MegaElectricBlastFurnace> DEFINITION = StructureDefinition
@@ -406,14 +402,13 @@ public final class MegaElectricBlastFurnace extends CrossRecipeMultiblockBase<Me
         @Nonnull
         @Override
         protected ParallelHelper createParallelHelper(@Nonnull GTRecipe recipe) {
-            return super.createParallelHelper(recipe).setEUtModifier(recipeEnergyMultiplier(recipe, heatingCapacity));
+            return super.createParallelHelper(recipe).setEUtModifier(getRecipeEnergyMultiplier(recipe));
         }
 
         @Nonnull
         @Override
         protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
-            return super.createOverclockCalculator(recipe)
-                .setEUtDiscount(recipeEnergyMultiplier(recipe, heatingCapacity))
+            return super.createOverclockCalculator(recipe).setEUtDiscount(getRecipeEnergyMultiplier(recipe))
                 .setRecipeHeat(Math.max(0, recipe.mSpecialValue))
                 .setMachineHeat(heatingCapacity)
                 .setHeatOC(true);

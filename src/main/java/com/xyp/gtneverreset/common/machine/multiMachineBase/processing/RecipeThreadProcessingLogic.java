@@ -76,7 +76,7 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
     }
 
     public final RecipeThreadTask createThreadTask(int slot) {
-        RecipeThreadTask task = new RecipeThreadTask(
+        return new RecipeThreadTask(
             slot,
             getCalculatedEut(),
             Math.max(1, getDuration()),
@@ -84,13 +84,6 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
             createThreadOutputs(),
             getThreadOverclockSettings(),
             getThreadStation());
-        task.reserveStations(getReservedStations());
-        return task;
-    }
-
-    /** A single net batch may keep multiple physical machines occupied until this task completes. */
-    protected int[] getReservedStations() {
-        return null;
     }
 
     protected RecipeThreadOutputs createThreadOutputs() {

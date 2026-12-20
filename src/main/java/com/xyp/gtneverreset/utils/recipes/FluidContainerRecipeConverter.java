@@ -18,7 +18,6 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.GTNeverReset;
 
-import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMetadataKey;
@@ -130,8 +129,7 @@ public final class FluidContainerRecipeConverter {
 
     private static GTRecipe_WithAlt buildConvertedRecipe(GTRecipe original, ConvertedSide inputs,
         ConvertedSide outputs) {
-        // GTRecipe.copy() drops metadata in this GT5U version, so rebuild through the public builder.
-        GTRecipeBuilder builder = GTValues.RA.stdBuilder()
+        GTRecipeBuilder builder = RecipeConversion.copyProperties(original)
             .itemInputsUnified(inputs.items.toArray(new ItemStack[0]))
             .forceOreDictInput()
             .inputChances(toIntArray(inputs.itemChances))
@@ -140,20 +138,7 @@ public final class FluidContainerRecipeConverter {
             .fluidInputs(inputs.fluids.toArray(new FluidStack[0]))
             .fluidInputChances(toIntArray(inputs.fluidChances))
             .fluidOutputs(outputs.fluids.toArray(new FluidStack[0]))
-            .fluidOutputChances(toIntArray(outputs.fluidChances))
-            .special(original.mSpecialItems)
-            .specialValue(original.mSpecialValue)
-            .duration(original.mDuration)
-            .eut(original.mEUt)
-            .setNEIDesc(original.getNeiDesc());
-        if (original.mHidden) builder.hidden();
-        if (!original.mCanBeBuffered) builder.noBuffer();
-        if (original.mNeedsEmptyOutput) builder.needsEmptyOutput();
-        if (original.isNBTSensitive) builder.nbtSensitive();
-        for (Map.Entry<RecipeMetadataKey<?>, Object> entry : original.getMetadataStorage()
-            .getEntries()) {
-            copyMetadata(builder, entry.getKey(), entry.getValue());
-        }
+            .fluidOutputChances(toIntArray(outputs.fluidChances));
         GTRecipe_WithAlt adapted = builder.buildWithAlt()
             .orElse(null);
         if (adapted == null) return null;
@@ -162,10 +147,6 @@ public final class FluidContainerRecipeConverter {
         adapted.mAltFluidInputs = inputs.fluidAlternatives.toArray(new FluidStack[0][]);
         adapted.owners = original.owners == null ? null : new ArrayList<>(original.owners);
         return adapted;
-    }
-
-    private static <T> void copyMetadata(GTRecipeBuilder builder, RecipeMetadataKey<T> key, Object value) {
-        builder.metadata(key, key.cast(value));
     }
 
     private static boolean hasBalancedContainers(GTRecipe recipe) {

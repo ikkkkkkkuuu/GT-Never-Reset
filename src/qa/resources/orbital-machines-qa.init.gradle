@@ -1,7 +1,7 @@
 // gradlew.bat --no-configuration-cache -I src/qa/resources/orbital-machines-qa.init.gradle :runClient17
 gradle.projectsEvaluated {
     def root = gradle.rootProject
-    def output = root.layout.buildDirectory.dir("orbital-machines-qa").get().asFile
+    def output = root.layout.buildDirectory.dir("orbital-molten-qa").get().asFile
     def runDirectory = new File(output, 'run')
     def marker = 'gtnr.orbitalmachines.qa'
     def source = root.file('src/qa/java/com/xyp/gtneverreset/qa/OrbitalRingChecks.java')
@@ -11,15 +11,12 @@ gradle.projectsEvaluated {
         options.incremental = false
         options.release.set(17)
         destinationDirectory.set(new File(output, 'test-classes'))
-        setSource(root.files(source, new File(source.parentFile, 'OrbitalLineStationChecks.java'),
-            new File(source.parentFile, 'OrbitalRestrictionChecks.java')))
+        setSource(root.files(source))
     }
     def snapshot = root.tasks.register('snapshotOrbitalRingQA', Sync) {
         dependsOn root.tasks.named('testClasses')
         from new File(output, 'test-classes')
         include "**/OrbitalRingChecks*.class"
-        include "**/OrbitalLineStationChecks*.class"
-        include "**/OrbitalRestrictionChecks*.class"
         into classes
     }
     root.tasks.named('runClient17').configure {

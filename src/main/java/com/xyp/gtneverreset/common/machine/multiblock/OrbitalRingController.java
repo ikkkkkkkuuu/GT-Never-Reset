@@ -6,8 +6,11 @@ import static gregtech.api.enums.HatchElement.InputBus;
 import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.OutputBus;
 import static gregtech.api.enums.HatchElement.OutputHatch;
+import static gregtech.api.util.GTRecipeBuilder.INGOTS;
 import static gregtech.api.util.GTRecipeConstants.CLEANROOM;
+import static gregtech.api.util.GTRecipeConstants.COIL_HEAT;
 import static gregtech.api.util.GTRecipeConstants.LOW_GRAVITY;
+import static gregtech.api.util.GTStructureUtility.activeCoils;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofSheetMetal;
 
@@ -19,8 +22,10 @@ import java.util.UUID;
 
 import javax.annotation.Nonnull;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -41,14 +46,10 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultibloc
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
-import com.xyp.gtneverreset.common.machine.orbital.MachinePackage;
-import com.xyp.gtneverreset.common.machine.orbital.OrbitalMachineRack;
-import com.xyp.gtneverreset.common.machine.orbital.OrbitalPackingInventory;
-import com.xyp.gtneverreset.common.machine.orbital.OrbitalPackingInventory.Result;
+import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingMilestones.Upgrade;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
-import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
@@ -62,6 +63,7 @@ import gregtech.api.GregTechAPI;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.HatchElement;
+import gregtech.api.enums.HeatingCoilLevel;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.Mods;
 import gregtech.api.enums.Textures;
@@ -78,14 +80,21 @@ import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.OverclockCalculator;
+import gregtech.common.blocks.BlockCasings5;
 import gregtech.common.misc.WirelessNetworkManager;
+import gregtech.common.tileentities.machines.multi.MTEElectricBlastFurnace;
 
 @IMetaTileEntity.SkipGenerateDescription
 public final class OrbitalRingController extends CrossRecipeMultiblockBase<OrbitalRingController>
     implements ISurvivalConstructable, MultiblockTooltipSource {
 
+    private static final String NBT_MILESTONES = "orbitalMilestones";
+    private static final HeatingCoilLevel COIL = HeatingCoilLevel.UV;
+    public static final int BASE_HEAT = (int) COIL.getHeat();
+    public static final int MAX_HEAT = BASE_HEAT + voltageHeat(VoltageIndex.MAX) + Upgrade.HEAT.maximum();
     private static final String PIECE = "main";
     private static final int HORIZONTAL_OFFSET = 76, VERTICAL_OFFSET = 86, DEPTH_OFFSET = 27;
     private static final int PLASCRETE_META = 2;
@@ -97,6 +106,15 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
         .custom(GTNeverReset.MODID, "iconsets/orbital_ring_front");
     private static final IIconContainer CORE = Textures.BlockIcons
         .custom(Mods.GregTech.resourceDomain, "iconsets/GODFORGE_CONTROLLER_GLOW");
+
+    private static int voltageHeat(int tier) {
+        return Math.max(0, tier - MTEElectricBlastFurnace.BASE_TIER_FOR_HEAT_INCREASE)
+            * MTEElectricBlastFurnace.HEAT_PER_VOLTAGE_TIER;
+    }
+
+    private static long budget(BigInteger amount) {
+        return amount.signum() <= 0 ? 0 : amount.bitLength() > 63 ? Long.MAX_VALUE : amount.longValue();
+    }
 
     private static IStructureDefinition<OrbitalRingController> createStructure(List<int[]> watchedOffsets) {
         String[][] shape = MultiblockStructureLoader.load("orbital_ring");
@@ -131,6 +149,7 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
                     .buildAndChain(CASING.asElement()))
             .addElement('S', Casings.GrateMachineCasing.asElement())
             .addElement('A', ofSheetMetal(Materials.Tin))
+            .addElement('C', activeCoils(ofBlock(GregTechAPI.sBlockCasings5, BlockCasings5.getMetaFromCoilHeat(COIL))))
             .addElement('W', ofBlock(GregTechAPI.sBlockReinforced, PLASCRETE_META))
             .addElement('V', Casings.FilterMachineCasing.asElement())
             .addElement('O', ofSheetMetal(Materials.AnnealedCopper))
@@ -144,13 +163,7 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
             .build();
     }
 
-    private final OrbitalMachineRack rack = new OrbitalMachineRack();
-    private final OrbitalPackingInventory bench = new OrbitalPackingInventory(this::markDirty);
-    private ItemStack inspected;
-    private int inspectedSetting;
-    private Map<String, Integer> inspectedChannels = Map.of();
-    private MachinePackage preview;
-    private List<ItemStack> missing = List.of();
+    private final OrbitalRingMilestones milestones = new OrbitalRingMilestones();
     private final IBlockStateListener structureChanges = pos -> onMachineBlockUpdate();
     private ExtendedFacing watchedFacing;
     private boolean clientRotating;
@@ -258,10 +271,6 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
                 .max(BigInteger.ZERO);
     }
 
-    private static long budget(BigInteger amount) {
-        return amount.signum() <= 0 ? 0 : amount.bitLength() > 63 ? Long.MAX_VALUE : amount.longValue();
-    }
-
     /** GTUtility.getTier rounds up. Never grant the next voltage tier before the grid can pay for it. */
     @Override
     public long getMaxInputVoltage() {
@@ -303,7 +312,10 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
         UUID owner = account();
         if (owner == null || lEUt > 0) return false;
         BigInteger charge = lEUt == -Long.MAX_VALUE ? activeDemand() : BigInteger.valueOf(-lEUt);
-        return charge.signum() == 0 || WirelessNetworkManager.addEUToGlobalEnergyMap(owner, charge.negate());
+        if (charge.signum() == 0) return true;
+        if (!WirelessNetworkManager.addEUToGlobalEnergyMap(owner, charge.negate())) return false;
+        milestones.recordEnergy(charge);
+        return true;
     }
 
     @Override
@@ -318,7 +330,7 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
 
     @Override
     public List<RecipeMap<?>> getAvailableRecipeMaps() {
-        return rack == null ? List.of(GTNRRecipeMaps.ORBITAL_LINES) : rack.maps();
+        return List.of(GTNRRecipeMaps.ORBITAL_MOLTEN);
     }
 
     @Override
@@ -328,116 +340,15 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
 
     @Override
     protected void onRecipeThreadFinished(RecipeThreadTask task) {
-        rack.capacity(getMaxInputVoltage());
-        rack.finish(task);
+        milestones.recordCompletion(task.getOutputs());
     }
 
-    public OrbitalPackingInventory bench() {
-        return bench;
+    public int getWirelessHeatBonus() {
+        return voltageHeat(GTUtility.getTier(getMaxInputVoltage()));
     }
 
-    public MachinePackage preview(int setting) {
-        return preview(setting, Map.of());
-    }
-
-    public MachinePackage preview(int setting, Map<String, Integer> channels) {
-        ItemStack stack = bench.getStackInSlot(OrbitalPackingInventory.MACHINE);
-        var output = bench.getStackInSlot(OrbitalPackingInventory.OUTPUT);
-        if (MachinePackage.sealed(output)) stack = output;
-        else if (MachinePackage.sealed(getControllerSlot())) stack = getControllerSlot();
-        if (stack == null || MachinePackage.module(bench.getStackInSlot(OrbitalPackingInventory.MACHINE))) return null;
-        if (inspectedSetting != setting || !inspectedChannels.equals(channels)
-            || !ItemStack.areItemStacksEqual(inspected, stack)) {
-            inspected = stack.copy();
-            inspectedSetting = setting;
-            inspectedChannels = Map.copyOf(channels);
-            preview = MachinePackage.inspect(stack, setting, inspectedChannels);
-            missing = preview == null ? List.of() : preview.missing(null);
-        }
-        return preview;
-    }
-
-    public List<ItemStack> requiredMaterials(int setting) {
-        return requiredMaterials(setting, Map.of());
-    }
-
-    public List<ItemStack> requiredMaterials(int setting, Map<String, Integer> channels) {
-        return preview(setting, channels) == null ? List.of() : missing;
-    }
-
-    public int installedCount() {
-        return rack.size();
-    }
-
-    public int moduleSlotExtent() {
-        return rack.slotExtent();
-    }
-
-    public OrbitalMachineRack.ModulePerformance modulePerformance(int index, long supplyVoltage) {
-        return rack.describe(index, supplyVoltage);
-    }
-
-    public ItemStack installed(int index) {
-        return rack.get(index);
-    }
-
-    public boolean canInsertModule(int slot, ItemStack stack) {
-        var tile = getBaseMetaTileEntity();
-        return tile != null && tile.isServerSide() && mMachine && rack.accepts(slot, stack);
-    }
-
-    public boolean insertModule(int slot, ItemStack stack) {
-        if (!canInsertModule(slot, stack) || !rack.install(slot, stack)) return false;
-        markDirty();
-        return true;
-    }
-
-    public boolean modulesLocked() {
-        return !getRecipeThreadTasks().isEmpty();
-    }
-
-    public ItemStack extractModule(int slot) {
-        var tile = getBaseMetaTileEntity();
-        if (tile == null || !tile.isServerSide()) return null;
-        ItemStack removed = rack.remove(slot, getRecipeThreadTasks());
-        if (removed != null) markDirty();
-        return removed;
-    }
-
-    public long currentConsumption() {
-        return Math.max(0, -lEUt);
-    }
-
-    public Result manageMachine(Operation operation, int setting) {
-        return manageMachine(operation, setting, Map.of());
-    }
-
-    public Result manageMachine(Operation operation, int setting, Map<String, Integer> channels) {
-        IGregTechTileEntity tile = getBaseMetaTileEntity();
-        if (tile == null || !tile.isServerSide() || !mMachine || setting < 1 || setting > MachinePackage.MAX_SETTING)
-            return Result.FORM;
-        ItemStack slot = getControllerSlot();
-        ItemStack output = bench.getStackInSlot(OrbitalPackingInventory.OUTPUT);
-        switch (operation) {
-            case PACK, UNPACK -> {
-                Result result = bench.process(
-                    slot,
-                    operation == Operation.PACK ? preview(setting, channels) : null,
-                    operation == Operation.UNPACK);
-                if (result != Result.OK) return result;
-                setInventorySlotContents(getControllerSlotIndex(), null);
-            }
-            case INSTALL -> {
-                boolean fromOutput = MachinePackage.sealed(output);
-                ItemStack module = fromOutput ? output : slot;
-                if (!MachinePackage.sealed(module) || MachinePackage.displayOnly(module)) return Result.NEED_SEALED;
-                if (!rack.install(rack.firstFreeSlot(), module)) return Result.INSTALL_FAILED;
-                if (fromOutput) bench.setStackInSlot(OrbitalPackingInventory.OUTPUT, null);
-                else setInventorySlotContents(getControllerSlotIndex(), null);
-            }
-        }
-        markDirty();
-        return Result.OK;
+    public int getHeatingCapacity() {
+        return BASE_HEAT + getWirelessHeatBonus() + milestones.value(Upgrade.HEAT);
     }
 
     @Override
@@ -470,14 +381,55 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
     @Override
     public String getTooltipMachineType() {
         // #tr gtnr.machine.orbital_ring.type
-        // # Sealed Machines and Production Lines
-        // # zh_CN 机器封装与预设产线
+        // # Wireless Blast Furnace for Molten Metals
+        // # zh_CN 无线熔融高炉
         return StatCollector.translateToLocal("gtnr.machine.orbital_ring.type");
     }
 
     @Override
     public String getTooltipPath() {
         return "orbital-ring";
+    }
+
+    @Override
+    public Map<String, Object> getTooltipVars() {
+        return Map.of(
+            "heat",
+            BASE_HEAT,
+            "maxHeat",
+            MAX_HEAT,
+            "liters",
+            INGOTS,
+            "maxThreads",
+            Upgrade.THREADS.maximum(),
+            "maxParallels",
+            Upgrade.PARALLELS.maximum(),
+            "maxSpeed",
+            Upgrade.SPEED.maximum(),
+            "minEnergy",
+            Upgrade.EFFICIENCY.maximum(),
+            "bonus",
+            Upgrade.HEAT.maximum());
+    }
+
+    public OrbitalRingMilestones milestones() {
+        return milestones;
+    }
+
+    public boolean canUpgrade(EntityPlayer player) {
+        var tile = getBaseMetaTileEntity();
+        return mMachine && tile != null
+            && tile.isServerSide()
+            && player != null
+            && player.worldObj == tile.getWorld()
+            && player.getUniqueID()
+                .equals(tile.getOwnerUuid());
+    }
+
+    public boolean purchaseUpgrade(EntityPlayer player, Upgrade upgrade, int rank) {
+        if (!canUpgrade(player) || !milestones.purchase(upgrade, rank)) return false;
+        markDirty();
+        return true;
     }
 
     @Override
@@ -488,22 +440,24 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
     @Override
     public void saveNBTData(NBTTagCompound tag) {
         super.saveNBTData(tag);
-        rack.save(tag);
-        bench.save(tag);
+        tag.setTag(NBT_MILESTONES, milestones.save());
     }
 
     @Override
     public void setItemNBT(NBTTagCompound tag) {
         super.setItemNBT(tag);
-        rack.save(tag);
-        bench.save(tag);
+        tag.setTag(NBT_MILESTONES, milestones.save());
     }
 
     @Override
     public void loadNBTData(NBTTagCompound tag) {
+        milestones.load(tag.getCompoundTag(NBT_MILESTONES));
+        if (tag.hasKey("orbitalMachines") || tag.hasKey("orbitalBench")) {
+            // A task from the retired packaging controller has no corresponding melting recipe.
+            tag = (NBTTagCompound) tag.copy();
+            tag.setTag("gtnrRecipeThreads", new NBTTagList());
+        }
         super.loadNBTData(tag);
-        rack.load(tag);
-        bench.load(tag);
         machineMode = 0;
     }
 
@@ -545,24 +499,33 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
     }
 
     @Override
-    protected int getMinimumRecipeCapacity() {
-        return 0;
-    }
-
-    @Override
-    public TooltipStats getTooltipStats() {
-        // No single speed, cost or parallel count describes a mixed rack.
-        return null;
-    }
-
-    @Override
     protected int getBaseParallelRecipes() {
-        return rack == null || !mMachine ? 0 : rack.capacity(getMaxInputVoltage());
+        return milestones.value(Upgrade.PARALLELS);
     }
 
     @Override
     public int getMaxRecipeThreads() {
-        return rack == null ? 0 : rack.stationCount();
+        return milestones.value(Upgrade.THREADS);
+    }
+
+    @Override
+    protected double getBaseSpeedMultiplier() {
+        return milestones.value(Upgrade.SPEED);
+    }
+
+    @Override
+    protected double getBaseEUtMultiplier() {
+        return milestones.value(Upgrade.EFFICIENCY) / 100D;
+    }
+
+    @Override
+    protected int getVoltageHeatPerTier() {
+        return MTEElectricBlastFurnace.HEAT_PER_VOLTAGE_TIER;
+    }
+
+    @Override
+    protected int getVoltageHeatFromTier() {
+        return MTEElectricBlastFurnace.BASE_TIER_FOR_HEAT_INCREASE;
     }
 
     @Override
@@ -580,15 +543,7 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
         return false;
     }
 
-    public enum Operation {
-        PACK,
-        UNPACK,
-        INSTALL
-    }
-
     private final class OrbitalProcessingLogic extends CrossRecipeProcessingLogic {
-
-        private OrbitalMachineRack.Assignment selected;
 
         private OrbitalProcessingLogic() {
             super(OrbitalRingController.this);
@@ -597,35 +552,11 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
         @Override
         @Nonnull
         protected CheckRecipeResult validateRecipe(@Nonnull GTRecipe recipe) {
-            selected = null;
-            CheckRecipeResult check = super.validateRecipe(recipe);
-            if (!check.wasSuccessful()) return check;
-            var map = OrbitalRingController.this.getRecipeMap();
-            if (map == GTNRRecipeMaps.ORBITAL_LINES) {
-                var stages = recipe.getMetadata(PlatinumProcessingRecipes.STAGES);
-                if (stages == null) return CheckRecipeResultRegistry.NO_RECIPE;
-                for (var step : stages.entries()) {
-                    check = checkEnvironment(step.recipe());
-                    if (!check.wasSuccessful()) return check;
-                }
-            } else {
-                check = checkEnvironment(recipe);
-                if (!check.wasSuccessful()) return check;
-            }
-            selected = rack.select(map, recipe, getRecipeThreadTasks(), getMaxInputVoltage());
-            // #tr GT5U.gui.text.recipe_result.gtnr.orbital.unavailable
-            // # No idle packed machine available (busy, missing type, or tier/heat too low)
-            // # zh_CN 没有可用的空闲封装机器（可能繁忙、缺对应设备或等级/炉温不足）
-            if (selected == null) return SimpleCheckRecipeResult.ofFailure("gtnr.orbital.unavailable");
-            // GT samples the controller before lookup. Each candidate must use its own station for both
-            // the input/power preflight and the final overclock calculation.
-            setMaxParallel(selected.parallels()).setSpeedBonus(1D / selected.speed())
-                .setEuModifier(selected.energy())
-                .setOverclock(selected.perfect() ? 4 : 2, 4);
-            return check;
-        }
-
-        private CheckRecipeResult checkEnvironment(GTRecipe recipe) {
+            CheckRecipeResult result = super.validateRecipe(recipe);
+            if (!result.wasSuccessful()) return result;
+            int heat = recipe.getMetadataOrDefault(COIL_HEAT, recipe.mSpecialValue);
+            if (heat > getHeatingCapacity()) return CheckRecipeResultRegistry.insufficientHeat(heat);
+            if (recipe.mEUt > getMaxInputVoltage()) return CheckRecipeResultRegistry.insufficientPower(recipe.mEUt);
             if (recipe.mSpecialValue == -200 || recipe.mSpecialValue == -300
                 || recipe.getMetadataOrDefault(CLEANROOM, false)) {
                 var room = cleanroomReference.getCleanroom();
@@ -646,26 +577,11 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
         }
 
         @Override
-        protected int[] getReservedStations() {
-            return selected.stations();
-        }
-
-        @Override
         @Nonnull
         protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
-            var calculator = super.createOverclockCalculator(recipe);
-            if (selected != null && selected.furnaceHeat() > 0) {
-                calculator.setEUt(availableThreadPower())
-                    .setAmperage(1)
-                    .setAmperageOC(true)
-                    .setMaxTierSkips(NO_TIER_SKIP)
-                    .setRecipeHeat(Math.max(0, recipe.mSpecialValue))
-                    .setMachineHeat(selected.furnaceHeat())
-                    .setHeatOC(true);
-            } else if (selected != null) {
-                calculator.setEUt(Math.min(availableVoltage, selected.voltage()));
-            }
-            return calculator.setDurationUnderOneTickSupplier(() -> Math.max(1D, recipe.mDuration * speedBoost));
+            // Do not turn sub-tick overclocks into parallels beyond the purchased limit.
+            return super.createOverclockCalculator(recipe)
+                .setDurationUnderOneTickSupplier(() -> Math.max(1D, recipe.mDuration * speedBoost));
         }
     }
 

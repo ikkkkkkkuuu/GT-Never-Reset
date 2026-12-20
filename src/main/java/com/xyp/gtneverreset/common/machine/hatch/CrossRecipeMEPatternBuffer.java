@@ -65,11 +65,6 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
         return new RecipeMapSlot(pattern, saved, this);
     }
 
-    @Override
-    protected int patternTypesPerChannel() {
-        return 128;
-    }
-
     public List<String> getControllerRecipeMaps() {
         return getConnectedControllers().stream()
             .flatMap(
@@ -199,13 +194,6 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
         // # zh_CN 具备{\\AQUA}电路样板输入总成{\\RESET}的全部功能（%s个样板槽、独立电路/模具、共享供料与超大缓存，消耗1个ME频道）
         String inherits = StatCollector
             .translateToLocalFormatted("gtnr.tooltip.gtneverreset.cross_recipe_buffer.inherits", getPatternCount());
-        // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.capacity
-        // # Per pattern: up to {\\GOLD}%s item types + %s fluid types{\\RESET}
-        // # zh_CN 单张样板最多缓存{\\GOLD}%s 种物品和 %s 种流体{\\RESET}
-        String capacity = StatCollector.translateToLocalFormatted(
-            "gtnr.tooltip.gtneverreset.cross_recipe_buffer.capacity",
-            patternTypesPerChannel(),
-            patternTypesPerChannel());
         // #tr gtnr.tooltip.gtneverreset.cross_recipe_buffer.routing
         // # {\\GOLD}Cross-recipe routing{\\RESET}: switches the controller to the NEI-saved recipe mode
         // # zh_CN {\\GOLD}跨模式自动切换{\\RESET}：按NEI编码记录的配方类型自动切换控制器模式
@@ -223,8 +211,7 @@ public final class CrossRecipeMEPatternBuffer extends CircuitMEPatternBuffer {
         // # zh_CN 可使用闪存连接超级跨配方类型样板输入镜像 (ME)（左键主仓，再右键镜像）。
         String mirror = StatCollector.translateToLocal("gtnr.tooltip.cross_recipe_buffer.mirror");
         return new String[] { getMachineTypeDescription(), getRoleDescription(), getTierDescription(), inherits,
-            capacity, routing, support, fallback, PatternMEOutput.getDescriptionLine(), getWireCutterDescription(),
-            mirror };
+            routing, support, fallback, PatternMEOutput.getDescriptionLine(), getWireCutterDescription(), mirror };
     }
 
     private static final class RecipeMapSlot extends CircuitSlot implements RecipeMapPatternInventory {

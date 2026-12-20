@@ -41,19 +41,6 @@ public abstract class RecipeLookupMixin implements RecipeLookupVersion {
         Operation<Void> original) {
         synchronized (this) {
             gtnr$revision++;
-            // GT expands the Cartesian product of all ore-dictionary alternatives in its trie.
-            // An orbital line can have over 70 items. Index its first selective groups only. GT still
-            // checks every item, tool and fluid against the unmodified recipe in filterFindRecipe.
-            var category = recipe.getRecipeCategory();
-            if (category != null && "gtnr.recipe.orbital_lines".equals(category.recipeMap.unlocalizedName)) {
-                int groups = 0, branches = 1;
-                for (var alternatives : ingredients) {
-                    if (groups > 0 && alternatives.size() > 16 / branches) break;
-                    branches *= Math.max(1, alternatives.size());
-                    groups++;
-                }
-                ingredients = ingredients.subList(0, groups);
-            }
             original.call(recipe, ingredients);
         }
     }

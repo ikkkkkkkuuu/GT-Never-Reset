@@ -33,7 +33,6 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThr
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
-import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipReader;
 import com.xyp.gtneverreset.common.me.PatternInputScheduler;
 import com.xyp.gtneverreset.mixins.late.gregtech.OverclockCalculatorAccessorMixin;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
@@ -722,21 +721,6 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             getTotalRecipeThreads());
     }
 
-    /** Evaluate one packaged work station using the machine's own formulas, without its thread or hatch bonuses. */
-    public final TooltipStats getPackedPerformance(long voltage, HeatingCoilLevel coil, int glassTier, int casingTier) {
-        var probe = (GTNRMultiBlockBase<?>) StructureTooltipReader.detachedCopy(this);
-        probe.tooltipProbeState = new TooltipProbeState(TieredPart.VOLTAGE, GTUtility.getTier(voltage), voltage);
-        probe.mCoilLevel = coil;
-        probe.mGlassTier = glassTier;
-        probe.mCasingTier = casingTier;
-        return new TooltipStats(
-            probe.getBaseParallelRecipes(),
-            probe.getBaseSpeedMultiplier(),
-            probe.getBaseEUtMultiplier(),
-            probe.hasPerfectOverclock(),
-            1);
-    }
-
     @Override
     public TooltipStats getTooltipStatsAtTier(TieredPart part, int tier) {
         if (part == null) throw new IllegalArgumentException("A tooltip probe needs a tiered part");
@@ -750,8 +734,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     /** Uses live structure state normally and the isolated formula input while a tooltip is being sampled. */
     protected final int getTooltipTier(TieredPart part, int runtimeTier) {
         if (tooltipProbeState == null) return runtimeTier;
-        if (tooltipProbeState.part() == part) return tooltipProbeState.tier();
-        return tooltipProbeState.packedVoltage() >= 0 ? runtimeTier : 0;
+        return tooltipProbeState.part() == part ? tooltipProbeState.tier() : 0;
     }
 
     /** Special energy getters should delegate to super while the detached tooltip inputs are active. */
@@ -800,7 +783,6 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     private long tooltipInputVoltage() {
-        if (tooltipProbeState.packedVoltage() >= 0) return tooltipProbeState.packedVoltage();
         return tooltipProbeState.part() == TieredPart.VOLTAGE ? GTValues.V[tooltipProbeState.tier()] : 0;
     }
 
@@ -1165,12 +1147,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         return 1;
     }
 
-    private record TooltipProbeState(TieredPart part, int tier, long packedVoltage) {
-
-        private TooltipProbeState(TieredPart part, int tier) {
-            this(part, tier, -1);
-        }
-    }
+    private record TooltipProbeState(TieredPart part, int tier) {}
 
     private record CasingVoltageLimit(int tiersAbove, int unlockTier) {}
 

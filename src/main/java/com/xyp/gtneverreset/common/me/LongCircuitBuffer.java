@@ -28,34 +28,23 @@ import gregtech.api.util.GTUtility;
 /** Long totals with stable recipe views whose debits are settled before the next buffer access. */
 public final class LongCircuitBuffer {
 
-    public static final int DEFAULT_TYPES_PER_CHANNEL = 64;
+    private static final int MAX_TYPES_PER_CHANNEL = 64;
 
     private final Buffer<IAEItemStack, ItemStack> items;
     private final Buffer<IAEFluidStack, FluidStack> fluids;
 
     public LongCircuitBuffer(NBTTagCompound saved, Runnable changed, List<ItemStack> itemViews,
         List<FluidStack> fluidViews) {
-        this(saved, changed, itemViews, fluidViews, DEFAULT_TYPES_PER_CHANNEL);
-    }
-
-    public LongCircuitBuffer(NBTTagCompound saved, Runnable changed, List<ItemStack> itemViews,
-        List<FluidStack> fluidViews, int typesPerChannel) {
-        this(saved, changed, itemViews, fluidViews, false, typesPerChannel);
+        this(saved, changed, itemViews, fluidViews, false);
     }
 
     LongCircuitBuffer(NBTTagCompound saved, Runnable changed, List<ItemStack> itemViews, List<FluidStack> fluidViews,
         boolean wideFluidViews) {
-        this(saved, changed, itemViews, fluidViews, wideFluidViews, DEFAULT_TYPES_PER_CHANNEL);
-    }
-
-    private LongCircuitBuffer(NBTTagCompound saved, Runnable changed, List<ItemStack> itemViews,
-        List<FluidStack> fluidViews, boolean wideFluidViews, int typesPerChannel) {
         items = new Buffer<>(
             IAEItemStack::getItemStack,
             stack -> stack.stackSize,
             (stack, count) -> stack.stackSize = (int) count,
             Integer.MAX_VALUE,
-            typesPerChannel,
             changed,
             itemViews);
         fluids = new Buffer<>(
@@ -64,7 +53,6 @@ public final class LongCircuitBuffer {
             MERecipeFluidStack::getAmount,
             MERecipeFluidStack::setAmount,
             wideFluidViews ? Long.MAX_VALUE : Integer.MAX_VALUE,
-            typesPerChannel,
             changed,
             fluidViews);
         if (saved == null) return;
@@ -95,9 +83,9 @@ public final class LongCircuitBuffer {
             if (stack.getStackSize() < 0 || CircuitPatternCodec.isCircuit(stack)
                 || CircuitPatternCodec.isMold(stack, virtualMolds)) return false;
             if (stack instanceof IAEItemStack item) {
-                if (!items.add(stagedItems, item)) return false;
+                if (!add(stagedItems, item)) return false;
             } else if (stack instanceof IAEFluidStack fluid) {
-                if (!fluids.add(stagedFluids, fluid)) return false;
+                if (!add(stagedFluids, fluid)) return false;
             } else return false;
         }
         items.replace(stagedItems);
@@ -174,6 +162,18 @@ public final class LongCircuitBuffer {
         }
     }
 
+    private static <T extends IAEStack<T>> boolean add(List<T> stacks, T inserted) {
+        for (T stored : stacks) {
+            if (!stored.isSameType(inserted)) continue;
+            if (inserted.getStackSize() > Long.MAX_VALUE - stored.getStackSize()) return false;
+            stored.setStackSize(stored.getStackSize() + inserted.getStackSize());
+            return true;
+        }
+        if (stacks.size() >= MAX_TYPES_PER_CHANNEL) return false;
+        stacks.add(inserted.copy());
+        return true;
+    }
+
     private static NBTTagList write(List<? extends IAEStack<?>> stacks) {
         NBTTagList list = new NBTTagList();
         for (IAEStack<?> stack : stacks) {
@@ -214,16 +214,14 @@ public final class LongCircuitBuffer {
         private final ToLongFunction<V> count;
         private final ObjLongConsumer<V> setCount;
         private final long viewLimit;
-        private final int typeLimit;
         private final Runnable changed;
 
-        Buffer(Function<T, V> view, ToLongFunction<V> count, ObjLongConsumer<V> setCount, long viewLimit, int typeLimit,
+        Buffer(Function<T, V> view, ToLongFunction<V> count, ObjLongConsumer<V> setCount, long viewLimit,
             Runnable changed, List<V> views) {
             this.view = view;
             this.count = count;
             this.setCount = setCount;
             this.viewLimit = viewLimit;
-            this.typeLimit = typeLimit;
             this.changed = changed;
             this.views = views;
         }
@@ -251,20 +249,8 @@ public final class LongCircuitBuffer {
             return views;
         }
 
-        boolean add(List<T> stacks, T inserted) {
-            for (T stored : stacks) {
-                if (!stored.isSameType(inserted)) continue;
-                if (inserted.getStackSize() > Long.MAX_VALUE - stored.getStackSize()) return false;
-                stored.setStackSize(stored.getStackSize() + inserted.getStackSize());
-                return true;
-            }
-            if (stacks.size() >= typeLimit) return false;
-            stacks.add(inserted.copy());
-            return true;
-        }
-
         boolean canRecover(List<T> requests) {
-            if (requests.isEmpty() || entries.isEmpty()) return requests.size() <= typeLimit;
+            if (requests.isEmpty() || entries.isEmpty()) return requests.size() <= MAX_TYPES_PER_CHANNEL;
             List<T> staged = stacks();
             for (T request : requests) if (!add(staged, request)) return false;
             return true;

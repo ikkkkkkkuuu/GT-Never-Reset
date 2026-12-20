@@ -18,7 +18,7 @@ import com.xyp.gtneverreset.common.recipe.gtneverreset.DisassemblerRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.LightningProcessorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.ModernNonCellRecipes;
-import com.xyp.gtneverreset.common.recipe.gtneverreset.OrbitalLineRecipes;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.OrbitalMoltenRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.OreProcessingRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes;
@@ -93,7 +93,7 @@ public final class RecipeLoader implements IContentLoader {
         OreProcessingRecipes.register();
         ModernNonCellRecipes.registerLateRecipes();
         PlatinumProcessingRecipes.register();
-        OrbitalLineRecipes.register();
+        OrbitalMoltenRecipes.register();
         PetrochemicalPlantRecipes.register();
         WoodChemicalPlantRecipes.register();
         FragmentWorldCollectorRecipes.loadRecipes();
