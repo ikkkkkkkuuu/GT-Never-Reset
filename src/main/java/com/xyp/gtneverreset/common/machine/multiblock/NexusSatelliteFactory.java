@@ -36,6 +36,7 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessin
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
+import com.xyp.gtneverreset.common.wand.UniversalWandAccelerationHandler;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
@@ -287,7 +288,12 @@ public final class NexusSatelliteFactory extends CrossRecipeMultiblockBase<Nexus
     @Override
     public boolean onRunningTick(ItemStack stack) {
         LightHunterSpaceStation station = getHost();
-        return station != null && station.supply(lEUt == -Long.MAX_VALUE ? activeDemand() : BigInteger.valueOf(-lEUt));
+        if (station == null) return false;
+        // Wireless withdrawal bypasses GT's drainEnergyInput hook. Still require an online station.
+        if (UniversalWandAccelerationHandler.isCompletingRecipe((TileEntity) getBaseMetaTileEntity())) {
+            return station.supply(BigInteger.ZERO);
+        }
+        return station.supply(lEUt == -Long.MAX_VALUE ? activeDemand() : BigInteger.valueOf(-lEUt));
     }
 
     private BigInteger activeDemand() {

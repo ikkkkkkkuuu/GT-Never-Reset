@@ -426,6 +426,35 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         }
     }
 
+    /** Skip waiting ticks across all runnable slots and return the budget left after a real completion tick. */
+    public final int advanceRecipeThreads(int ticks, Runnable completionTick) {
+        if (paused || !mMachine || ticks <= 0) return 0;
+        int total = getTotalRecipeThreads();
+        RecipeThreadTask next = null;
+        int untilComplete = Integer.MAX_VALUE;
+        for (RecipeThreadTask task : threadTasks.values()) {
+            if (!task.canRun(total)) continue;
+            int remaining = task.getDuration() - task.getProgress();
+            if (next == null || remaining < untilComplete) {
+                next = task;
+                untilComplete = remaining;
+                if (remaining == 1) break;
+            }
+        }
+        if (next == null) return 0;
+        int skipped = Math.min(ticks, untilComplete - 1);
+        if (skipped > 0) {
+            for (RecipeThreadTask task : threadTasks.values()) {
+                if (task.canRun(total)) task.advance(skipped);
+            }
+            markDirty();
+            updateThreadDisplay();
+        }
+        if (skipped == ticks) return 0;
+        completionTick.run();
+        return next.isFinished() ? ticks - untilComplete : 0;
+    }
+
     /** Called once per active machine tick after power and pollution checks. */
     protected int getRecipeThreadProgressPerTick() {
         return 1;

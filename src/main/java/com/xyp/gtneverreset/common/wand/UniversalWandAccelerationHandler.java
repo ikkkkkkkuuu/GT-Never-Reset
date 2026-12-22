@@ -34,6 +34,7 @@ import net.minecraftforge.fluids.IFluidHandler;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.packet.UniversalWandNetwork;
 import com.xyp.gtneverreset.compat.gregtech.WandAssemblyAcceleration;
 import com.xyp.gtneverreset.compat.gregtech.WandResearchAcceleration;
@@ -290,7 +291,7 @@ public final class UniversalWandAccelerationHandler {
             || meta instanceof MTEBrickedBlastFurnace) {
             World world = tile.getWorldObj();
             Block block = world.getBlock(tile.xCoord, tile.yCoord, tile.zCoord);
-            long remaining = rate;
+            int remaining = rate;
             while (remaining > 0 && isValid(tile)
                 && gt.isActive()
                 && gt.isAllowedToWork()
@@ -298,26 +299,23 @@ public final class UniversalWandAccelerationHandler {
                 && loaded(world, tile.xCoord, tile.zCoord)
                 && world.getTileEntity(tile.xCoord, tile.yCoord, tile.zCoord) == tile
                 && world.getBlock(tile.xCoord, tile.yCoord, tile.zCoord) == block) {
+                if (meta instanceof GTNRMultiBlockBase<?>threaded) {
+                    remaining = threaded.advanceRecipeThreads(remaining, () -> completeGtRecipe(tile));
+                    continue;
+                }
                 int maximum = gtMaximum(meta);
                 int current = gtProgress(meta);
                 // Negative progress is the single-block machine's low-energy recovery state.
                 if (maximum <= 0 || current < 0) break;
-                long untilComplete = Math.max(1L, (long) maximum - current);
+                int untilComplete = Math.max(1, maximum - current);
                 if (remaining < untilComplete) {
-                    setGtProgress(meta, (int) ((long) current + remaining));
+                    setGtProgress(meta, current + remaining);
                     break;
                 }
                 // Skip waiting ticks; let the native lifecycle own completion and the next recipe.
                 int boundary = maximum - 1;
                 setGtProgress(meta, boundary);
-                UPDATING.set(tile);
-                COMPLETING_RECIPE.set(tile);
-                try {
-                    tile.updateEntity();
-                } finally {
-                    COMPLETING_RECIPE.remove();
-                    UPDATING.remove();
-                }
+                completeGtRecipe(tile);
                 remaining -= untilComplete;
                 // A completed 1-tick recipe can restart at zero, which is also its completion boundary.
                 if (gtMaximum(meta) == maximum && gtProgress(meta) >= Math.max(1, boundary)) break;
@@ -325,6 +323,17 @@ public final class UniversalWandAccelerationHandler {
             return true;
         }
         return gt.getMaxProgress() < 2;
+    }
+
+    private static void completeGtRecipe(TileEntity tile) {
+        UPDATING.set(tile);
+        COMPLETING_RECIPE.set(tile);
+        try {
+            tile.updateEntity();
+        } finally {
+            COMPLETING_RECIPE.remove();
+            UPDATING.remove();
+        }
     }
 
     private static int gtProgress(IMetaTileEntity meta) {

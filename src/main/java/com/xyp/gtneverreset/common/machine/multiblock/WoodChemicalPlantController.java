@@ -21,6 +21,7 @@ import java.util.Map;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
@@ -34,6 +35,7 @@ import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
+import com.xyp.gtneverreset.common.wand.UniversalWandAccelerationHandler;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
@@ -166,6 +168,8 @@ public final class WoodChemicalPlantController extends GTNRMultiBlockBase<WoodCh
 
     @Override
     protected int getRecipeThreadProgressPerTick() {
+        // The wand supplies the final unit of progress without spending a nitrogen boost tick.
+        if (UniversalWandAccelerationHandler.isCompletingRecipe((TileEntity) getBaseMetaTileEntity())) return 1;
         if (nitrogenBoostTicks == 0) {
             FluidStack nitrogen = Materials.Nitrogen.getGas(NITROGEN_AMOUNT - nitrogenCharge);
             if (!depleteInput(nitrogen, true)) return 1;
