@@ -25,6 +25,8 @@ import io.netty.buffer.ByteBuf;
 /** Wand action and synchronization payloads. */
 public final class UniversalWandNetwork {
 
+    private static final int PROTECTION_RANGE = 512;
+
     private UniversalWandNetwork() {}
 
     public static void syncFeatures(EntityPlayerMP player, long mask) {
@@ -71,11 +73,27 @@ public final class UniversalWandNetwork {
     }
 
     public static void syncProtection(EntityPlayerMP player, boolean enabled, boolean hidden) {
+        if (!isConnected(player)) return;
         ProtectionSyncMessage message = new ProtectionSyncMessage(player.getUniqueID(), enabled, hidden);
         NetWorkHandler.sendTo(message, player);
         NetWorkHandler.sendToAllAround(
             message,
-            new NetworkRegistry.TargetPoint(player.dimension, player.posX, player.posY, player.posZ, 512));
+            new NetworkRegistry.TargetPoint(player.dimension, player.posX, player.posY, player.posZ, PROTECTION_RANGE));
+    }
+
+    public static void clearProtectionForViewers(EntityPlayerMP player) {
+        // Forge fires logout before removing the player from the broadcast recipient list.
+        ProtectionSyncMessage message = new ProtectionSyncMessage(player.getUniqueID(), false, false);
+        for (var viewer : player.worldObj.playerEntities) {
+            if (viewer == player || !(viewer instanceof EntityPlayerMP other) || !isConnected(other)) continue;
+            if (other.getDistanceSqToEntity(player) < PROTECTION_RANGE * PROTECTION_RANGE)
+                NetWorkHandler.sendTo(message, other);
+        }
+    }
+
+    private static boolean isConnected(EntityPlayerMP player) {
+        var handler = player.playerNetServerHandler;
+        return handler != null && handler.netManager != null && handler.netManager.isChannelOpen();
     }
 
     public static void requestFlightSpeed(boolean decrease) {

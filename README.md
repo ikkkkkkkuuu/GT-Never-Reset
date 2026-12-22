@@ -24,13 +24,14 @@
 
 | GTNH 版本 | 模组版本 | 现状 | 下载 |
 | --- | --- | --- | --- |
-| `2.9.2`（当前开发基准） | `0.1.71` | 仅适配 `2.9.2` | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.71) |
+| `2.9.3`（当前开发基准） | 开发版 | 尚未发布 | — |
+| `2.9.2` | `0.1.71` | 仅适配 `2.9.2` | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.71) |
 | `2.9.0` | `0.1.63` | 已发布 | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.63) |
 | `2.9.0-RC-2` | `0.1.10` | 已发布 | [![Download Releases](https://img.shields.io/badge/Download-Releases-blue)](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.10) |
 
 可在 [0.1.71 发行页](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.71) 下载正式模组文件 `gtneverreset-0.1.71.jar`。构建状态与日志可在 [Actions](https://github.com/ikkkkkkkuuu/GT-Never-Reset/actions) 查看。
 
-开发环境使用 Minecraft `1.7.10`、Forge `10.13.4.1614`，主模组与 GTNRLib 共用 GTNH [`2.9.2` 正式版依赖清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.2.json)，由 `gradle.properties` 中的 `elytra.manifest.version` 统一选择。
+开发环境使用 Minecraft `1.7.10`、Forge `10.13.4.1614`，主模组与 GTNRLib 共用 GTNH [`2.9.3` 正式版依赖清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.3.json)，由 `gradle.properties` 中的 `elytra.manifest.version` 统一选择。
 
 > **安装提醒**：安装 GT-Never-Reset 时，请**同时放入同次构建的 `GTNRLib`（`0.1.43`）**。如果你只想用第一人称手臂动画，装好 GTNH 常规前置和 `GTNRLib` 即可独立运行。所有配置均可在游戏内「模组选项」或 `config/GTNeverReset/{general,item,machine,recipe,client}.cfg` 中按需开关。
 

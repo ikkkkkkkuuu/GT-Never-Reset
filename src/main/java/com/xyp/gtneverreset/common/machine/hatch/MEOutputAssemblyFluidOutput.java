@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
+import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.getFluidUnit;
+
 import java.lang.reflect.Field;
 
 import javax.annotation.Nonnull;
@@ -239,6 +241,22 @@ public final class MEOutputAssemblyFluidOutput extends MTEHatchOutput {
         public IAEFluidStack loadStackFromNBT(NBTTagCompound tag) {
             IAEFluidStack stack = AEFluidStack.create(FluidStack.loadFluidStackFromNBT(tag.getCompoundTag("stack")));
             return stack == null ? null : stack.setStackSize(tag.getLong("amount"));
+        }
+
+        @Override
+        public String getTypePrefix() {
+            return "fluid";
+        }
+
+        @Override
+        public String getUnitSuffix() {
+            return " " + getFluidUnit();
+        }
+
+        @Override
+        public String getLocalizedName(NBTTagCompound tag) {
+            FluidStack stack = FluidStack.loadFluidStackFromNBT(tag);
+            return stack == null ? null : stack.getLocalizedName();
         }
 
         public byte getColor() {

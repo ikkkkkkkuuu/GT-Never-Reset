@@ -28,6 +28,10 @@ gradle.projectsEvaluated {
         fixtureClass = 'QuantumStorageServerChecks'
         fixtureDirectory = 'quantum-storage-server-qa'
     }
+    if (root.providers.gradleProperty('wandLogoutChecks').isPresent()) {
+        fixtureClass = 'WandLogoutServerChecks'
+        fixtureDirectory = 'wand-logout-server-qa'
+    }
     def output = root.layout.buildDirectory.dir(fixtureDirectory).get().asFile
     def fixture = root.tasks.register('compileProjectorDedicatedServerQA', JavaCompile) {
         dependsOn root.tasks.named('classes')
