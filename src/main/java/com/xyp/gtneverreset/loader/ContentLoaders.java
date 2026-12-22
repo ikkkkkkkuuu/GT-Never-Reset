@@ -21,6 +21,7 @@ public final class ContentLoaders {
 
     private static final List<IContentLoader> LOADERS = List.of(
         new ConfigLoader(),
+        new MaterialLoader(),
         new ItemLoader.Card(),
         new BlockLoader.Card(),
         new EntityLoader(),
