@@ -56,13 +56,13 @@ public class ScreenThemeConfig {
     @Config.LangKey("gtneverreset.gui.config.general.screen_theme.advancedIOBus")
     public static ScreenTheme advancedIOBus = ScreenTheme.AE2_LIGHT;
 
-    @Config.Comment("无用之杖界面主题：DEFAULT 为 ModularUI 默认主题，AE2_LIGHT 为 AE2 浅色，AE2_DARK 为 AE2 深色，AE2_DARK_PURPLE 为 AE2 深紫（默认）")
-    @Config.DefaultEnum("AE2_DARK_PURPLE")
+    @Config.Comment("无用之杖界面主题：DEFAULT 为 ModularUI 默认主题，AE2_LIGHT 为 AE2 浅色，AE2_DARK 为 AE2 深色（默认），AE2_DARK_PURPLE 为 AE2 深紫")
+    @Config.DefaultEnum("AE2_DARK")
     // #tr gtneverreset.gui.config.general.screen_theme.universalWand
     // # Useless Tools
     // # zh_CN 无用之杖
     @Config.LangKey("gtneverreset.gui.config.general.screen_theme.universalWand")
-    public static ScreenTheme universalWand = ScreenTheme.AE2_DARK_PURPLE;
+    public static ScreenTheme universalWand = ScreenTheme.AE2_DARK;
 
     @Config.Comment("Theme of the multiblock projector screen. DEFAULT: the ModularUI 2 default theme; AE2_LIGHT: the light AE2 1.21 theme; AE2_DARK: the dark AE2 1.21 theme; AE2_DARK_PURPLE: the dark AE2 1.21 theme with purple highlights")
     // #tr gtneverreset.gui.config.screen_theme.projector
