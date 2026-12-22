@@ -36,9 +36,9 @@ import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import gregtech.GTMod;
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
-import gregtech.api.threads.RunnableMachineUpdate;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -228,8 +228,9 @@ public final class ProjectorBuilder {
                 updates.tick();
             }
 
-            boolean machineUpdates = RunnableMachineUpdate.isCurrentThreadEnabled();
-            RunnableMachineUpdate.setCurrentThreadEnabled(false);
+            var updateManager = GTMod.proxy.getRunnableUpdateManager();
+            boolean machineUpdates = updateManager.isCurrentThreadEnabled();
+            updateManager.setCurrentThreadEnabled(false);
             try {
                 while (System.nanoTime() < deadline) {
                     if (turned < turns.size()) {
@@ -259,7 +260,7 @@ public final class ProjectorBuilder {
                     if (denied >= DENIED_LIMIT) return stopped();
                 }
             } finally {
-                RunnableMachineUpdate.setCurrentThreadEnabled(machineUpdates);
+                updateManager.setCurrentThreadEnabled(machineUpdates);
             }
             return false;
         }

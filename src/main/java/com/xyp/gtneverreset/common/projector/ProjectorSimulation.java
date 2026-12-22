@@ -36,11 +36,11 @@ import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
 import com.xyp.gtneverreset.common.wireless.WirelessControllerContext;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import gregtech.GTMod;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.structure.error.StructureError;
-import gregtech.api.threads.RunnableMachineUpdate;
 import gregtech.common.misc.GTStructureChannels;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -110,8 +110,9 @@ public class ProjectorSimulation {
     public boolean step(long budgetNanos) {
         long start = System.nanoTime();
         long deadline = start + budgetNanos;
-        boolean updates = RunnableMachineUpdate.isCurrentThreadEnabled();
-        if (updates) RunnableMachineUpdate.setCurrentThreadEnabled(false);
+        var updateManager = GTMod.proxy.getRunnableUpdateManager();
+        boolean updates = updateManager.isCurrentThreadEnabled();
+        if (updates) updateManager.setCurrentThreadEnabled(false);
         try {
             do {
                 switch (stage) {
@@ -124,7 +125,7 @@ public class ProjectorSimulation {
         } catch (RuntimeException | LinkageError e) {
             fail(e);
         } finally {
-            if (updates) RunnableMachineUpdate.setCurrentThreadEnabled(true);
+            if (updates) updateManager.setCurrentThreadEnabled(true);
             nanos += System.nanoTime() - start;
             if (result != null) result.nanos = nanos;
         }

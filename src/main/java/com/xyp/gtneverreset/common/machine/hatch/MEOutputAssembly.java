@@ -211,6 +211,13 @@ public class MEOutputAssembly extends MaxCapacityMEOutputBus {
 
     @Override
     @SideOnly(Side.CLIENT)
+    public boolean hasWailaAdvancedBody(ItemStack stack, IWailaDataAccessor accessor, IWailaConfigHandler config) {
+        return super.hasWailaAdvancedBody(stack, accessor, config) || accessor.getNBTData()
+            .hasKey(WAILA_FLUID_CACHE);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
     public void getWailaAdvancedBody(ItemStack stack, List<String> tips, IWailaDataAccessor accessor,
         IWailaConfigHandler config) {
         super.getWailaAdvancedBody(stack, tips, accessor, config);
@@ -224,9 +231,9 @@ public class MEOutputAssembly extends MaxCapacityMEOutputBus {
         }
         tips.add(
             StatCollector.translateToLocalFormatted(
-                "GT5U.waila.hatch.outputme.fluid_cache_detail",
-                count,
-                count > 1 ? "s" : ""));
+                count > 1 ? "GT5U.waila.hatch.outputme.fluid_cache_details"
+                    : "GT5U.waila.hatch.outputme.fluid_cache_detail",
+                count));
         NBTTagList cached = fluids.getTagList("stacks", 10);
         for (int i = 0; i < cached.tagCount(); i++) {
             NBTTagCompound entry = cached.getCompoundTagAt(i);

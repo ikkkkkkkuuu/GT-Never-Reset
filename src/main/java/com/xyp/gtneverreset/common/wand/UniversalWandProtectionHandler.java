@@ -214,10 +214,11 @@ public final class UniversalWandProtectionHandler {
 
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        STATES.remove(event.player);
+        State state = STATES.remove(event.player);
         CLIENT_PROTECTED.remove(event.player.getUniqueID());
         CLIENT_HIDDEN.remove(event.player.getUniqueID());
-        if (event.player instanceof EntityPlayerMP player) UniversalWandNetwork.syncProtection(player, false, false);
+        if (state != null && (state.enabled || state.hidden) && event.player instanceof EntityPlayerMP player)
+            UniversalWandNetwork.clearProtectionForViewers(player);
     }
 
     private static final class State {
