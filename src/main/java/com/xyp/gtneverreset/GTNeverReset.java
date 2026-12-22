@@ -3,12 +3,10 @@ package com.xyp.gtneverreset;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.xyp.gtneverreset.loader.MaterialLoader;
 import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
-import cpw.mods.fml.common.event.FMLConstructionEvent;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
@@ -30,7 +28,7 @@ import cpw.mods.fml.common.event.FMLServerStoppingEvent;
         + ModList.ModIds.AE2_FLUID_CRAFT
         + ";required-after:"
         + ModList.ModIds.BAUBLES
-        + ";required-after:endlessids;required-after:postea;after:EnderIO;after:bartworks;after:miscutils;after:dreamcraft;",
+        + ";required-after:endlessids;required-after:postea;required-after:bartworks;after:EnderIO;after:miscutils;after:dreamcraft;",
     acceptedMinecraftVersions = "[1.7.10]",
     guiFactory = "com.xyp.gtneverreset.config.ConfigGuiFactory")
 public class GTNeverReset {
@@ -44,11 +42,6 @@ public class GTNeverReset {
 
     @SidedProxy(clientSide = "com.xyp.gtneverreset.ClientProxy", serverSide = "com.xyp.gtneverreset.CommonProxy")
     public static CommonProxy proxy;
-
-    @Mod.EventHandler
-    public void construct(FMLConstructionEvent event) {
-        MaterialLoader.scheduleRegistration();
-    }
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
