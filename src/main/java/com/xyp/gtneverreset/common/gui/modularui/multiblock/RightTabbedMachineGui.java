@@ -80,6 +80,7 @@ abstract class RightTabbedMachineGui<T extends MTEExtendedPowerMultiBlockBase<?>
         content.onPageChange(index -> {
             inventory.setEnabled(index < inventoryPages || showInventoryOnPage(index));
             controls.setEnabled(modeSwitch || index < inventoryPages);
+            onPageChanged(index);
         });
         return Flow.column()
             .padding(PANEL_PADDING)
@@ -93,6 +94,8 @@ abstract class RightTabbedMachineGui<T extends MTEExtendedPowerMultiBlockBase<?>
     protected boolean showInventoryOnPage(int page) {
         return false;
     }
+
+    protected void onPageChanged(int page) {}
 
     protected abstract void addPages(PagedWidget<?> content, ModularPanel panel, PanelSyncManager sync);
 

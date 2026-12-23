@@ -1,8 +1,23 @@
 package com.xyp.gtneverreset.common.block.blocks.item;
 
+import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
+
+import java.util.List;
+import java.util.StringJoiner;
+
 import net.minecraft.block.Block;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.StatCollector;
+
+import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
+import com.xyp.gtneverreset.common.crafting.line.LineHardware;
+import com.xyp.gtneverreset.common.crafting.line.LineRecipe;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 
 public final class ItemBlockLineModule extends ItemBlock {
 
@@ -14,6 +29,105 @@ public final class ItemBlockLineModule extends ItemBlock {
     @Override
     public int getMetadata(int damage) {
         return field_150939_a.damageDropped(damage);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void addInformation(ItemStack stack, EntityPlayer player, List<String> lines, boolean advanced) {
+        int meta = getMetadata(stack.getItemDamage());
+        if (meta < BlockLineModule.CORE_COUNT) {
+            addCoreTooltip(meta + 1, lines);
+            return;
+        }
+        int offset = meta - BlockLineModule.CORE_COUNT;
+        int level = offset >= BlockLineModule.MODULE_COUNT ? 2 : 1;
+        int socket = offset % BlockLineModule.MODULE_COUNT;
+        int requiredCore = LineHardware.minimumCore(socket);
+        // #tr gtnr.line.item.need_core
+        // # Requires Core %s
+        // # zh_CN 需要核心 %s
+        String coreLine = EnumChatFormatting.AQUA
+            + StatCollector.translateToLocalFormatted("gtnr.line.item.need_core", roman(requiredCore));
+        if (socket == LineHardware.EFFICIENCY) {
+            // #tr gtnr.line.item.efficiency
+            // # Base EU cost: -%s%%
+            // # zh_CN 基础耗电：-%s%%
+            lines.add(
+                coreLine + EnumChatFormatting.GRAY
+                    + " · "
+                    + EnumChatFormatting.GREEN
+                    + StatCollector.translateToLocalFormatted("gtnr.line.item.efficiency", level * 10));
+            return;
+        }
+        if (socket == LineHardware.CAPACITY) {
+            // #tr gtnr.line.item.capacity
+            // # Total multiplier limit: ×%s
+            // # zh_CN 总倍率上限：×%s
+            lines.add(
+                coreLine + EnumChatFormatting.GRAY
+                    + " · "
+                    + EnumChatFormatting.GREEN
+                    + StatCollector.translateToLocalFormatted("gtnr.line.item.capacity", level == 1 ? 4 : 10));
+            return;
+        }
+        // #tr gtnr.line.item.voltage_iv
+        // # Up to IV recipes
+        // # zh_CN 支持最高 IV 配方
+        // #tr gtnr.line.item.voltage_all
+        // # All voltage tiers
+        // # zh_CN 支持全电压配方
+        lines.add(
+            coreLine + EnumChatFormatting.GRAY
+                + " · "
+                + EnumChatFormatting.YELLOW
+                + StatCollector
+                    .translateToLocal(level == 1 ? "gtnr.line.item.voltage_iv" : "gtnr.line.item.voltage_all"));
+        // #tr gtnr.line.item.pools
+        // # Recipe maps: %s
+        // # zh_CN 支持配方池：%s
+        var pools = LineRecipe.GROUPS.get(socket);
+        StringJoiner joiner = new StringJoiner(", ");
+        for (var pool : pools) joiner.add(StatCollector.translateToLocal(pool.unlocalizedName));
+        lines.add(
+            EnumChatFormatting.GRAY
+                + StatCollector.translateToLocalFormatted("gtnr.line.item.pools", joiner.toString()));
+    }
+
+    private static void addCoreTooltip(int tier, List<String> lines) {
+        var spec = new LineHardware(tier, 0);
+        // #tr gtnr.line.item.core_limits
+        // # Max steps: %s · Base total ×%s · Threads: %s
+        // # zh_CN 工序上限：%s · 基础总倍率 ×%s · 线程：%s
+        lines.add(
+            EnumChatFormatting.AQUA + StatCollector.translateToLocalFormatted(
+                "gtnr.line.item.core_limits",
+                spec.stepLimit(),
+                formatNumber(spec.runLimit()),
+                spec.threads()));
+        String ocKey = switch (tier) {
+            case 1 -> "gtnr.line.base_oc";
+            case 2 -> "gtnr.line.standard_oc";
+            default -> "gtnr.line.perfect_oc";
+        };
+        lines.add(EnumChatFormatting.YELLOW + StatCollector.translateToLocal(ocKey));
+        String unlockKey = switch (tier) {
+            case 1 -> "gtnr.line.ring_unlock_1";
+            case 2 -> "gtnr.line.ring_unlock_2";
+            default -> "gtnr.line.ring_unlock_3";
+        };
+        lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal(unlockKey));
+        // #tr gtnr.line.item.core_install
+        // # Place in the center slot on the Core & Modules tab.
+        // # zh_CN 放入产线封装器「核心与模块」页中心槽位。
+        lines.add(EnumChatFormatting.DARK_GRAY + StatCollector.translateToLocal("gtnr.line.item.core_install"));
+    }
+
+    private static String roman(int tier) {
+        return switch (tier) {
+            case 1 -> "I";
+            case 2 -> "II";
+            default -> "III";
+        };
     }
 
     @Override

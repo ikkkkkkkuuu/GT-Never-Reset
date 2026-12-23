@@ -25,6 +25,11 @@ public final class BlockLineModule extends Block {
     public static final int MODULE_COUNT = 13;
     private final IIcon[] icons = new IIcon[CORE_COUNT + MODULE_COUNT * 2];
 
+    /** Item damage of the processing or upgrade module in {@code socket}; level 2 selects the II variant. */
+    public static int moduleMeta(int socket, int level) {
+        return CORE_COUNT + socket + (level >= 2 ? MODULE_COUNT : 0);
+    }
+
     public BlockLineModule() {
         super(Material.iron);
         setBlockName(GTNeverReset.MODID + "." + NAME);

@@ -21,6 +21,8 @@ import com.google.common.hash.Hashing;
 import com.xyp.gtneverreset.api.mixinHelper.RecipeLookupVersion;
 import com.xyp.gtneverreset.mixins.late.gregtech.RecipeMapLookupAccessor;
 
+import gregtech.api.enums.GTValues;
+import gregtech.api.enums.VoltageIndex;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTRecipe;
@@ -78,6 +80,11 @@ public record LineRecipe(String map, String id, int module, GTRecipe source, Obj
         for (int i = 0; i < GROUPS.size(); i++)
             for (RecipeMap<?> map : GROUPS.get(i)) if (map.unlocalizedName.equals(name)) return i;
         return -1;
+    }
+
+    /** Module I covers recipes up to IV; anything above needs module II. */
+    public static int moduleLevel(GTRecipe recipe) {
+        return recipe.mEUt > GTValues.V[VoltageIndex.IV] ? 2 : 1;
     }
 
     public static boolean supported(GTRecipe recipe) {

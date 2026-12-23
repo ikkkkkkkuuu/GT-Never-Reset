@@ -43,7 +43,7 @@ public final class LinePlan {
         for (Step step : steps) {
             GTRecipe recipe = step.recipe.source();
             int module = step.recipe.module();
-            moduleLevels[module] = Math.max(moduleLevels[module], recipe.mEUt > 8192 ? 2 : 1);
+            moduleLevels[module] = Math.max(moduleLevels[module], LineRecipe.moduleLevel(recipe));
             count = Math.addExact(count, step.runs);
             voltage = Math.max(voltage, recipe.mEUt);
             long ticks = (long) recipe.mDuration * step.runs;
@@ -102,6 +102,14 @@ public final class LinePlan {
         if (runs - previous.runs + multiple > MAX_RUNS) return null;
         if (multiple == 0) next.remove(index);
         else next.set(index, new Step(previous.recipe, multiple));
+        return new LinePlan(next);
+    }
+
+    public LinePlan move(int index, int offset) {
+        int target = index + offset;
+        if (index < 0 || index >= steps.size() || target < 0 || target >= steps.size()) return null;
+        List<Step> next = new ArrayList<>(steps);
+        Collections.swap(next, index, target);
         return new LinePlan(next);
     }
 
