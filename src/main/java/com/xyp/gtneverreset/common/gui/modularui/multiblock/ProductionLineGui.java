@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 
+import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,9 +18,12 @@ import com.cleanroommc.modularui.api.IPanelHandler;
 import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.Interactable;
+import com.cleanroommc.modularui.drawable.DynamicDrawable;
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.drawable.ItemDrawable;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.viewport.GuiContext;
+import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.ObjectValue;
 import com.cleanroommc.modularui.value.StringValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
@@ -47,6 +52,7 @@ import com.xyp.gtneverreset.loader.BlockLoader;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.modularui2.GTGuiTextures;
+import gregtech.api.modularui2.GTWidgetThemes;
 import gregtech.api.util.GTUtility;
 
 public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLineController> {
@@ -54,8 +60,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
     private static final int HEIGHT = 206, ROWS = 6;
     private static final int SELECT = 0, IMPORT = 1, EDIT = 2, BALANCE = 3, DOUBLE = 4, HALVE = 5, LOCK = 6, ENCODE = 7,
         RESET = 8, DETECT = 9, PASTE = 10;
-    private static final int TEXT = 0xff202530, WHITE = 0xffeeeeee, AQUA = 0xff55ffff, GOLD = 0xffffbb55,
-        GREEN = 0xff88ee88;
+    private static final int TEXT = 0xFF202020;
     private final Session session = new Session();
     private final StringValue count = new StringValue("1");
     private final List<Row> ingredients = new ArrayList<>(), inputs = new ArrayList<>(), outputs = new ArrayList<>();
@@ -122,21 +127,21 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // #tr gtnr.line.plan
         // # Line %s
         // # zh_CN 方案 %s
-        page.child(label(() -> tr("gtnr.line.plan", slot + 1), 0, 4, 44, TEXT));
+        page.child(label(() -> tr("gtnr.line.plan", slot + 1), 0, 4, 44));
         for (int i = 0; i < ProductionLineController.SLOTS; i++) {
             int index = i;
             page.child(
-                button(
-                    () -> (slot == index ? "§e" : "") + (index + 1),
-                    46 + i * 22,
-                    0,
-                    21,
-                    () -> session.send(SELECT, index)).name("line_select_" + index));
+                button(() -> Integer.toString(index + 1), 46 + i * 22, 0, 21, () -> session.send(SELECT, index))
+                    .name("line_select_" + index)
+                    .background(
+                        new DynamicDrawable(
+                            () -> slot == index ? GTGuiTextures.BUTTON_STANDARD_PRESSED
+                                : GTGuiTextures.BUTTON_STANDARD)));
         }
         page.child(button(() -> tr("gtnr.line.steps"), 138, 0, 94, () -> pages.setPage(1)));
-        page.child(label(this::status, 0, 23, BODY_WIDTH, TEXT));
-        page.child(label(this::limits, 0, 38, BODY_WIDTH, TEXT));
-        page.child(label(this::rate, 0, 53, BODY_WIDTH, TEXT));
+        page.child(label(this::status, 0, 23, BODY_WIDTH));
+        page.child(label(this::limits, 0, 38, BODY_WIDTH));
+        page.child(label(this::rate, 0, 53, BODY_WIDTH));
         page.child(createTerminalRow(panel, sync).pos(0, 70));
         return page;
     }
@@ -176,35 +181,40 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         var page = page("line_steps");
         var detail = sync.syncedPanel("line_details", false, (manager, handler) -> detailPanel(parent, handler));
         var clear = sync.syncedPanel("line_clear", false, (manager, handler) -> confirmClear(parent, handler));
-        page.child(label(() -> tr("gtnr.line.plan", slot + 1) + "   " + limits(), 0, 1, BODY_WIDTH, TEXT));
-        page.child(well(0, 16, 119, 157));
+        page.child(label(() -> tr("gtnr.line.plan", slot + 1) + "   " + limits(), 0, 1, BODY_WIDTH));
         for (int i = 0; i < 8; i++) {
             int row = i;
-            int y = 19 + i * 19;
-            var line = new ParentWidget<>().pos(3, y)
-                .size(113, 18)
+            int y = 19 + i * 20;
+            var line = new ParentWidget<>().pos(0, y)
+                .size(117, 18)
                 .setEnabledIf(w -> stepPage * 8 + row < plan.steps.size());
             line.child(
-                new Widget<>().size(113, 18)
-                    .background((ctx, x, top, w, h, theme) -> {
-                        int index = stepPage * 8 + row;
-                        GuiDraw.drawRect(x, top, w, h, selected == index ? 0xff344a62 : 0xff172239);
-                    }));
-            line.child(
-                icon(() -> stepPage * 8 + row < products.size() ? products.get(stepPage * 8 + row) : null, 1, 1));
+                icon(() -> stepPage * 8 + row < products.size() ? products.get(stepPage * 8 + row) : null, 0, 0)
+                    .background(
+                        new DynamicDrawable(
+                            () -> selected == stepPage * 8 + row ? GTGuiTextures.SLOT_ITEM_DARK
+                                : GTGuiTextures.SLOT_ITEM_STANDARD)));
             // #tr gtnr.line.step
             // # Step %s
             // # zh_CN 工序 %s
-            line.child(label(() -> tr("gtnr.line.step", stepPage * 8 + row + 1), 20, 3, 31, WHITE));
-            line.child(label(() -> {
-                int index = stepPage * 8 + row;
-                return index >= plan.steps.size() ? ""
-                    : "×" + plan.steps.get(index)
-                        .runs();
-            }, 51, 3, 25, AQUA));
+            line.child(
+                new Widget<>().pos(21, 1)
+                    .size(56, 16)
+                    .overlay((ctx, x, top, w, h, theme) -> {
+                        int index = stepPage * 8 + row;
+                        if (index < plan.steps.size()) drawEntry(
+                            ctx,
+                            x,
+                            top,
+                            w,
+                            tr("gtnr.line.step", index + 1),
+                            "×" + formatNumber(
+                                plan.steps.get(index)
+                                    .runs()));
+                    }));
             line.child(
                 new ButtonWidget<>().pos(0, 0)
-                    .size(77, 18)
+                    .size(79, 18)
                     .name("line_step_" + i)
                     .background(IDrawable.EMPTY)
                     .disableHoverBackground()
@@ -213,7 +223,10 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                         int index = stepPage * 8 + row;
                         if (index < plan.steps.size()) t.addLine(
                             products.get(index)
-                                .getDisplayName())
+                                .getDisplayName() + " ×"
+                                + formatNumber(
+                                    plan.steps.get(index)
+                                        .runs()))
                             .addLine(
                                 StatCollector.translateToLocal(
                                     plan.steps.get(index)
@@ -230,7 +243,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             line.child(
                 action(
                     GTGuiTextures.OVERLAY_BUTTON_ALLOW_INPUT,
-                    77,
+                    79,
                     0,
                     18,
                     "gtnr.line.details",
@@ -238,7 +251,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             // #tr gtnr.line.remove
             // # Shift-click to remove
             // # zh_CN Shift + 单击删除工序
-            line.child(action(GTGuiTextures.OVERLAY_BUTTON_BLOCK_INPUT, 96, 0, 17, "gtnr.line.remove", () -> {
+            line.child(action(GTGuiTextures.OVERLAY_BUTTON_BLOCK_INPUT, 99, 0, 18, "gtnr.line.remove", () -> {
                 if (Interactable.hasShiftDown()) {
                     select(stepPage * 8 + row);
                     session.send(EDIT, 0);
@@ -246,34 +259,34 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             }).setEnabledIf(w -> !locked));
             page.child(line);
         }
-        pager(page, 0, 178, 119, () -> stepPage, () -> plan.steps.size(), 8, value -> stepPage = value);
+        pager(page, 0, 186, 117, () -> stepPage, () -> plan.steps.size(), 8, value -> stepPage = value);
         page.child(
             action(
                 GTGuiTextures.OVERLAY_BUTTON_POWER_SWITCH_ON,
                 128,
-                20,
-                34,
+                19,
+                38,
                 "gtnr.line.result",
                 () -> pages.setPage(2)));
-        page.child(button(() -> "×2", 165, 20, 26, () -> session.send(DOUBLE, 0)).setEnabledIf(w -> editable()));
-        page.child(button(() -> "÷2", 165, 39, 26, () -> session.send(HALVE, 0)).setEnabledIf(w -> editable()));
+        page.child(button(() -> "×2", 169, 19, 31, () -> session.send(DOUBLE, 0)).setEnabledIf(w -> editable()));
+        page.child(button(() -> "÷2", 169, 39, 31, () -> session.send(HALVE, 0)).setEnabledIf(w -> editable()));
         // #tr gtnr.line.paste
         // # Import a copied line into an empty draft
         // # zh_CN 从剪贴板导入空白方案
         page.child(
-            action(GTGuiTextures.OVERLAY_BUTTON_IMPORT, 206, 20, 19, "gtnr.line.paste", session::paste)
+            action(GTGuiTextures.OVERLAY_BUTTON_IMPORT, 207, 19, 18, "gtnr.line.paste", session::paste)
                 .setEnabledIf(w -> plan.steps.isEmpty() && !locked && !invalid));
         // #tr gtnr.line.copy
         // # Copy line code to clipboard
         // # zh_CN 复制工序代码
         page.child(
-            action(GTGuiTextures.OVERLAY_BUTTON_EXPORT, 206, 20, 19, "gtnr.line.copy", this::copy)
+            action(GTGuiTextures.OVERLAY_BUTTON_EXPORT, 207, 19, 18, "gtnr.line.copy", this::copy)
                 .setEnabledIf(w -> !plan.steps.isEmpty()));
         // #tr gtnr.line.clear
         // # Clear line
         // # zh_CN 清空方案
         page.child(
-            action(GTGuiTextures.OVERLAY_BUTTON_CROSS, 206, 40, 19, "gtnr.line.clear", clear::openPanel)
+            action(GTGuiTextures.OVERLAY_BUTTON_CROSS, 207, 39, 18, "gtnr.line.clear", clear::openPanel)
                 .setEnabledIf(w -> editable()));
         // #tr gtnr.line.detect
         // # Detect step
@@ -310,19 +323,16 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // #tr gtnr.line.check
         // # Check line
         // # zh_CN 待检查
-        page.child(label(() -> tr(hardware.accepts(plan) ? "gtnr.line.ready" : "gtnr.line.check"), 148, 137, 80, TEXT));
-        page.child(well(124, 155, 108, 45));
+        page.child(label(() -> tr(hardware.accepts(plan) ? "gtnr.line.ready" : "gtnr.line.check"), 148, 137, 80));
         page.child(
-            new Widget<>().pos(129, 159)
-                .size(98, 36)
-                .overlay((ctx, x, y, w, h, theme) -> {
-                    int row = 0;
-                    for (Object line : ctx.getFontRenderer()
-                        .listFormattedStringToWidth(message(), 122)) {
-                        if (row >= 4) break;
-                        GuiDraw.drawText(line.toString(), x, y + row++ * 9, .8f, AQUA, false);
-                    }
-                })
+            IKey.dynamic(this::message)
+                .asWidget()
+                .pos(128, 155)
+                .size(102, 48)
+                .textAlign(Alignment.TopLeft)
+                .scale(0.8f)
+                .color(TEXT)
+                .shadow(false)
                 .tooltipAutoUpdate(true)
                 .tooltipBuilder(t -> t.addLine(message())));
         return page;
@@ -336,15 +346,16 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     private ModularPanel detailPanel(ModularPanel parent, IPanelHandler handler) {
         var dialog = dialog("line_details", parent, 220, 200);
-        dialog.child(label(() -> tr("gtnr.line.details") + "  " + (selected + 1), 8, 7, 192, TEXT));
-        dialog.child(button(() -> "×", 196, 4, 18, handler::closePanel).name("line_close_details"));
-        dialog.child(well(8, 24, 182, 112));
+        dialog.child(label(() -> tr("gtnr.line.details") + "  " + (selected + 1), 8, 7, 192));
+        dialog.child(
+            ButtonWidget.panelCloseButton()
+                .name("line_close_details"));
         for (int i = 0; i < ROWS; i++) {
             int row = i;
-            material(dialog, ingredients, () -> detailPage * ROWS + row, 12, 26 + i * 18, 174);
+            material(dialog, ingredients, () -> detailPage * ROWS + row, 8, 24 + i * 19, 177);
         }
-        dialog.child(button(() -> "▲", 193, 25, 18, () -> detailPage = Math.max(0, detailPage - 1)));
-        dialog.child(label(() -> Integer.toString(detailPage + 1), 195, 72, 17, TEXT));
+        dialog.child(button(() -> "▲", 193, 24, 18, () -> detailPage = Math.max(0, detailPage - 1)));
+        dialog.child(label(() -> Integer.toString(detailPage + 1), 195, 72, 17));
         dialog.child(
             button(
                 () -> "▼",
@@ -370,19 +381,22 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                             .map()),
                 32,
                 139,
-                178,
-                TEXT));
+                178));
         dialog.child(label(() -> {
             if (plan.steps.isEmpty()) return "";
             var recipe = plan.steps.get(selected)
                 .recipe()
                 .source();
-            return recipe.mEUt + " EU/t    " + recipe.mDuration + " t    (" + recipe.mDuration / 20.0 + " s)";
-        }, 32, 153, 180, TEXT));
+            return formatNumber(recipe.mEUt) + " EU/t    "
+                + formatNumber(recipe.mDuration)
+                + " t    ("
+                + recipe.mDuration / 20.0
+                + " s)";
+        }, 32, 153, 180));
         // #tr gtnr.line.multiplier
         // # Multiplier
         // # zh_CN 工序倍率
-        dialog.child(label(() -> tr("gtnr.line.multiplier"), 9, 175, 56, TEXT));
+        dialog.child(label(() -> tr("gtnr.line.multiplier"), 9, 175, 56));
         dialog.child(
             new TextFieldWidget().value(count)
                 .setMaxLength(7)
@@ -390,7 +404,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 .pos(68, 172)
                 .size(76, 16)
                 .setEnabledIf(w -> editable()));
-        dialog.child(label(() -> count.getStringValue(), 68, 175, 76, TEXT).setEnabledIf(w -> locked));
+        dialog.child(label(() -> count.getStringValue(), 68, 175, 76).setEnabledIf(w -> locked));
         // #tr gtnr.line.apply
         // # Apply
         // # zh_CN 应用
@@ -413,7 +427,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // #tr gtnr.line.confirm_clear
         // # Remove all steps from line %s?
         // # zh_CN 确定要清除方案 %s 中的全部工序吗？
-        dialog.child(label(() -> tr("gtnr.line.confirm_clear", slot + 1), 10, 13, 170, TEXT));
+        dialog.child(label(() -> tr("gtnr.line.confirm_clear", slot + 1), 10, 13, 170));
         dialog.child(button(() -> tr("gtnr.line.clear"), 10, 39, 80, () -> {
             session.send(RESET, 0);
             handler.closePanel();
@@ -430,6 +444,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         panel.relative(parent)
             .center()
             .size(w, h)
+            .widgetTheme(GTWidgetThemes.BACKGROUND_POPUP)
             .excludeAreaInRecipeViewer();
         panel.setDisablePanelsBelow(true)
             .setCloseOnOutOfBoundsClick(false);
@@ -465,13 +480,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         var step = plan.steps.get(index);
         count.setStringValue(Integer.toString(step.runs()));
         step.visit(
-            (key, amount, chance) -> ingredients.add(
-                new Row(
-                    key,
-                    Math.abs(amount) * step.runs(),
-                    amount == 0 ? "◇" : amount < 0 ? "−" : "+",
-                    amount == 0 ? GOLD : amount < 0 ? WHITE : GREEN,
-                    chance)));
+            (key, amount, chance) -> ingredients
+                .add(new Row(key, Math.abs(amount) * step.runs(), amount == 0 ? "◇" : amount < 0 ? "−" : "+", chance)));
     }
 
     private ParentWidget<?> summary() {
@@ -479,17 +489,15 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // #tr gtnr.line.input
         // # Net inputs / ◇ retained
         // # zh_CN 净输入 / ◇ 常驻
-        page.child(label(() -> tr("gtnr.line.input"), 0, 1, 114, TEXT));
+        page.child(label(() -> tr("gtnr.line.input"), 0, 1, 114));
         // #tr gtnr.line.output
         // # Net outputs / ? chance
         // # zh_CN 净输出 / ? 概率
-        page.child(label(() -> tr("gtnr.line.output"), 118, 1, 114, TEXT));
-        page.child(well(0, 15, 114, 113))
-            .child(well(118, 15, 114, 113));
+        page.child(label(() -> tr("gtnr.line.output"), 118, 1, 114));
         for (int i = 0; i < ROWS; i++) {
             int row = i;
-            material(page, inputs, () -> summaryPage * ROWS + row, 3, 18 + i * 18, 108);
-            material(page, outputs, () -> summaryPage * ROWS + row, 121, 18 + i * 18, 108);
+            material(page, inputs, () -> summaryPage * ROWS + row, 0, 15 + i * 19, 112);
+            material(page, outputs, () -> summaryPage * ROWS + row, 119, 15 + i * 19, 112);
         }
         pager(
             page,
@@ -500,9 +508,10 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             () -> Math.max(inputs.size(), outputs.size()),
             ROWS,
             value -> summaryPage = value);
-        page.child(label(() -> plan.energy + " EU  /  " + plan.workTicks + " t", 96, 133, 136, TEXT));
-        page.child(label(this::rate, 0, 151, BODY_WIDTH, TEXT));
-        page.child(label(this::message, 0, 169, BODY_WIDTH, TEXT));
+        page.child(
+            label(() -> formatNumber(plan.energy) + " EU  /  " + formatNumber(plan.workTicks) + " t", 96, 133, 136));
+        page.child(label(this::rate, 0, 151, BODY_WIDTH));
+        page.child(label(this::message, 0, 169, BODY_WIDTH));
         page.child(button(() -> tr("gtnr.line.steps"), 0, 188, 68, () -> pages.setPage(1)));
         // #tr gtnr.line.encode
         // # Encode pattern
@@ -536,50 +545,42 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     private ParentWidget<?> modules() {
         var page = page("line_modules");
-        var rings = com.cleanroommc.modularui.drawable.UITexture.fullImage("gtneverreset", "gui/line/rings");
-        page.background((ctx, x, y, w, h, theme) -> rings.draw(ctx, x, y + 1, 122, 122, theme));
-        page.child(well(125, 1, 107, 122));
-        page.child(socket(ProductionLineController.CORE, 52, 53, 0xffffdc82));
+        page.child(socket(ProductionLineController.CORE, 52, 53));
         for (int i = 0; i < LineHardware.EFFICIENCY; i++) {
-            int radius = switch (i / 4) {
-                case 0 -> 23;
-                case 1 -> 39;
+            int ring = LineHardware.minimumCore(i);
+            int radius = switch (ring) {
+                case 1 -> 23;
+                case 2 -> 39;
                 default -> 50;
             };
-            double angle = (i == 10 ? Math.PI : (i % 4 - 1) * Math.PI / 2) + (i / 4 == 1 ? Math.PI / 4 : 0);
-            int x = 52 + (int) Math.round(radius * Math.cos(angle));
-            int y = 53 + (int) Math.round(radius * Math.sin(angle));
-            page.child(socket(i, x, y, switch (i / 4) {
-                case 0 -> 0xff51ddea;
-                case 1 -> 0xff6fa2fe;
-                default -> 0xfff6ca6c;
-            }));
+            double angle = (i == 10 ? Math.PI : (i % 4 - 1) * Math.PI / 2) + (ring == 2 ? Math.PI / 4 : 0);
+            page.child(
+                socket(
+                    i,
+                    52 + (int) Math.round(radius * Math.cos(angle)),
+                    53 + (int) Math.round(radius * Math.sin(angle))));
         }
-        page.child(label(() -> tr("gtnr.line.modules"), 130, 5, 98, AQUA));
-        page.child(label(() -> moduleIcon(module).getDisplayName(), 130, 19, 98, GOLD));
-        page.child(label(this::moduleStatus, 130, 32, 98, WHITE));
+        page.child(label(() -> tr("gtnr.line.modules"), 128, 3, 104));
+        page.child(label(() -> moduleIcon(module).getDisplayName(), 128, 18, 104));
+        page.child(label(this::moduleStatus, 128, 31, 104));
         for (int i = 0; i < 4; i++) {
             int row = i;
-            page.child(label(() -> moduleDescription(row), 130, 46 + i * 11, 98, 0xffbbd7f0));
+            page.child(label(() -> moduleDescription(row), 128, 45 + i * 11, 104));
         }
-        page.child(
-            new Widget<>().pos(130, 92)
-                .size(97, 1)
-                .background((ctx, x, y, w, h, theme) -> GuiDraw.drawRect(x, y, w, h, 0xff465474)));
-        page.child(socket(LineHardware.EFFICIENCY, 131, 98, 0xffffdd66));
-        page.child(socket(LineHardware.CAPACITY, 181, 98, 0xffe98ffd));
+        page.child(socket(LineHardware.EFFICIENCY, 128, 98));
+        page.child(socket(LineHardware.CAPACITY, 181, 98));
         // #tr gtnr.line.efficiency
         // # EU
         // # zh_CN 能效
-        page.child(label(() -> tr("gtnr.line.efficiency"), 152, 101, 26, GOLD));
+        page.child(label(() -> tr("gtnr.line.efficiency"), 149, 101, 28));
         // #tr gtnr.line.capacity
         // # Cap
         // # zh_CN 扩容
-        page.child(label(() -> tr("gtnr.line.capacity"), 202, 101, 26, 0xffefafff));
+        page.child(label(() -> tr("gtnr.line.capacity"), 202, 101, 28));
         return page;
     }
 
-    private ItemSlot socket(int index, int x, int y, int accent) {
+    private ItemSlot socket(int index, int x, int y) {
         var inventory = multiblock.sockets();
         var slot = new ModularSlot(inventory, index) {
 
@@ -600,21 +601,17 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             .pos(x, y)
             .size(18)
             .onUpdateListener(widget -> { if (widget.isHovering()) module = index; })
-            .background((ctx, l, t, w, h, theme) -> {
-                boolean center = index == ProductionLineController.CORE;
-                boolean needed = center ? hardware.core() == 0 : hardware.level(index) < plan.required(index);
-                boolean installed = inventory.getStackInSlot(index) != null;
-                boolean enabled = center || hardware.level(index) > 0;
-                int color = needed ? 0xffff695d : installed && enabled ? accent : 0xff697792;
-                GuiDraw.drawRect(l - 1, t - 1, 20, 20, 0xff080f20);
-                GuiDraw.drawRect(l, t, 18, 18, color);
-                GuiDraw.drawRect(l + 1, t + 1, 16, 16, 0xff101929);
-                if (!installed) {
-                    new ItemDrawable(moduleIcon(index)).draw(ctx, l + 2, t + 2, 14, 14, theme);
-                    GuiDraw.drawRect(l + 1, t + 1, 16, 16, 0xb00a1526);
-                }
-                if (installed && enabled) GuiDraw.drawRect(l + 6, t + 17, 6, 1, 0xff77ffaa);
-            })
+            .background(new DynamicDrawable(() -> {
+                boolean core = index == ProductionLineController.CORE;
+                if (core) return GTGuiTextures.SLOT_ITEM_DARK;
+                if (hardware.level(index) < plan.required(index)) return GTGuiTextures.SLOT_ITEM_GOLD;
+                return hardware.core() < LineHardware.minimumCore(index) ? GTGuiTextures.SLOT_ITEM_DARK
+                    : GTGuiTextures.SLOT_ITEM_STANDARD;
+            }), new DynamicDrawable(() -> {
+                if (inventory.getStackInSlot(index) != null) return IDrawable.EMPTY;
+                return index == ProductionLineController.CORE ? GTGuiTextures.OVERLAY_SLOT_BLOCK_STANDARD
+                    : GTGuiTextures.OVERLAY_SLOT_MODULE;
+            }))
             .tooltipAutoUpdate(true)
             .tooltipBuilder(t -> {
                 t.addLine(moduleIcon(index).getDisplayName());
@@ -637,13 +634,18 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
     }
 
     private String moduleStatus() {
+        if (module == ProductionLineController.CORE) {
+            // #tr gtnr.line.core_stat
+            // # %s steps · %s threads
+            // # zh_CN %s 工序 · %s 线程
+            return hardware.core() == 0 ? "" : tr("gtnr.line.core_stat", hardware.stepLimit(), hardware.threads());
+        }
         // #tr gtnr.line.level
         // # Active %s / Need %s
         // # zh_CN 生效 %s / 需要 %s
         // #tr gtnr.line.core
         // # Required core: %s
         // # zh_CN 需要核心 %s
-        if (module == ProductionLineController.CORE) return "§bI §7/ §9II §7/ §6III";
         int tier = LineHardware.minimumCore(module);
         if (hardware.core() < tier) return tr("gtnr.line.core", tier);
         return tr("gtnr.line.level", hardware.level(module), plan.required(module));
@@ -651,9 +653,6 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     private String moduleDescription(int row) {
         if (module == ProductionLineController.CORE) {
-            // #tr gtnr.line.core_stat
-            // # %s steps · %s threads
-            // # zh_CN %s 工序 · %s 线程
             // #tr gtnr.line.core_runs
             // # Total ×%s
             // # zh_CN 总倍率 ×%s
@@ -662,8 +661,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             // # zh_CN 在中心放入核心
             return switch (row) {
                 case 0 -> hardware.core() == 0 ? tr("gtnr.line.core_insert")
-                    : tr("gtnr.line.core_stat", hardware.stepLimit(), hardware.threads());
-                case 1 -> tr("gtnr.line.core_runs", hardware.runLimit());
+                    : tr("gtnr.line.core_runs", formatNumber(hardware.runLimit()));
                 // #tr gtnr.line.base_oc
                 // # IV · No overclock
                 // # zh_CN IV · 不超频
@@ -673,7 +671,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 // #tr gtnr.line.perfect_oc
                 // # MAX · Perfect OC
                 // # zh_CN MAX · 无损超频
-                case 2 -> switch (hardware.core()) {
+                case 1 -> switch (hardware.core()) {
                         case 1 -> tr("gtnr.line.base_oc");
                         case 2 -> tr("gtnr.line.standard_oc");
                         case 3 -> tr("gtnr.line.perfect_oc");
@@ -699,8 +697,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             "gtnr.line.limits",
             plan.steps.size(),
             hardware.stepLimit(),
-            plan.runs,
-            hardware.runLimit(),
+            formatNumber(plan.runs),
+            formatNumber(hardware.runLimit()),
             hardware.threads());
     }
 
@@ -710,11 +708,11 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // #tr gtnr.line.power
         // # Minimum %s EU/t · Available voltage %s
         // # zh_CN 至少 %s EU/t · 可用电压 %s
-        if (result == null) return tr("gtnr.line.power", plan.peak, voltage);
+        if (result == null) return tr("gtnr.line.power", formatNumber(plan.peak), formatNumber(voltage));
         // #tr gtnr.line.time
         // # Per batch at full power: %s EU/t · %s ticks
         // # zh_CN 满功率单批 %s EU/t · %s tick
-        return tr("gtnr.line.time", result.eut(), result.ticks());
+        return tr("gtnr.line.time", formatNumber(result.eut()), formatNumber(result.ticks()));
     }
 
     private String status() {
@@ -832,11 +830,11 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             }
             products.add(product == null ? new ItemStack(Items.book) : product);
         }
-        plan.inputs.forEach((key, n) -> inputs.add(new Row(key, n, "", WHITE, 10000)));
-        plan.reserves.forEach((key, n) -> inputs.add(new Row(key, n, "◇", GOLD, 10000)));
-        plan.outputs.forEach((key, n) -> outputs.add(new Row(key, n, "", GREEN, 10000)));
+        plan.inputs.forEach((key, n) -> inputs.add(new Row(key, n, "", 10000)));
+        plan.reserves.forEach((key, n) -> inputs.add(new Row(key, n, "◇", 10000)));
+        plan.outputs.forEach((key, n) -> outputs.add(new Row(key, n, "", 10000)));
         for (var chance : plan.chances)
-            outputs.add(new Row(chance.material(), chance.amount() * chance.runs(), "?", GOLD, chance.probability()));
+            outputs.add(new Row(chance.material(), chance.amount() * chance.runs(), "?", chance.probability()));
         summaryPage = 0;
         ingredients.clear();
         selected = oldSlot != slot ? 0 : Math.max(0, Math.min(selected, plan.steps.size() - 1));
@@ -855,15 +853,6 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             .name(name);
     }
 
-    private static Widget<?> well(int x, int y, int width, int height) {
-        return new Widget<>().pos(x, y)
-            .size(width, height)
-            .background((ctx, l, t, w, h, theme) -> {
-                GuiDraw.drawRect(l, t, w, h, 0xff586077);
-                GuiDraw.drawRect(l + 1, t + 1, w - 2, h - 2, 0xff05051b);
-            });
-    }
-
     private static ButtonWidget<?> button(Supplier<String> text, int x, int y, int width, Runnable click) {
         return new ButtonWidget<>().pos(x, y)
             .size(width, 18)
@@ -875,28 +864,45 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             });
     }
 
-    private static Widget<?> label(Supplier<String> text, int x, int y, int width, int color) {
+    private static Widget<?> label(Supplier<String> text, int x, int y, int width) {
         return new Widget<>().pos(x, y)
             .size(width, 12)
-            .overlay((ctx, l, t, w, h, theme) -> {
-                String value = text.get();
-                int max = (int) (w / 0.8f);
-                if (ctx.getFontRenderer()
-                    .getStringWidth(value) > max)
-                    value = ctx.getFontRenderer()
-                        .trimStringToWidth(value, max - 8) + "…";
-                GuiDraw.drawText(value, l, t + 2, 0.8f, color, false);
-            })
+            .overlay(
+                (ctx, l, t, w, h, theme) -> {
+                    GuiDraw.drawText(fit(ctx, text.get(), (int) (w / 0.8f)), l, t + 2, 0.8f, TEXT, false);
+                })
             .tooltipAutoUpdate(true)
             .tooltipBuilder(t -> t.addLine(text.get()));
+    }
+
+    private static String fit(GuiContext context, String text, int width) {
+        var font = context.getFontRenderer();
+        if (font.getStringWidth(text) <= width) return text;
+        return font.trimStringToWidth(text, Math.max(0, width - font.getStringWidth("…"))) + "…";
+    }
+
+    private static void drawEntry(GuiContext context, float x, float top, float width, String name, String amount) {
+        final float scale = 0.75f;
+        var font = context.getFontRenderer();
+        int max = (int) (width / scale);
+        int amountWidth = font.getStringWidth(amount);
+        boolean split = font.getStringWidth(name) + amountWidth + 5 > max;
+        GuiDraw.drawText(fit(context, name, max), x, top + (split ? 0 : 4), scale, TEXT, false);
+        GuiDraw.drawText(
+            fit(context, amount, max),
+            x + Math.max(0, width - amountWidth * scale),
+            top + (split ? 8 : 4),
+            scale,
+            TEXT,
+            false);
     }
 
     private static ItemDisplayWidget icon(Supplier<ItemStack> item, int x, int y) {
         return new ItemDisplayWidget().item(new ObjectValue.Dynamic<>(ItemStack.class, item, v -> {}))
             .pos(x, y)
-            .size(16)
+            .size(18)
             .displayAmount(false)
-            .disableThemeBackground(true)
+            .background(GTGuiTextures.SLOT_ITEM_STANDARD)
             .disableHoverThemeBackground(true);
     }
 
@@ -904,33 +910,16 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         int y, int width) {
         Supplier<Row> entry = () -> index.getAsInt() < entries.size() ? entries.get(index.getAsInt()) : null;
         page.child(
-            icon(() -> entry.get() == null ? null : entry.get().stack, x, y).tooltipAutoUpdate(true)
+            icon(() -> entry.get() == null ? null : entry.get().stack, x, y).setEnabledIf(w -> entry.get() != null)
+                .tooltipAutoUpdate(true)
                 .tooltipBuilder(t -> { if (entry.get() != null) t.addFromItem(entry.get().stack); }));
         page.child(
-            new Widget<>().pos(x + 18, y)
-                .size(width - 18, 16)
+            new Widget<>().pos(x + 21, y + 1)
+                .size(width - 21, 16)
                 .overlay((ctx, l, t, w, h, theme) -> {
                     Row row = entry.get();
                     if (row == null) return;
-                    int max = (int) (w / 0.75f);
-                    int space = ctx.getFontRenderer()
-                        .getStringWidth(row.amount);
-                    GuiDraw.drawText(
-                        ctx.getFontRenderer()
-                            .trimStringToWidth(row.name, Math.max(0, max - space - 4)),
-                        l,
-                        t + 4,
-                        0.75f,
-                        row.color,
-                        false);
-                    GuiDraw.drawText(
-                        ctx.getFontRenderer()
-                            .trimStringToWidth(row.amount, max),
-                        l + Math.max(0, (max - space) * .75f),
-                        t + 4,
-                        .75f,
-                        row.color,
-                        false);
+                    drawEntry(ctx, l, t, w, row.name, row.amount);
                 })
                 .tooltipAutoUpdate(true)
                 .tooltipBuilder(t -> { if (entry.get() != null) t.addLine(entry.get().full); }));
@@ -941,12 +930,14 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         java.util.function.IntSupplier last = () -> Math.max(0, (size.getAsInt() - 1) / rows);
         page.child(button(() -> "<", x, y, 18, () -> set.accept(Math.max(0, current.getAsInt() - 1))));
         page.child(
-            label(
-                () -> (current.getAsInt() + 1) + " / " + (last.getAsInt() + 1),
-                x + width / 2 - 14,
-                y + 3,
-                width - 40,
-                TEXT));
+            IKey.dynamic(() -> (current.getAsInt() + 1) + " / " + (last.getAsInt() + 1))
+                .asWidget()
+                .pos(x + 18, y)
+                .size(width - 36, 18)
+                .textAlign(Alignment.Center)
+                .scale(0.8f)
+                .color(TEXT)
+                .shadow(false));
         page.child(
             button(
                 () -> ">",
@@ -960,14 +951,12 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
         final ItemStack stack;
         final String name, amount, full;
-        final int color;
 
-        Row(LineMaterial key, long quantity, String prefix, int color, int chance) {
+        Row(LineMaterial key, long quantity, String prefix, int chance) {
             stack = key.fluid() ? GTUtility.getFluidDisplayStack(key.fluidStack(), false, true) : key.itemStack();
-            name = prefix + (key.fluid() ? key.fluidStack()
+            name = (quantity == 0 ? "" : prefix) + (key.fluid() ? key.fluidStack()
                 .getLocalizedName() : stack.getDisplayName());
-            this.color = color;
-            amount = quantity == 0 ? "◇" : quantity + (key.fluid() ? " L" : "");
+            amount = quantity == 0 ? "◇" : formatNumber(quantity) + (key.fluid() ? " L" : "");
             full = name + " " + amount + (chance == 10000 ? "" : " (" + chance / 100.0 + "%)");
         }
     }
