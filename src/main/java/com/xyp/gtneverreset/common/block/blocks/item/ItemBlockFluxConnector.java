@@ -38,6 +38,10 @@ public final class ItemBlockFluxConnector extends ItemBlock {
             // # Transfers incoming GT EU to the GTNH wireless energy network.
             // # zh_CN 将输入的 GT EU 存入 GTNH 无线电网。
             tooltip.add(StatCollector.translateToLocal("gtnr.flux.tooltip.plug"));
+            // #tr gtnr.flux.tooltip.laser
+            // # Place directly on a laser source hatch's output face to copy its voltage and amperage.
+            // # zh_CN 紧贴激光源仓输出面放置时，自动匹配源仓的电压和安培数。
+            tooltip.add(StatCollector.translateToLocal("gtnr.flux.tooltip.laser"));
         } else {
             // #tr gtnr.flux.tooltip.point
             // # Supplies GT EU from the GTNH wireless energy network.
@@ -49,8 +53,8 @@ public final class ItemBlockFluxConnector extends ItemBlock {
         // # zh_CN 使用放置者所属 GT 无线团队的电量。
         tooltip.add(StatCollector.translateToLocal("gtnr.flux.tooltip.owner"));
         // #tr gtnr.flux.tooltip.settings
-        // # Detects voltage on placement, or uses 32 V if unknown. Starts at 1 A; right-click to edit.
-        // # zh_CN 放置时识别电压，无法识别时采用 32 V；默认 1 A，右键调整。
+        // # Detects voltage on placement. Unknown ratings default to 32 V and 1 A. Right-click to edit.
+        // # zh_CN 放置时识别电压，未识别的参数默认取 32 V、1 A，右键可调整。
         tooltip.add(StatCollector.translateToLocal("gtnr.flux.tooltip.settings"));
         // #tr gtnr.flux.tooltip.rating
         // # Transfer limit: voltage x amperage EU/t.

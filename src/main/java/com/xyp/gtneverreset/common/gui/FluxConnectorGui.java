@@ -141,11 +141,11 @@ public final class FluxConnectorGui {
         // #tr gtnr.flux.gui.name
         // # Name:
         // # zh_CN 名称：
-        field(home, tr("gtnr.flux.gui.name"), name, 28, false);
+        field(home, tr("gtnr.flux.gui.name"), name, 28, 24);
         // #tr gtnr.flux.gui.priority
         // # Priority:
         // # zh_CN 优先级：
-        field(home, tr("gtnr.flux.gui.priority"), priority, 45, true).setPattern(Pattern.compile("-?[0-9]*"));
+        field(home, tr("gtnr.flux.gui.priority"), priority, 45, 16).setPattern(Pattern.compile("-?[0-9]*"));
         home.child(
             new ItemDrawable(tile.isPlug() ? GTNRItemList.FluxPlug.get(1) : GTNRItemList.FluxPoint.get(1)).asWidget()
                 .pos(10, 91)
@@ -174,11 +174,11 @@ public final class FluxConnectorGui {
         // #tr gtnr.flux.gui.voltage
         // # Voltage:
         // # zh_CN 电压：
-        field(settings, tr("gtnr.flux.gui.voltage"), volts, 28, true);
+        ratingField(settings, tr("gtnr.flux.gui.voltage"), volts, 28);
         // #tr gtnr.flux.gui.amperage
         // # Amperage:
         // # zh_CN 安培数：
-        field(settings, tr("gtnr.flux.gui.amperage"), amps, 45, true);
+        ratingField(settings, tr("gtnr.flux.gui.amperage"), amps, 63);
         // #tr gtnr.flux.gui.enabled
         // # Enable Transfer
         // # zh_CN 启用传输
@@ -317,9 +317,15 @@ public final class FluxConnectorGui {
         return value;
     }
 
+    /** Keep the full width for all 19 digits so the horizontal scrollbar cannot cover the value. */
+    private static void ratingField(ParentWidget<?> parent, String label, StringSyncValue value, int y) {
+        parent.child(text(() -> label, 16, y - 13, 144));
+        field(parent, "", value, y, 19).setPattern(Pattern.compile("[0-9]*"));
+    }
+
     /** Ports FluxEditBox's 144x12 bordered row, prefix label and live editing interaction. */
     private static TextFieldWidget field(ParentWidget<?> parent, String label, StringSyncValue value, int y,
-        boolean numeric) {
+        int maxLength) {
         ParentWidget<?> row = new ParentWidget<>().pos(15, y - 1)
             .size(146, 14)
             .background(new Rectangle().color(COLOR));
@@ -327,25 +333,27 @@ public final class FluxConnectorGui {
             new ParentWidget<>().pos(1, 1)
                 .size(144, 12)
                 .background(new Rectangle().color(0xE0101114)));
-        int header = FMLCommonHandler.instance()
-            .getEffectiveSide()
-            .isClient() ? headerWidth(label) : 50;
-        row.child(
-            IKey.str(label)
-                .color(COLOR)
-                .asWidget()
-                .pos(5, 3)
-                .size(header, 9)
-                .textAlign(Alignment.TopLeft));
+        int header = 0;
+        if (!label.isEmpty()) {
+            header = FMLCommonHandler.instance()
+                .getEffectiveSide()
+                .isClient() ? headerWidth(label) : 50;
+            row.child(
+                IKey.str(label)
+                    .color(COLOR)
+                    .asWidget()
+                    .pos(5, 3)
+                    .size(header, 9)
+                    .textAlign(Alignment.TopLeft));
+        }
         TextFieldWidget field = new TextFieldWidget().value(value)
             .autoUpdateOnChange(true)
-            .setMaxLength(numeric ? 16 : 24)
+            .setMaxLength(maxLength)
             .setTextColor(0xFFFFFFFF)
             .background()
-            .pos(header + 5, 3)
-            .size(138 - header, 9)
-            .setTextAlignment(Alignment.TopLeft);
-        if (numeric) field.setPattern(Pattern.compile("[0-9]*"));
+            .pos(header + 5, 1)
+            .size(138 - header, 12)
+            .setTextAlignment(Alignment.CenterLeft);
         row.child(field);
         parent.child(row);
         return field;
