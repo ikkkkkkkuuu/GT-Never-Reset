@@ -25,15 +25,17 @@ import com.xyp.gtneverreset.common.flux.FluxTransferScheduler;
 import com.xyp.gtneverreset.common.gui.FluxConnectorGui;
 import com.xyp.gtneverreset.common.world.FluxChunkLoading;
 import com.xyp.gtnrlib.mod.ModList;
+import com.xyp.gtnrlib.utils.LongMath;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.tileentity.IBasicEnergyContainer;
 import gregtech.api.interfaces.tileentity.IEnergyConnected;
 import gregtech.api.metatileentity.BaseMetaPipeEntity;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTECable;
 import gregtech.common.misc.WirelessNetworkManager;
+import tectech.thing.metaTileEntity.hatch.MTEHatchDynamoTunnel;
 
 /**
  * Port of the Flux connector lifecycle to Forge 1.7.10 and GT's EU packet interface.
@@ -43,8 +45,8 @@ import gregtech.common.misc.WirelessNetworkManager;
  */
 public abstract class TileEntityFluxConnector extends TileEntity implements IEnergyConnected, IGuiHolder<PosGuiData> {
 
-    public static final long MAX_VOLTAGE = GTValues.V[14];
-    public static final long MAX_AMPERAGE = 1_048_576L;
+    public static final long MAX_VOLTAGE = Long.MAX_VALUE;
+    public static final long MAX_AMPERAGE = Long.MAX_VALUE;
     private UUID owner;
     private String ownerName = "";
     private long voltage = 32;
@@ -61,6 +63,7 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
     private boolean initialized;
     private int cursor;
     private int visualConnections;
+    private int laserInputs;
     protected final FluxTransferBuffer buffer = new FluxTransferBuffer();
 
     /** Uses server-synchronized ports even while neighboring client GT tiles are still initializing. */
@@ -72,8 +75,11 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
     private void refreshVisualConnections() {
         if (!(getBlockType() instanceof BlockFluxConnector block)) return;
         int mask = 0;
+        laserInputs = 0;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            if (block.canConnectTo(worldObj, xCoord, yCoord, zCoord, side)) mask |= side.flag;
+            if (!block.canConnectTo(worldObj, xCoord, yCoord, zCoord, side)) continue;
+            mask |= side.flag;
+            if (isPlug() && laserSource(neighbour(side), side.getOpposite()) != null) laserInputs |= side.flag;
         }
         if (mask != visualConnections) {
             visualConnections = mask;
@@ -167,7 +173,7 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
     }
 
     private long currentLimit() {
-        return voltage * amperage;
+        return LongMath.saturatedMultiply(voltage, amperage);
     }
 
     @Override
@@ -244,6 +250,7 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
         if (worldObj.isRemote) return;
         owner = player.getUniqueID();
         ownerName = player.getCommandSenderName();
+        refreshVisualConnections();
         initializeAccount();
         lastTransfer = 0;
         changed();
@@ -258,13 +265,13 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
 
     public void configure(long newVoltage, long newAmperage) {
         if (worldObj == null || worldObj.isRemote) return;
-        voltage = Math.max(1, Math.min(MAX_VOLTAGE, newVoltage));
-        amperage = Math.max(1, Math.min(MAX_AMPERAGE, newAmperage));
+        voltage = Math.max(1, newVoltage);
+        amperage = Math.max(1, newAmperage);
         changed();
     }
 
     /**
-     * Initializes voltage once on placement from adjacent GT ports, with a default current of one ampere.
+     * Initializes ratings once on placement. Direct laser sources supply their configured amperage.
      * Plugs use the highest source output; points use the lowest sink rating to avoid overvolting a neighbor.
      * Physical port checks also work before GT's active-face cache updates. Without a readable rating, use 32 V.
      * This must not run from ticking, neighbor updates or NBT loading, so later manual settings remain authoritative.
@@ -275,17 +282,26 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
     public void configureOnPlacement() {
         if (worldObj == null || worldObj.isRemote) return;
         long detected = 0;
+        long laserAmperage = 0;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             TileEntity adjacent = neighbour(side);
+            ForgeDirection face = side.getOpposite();
+            if (isPlug()) {
+                MTEHatchDynamoTunnel laser = laserSource(adjacent, face);
+                if (laser != null) {
+                    detected = Math.max(detected, laser.maxEUOutput());
+                    laserAmperage += laser.maxAmperesOut();
+                    continue;
+                }
+            }
             if (!(adjacent instanceof IBasicEnergyContainer target) || adjacent instanceof TileEntityFluxConnector)
                 continue;
-            ForgeDirection face = side.getOpposite();
             if (isPlug() ? !target.outputsEnergyTo(face, false) : !target.inputEnergyFrom(face, false)) continue;
             long rating = isPlug() ? target.getOutputVoltage() : target.getInputVoltage();
             if (rating <= 0) continue;
             detected = detected == 0 ? rating : isPlug() ? Math.max(detected, rating) : Math.min(detected, rating);
         }
-        configure(detected > 0 ? detected : 32, 1);
+        configure(detected > 0 ? detected : 32, Math.max(1, laserAmperage));
     }
 
     public void toggleEnabled() {
@@ -303,16 +319,48 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
     @Override
     public void updateEntity() {
         if (worldObj.isRemote || owner == null) return;
-        if (worldObj.getTotalWorldTime() % 10 == 0) refreshVisualConnections();
+        if (!initialized || worldObj.getTotalWorldTime() % 10 == 0) refreshVisualConnections();
         initializeAccount();
         lastTransfer = 0;
         buffer.beginTick(worldObj.getTotalWorldTime());
         if (isPlug()) {
+            if (laserInputs != 0 && canTransfer()) collectLaserEnergy();
             lastTransfer = buffer.stored();
             // Previously accepted EU must reach its account even when the connector is disabled.
             returnBufferToNetwork();
         } else if (canTransfer()) {
             transferToNeighbours();
+        }
+    }
+
+    private static MTEHatchDynamoTunnel laserSource(TileEntity tile, ForgeDirection face) {
+        if (!(tile instanceof BaseMetaTileEntity gt) || gt.isInvalid()
+            || !gt.canAccessData()
+            || !(gt.getMetaTileEntity() instanceof MTEHatchDynamoTunnel laser)
+            || !laser.isOutputFacing(face)
+            || !gt.getCoverAtSide(face)
+                .letsEnergyOut())
+            return null;
+        return laser;
+    }
+
+    /** Laser hatches do not emit GT packets. Only the plug directly in front can draw from the hatch. */
+    private void collectLaserEnergy() {
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if ((laserInputs & side.flag) == 0) continue;
+            // Recheck the live face before every debit, even between connection refreshes.
+            MTEHatchDynamoTunnel laser = laserSource(neighbour(side), side.getOpposite());
+            if (laser == null) continue;
+            long packet = laser.maxEUOutput();
+            long stored = laser.getEUVar();
+            if (packet <= 0 || stored < packet) continue;
+            long offered = Math.min(laser.maxAmperesOut(), stored / packet);
+            long accepted = buffer.receive(packet, offered, voltage, amperage);
+            if (accepted == 0) continue;
+            laser.setEUVar(stored - accepted * packet);
+            laser.getBaseMetaTileEntity()
+                .markDirty();
+            markDirty();
         }
     }
 
@@ -400,7 +448,7 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
         if (tile instanceof BaseMetaPipeEntity pipe && pipe.getMetaTileEntity() instanceof MTECable cable) {
             return cable.isConnectedAtSide(outputSide);
         }
-        return source.outputsEnergyTo(outputSide, false);
+        return laserSource(tile, outputSide) != null || source.outputsEnergyTo(outputSide, false);
     }
 
     @Override
@@ -469,8 +517,8 @@ public abstract class TileEntityFluxConnector extends TileEntity implements IEne
     }
 
     public void readSettings(NBTTagCompound tag) {
-        voltage = tag.hasKey("fluxVoltage") ? Math.max(1, Math.min(MAX_VOLTAGE, tag.getLong("fluxVoltage"))) : 32;
-        amperage = tag.hasKey("fluxAmperage") ? Math.max(1, Math.min(MAX_AMPERAGE, tag.getLong("fluxAmperage"))) : 1;
+        voltage = tag.hasKey("fluxVoltage") ? Math.max(1, tag.getLong("fluxVoltage")) : 32;
+        amperage = Math.max(1, tag.getLong("fluxAmperage"));
         enabled = !tag.hasKey("fluxEnabled") || tag.getBoolean("fluxEnabled");
         connected = !tag.hasKey("fluxConnected") || tag.getBoolean("fluxConnected");
         redstoneRequired = tag.getBoolean("fluxRedstone");
