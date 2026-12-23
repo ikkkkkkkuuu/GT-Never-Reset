@@ -27,6 +27,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PrimitiveMobFarmController;
+import com.xyp.gtneverreset.common.machine.multiblock.ProductionLineController;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
@@ -112,6 +113,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.UniversalJointFactory.id,
                 "gtneverreset.universal_joint_factory",
                 StatCollector.translateToLocal("gtnr.machine.universal_joint_factory.name")));
+        // #tr gtnr.machine.production_line.name
+        // # Production Line Encapsulator
+        // # zh_CN 产线封装器
+        register(
+            GTNRItemList.ProductionLine,
+            new ProductionLineController(
+                GTNRMachineID.ProductionLine.id,
+                "gtneverreset.production_line",
+                StatCollector.translateToLocal("gtnr.machine.production_line.name")));
         // #tr gtnr.machine.hadron_catalytic_refinery.name
         // # Hadron Catalytic Refinery
         // # zh_CN 强子流态催化精炼塔

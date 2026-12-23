@@ -14,7 +14,9 @@ import net.minecraftforge.fluids.FluidStack;
 import com.gtnewhorizon.cropsnh.api.CropsNHItemList;
 import com.gtnewhorizon.cropsnh.init.CropsNHFluids;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
+import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
+import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.loader.MaterialLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
@@ -101,6 +103,7 @@ public final class AssemblerRecipes {
         if (GTNRItemList.Sunwell.hasBeenSet()) registerSunwellRecipe();
         if (GTNRItemList.BloodMeteorHarvester.hasBeenSet()) registerBloodMeteorHarvesterRecipe();
         registerUniversalJointFactoryRecipe();
+        registerProductionLine();
         registerHadronCatalyticRefineryRecipe();
         registerPetrochemicalPlantRecipe();
         registerWoodChemicalPlantRecipe();
@@ -519,6 +522,74 @@ public final class AssemblerRecipes {
             .duration(60 * SECONDS)
             .eut(TierEU.RECIPE_HV)
             .addTo(assemblerRecipes);
+    }
+
+    private static void registerProductionLine() {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTNRItemList.UniversalJointFactory.get(4),
+                ItemList.Hull_IV.get(4),
+                ItemList.Robot_Arm_IV.get(8),
+                ItemList.Field_Generator_IV.get(2),
+                new Object[] { OrePrefixes.circuit.get(Materials.LuV), 4 })
+            .fluidInputs(Materials.SolderingAlloy.getMolten(2304))
+            .itemOutputs(GTNRItemList.ProductionLine.get(1))
+            .duration(120 * SECONDS)
+            .eut(TierEU.RECIPE_IV)
+            .addTo(assemblerRecipes);
+        ItemList[] hulls = { ItemList.Hull_IV, ItemList.Hull_ZPM, ItemList.Hull_UV };
+        ItemList[] fields = { ItemList.Field_Generator_IV, ItemList.Field_Generator_ZPM, ItemList.Field_Generator_UV };
+        Materials[] circuits = { Materials.LuV, Materials.UV, Materials.UHV };
+        long[] powers = { TierEU.RECIPE_IV, TierEU.RECIPE_ZPM, TierEU.RECIPE_UV };
+        for (int tier = 0; tier < BlockLineModule.CORE_COUNT; tier++) {
+            ItemStack base = tier == 0 ? GTNRItemList.UniversalJointFactory.get(1)
+                : new ItemStack(BlockLoader.lineModule, 1, tier - 1);
+            GTRecipeBuilder.builder()
+                .itemInputs(
+                    base,
+                    hulls[tier].get(4),
+                    fields[tier].get(4),
+                    new Object[] { OrePrefixes.circuit.get(circuits[tier]), 8 })
+                .fluidInputs(Materials.SolderingAlloy.getMolten(2304))
+                .itemOutputs(new ItemStack(BlockLoader.lineModule, 1, tier))
+                .duration(60 * SECONDS)
+                .eut(powers[tier])
+                .addTo(assemblerRecipes);
+        }
+        ItemList[] machines = { ItemList.Machine_IV_ChemicalReactor, ItemList.Machine_IV_Assembler,
+            ItemList.Machine_IV_Distillery, ItemList.Machine_IV_AlloySmelter, ItemList.Machine_IV_Lathe,
+            ItemList.Machine_IV_FluidHeater, ItemList.Machine_IV_Bender, ItemList.Machine_IV_Centrifuge,
+            ItemList.Machine_IV_ArcFurnace, ItemList.Machine_IV_LaserEngraver, ItemList.Machine_IV_Macerator,
+            ItemList.Field_Generator_IV, ItemList.Robot_Arm_IV };
+        for (int i = 0; i < machines.length; i++) {
+            ItemStack module = new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.CORE_COUNT + i);
+            GTRecipeBuilder.builder()
+                .itemInputs(
+                    machines[i].get(4),
+                    ItemList.Hull_IV.get(1),
+                    new Object[] { OrePrefixes.circuit.get(Materials.IV), 4 })
+                .circuit(i + 1)
+                .fluidInputs(Materials.SolderingAlloy.getMolten(576))
+                .itemOutputs(module.copy())
+                .duration(30 * SECONDS)
+                .eut(TierEU.RECIPE_IV)
+                .addTo(assemblerRecipes);
+            GTRecipeBuilder.builder()
+                .itemInputs(
+                    module,
+                    ItemList.Hull_ZPM.get(1),
+                    ItemList.Robot_Arm_ZPM.get(2),
+                    new Object[] { OrePrefixes.circuit.get(Materials.ZPM), 4 })
+                .fluidInputs(Materials.SolderingAlloy.getMolten(1152))
+                .itemOutputs(
+                    new ItemStack(
+                        BlockLoader.lineModule,
+                        1,
+                        BlockLineModule.CORE_COUNT + BlockLineModule.MODULE_COUNT + i))
+                .duration(60 * SECONDS)
+                .eut(TierEU.RECIPE_ZPM)
+                .addTo(assemblerRecipes);
+        }
     }
 
     private static void registerUniversalJointFactoryRecipe() {

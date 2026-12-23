@@ -15,24 +15,30 @@ import com.cleanroommc.modularui.widgets.layout.Flow;
 
 import gregtech.api.metatileentity.implementations.MTEExtendedPowerMultiBlockBase;
 
-abstract class BreederGui<T extends MTEExtendedPowerMultiBlockBase<?>> extends GTNRMultiBlockBaseGui<T> {
+abstract class RightTabbedMachineGui<T extends MTEExtendedPowerMultiBlockBase<?>> extends GTNRMultiBlockBaseGui<T> {
 
     protected static final int BODY_WIDTH = 232;
     protected static final int ROUTE_VIEWPORT_WIDTH = BODY_WIDTH - 20;
     private static final int PANEL_PADDING = 6;
     private static final int INVENTORY_HEIGHT = 76;
     private static final int INVENTORY_WIDTH = 9 * 18;
-    private static final int ROUTE_PAGE = 3;
     private static final TabTexture RIGHT_TAB = GuiTextures.TAB_RIGHT;
     private static final IDrawable ACTIVE_TAB = panelTinted(RIGHT_TAB.getStart(true));
     private static final IDrawable INACTIVE_TAB = panelTinted(RIGHT_TAB.getStart(false));
 
     protected final PagedWidget.Controller pages = new PagedWidget.Controller();
     private final int bodyHeight;
+    private final String prefix;
+    private final int inventoryPages;
+    private final boolean modeSwitch;
 
-    protected BreederGui(T multiblock, int bodyHeight) {
+    protected RightTabbedMachineGui(T multiblock, int bodyHeight, String prefix, int inventoryPages,
+        boolean modeSwitch) {
         super(multiblock);
         this.bodyHeight = bodyHeight;
+        this.prefix = prefix;
+        this.inventoryPages = inventoryPages;
+        this.modeSwitch = modeSwitch;
     }
 
     @Override
@@ -48,7 +54,7 @@ abstract class BreederGui<T extends MTEExtendedPowerMultiBlockBase<?>> extends G
     @Override
     public final Flow createMainColumn(ModularPanel panel, PanelSyncManager sync) {
         PageButton[] tabs = createPageTabs();
-        ParentWidget<?> tabStrip = new ParentWidget<>().name("breeder_tabs")
+        ParentWidget<?> tabStrip = new ParentWidget<>().name(prefix + "_tabs")
             .pos(getBasePanelWidth() - 3, 0)
             .size(RIGHT_TAB.getWidth(), RIGHT_TAB.getHeight() * tabs.length)
             .excludeAreaInRecipeViewer();
@@ -56,22 +62,25 @@ abstract class BreederGui<T extends MTEExtendedPowerMultiBlockBase<?>> extends G
         panel.child(tabStrip);
 
         int inventoryTop = bodyHeight - INVENTORY_HEIGHT;
-        ParentWidget<?> inventory = new ParentWidget<>().name("breeder_inventory")
+        ParentWidget<?> inventory = new ParentWidget<>().name(prefix + "_inventory")
             .pos(0, inventoryTop)
             .size(BODY_WIDTH, INVENTORY_HEIGHT)
             .childIf(
                 multiblock.doesBindPlayerInventory(),
                 () -> SlotGroupWidget.playerInventory(false)
                     .pos((BODY_WIDTH - INVENTORY_WIDTH) / 2, 0));
-        Flow controls = createButtonColumn(panel, sync).name("breeder_controls")
+        Flow controls = createButtonColumn(panel, sync).name(prefix + "_controls")
             .top(inventoryTop)
             .height(INVENTORY_HEIGHT)
-            .child(createModeSwitchButton(sync));
-        PagedWidget<?> content = new PagedWidget<>().name("breeder_pages")
+            .childIf(modeSwitch, () -> createModeSwitchButton(sync));
+        PagedWidget<?> content = new PagedWidget<>().name(prefix + "_pages")
             .controller(pages)
             .size(BODY_WIDTH, bodyHeight);
         addPages(content, panel, sync);
-        content.onPageChange(index -> inventory.setEnabled(index != ROUTE_PAGE));
+        content.onPageChange(index -> {
+            inventory.setEnabled(index < inventoryPages || showInventoryOnPage(index));
+            controls.setEnabled(modeSwitch || index < inventoryPages);
+        });
         return Flow.column()
             .padding(PANEL_PADDING)
             .child(
@@ -81,6 +90,10 @@ abstract class BreederGui<T extends MTEExtendedPowerMultiBlockBase<?>> extends G
                     .child(controls));
     }
 
+    protected boolean showInventoryOnPage(int page) {
+        return false;
+    }
+
     protected abstract void addPages(PagedWidget<?> content, ModularPanel panel, PanelSyncManager sync);
 
     protected abstract PageButton[] createPageTabs();
@@ -88,7 +101,7 @@ abstract class BreederGui<T extends MTEExtendedPowerMultiBlockBase<?>> extends G
     protected final PageButton tab(int index, IDrawable icon, String tooltipKey) {
         return new PageButton(index, pages).background(true, ACTIVE_TAB)
             .background(false, INACTIVE_TAB)
-            .name("breeder_tab_" + index)
+            .name(prefix + "_tab_" + index)
             .size(RIGHT_TAB.getWidth(), RIGHT_TAB.getHeight())
             .pos(0, index * RIGHT_TAB.getHeight())
             .overlay(
