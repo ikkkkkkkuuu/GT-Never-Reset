@@ -34,6 +34,7 @@ import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.layout.Grid;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.cleanroommc.modularui.widgets.slot.PhantomItemSlot;
+import com.xyp.gtneverreset.common.gui.modularui.MoldSlotButton;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.me.MoldDataManager;
 
@@ -43,7 +44,6 @@ import gregtech.api.modularui2.GTGuis;
 import gregtech.api.util.GTUtility;
 import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
 import gregtech.common.gui.modularui.util.PatternSlot;
-import gregtech.common.modularui2.widget.SlotLikeButtonWidget;
 import gregtech.common.modularui2.widget.builder.ItemSlotGridBuilder;
 
 /**
@@ -332,7 +332,7 @@ public class SuperMTEHatchCraftingInputMEGui extends MTEHatchBaseGui<SuperMTEHat
                         .top(22));
 
                 // Current selection widget
-                panel.child(new SlotLikeButtonWidget(() -> {
+                panel.child(new MoldSlotButton(() -> {
                     int idx = moldSyncHandler.getSelectedIndex();
                     return idx >= 0 && idx < molds.length ? molds[idx] : null;
                 }).background(GTGuiTextures.SLOT_ITEM_DARK, new DynamicDrawable(() -> GTGuiTextures.OVERLAY_SLOT_MOLD))
@@ -347,7 +347,7 @@ public class SuperMTEHatchCraftingInputMEGui extends MTEHatchBaseGui<SuperMTEHat
                     new Grid().minColWidth(SELECTOR_SLOT_SIZE)
                         .gridOfWidthHeight(SELECTOR_COLS, totalRows, (x, y, index) -> {
                             if (index >= molds.length) return null;
-                            SlotLikeButtonWidget widget = new SlotLikeButtonWidget(molds[index])
+                            return new MoldSlotButton(molds[index])
                                 .background(
                                     new DynamicDrawable(
                                         () -> moldSyncHandler.getSelectedIndex() == index ? GTGuiTextures.SLOT_ITEM_DARK
@@ -365,7 +365,6 @@ public class SuperMTEHatchCraftingInputMEGui extends MTEHatchBaseGui<SuperMTEHat
                                     }
                                     return true;
                                 });
-                            return widget;
                         })
                         .size(SELECTOR_COLS * SELECTOR_SLOT_SIZE + 4, SELECTOR_VISIBLE_ROWS * SELECTOR_SLOT_SIZE)
                         .scrollable()
