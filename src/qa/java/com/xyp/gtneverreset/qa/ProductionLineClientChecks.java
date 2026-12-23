@@ -15,6 +15,7 @@ import net.minecraft.world.WorldType;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.ModularScreen;
+import com.xyp.gtneverreset.common.crafting.line.LinePlan;
 import com.xyp.gtneverreset.common.machine.multiblock.ProductionLineController;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
@@ -35,12 +36,14 @@ import gregtech.api.GregTechAPI;
 public final class ProductionLineClientChecks {
 
     private ProductionLineController machine;
+    private LinePlan.Step plate;
     private Object listener;
     private boolean launched, done;
     private volatile boolean opened, placed, worldShot, emptyCore, installedCore;
     private volatile Throwable failure;
     private int menu, ticks, frames, stage, age;
     private volatile boolean balanced, locked, imported;
+    private volatile int plateStep = -1;
     private static final String[] SHOTS = { "operation", "steps", "summary", "modules", "details", "frame", "empty" };
 
     @Mod.EventHandler
@@ -71,10 +74,10 @@ public final class ProductionLineClientChecks {
                 var tile = machine.getBaseMetaTileEntity();
                 tile.setOwnerName(p.getCommandSenderName());
                 tile.setOwnerUuid(p.getUniqueID());
-                machine.replace(
-                    0,
-                    ProductionLineChecks.example()
-                        .edit(2, 2));
+                var example = ProductionLineChecks.example()
+                    .edit(2, 2);
+                plate = example.steps.get(1);
+                machine.replace(0, example);
                 p.inventory.mainInventory[0] = appeng.api.AEApi.instance()
                     .definitions()
                     .materials()
@@ -91,6 +94,7 @@ public final class ProductionLineClientChecks {
                 .core() == 0;
             installedCore = machine.hardware()
                 .core() == 3;
+            plateStep = machine.plan(0).steps.indexOf(plate);
             balanced = machine.plan(0).runs == 5;
             locked = machine.locked(0);
             imported = machine.plan(1) != null && machine.plan(1).steps.size() == 1;
@@ -147,7 +151,7 @@ public final class ProductionLineClientChecks {
         var screen = ModularScreen.getCurrent();
         if (++frames < 35) return;
         try {
-            if (stage == 14) {
+            if (stage == 16) {
                 if (!(Minecraft.getMinecraft().currentScreen instanceof GuiCraftingRecipe recipe)) return;
                 var field = GuiRecipe.class.getDeclaredField("handlerPages");
                 field.setAccessible(true);
@@ -172,8 +176,16 @@ public final class ProductionLineClientChecks {
                     capture(0);
                     press(panel, "line_tab_1");
                 }
-                case 1 -> press(panel, "line_view_2");
+                case 1 -> press(panel, "line_up_1");
                 case 2 -> {
+                    if (plateStep != 0) return;
+                    press(panel, "line_down_0");
+                }
+                case 3 -> {
+                    if (plateStep != 1) return;
+                    press(panel, "line_view_2");
+                }
+                case 4 -> {
                     if (screen.getPanelManager()
                         .getOpenPanelCount() < 2) return;
                     capture(4);
@@ -182,45 +194,45 @@ public final class ProductionLineClientChecks {
                             .getTopMostPanel(),
                         "line_close_details");
                 }
-                case 3 -> press(panel, "line_balance");
-                case 4 -> {
+                case 5 -> press(panel, "line_balance");
+                case 6 -> {
                     if (!balanced) return;
                     capture(1);
                     press(panel, "line_tab_2");
                 }
-                case 5 -> {
+                case 7 -> {
                     capture(2);
                     press(panel, "line_lock");
                 }
-                case 6 -> {
+                case 8 -> {
                     if (!locked) return;
                     press(panel, "line_encode");
                 }
-                case 7 -> {
+                case 9 -> {
                     if (!(Minecraft.getMinecraft().thePlayer.inventory.mainInventory[0]
                         .getItem() instanceof appeng.api.implementations.ICraftingPatternItem)) return;
                     press(panel, "line_tab_3");
                 }
-                case 8 -> {
+                case 10 -> {
                     capture(3);
                     clickCore(panel);
                 }
-                case 9 -> {
+                case 11 -> {
                     if (!emptyCore) return;
                     capture(6);
                     clickCore(panel);
                 }
-                case 10 -> {
+                case 12 -> {
                     if (!installedCore) return;
                     press(panel, "line_tab_0");
                 }
-                case 11 -> press(panel, "line_select_1");
-                case 12 -> press(panel, "line_tab_1");
-                case 13 -> {
+                case 13 -> press(panel, "line_select_1");
+                case 14 -> press(panel, "line_tab_1");
+                case 15 -> {
                     if (!GuiCraftingRecipe.openRecipeGui("item", GTNRItemList.Zsm5Plate.get(1)))
                         throw new AssertionError("NEI");
                 }
-                case 15 -> {
+                case 17 -> {
                     if (imported) finish(null);
                     else return;
                 }
