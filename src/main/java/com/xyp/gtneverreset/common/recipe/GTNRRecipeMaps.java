@@ -65,7 +65,7 @@ public final class GTNRRecipeMaps {
         // # Orbital Ring Melting
         // # zh_CN 星环阵列熔炼
         .of("gtnr.recipe.orbital_molten")
-        .maxIO(6, 6, 1, 7)
+        .maxIO(6, 6, 1, 9)
         .minInputs(1, 0)
         .frontend(LargeNEIFrontend::new)
         .neiSpecialInfoFormatter(

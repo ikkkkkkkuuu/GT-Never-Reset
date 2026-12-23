@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.BODY_HEIGHT;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.COLOR_BG_INSET;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.COLOR_BORDER_IDLE;
+import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.COLOR_DIVIDER;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.COLOR_MET;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.COLOR_MISSING;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.COLOR_TEXT_LOCKED;
@@ -18,11 +19,11 @@ import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneCons
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.TREE_VIEWPORT_HEIGHT;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.accentColor;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.centeredLine;
+import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.comma;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.connector;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.enumKey;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.insetBox;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.number;
-import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.progressBar;
 import static com.xyp.gtneverreset.common.gui.modularui.multiblock.MilestoneConsole.rankText;
 
 import java.math.BigInteger;
@@ -34,6 +35,7 @@ import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
+import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.drawable.DrawableStack;
 import com.cleanroommc.modularui.drawable.DynamicDrawable;
@@ -77,7 +79,7 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     private final EnumMap<Upgrade, IntSyncValue> ranks = new EnumMap<>(Upgrade.class);
     private IntSyncValue points, running, voltageHeat;
     private LongSyncValue voltage;
-    private BooleanSyncValue editable;
+    private BooleanSyncValue formed, owner;
     private Branch selection = BRANCHES.get(0);
     private int target = 1;
 
@@ -87,7 +89,12 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         // #tr gtnr.orbital.upgrades
         // # Upgrade Tree
         // # zh_CN 升级树
-        console = new MilestoneConsole("orbital", "orbitalRing", machine.getLocalNameKey(), "gtnr.orbital.upgrades");
+        console = new MilestoneConsole(
+            "orbital",
+            "orbitalRing",
+            machine.getLocalNameKey(),
+            "gtnr.orbital.upgrades",
+            68);
     }
 
     @Override
@@ -124,10 +131,11 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         var action = new Purchase();
         sync.syncValue("purchase", action);
         sync.syncValue("points", points = new IntSyncValue(ledger::points));
+        sync.syncValue("formed", formed = new BooleanSyncValue(() -> multiblock.mMachine));
         sync.syncValue(
-            "editable",
-            editable = new BooleanSyncValue(
-                () -> !sync.isClient() && sync.isInitialised() && multiblock.canUpgrade(sync.getPlayer())));
+            "owner",
+            owner = new BooleanSyncValue(
+                () -> !sync.isClient() && sync.isInitialised() && multiblock.isOwner(sync.getPlayer())));
         for (Milestone milestone : Milestone.values()) {
             var amount = GenericSyncValue.builder(BigInteger.class)
                 .getter(() -> ledger.progress(milestone))
@@ -191,30 +199,30 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
 
     private MilestoneConsole.Card heatCard() {
         // #tr gtnr.orbital.grid
-        // # Wireless %s Heat %s K
-        // # zh_CN 无线 %s 炉温 %s K
+        // # Grid %s · %s K
+        // # zh_CN 无线 %s · 炉温 %s K
         // #tr gtnr.orbital.coils
         // # Furnace heat
         // # zh_CN 星环炉温
         // #tr gtnr.orbital.base
-        // # Naquadah Alloy %s K
+        // # Naquadah Coils %s K
         // # zh_CN 硅岩合金线圈 %s K
-        // #tr gtnr.orbital.bonus
-        // # Grid %s +%s K
-        // # zh_CN 无线 %s 加成 +%s K
-        // #tr gtnr.orbital.upgrade_heat
-        // # Upgrades +%s K
-        // # zh_CN 升级加成 +%s K
+        // #tr gtnr.orbital.bonus_total
+        // # Total bonus +%s K
+        // # zh_CN 总加成 +%s K
+        // #tr gtnr.orbital.bonus_split
+        // # Grid %s +%s · Upgr. +%s K
+        // # zh_CN 无线 %s +%s · 升级 +%s K
         return new MilestoneConsole.Card(
             "heat",
             "gtnr.orbital.coils",
             Milestones.CATALYST,
-            () -> heat() + " K",
-            () -> tr("gtnr.orbital.base", OrbitalRingController.BASE_HEAT),
-            () -> tr("gtnr.orbital.grid", tier(), heat()),
+            () -> comma(heat()) + " / " + comma(OrbitalRingController.MAX_HEAT) + " K",
+            () -> tr("gtnr.orbital.base", comma(OrbitalRingController.BASE_HEAT)),
+            () -> tr("gtnr.orbital.grid", tier(), comma(heat())),
             () -> (double) heat() / OrbitalRingController.MAX_HEAT,
-            () -> tr("gtnr.orbital.bonus", tier(), voltageHeat.getIntValue()),
-            () -> tr("gtnr.orbital.upgrade_heat", value(Upgrade.HEAT)));
+            () -> tr("gtnr.orbital.bonus_total", comma(voltageHeat.getIntValue() + value(Upgrade.HEAT))),
+            () -> tr("gtnr.orbital.bonus_split", tier(), comma(voltageHeat.getIntValue()), comma(value(Upgrade.HEAT))));
     }
 
     private ParentWidget<?> treePage(Purchase action) {
@@ -253,21 +261,29 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
             }
         }
         tree.child(
-            centeredLine(
-                IKey.lang(multiblock.getLocalNameKey())
-                    .style(EnumChatFormatting.GOLD),
-                ROOT.left(),
-                ROOT.top() + 3,
-                ROOT.width()).background(GTGuiTextures.BUTTON_SPACE_PRESSED_32x16));
+            new ParentWidget<>().pos(ROOT.left(), ROOT.top())
+                .size(ROOT.width(), NODE_HEIGHT)
+                .background(insetBox(COLOR_BG_INSET, COLOR_BORDER_IDLE))
+                .child(
+                    centeredLine(
+                        IKey.lang(multiblock.getLocalNameKey())
+                            .style(EnumChatFormatting.GOLD),
+                        0,
+                        4,
+                        ROOT.width())));
         for (Branch branch : BRANCHES) {
             tree.child(
-                centeredLine(
-                    IKey.str(upgradeName(branch.upgrade))
-                        .style(EnumChatFormatting.GOLD)
-                        .scale(.8f),
-                    branch.x - 29,
-                    branch.y - 23,
-                    58));
+                new ParentWidget<>().pos(branch.x - 28, branch.y - 24)
+                    .size(56, 12)
+                    .background(insetBox(0xDD0A0D18, COLOR_BORDER_IDLE))
+                    .child(
+                        centeredLine(
+                            IKey.str(upgradeName(branch.upgrade))
+                                .style(EnumChatFormatting.GOLD)
+                                .scale(.78f),
+                            0,
+                            2,
+                            56)));
             for (int level = 1; level <= branch.upgrade.maxRank(); level++) tree.child(node(branch, level));
         }
         page.child(frame.child(tree));
@@ -306,42 +322,58 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
             .size(TREE_COLUMN_WIDTH, BODY_HEIGHT - TREE_VIEWPORT_HEIGHT - 4)
             .background(insetBox(COLOR_BG_INSET, COLOR_BORDER_IDLE));
         // #tr gtnr.orbital.capacity
-        // # Threads %s/%s Parallels %s
-        // # zh_CN 线程 %s/%s 每线程并行 %s
+        // # Threads %s/%s · Par. %s
+        // # zh_CN 线程 %s/%s · 并行 %s
         // #tr gtnr.orbital.modifiers
-        // # Speed %sx EU/t %s%%
-        // # zh_CN 速度 %s 倍 耗电 %s%%
+        // # Speed %sx · EU/t %s%%
+        // # zh_CN 速度 %sx · 基础耗电 %s%%
+        // #tr gtnr.orbital.heat_breakdown
+        // # Coil %s + Grid %s + Up %s
+        // # zh_CN 线圈 %s + 无线 %s + 升级 %s
         strip.child(
             centeredLine(
                 IKey.dynamic(
                     () -> tr(
                         "gtnr.orbital.capacity",
-                        running.getIntValue(),
-                        value(Upgrade.THREADS),
-                        value(Upgrade.PARALLELS))),
+                        comma(running.getIntValue()),
+                        comma(value(Upgrade.THREADS)),
+                        comma(value(Upgrade.PARALLELS))))
+                    .scale(.85f),
                 3,
-                6,
-                170).color(COLOR_TEXT_UNLOCKED));
+                7,
+                171).color(COLOR_TEXT_UNLOCKED));
         strip.child(
             centeredLine(
-                IKey.dynamic(() -> tr("gtnr.orbital.modifiers", value(Upgrade.SPEED), value(Upgrade.EFFICIENCY))),
+                IKey.dynamic(() -> tr("gtnr.orbital.modifiers", value(Upgrade.SPEED), value(Upgrade.EFFICIENCY)))
+                    .scale(.85f),
                 3,
-                24,
-                170));
+                25,
+                171));
         strip.child(
-            centeredLine(IKey.dynamic(() -> tr("gtnr.orbital.grid", tier(), heat())), 177, 6, 154)
-                .color(COLOR_TEXT_UNLOCKED));
+            new Rectangle().solid()
+                .color(COLOR_DIVIDER)
+                .asWidget()
+                .pos(176, 6)
+                .size(1, 30));
+        strip.child(
+            centeredLine(
+                IKey.dynamic(() -> tr("gtnr.orbital.grid", tier(), comma(heat())))
+                    .scale(.85f),
+                179,
+                7,
+                152).color(COLOR_TEXT_UNLOCKED));
         strip.child(
             centeredLine(
                 IKey.dynamic(
-                    () -> OrbitalRingController.BASE_HEAT + " + "
-                        + voltageHeat.getIntValue()
-                        + " + "
-                        + value(Upgrade.HEAT)
-                        + " K"),
-                177,
-                24,
-                154));
+                    () -> tr(
+                        "gtnr.orbital.heat_breakdown",
+                        comma(OrbitalRingController.BASE_HEAT),
+                        comma(voltageHeat.getIntValue()),
+                        comma(value(Upgrade.HEAT))))
+                    .scale(.76f),
+                179,
+                25,
+                152).color(COLOR_TEXT_MUTED));
         return strip;
     }
 
@@ -356,60 +388,67 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
                     .color(accentColor(selection.color))).asWidget()
                         .pos(1, 1)
                         .size(INSPECTOR_WIDTH - 2, 3));
-        panel.child(
-            centeredLine(
-                IKey.dynamic(() -> rankText(target, selection.upgrade.maxRank()))
-                    .scale(.85f),
-                6,
-                14,
-                INSPECTOR_WIDTH - 12).color(COLOR_TEXT_MUTED));
-        panel.child(
-            centeredLine(
-                IKey.dynamic(() -> upgradeName(selection.upgrade))
-                    .style(EnumChatFormatting.GOLD),
-                6,
-                32,
-                INSPECTOR_WIDTH - 12));
-        panel.child(
-            centeredLine(
-                IKey.dynamic(
-                    () -> effect(selection.upgrade, target - 1) + "  ->  " + effect(selection.upgrade, target)),
-                6,
-                52,
-                INSPECTOR_WIDTH - 12));
-        panel.child(
+        Flow details = Flow.column()
+            .pos(10, 14)
+            .width(INSPECTOR_WIDTH - 20)
+            .coverChildrenHeight()
+            .childPadding(9)
+            .collapseDisabledChild();
+        details.child(
+            IKey.dynamic(() -> rankText(target, selection.upgrade.maxRank()))
+                .scale(.85f)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_MUTED)
+                .shadow(true));
+        details.child(
+            IKey.dynamic(() -> upgradeName(selection.upgrade))
+                .style(EnumChatFormatting.GOLD)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .shadow(true));
+        details.child(
+            IKey.dynamic(() -> effect(selection.upgrade, target - 1) + " → " + effect(selection.upgrade, target))
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_READY)
+                .shadow(true));
+        details.child(
             IKey.dynamic(() -> description(selection.upgrade))
                 .scale(.85f)
                 .asWidget()
-                .pos(10, 76)
-                .size(INSPECTOR_WIDTH - 20, 52)
-                .textAlign(Alignment.TopCenter)
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
                 .color(COLOR_TEXT_MUTED)
                 .shadow(true));
-        panel.child(
-            centeredLine(
-                IKey.dynamic(() -> requirement(selection.upgrade, target))
-                    .scale(.85f),
-                5,
-                139,
-                INSPECTOR_WIDTH - 10).color(
-                    () -> ready(selection.upgrade, target) || rank(selection.upgrade) >= target ? COLOR_MET
-                        : COLOR_MISSING));
-        panel.child(
-            progressBar(
-                Milestones.CONVERSION,
-                () -> (double) rank(selection.upgrade) / selection.upgrade.maxRank(),
-                INSPECTOR_WIDTH - 26).pos(13, 174));
+        details.child(
+            rankBar().asWidget()
+                .size(INSPECTOR_WIDTH - 24, 9));
         // #tr gtnr.orbital.rank
         // # Current level %s / %s
         // # zh_CN 当前等级 %s / %s
-        panel.child(
-            centeredLine(
-                IKey.dynamic(() -> tr("gtnr.orbital.rank", rank(selection.upgrade), selection.upgrade.maxRank()))
-                    .scale(.85f),
-                6,
-                187,
-                INSPECTOR_WIDTH - 12));
+        details.child(
+            IKey.dynamic(() -> tr("gtnr.orbital.rank", rank(selection.upgrade), selection.upgrade.maxRank()))
+                .scale(.85f)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(COLOR_TEXT_READY)
+                .shadow(true));
+        details.child(
+            IKey.dynamic(() -> requirement(selection.upgrade, target))
+                .scale(.85f)
+                .asWidget()
+                .widthRel(1f)
+                .textAlign(Alignment.Center)
+                .color(
+                    () -> rank(selection.upgrade) >= target ? COLOR_TEXT_MUTED
+                        : ready(selection.upgrade, target) ? COLOR_MET : COLOR_MISSING)
+                .shadow(true));
+        panel.child(details);
         panel.child(
             MilestoneConsole.actionButton(
                 "orbitalNodeActionButton",
@@ -419,40 +458,74 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
         return panel;
     }
 
+    private IDrawable rankBar() {
+        var frame = new Rectangle().hollow(1)
+            .color(COLOR_BORDER_IDLE);
+        var track = new Rectangle().solid()
+            .color(0xFF14192E);
+        var empty = new Rectangle().solid()
+            .color(0xFF28314F);
+        return (context, x, y, width, height, theme) -> {
+            track.draw(context, x, y, width, height, theme);
+            int total = selection.upgrade.maxRank();
+            int current = rank(selection.upgrade);
+            int gap = 2;
+            int innerWidth = width - 4;
+            int totalGaps = Math.max(0, total - 1) * gap;
+            int segWidth = Math.max(2, (innerWidth - totalGaps) / total);
+            int used = segWidth * total + totalGaps;
+            int startX = x + (width - used) / 2;
+            var filled = new Rectangle().solid()
+                .color(accentColor(selection.color));
+            for (int i = 0; i < total; i++) {
+                (i < current ? filled : empty)
+                    .draw(context, startX + i * (segWidth + gap), y + 2, segWidth, height - 4, theme);
+            }
+            frame.draw(context, x, y, width, height, theme);
+        };
+    }
+
     private static String description(Upgrade upgrade) {
         return switch (upgrade) {
             // #tr gtnr.orbital.effect.threads
-            // # Run more independent orders at once. Level 2 opens the speed branch.
-            // # zh_CN 同时运行更多独立订单。升至第 2 级后开放加工速度分支。
+            // # Run more recipe threads at once. Level 2 unlocks the speed branch.
+            // # zh_CN 同时运行更多配方线程。升至第 2 级后开放加工速度分支。
             case THREADS -> tr("gtnr.orbital.effect.threads");
             // #tr gtnr.orbital.effect.parallel
-            // # Process more copies of a recipe in each thread, subject to power and available inputs.
-            // # zh_CN 提高每个线程同时处理的配方份数，实际并行受供电和原料限制。
+            // # Raise maximum parallels per thread, subject to power and available inputs.
+            // # zh_CN 提高单个线程的最大并行数，实际并行受供电和原料限制。
             case PARALLELS -> tr("gtnr.orbital.effect.parallel");
             // #tr gtnr.orbital.effect.heat
-            // # Add heat to the coil and grid total. Level 2 opens the efficiency branch.
-            // # zh_CN 在线圈与无线电压提供的炉温上额外加温。升至第 2 级后开放节能分支。
+            // # Increase furnace heat. Level 2 unlocks the base EU/t branch.
+            // # zh_CN 额外提高炉温。升至第 2 级后开放基础耗电分支。
             case HEAT -> tr("gtnr.orbital.effect.heat");
             // #tr gtnr.orbital.effect.speed
-            // # Shorten the base duration of new orders. The minimum is one tick.
-            // # zh_CN 缩短新订单的基础耗时，单次加工最快为 1 tick。
+            // # Shorten the base duration of newly started recipes, down to 1 tick.
+            // # zh_CN 缩短新启动配方的基础耗时，单次加工最快为 1 tick。
             case SPEED -> tr("gtnr.orbital.effect.speed");
             // #tr gtnr.orbital.effect.energy
-            // # Reduce the share of base EU/t charged before overclocking new orders.
-            // # zh_CN 降低新订单在超频前的基础耗电比例。
+            // # Reduce the base EU/t multiplier before overclocking newly started recipes.
+            // # zh_CN 降低新启动配方在超频前的基础耗电比例。
             case EFFICIENCY -> tr("gtnr.orbital.effect.energy");
         };
     }
 
     private String actionText() {
-        if (rank(selection.upgrade) >= target) return tr("gtnr.orbital.complete");
+        // #tr gtnr.orbital.unlocked
+        // # Unlocked
+        // # zh_CN 已解锁
+        if (rank(selection.upgrade) >= target) return tr("gtnr.orbital.unlocked");
+        // #tr gtnr.orbital.tree.unformed
+        // # Structure incomplete
+        // # zh_CN 需先成型
+        if (!formed.getBoolValue()) return tr("gtnr.orbital.tree.unformed");
         // #tr gtnr.orbital.tree.owner
-        // # Owner of formed ring only
-        // # zh_CN 需主机成型并由所有者操作
-        if (!editable.getBoolValue()) return tr("gtnr.orbital.tree.owner");
+        // # Owner only
+        // # zh_CN 仅限所有者操作
+        if (!owner.getBoolValue()) return tr("gtnr.orbital.tree.owner");
         // #tr gtnr.orbital.locked
-        // # Requires earlier upgrades
-        // # zh_CN 请先解锁前置节点
+        // # Unlock prerequisites first
+        // # zh_CN 请先解锁前置升级
         if (rank(selection.upgrade) + 1 != target
             || selection.upgrade.parent != null && rank(selection.upgrade.parent) < Upgrade.BRANCH_RANK)
             return tr("gtnr.orbital.locked");
@@ -467,22 +540,23 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     }
 
     private boolean ready(Upgrade upgrade, int next) {
-        return editable.getBoolValue() && rank(upgrade) + 1 == next
+        return formed.getBoolValue() && owner.getBoolValue()
+            && rank(upgrade) + 1 == next
             && points.getIntValue() >= next
             && (upgrade.parent == null || rank(upgrade.parent) >= Upgrade.BRANCH_RANK);
     }
 
     private String requirement(Upgrade upgrade, int next) {
-        if (rank(upgrade) >= next) return tr("gtnr.orbital.complete");
+        // #tr gtnr.orbital.cost
+        // # Cost %s points
+        // # zh_CN 解锁消耗 %s 点
+        if (rank(upgrade) >= next) return tr("gtnr.orbital.cost", next);
         // #tr gtnr.orbital.requires
         // # Requires %s level %s
         // # zh_CN 需先解锁%s第 %s 级
         if (upgrade.parent != null && rank(upgrade.parent) < Upgrade.BRANCH_RANK)
             return tr("gtnr.orbital.requires", upgradeName(upgrade.parent), Upgrade.BRANCH_RANK);
         if (next > rank(upgrade) + 1) return tr("gtnr.orbital.requires", upgradeName(upgrade), next - 1);
-        // #tr gtnr.orbital.cost
-        // # Cost %s points
-        // # zh_CN 解锁消耗 %s 点
         return tr("gtnr.orbital.cost", next);
     }
 
@@ -497,12 +571,12 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
             // # zh_CN 加工速度
             case SPEED -> tr("gtnr.orbital.tree.speed");
             // #tr gtnr.orbital.tree.heat
-            // # Heat
+            // # Extra Heat
             // # zh_CN 额外炉温
             case HEAT -> tr("gtnr.orbital.tree.heat");
             // #tr gtnr.orbital.tree.energy
-            // # EU/t
-            // # zh_CN 节能
+            // # Base EU/t
+            // # zh_CN 基础耗电
             case EFFICIENCY -> tr("gtnr.orbital.tree.energy");
             // #tr gtnr.orbital.tree.parallel
             // # Parallels
@@ -523,10 +597,10 @@ public final class OrbitalRingGui extends CrossRecipeMultiblockGui<OrbitalRingCo
     private static String effect(Upgrade upgrade, int rank) {
         int value = upgrade.value(rank);
         return switch (upgrade) {
-            case HEAT -> "+" + value + " K";
+            case HEAT -> "+" + comma(value) + " K";
             case SPEED -> value + "x";
             case EFFICIENCY -> value + "%";
-            default -> Integer.toString(value);
+            default -> comma(value);
         };
     }
 

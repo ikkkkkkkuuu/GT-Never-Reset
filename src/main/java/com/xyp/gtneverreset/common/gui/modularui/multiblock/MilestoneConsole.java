@@ -83,33 +83,40 @@ final class MilestoneConsole {
     private final String panelName;
     private final String machineKey;
     private final String upgradeKey;
+    private final int upgradeTabWidth;
     private final PagedWidget.Controller pages = new PagedWidget.Controller();
     private int requestedPage = PAGE_MILESTONES;
     private Card selectedMilestone;
 
     MilestoneConsole(String prefix, String panelName, String machineKey, String upgradeKey) {
+        this(prefix, panelName, machineKey, upgradeKey, 88);
+    }
+
+    MilestoneConsole(String prefix, String panelName, String machineKey, String upgradeKey, int upgradeTabWidth) {
         this.prefix = prefix;
         this.panelName = panelName;
         this.machineKey = machineKey;
         this.upgradeKey = upgradeKey;
+        this.upgradeTabWidth = upgradeTabWidth;
     }
 
     Flow addButtons(Flow row, ModularPanel parent, PanelSyncManager sync, Function<PanelSyncManager, Content> factory) {
         var console = sync
             .syncedPanel(panelName, true, (manager, handler) -> createConsolePanel(parent, factory.apply(manager)));
+        // The right gap row lays out right-to-left, so adding Upgrades first keeps Milestones on the left.
         return row
-            .child(
-                entryButton(
-                    prefix + "MilestonesButton",
-                    GTGuiTextures.TT_OVERLAY_BUTTON_FLAG,
-                    milestoneTitle(),
-                    () -> openConsole(console, PAGE_MILESTONES)))
             .child(
                 entryButton(
                     prefix + "UpgradesButton",
                     GTGuiTextures.TT_OVERLAY_BUTTON_ARROW_BLUE_UP,
                     upgradeKey,
-                    () -> openConsole(console, PAGE_UPGRADES)));
+                    () -> openConsole(console, PAGE_UPGRADES)))
+            .child(
+                entryButton(
+                    prefix + "MilestonesButton",
+                    GTGuiTextures.TT_OVERLAY_BUTTON_FLAG,
+                    milestoneTitle(),
+                    () -> openConsole(console, PAGE_MILESTONES)));
     }
 
     private void openConsole(IPanelHandler console, int page) {
@@ -165,8 +172,8 @@ final class MilestoneConsole {
             .coverChildrenWidth()
             .height(19)
             .childPadding(4)
-            .child(tabButton(PAGE_MILESTONES, prefix + "TabMilestones", 66, IKey.lang(milestoneTitle())))
-            .child(tabButton(PAGE_UPGRADES, prefix + "TabUpgrades", 88, IKey.lang(upgradeKey)));
+            .child(tabButton(PAGE_MILESTONES, prefix + "TabMilestones", 68, IKey.lang(milestoneTitle())))
+            .child(tabButton(PAGE_UPGRADES, prefix + "TabUpgrades", upgradeTabWidth, IKey.lang(upgradeKey)));
         header.child(tabs);
 
         header.child(
@@ -558,9 +565,13 @@ final class MilestoneConsole {
             .toLowerCase(Locale.ROOT);
     }
 
+    static String comma(long value) {
+        return String.format(Locale.US, "%,d", value);
+    }
+
     static String number(BigInteger amount, boolean compact) {
         String digits = amount.toString();
-        if (!compact || digits.length() <= 8) return digits;
+        if (!compact || digits.length() <= 8) return String.format(Locale.US, "%,d", amount);
         return digits.charAt(0) + "." + digits.substring(1, 3) + "e" + (digits.length() - 1);
     }
 

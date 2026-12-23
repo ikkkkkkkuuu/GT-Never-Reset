@@ -17,6 +17,7 @@ import static gregtech.api.util.GTStructureUtility.ofSheetMetal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -395,35 +396,38 @@ public final class OrbitalRingController extends CrossRecipeMultiblockBase<Orbit
     public Map<String, Object> getTooltipVars() {
         return Map.of(
             "heat",
-            BASE_HEAT,
+            String.format(Locale.US, "%,d", BASE_HEAT),
             "maxHeat",
-            MAX_HEAT,
+            String.format(Locale.US, "%,d", MAX_HEAT),
             "liters",
             INGOTS,
             "maxThreads",
-            Upgrade.THREADS.maximum(),
+            String.format(Locale.US, "%,d", Upgrade.THREADS.maximum()),
             "maxParallels",
-            Upgrade.PARALLELS.maximum(),
+            String.format(Locale.US, "%,d", Upgrade.PARALLELS.maximum()),
             "maxSpeed",
             Upgrade.SPEED.maximum(),
             "minEnergy",
             Upgrade.EFFICIENCY.maximum(),
             "bonus",
-            Upgrade.HEAT.maximum());
+            String.format(Locale.US, "%,d", Upgrade.HEAT.maximum()));
     }
 
     public OrbitalRingMilestones milestones() {
         return milestones;
     }
 
-    public boolean canUpgrade(EntityPlayer player) {
+    public boolean isOwner(EntityPlayer player) {
         var tile = getBaseMetaTileEntity();
-        return mMachine && tile != null
-            && tile.isServerSide()
+        return tile != null && tile.isServerSide()
             && player != null
             && player.worldObj == tile.getWorld()
             && player.getUniqueID()
                 .equals(tile.getOwnerUuid());
+    }
+
+    public boolean canUpgrade(EntityPlayer player) {
+        return mMachine && isOwner(player);
     }
 
     public boolean purchaseUpgrade(EntityPlayer player, Upgrade upgrade, int rank) {
