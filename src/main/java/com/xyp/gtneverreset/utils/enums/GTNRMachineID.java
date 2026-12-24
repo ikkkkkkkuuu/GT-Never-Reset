@@ -44,7 +44,8 @@ public enum GTNRMachineID {
     Sunwell(29438),
     BloodMeteorHarvester(29439),
     PrimitiveMobFarm(29440),
-    // 预留：29441–29499（59 个）。
+    ProductionLine(29441),
+    // 预留：29442–29499（58 个）。
     // endregion
 
     // region 舱室

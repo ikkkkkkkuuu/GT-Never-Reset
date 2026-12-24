@@ -294,7 +294,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             long eutLimit = availableThreadPower();
             if (eut > eutLimit) return CheckRecipeResultRegistry.insufficientPower(eut);
             RecipeThreadTask task = logic.createThreadTask(slot);
-            if (!logic.commitInputs()) return CheckRecipeResultRegistry.INTERNAL_ERROR;
+            CheckRecipeResult committedInputs = commitThreadInputs(logic, task);
+            if (!committedInputs.wasSuccessful()) return committedInputs;
             if (!nativeInputs) {
                 CheckRecipeResult startResult = logic.commitInternalInputs(task);
                 if (!startResult.wasSuccessful()) return startResult;
@@ -317,6 +318,11 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             useRemainingPower = false;
             preparingThread = -1;
         }
+    }
+
+    /** All input and power checks have passed. Controllers can reserve a startup cost before consuming inputs. */
+    protected CheckRecipeResult commitThreadInputs(RecipeThreadProcessingLogic logic, RecipeThreadTask task) {
+        return logic.commitInputs() ? CheckRecipeResultRegistry.SUCCESSFUL : CheckRecipeResultRegistry.INTERNAL_ERROR;
     }
 
     @Override

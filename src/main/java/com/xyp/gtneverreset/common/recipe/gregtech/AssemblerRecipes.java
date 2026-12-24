@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.recipe.gregtech;
 
+import static com.xyp.gtneverreset.common.recipe.gregtech.AssemblyLineRecipes.aeMaterial;
+import static com.xyp.gtneverreset.common.recipe.gregtech.AssemblyLineRecipes.machine;
 import static gregtech.api.enums.GTValues.VP;
 import static gregtech.api.enums.TierEU.RECIPE_LV;
 import static gregtech.api.recipe.RecipeMaps.assemblerRecipes;
@@ -9,12 +11,17 @@ import static gregtech.api.util.GTRecipeBuilder.TICKS;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.dreammaster.item.NHItemList;
 import com.gtnewhorizon.cropsnh.api.CropsNHItemList;
 import com.gtnewhorizon.cropsnh.init.CropsNHFluids;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
+import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
+import com.xyp.gtneverreset.common.item.items.ItemLineResearch.Part;
 import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
+import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.loader.MaterialLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
@@ -26,6 +33,8 @@ import gregtech.api.casing.Casings;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.MetaTileEntityIDs;
+import gregtech.api.enums.Mods;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.TierEU;
 import gregtech.api.enums.VoltageIndex;
@@ -101,6 +110,7 @@ public final class AssemblerRecipes {
         if (GTNRItemList.Sunwell.hasBeenSet()) registerSunwellRecipe();
         if (GTNRItemList.BloodMeteorHarvester.hasBeenSet()) registerBloodMeteorHarvesterRecipe();
         registerUniversalJointFactoryRecipe();
+        registerProductionLine();
         registerHadronCatalyticRefineryRecipe();
         registerPetrochemicalPlantRecipe();
         registerWoodChemicalPlantRecipe();
@@ -518,6 +528,83 @@ public final class AssemblerRecipes {
             .nbtSensitive()
             .duration(60 * SECONDS)
             .eut(TierEU.RECIPE_HV)
+            .addTo(assemblerRecipes);
+    }
+
+    private static void registerProductionLine() {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                ItemList.Casing_StableTitanium.get(64),
+                aeMaterial(32, 2),
+                ItemList.Electric_Motor_LuV.get(16),
+                ItemList.Electric_Piston_LuV.get(16),
+                NHItemList.IrradiantReinforcedTitaniumPlate.get(4))
+            .itemOutputs(Part.EXTENSION.get(32))
+            .eut(TierEU.RECIPE_LuV)
+            .duration(400)
+            .addTo(assemblerRecipes);
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.ring, Materials.Titanium, 64),
+                GTOreDictUnificator.get(OrePrefixes.ring, Materials.Titanium, 64),
+                GTOreDictUnificator.get(OrePrefixes.pipeMedium, Materials.Titanium, 64),
+                GTOreDictUnificator.get(OrePrefixes.rotor, Materials.Titanium, 64),
+                ItemList.Field_Generator_IV.get(4),
+                new Object[] { OrePrefixes.circuit.get(Materials.ZPM), 4 })
+            .fluidInputs(FluidRegistry.getFluidStack("molten.tanmolyium beta-c", 51_840))
+            .itemOutputs(new ItemStack(BlockLoader.lineModule, 1, 0))
+            .eut(TierEU.RECIPE_LuV)
+            .duration(1200)
+            .addTo(assemblerRecipes);
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                new ItemStack(BlockLoader.lineModule),
+                machine(MetaTileEntityIDs.GT4_Multi_Crafter, 64),
+                GTModHandler.getModItem(Mods.Avaritia.ID, "Triple_Craft", 64),
+                aeMaterial(43, 64),
+                aeMaterial(44, 64))
+            .fluidInputs(FluidRegistry.getFluidStack("glue", 16_000))
+            .itemOutputs(new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(1, 1)))
+            .eut(TierEU.RECIPE_LuV)
+            .duration(1200)
+            .addTo(assemblerRecipes);
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                new ItemStack(BlockLoader.lineModule),
+                ItemList.Machine_Multi_Furnace.get(64),
+                GregtechItemList.Industrial_ThermalCentrifuge.get(64),
+                GregtechItemList.Industrial_Arc_Furnace.get(64),
+                GregtechItemList.Industrial_AlloySmelter.get(64),
+                ItemList.Casing_Coil_Cupronickel.get(64),
+                ItemList.LuV_Coil.get(64),
+                ItemList.Casing_Firebox_Titanium.get(64),
+                ItemList.Machine_HV_LightningRod.get(16))
+            .fluidInputs(FluidRegistry.getFluidStack("glue", 64_000))
+            .itemOutputs(new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(3, 1)))
+            .eut(TierEU.RECIPE_LuV)
+            .duration(2400)
+            .addTo(assemblerRecipes);
+
+        study(Part.PRECISION, TierEU.RECIPE_LuV, machine(MetaTileEntityIDs.INDUSTRIAL_LASER_ENGRAVER_CONTROLLER, 1));
+        study(Part.FLUID, TierEU.RECIPE_UV, machine(MetaTileEntityIDs.Controller_IndustrialFluidHeater, 1));
+        study(Part.FORMING, TierEU.RECIPE_UV, GregtechItemList.Industrial_CuttingFactoryController.get(1));
+        study(Part.SEPARATION, TierEU.RECIPE_UV, GregtechItemList.Industrial_WashPlant.get(1));
+        study(Part.THERMAL, TierEU.RECIPE_UEV, GregtechItemList.Machine_Adv_BlastFurnace.get(1));
+        study(Part.ASSEMBLY, TierEU.RECIPE_UEV, machine(MetaTileEntityIDs.ComponentAssemblyLine, 1));
+        study(Part.PARALLEL, TierEU.RECIPE_UEV, machine(MetaTileEntityIDs.Mega_AlloyBlastSmelter, 1));
+        study(Part.POWER, TierEU.RECIPE_UEV, machine(MetaTileEntityIDs.LaserVacuumPipeCasing, 1));
+        study(
+            Part.CAPACITY,
+            TierEU.RECIPE_UIV,
+            GTModHandler.getModItem(Mods.AppliedEnergistics2.ID, "tile.BlockAdvancedCraftingUnit", 1, 3));
+    }
+
+    private static void study(Part part, long eu, ItemStack sample) {
+        GTRecipeBuilder.builder()
+            .itemInputs(sample)
+            .itemOutputs(part.get(1))
+            .duration(1200)
+            .eut(eu)
             .addTo(assemblerRecipes);
     }
 

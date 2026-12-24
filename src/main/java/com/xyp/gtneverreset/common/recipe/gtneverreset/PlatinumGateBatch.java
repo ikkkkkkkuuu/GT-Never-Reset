@@ -34,6 +34,7 @@ final class PlatinumGateBatch {
     private final Set<ItemId> producedItems = new HashSet<>();
     private final Set<FluidId> producedFluids = new HashSet<>();
     private final Set<ItemId> tools = new LinkedHashSet<>();
+    private final Map<GTRecipe, BigDecimal> stages = new LinkedHashMap<>();
 
     private BigDecimal energy = BigDecimal.ZERO;
     private int maxEut;
@@ -46,6 +47,7 @@ final class PlatinumGateBatch {
         if (repeats.signum() <= 0 || recipe.mDuration <= 0 || recipe.mEUt <= 0) {
             throw new IllegalArgumentException("A native stage needs positive repetitions, duration and EU/t");
         }
+        stages.merge(recipe, repeats, PlatinumGateBatch::addAmounts);
         for (int i = 0; i < recipe.mInputs.length; i++) {
             ItemStack input = recipe.mInputs[i];
             if (input == null) continue;
@@ -193,6 +195,31 @@ final class PlatinumGateBatch {
 
     BigDecimal energy() {
         return energy;
+    }
+
+    /** Scale the entire route together. Rounding individual stages would leave intermediate inputs unbalanced. */
+    Map<GTRecipe, Integer> integralRuns() {
+        BigDecimal unit = BigDecimal.ZERO;
+        for (BigDecimal repeats : stages.values()) {
+            // Recurring quotients such as 4/11 have a tiny residual after DECIMAL128 division.
+            BigDecimal divisor = repeats;
+            while (divisor.compareTo(ROUNDING_TOLERANCE) > 0) {
+                BigDecimal remainder = unit.remainder(divisor);
+                unit = divisor;
+                divisor = remainder;
+            }
+        }
+        Map<GTRecipe, Integer> result = new LinkedHashMap<>();
+        for (var entry : stages.entrySet()) {
+            BigDecimal repeats = entry.getValue();
+            BigDecimal count = repeats.divide(unit, 0, RoundingMode.HALF_EVEN);
+            if (count.signum() <= 0 || repeats.subtract(unit.multiply(count))
+                .abs()
+                .compareTo(ROUNDING_TOLERANCE.multiply(count)) > 0)
+                throw new IllegalStateException("inexact native stage ratio");
+            result.put(entry.getKey(), count.intValueExact());
+        }
+        return result;
     }
 
     GTRecipeBuilder build(ItemStack[] terminalItems, FluidStack[] terminalFluids) {

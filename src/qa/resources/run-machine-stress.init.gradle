@@ -17,6 +17,11 @@ gradle.projectsEvaluated {
             ['MachineRoutingBench', 'MachinePerformanceChecks', 'RoutingPerformanceChecks'].each { name ->
                 source root.file("src/qa/java/com/xyp/gtneverreset/qa/${name}.java")
             }
+        } else if (root.findProperty('benchFixture') == 'production-line') {
+            source root.fileTree('src/qa/java/com/xyp/gtneverreset/qa') {
+                include 'ProductionLine*Checks.java'
+                exclude 'ProductionLineClientChecks.java'
+            }
         } else {
             source root.file(root.findProperty('benchFixture') ?: 'src/qa/java/com/xyp/gtneverreset/qa/RunMachineStressChecks.java')
         }

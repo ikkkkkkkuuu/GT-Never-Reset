@@ -8,6 +8,7 @@ import com.xyp.gtneverreset.api.packaged.PackagedCoreRegistry;
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 import com.xyp.gtneverreset.common.item.items.HarvestRing;
 import com.xyp.gtneverreset.common.item.items.ItemAdvancedIOBus;
+import com.xyp.gtneverreset.common.item.items.ItemLineResearch;
 import com.xyp.gtneverreset.common.item.items.ItemPackagedCore;
 import com.xyp.gtneverreset.common.item.items.ItemStockIOInterface;
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
@@ -78,6 +79,7 @@ public final class ItemLoader {
     public static final ItemStockIOInterface stockIOInterface = new ItemStockIOInterface();
 
     public static final ItemUniversalWand universalWand = new ItemUniversalWand();
+    public static final ItemLineResearch lineResearch = new ItemLineResearch();
 
     public static void registerItems() {
         if (ToolsConfig.enableMultiblockProjector) {
@@ -121,6 +123,7 @@ public final class ItemLoader {
         GameRegistry.registerItem(stockIOInterface, ItemStockIOInterface.REGISTRY_NAME);
         GTNRItemList.StockIOInterfacePart.set(stockIOInterface);
         GameRegistry.registerItem(universalWand, "universal_wand");
+        GameRegistry.registerItem(lineResearch, "line_research");
 
         var aluminiumSulfate = new Item()
             // #tr item.gtneverreset.aluminium_sulfate_dust.name
