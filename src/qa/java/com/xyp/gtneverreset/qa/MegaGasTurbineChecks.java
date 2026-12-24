@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.qa;
 
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,6 +42,7 @@ import gregtech.api.util.TurbineStatCalculator;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.items.IDMetaTool01;
 import gregtech.common.items.MetaGeneratedTool01;
+import gregtech.common.misc.WirelessNetworkManager;
 import gtPlusPlus.xmod.gregtech.api.enums.GregtechItemList;
 import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.MTEHatchTurbine;
 
@@ -61,6 +63,8 @@ public final class MegaGasTurbineChecks {
     private String normalRun;
     private String highSpeedRun;
     private int fullFlow;
+    private boolean checkedWireless;
+    private BigInteger wirelessStart;
 
     @Mod.EventHandler
     public void start(FMLServerStartedEvent event) {
@@ -91,16 +95,27 @@ public final class MegaGasTurbineChecks {
             }
             if (base.fullSpeedTicks < 60) return;
             long rating = GTValues.V[VoltageIndex.UEV];
-            base.verify(rating);
             if (fullFlow == 0) {
+                base.verify(rating);
                 fullFlow = base.turbine.getGasLitresPerSecond();
                 require(fullFlow > 0, "Missing full-speed gas flow");
                 base.limitOutput();
                 return;
             }
-            int halfFlow = base.turbine.getGasLitresPerSecond();
-            require(Math.abs(fullFlow - 2 * halfFlow) <= 2, "Half output did not halve methane consumption");
+            if (!checkedWireless) {
+                base.verify(rating);
+                int halfFlow = base.turbine.getGasLitresPerSecond();
+                require(Math.abs(fullFlow - 2 * halfFlow) <= 2, "Half output did not halve methane consumption");
+                base.checkHighSpeed();
+                base.enableWirelessOutput();
+                wirelessStart = WirelessNetworkManager.getUserEU(base.tile.getOwnerUuid());
+                checkedWireless = true;
+                return;
+            }
+            long wirelessRating = 13_056_000L;
+            base.verifyWireless(wirelessRating, wirelessStart);
             base.checkHighSpeed();
+            base.checkNoDynamoWireless();
             base.turbine.stopMachine(ShutDownReasonRegistry.NONE);
             base.requireNoFlow();
             Files.writeString(
@@ -111,11 +126,12 @@ public final class MegaGasTurbineChecks {
                     + rating
                     + " EU/t, "
                     + fullFlow
-                    + " L/s\n50% limit="
-                    + base.delivered
-                    + " EU/t, "
-                    + halfFlow
-                    + " L/s\n");
+                    + " L/s\nwireless="
+                    + wirelessRating
+                    + " EU/t, net gain="
+                    + WirelessNetworkManager.getUserEU(base.tile.getOwnerUuid())
+                        .subtract(wirelessStart)
+                    + " EU\n");
         } catch (Throwable failure) {
             failure.printStackTrace();
             Files.writeString(output, "FAIL\n" + failure + "\n" + base + "\n" + upgraded + "\n");
@@ -159,7 +175,7 @@ public final class MegaGasTurbineChecks {
         var addition = sections.get(1);
         require(
             addition.hatches()
-                .size() == 1 && "1-8".equals(
+                .size() == 1 && "0-8".equals(
                     addition.hatches()
                         .get(0)
                         .count()),
@@ -465,6 +481,52 @@ public final class MegaGasTurbineChecks {
             require(turbine.getCurrentOutput() == delivered, "Limit changed a prepaid cycle");
         }
 
+        void enableWirelessOutput() {
+            fullSpeedTicks = 0;
+            turbine.setOutputLimitPercent(100);
+            turbine.setWirelessOutput(true);
+            require(turbine.isWirelessOutput(), "Wireless output rejected");
+            require(
+                turbine.getRotorSpeed() == MegaGasTurbineController.MAX_ROTOR_SPEED,
+                "Enabling wireless output reset the rotor");
+        }
+
+        void verifyWireless(long rating, BigInteger startBalance) {
+            BigInteger gain = WirelessNetworkManager.getUserEU(tile.getOwnerUuid())
+                .subtract(startBalance);
+            require(
+                turbine.mMachine && turbine.isWirelessOutput()
+                    && delivered == 0
+                    && turbine.getCurrentOutput() == rating
+                    && turbine.getRatedOutput() == rating
+                    && gain.compareTo(BigInteger.valueOf(rating * 20L)) >= 0,
+                "Expected wireless delivery at " + rating + " EU/t, got gain=" + gain + " dynamo=" + delivered);
+        }
+
+        void checkNoDynamoWireless() {
+            int dx = 1, dy = 1, depth = 0;
+            int px = x + dx, py = Y + dy, pz = z - front.offsetZ * depth;
+            world.setBlock(
+                px,
+                py,
+                pz,
+                Casings.StainlessSteelTurbineCasing.getBlock(),
+                Casings.StainlessSteelTurbineCasing.getBlockMeta(),
+                3);
+            checkTier(false);
+            require(turbine.getDynamoCapacity() == 0, "Expected zero dynamo capacity");
+            require(
+                turbine.checkProcessing()
+                    .wasSuccessful(),
+                "Wireless mode should run without dynamos");
+            turbine.setWirelessOutput(false);
+            require(
+                !turbine.checkProcessing()
+                    .wasSuccessful(),
+                "Dynamo mode should fail cleanly without dynamos");
+            turbine.setWirelessOutput(true);
+        }
+
         void verify(long rating) {
             long expected = rating * turbine.getOutputLimitPercent() / 100;
             require(
@@ -512,9 +574,12 @@ public final class MegaGasTurbineChecks {
                 state.hasKey("gasFuelCredit") && state.getLong("gasFuelCredit") == roundTrip.getLong("gasFuelCredit"),
                 "Fuel credit did not survive NBT reload");
             require(restored.getOutputLimitPercent() == turbine.getOutputLimitPercent(), "Lost saved output limit");
+            require(restored.isWirelessOutput() == turbine.isWirelessOutput(), "Lost saved wireless output flag");
             state.removeTag("outputLimitPercent");
+            state.removeTag("wirelessOutput");
             restored.loadNBTData(state);
             require(restored.getOutputLimitPercent() == 100, "Old save unexpectedly throttled");
+            require(!restored.isWirelessOutput(), "Old save unexpectedly enabled wireless output");
         }
 
         void requireNoFlow() {

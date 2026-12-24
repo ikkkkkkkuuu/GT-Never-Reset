@@ -32,6 +32,7 @@ import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widget.sizer.Unit;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ListWidget;
+import com.cleanroommc.modularui.widgets.ToggleButton;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.xyp.gtneverreset.common.gui.modularui.MachineGuiTextures;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaGasTurbineController;
@@ -50,6 +51,7 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
     private static final int AQUA = 0xFF52E8FF;
     private static final int GREEN = 0xFF70EB85;
     private static final int AMBER = 0xFFFFBD55;
+    private static final int PURPLE = 0xFFD488FF;
     private static final int RED = 0xFFFF5555;
     private static final int YELLOW = 0xFFFFFF55;
     private static final int TRACK = 0xFF1E2026;
@@ -62,15 +64,18 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
     private static final int[] BAND_COLORS = { 0xFF4A1414, 0xFF7A3A14, 0xFF6B6020, 0xFF2E5A6B, 0xFF1F6B3A };
     private static final int[] DEVIATION_COLORS = { RED, 0xFFFFAA00, YELLOW, 0xFF55FFFF, 0xFF55FF55 };
 
-    private final BooleanSyncValue upgraded;
+    private final BooleanSyncValue upgraded, wireless;
     private final IntSyncValue rotors, speed, efficiency, durability, coil, gasRate, limit;
     private final LongSyncValue current, rated, capacity;
     private final StringSyncValue fuel;
+    private String cachedFuelKey = "";
+    private String cachedFuelLabel = "";
 
     public MegaGasTurbineGui(MegaGasTurbineController machine) {
         super(machine);
         withMachineModeIcons(GTGuiTextures.OVERLAY_SLOT_TURBINE, GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_ACCELERATOR);
         upgraded = new BooleanSyncValue(machine::isUpgraded);
+        wireless = new BooleanSyncValue(machine::isWirelessOutput, machine::setWirelessOutput).allowC2S();
         rotors = new IntSyncValue(machine::getLoadedRotors);
         speed = new IntSyncValue(() -> 100 * machine.getRotorSpeed() / MAX_ROTOR_SPEED);
         current = new LongSyncValue(machine::getCurrentOutput);
@@ -88,6 +93,7 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
     protected void registerSyncValues(PanelSyncManager sync) {
         super.registerSyncValues(sync);
         sync.syncValue("turbineUpgraded", upgraded);
+        sync.syncValue("turbineWireless", wireless);
         sync.syncValue("turbineRotors", rotors);
         sync.syncValue("turbineSpeed", speed);
         sync.syncValue("turbineOutput", current);
@@ -235,6 +241,8 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
                     .setEnabledIf(
                         w -> multiblock.mMachine && !baseMetaTileEntity.isActive()
                             && !multiblock.getCheckRecipeResult()
+                                .wasSuccessful()
+                            && !multiblock.getCheckRecipeResult()
                                 .getDisplayString()
                                 .isEmpty()))
             .child(deviationGauge())
@@ -244,8 +252,8 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
             .child(
                 meter("gtnr.gui.mega_gas_turbine.load", this::loadPercent, Meter.LOAD)
                     // #tr gtnr.gui.mega_gas_turbine.load_marks
-                    // # Yellow marks the output limit. Red marks %s%% of rated output.
-                    // # zh_CN 黄线为设定上限，红线标记额定功率的 %s%%。
+                    // # Yellow: power cap. Red: %s%% of rated output
+                    // # zh_CN 黄线：设定的功率上限；红线：额定功率的 %s%%
                     .tooltipBuilder(t -> t.addLine(IKey.lang("gtnr.gui.mega_gas_turbine.load_marks", HIGH_LOAD_MARK))))
             // #tr gtnr.gui.mega_gas_turbine.speed
             // # Speed
@@ -270,7 +278,21 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
             // #tr gtnr.gui.mega_gas_turbine.capacity
             // # Dynamos
             // # zh_CN 动力仓上限
-            .child(readout("gtnr.gui.mega_gas_turbine.capacity", () -> power(capacity), WHITE))
+            // #tr gtnr.gui.mega_gas_turbine.output_target
+            // # Output
+            // # zh_CN 供电方式
+            // #tr gtnr.gui.mega_gas_turbine.wireless_grid
+            // # Wireless Grid
+            // # zh_CN 无线电网
+            .child(
+                readout(
+                    () -> StatCollector.translateToLocal(
+                        wireless.getBoolValue() ? "gtnr.gui.mega_gas_turbine.output_target"
+                            : "gtnr.gui.mega_gas_turbine.capacity"),
+                    () -> wireless.getBoolValue()
+                        ? StatCollector.translateToLocal("gtnr.gui.mega_gas_turbine.wireless_grid")
+                        : power(capacity),
+                    () -> wireless.getBoolValue() ? PURPLE : WHITE))
             // #tr gtnr.gui.mega_gas_turbine.gas
             // # Gas
             // # zh_CN 燃气消耗
@@ -282,7 +304,8 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
     }
 
     private int loadPercent() {
-        return rated.getLongValue() <= 0 ? 0 : (int) (100 * current.getLongValue() / rated.getLongValue());
+        return rated.getLongValue() <= 0 ? 0
+            : (int) Math.clamp(100 * current.getLongValue() / rated.getLongValue(), 0, 100);
     }
 
     private static String power(LongSyncValue value) {
@@ -292,20 +315,28 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
     private String gasConsumption() {
         String name = fuel.getStringValue();
         if (name == null || name.isEmpty()) return "0 L/s";
-        FluidStack gas = FluidRegistry.getFluidStack(name, 1);
-        return (gas == null ? name : gas.getLocalizedName()) + "  " + formatNumber(gasRate.getIntValue()) + " L/s";
+        if (!name.equals(cachedFuelKey)) {
+            FluidStack gas = FluidRegistry.getFluidStack(name, 1);
+            cachedFuelKey = name;
+            cachedFuelLabel = gas == null ? name : gas.getLocalizedName();
+        }
+        return cachedFuelLabel + "  " + formatNumber(gasRate.getIntValue()) + " L/s";
     }
 
     private Widget<?> readout(String key, Supplier<String> value, int color) {
+        return readout(() -> StatCollector.translateToLocal(key), value, () -> color);
+    }
+
+    private Widget<?> readout(Supplier<String> label, Supplier<String> value, IntSupplier color) {
         return row().overlay((ctx, x, y, w, h, theme) -> {
-            text(ctx, StatCollector.translateToLocal(key), x, y + 1, 59, LABEL, false);
-            text(ctx, value.get(), x + 62, y + 1, w - 62, color, true);
+            text(ctx, label.get(), x, y + 1, 59, LABEL, false);
+            text(ctx, value.get(), x + 62, y + 1, w - 62, color.getAsInt(), true);
         });
     }
 
     private Widget<?> deviationGauge() {
         return row().overlay((ctx, x, y, w, h, theme) -> {
-            int delta = loadPercent() - limit.getIntValue();
+            int delta = Math.clamp(loadPercent() - limit.getIntValue(), -100, 100);
             int left = x + 13;
             int marker = left + Math.round((delta + 100) * GAUGE_WIDTH / 200f);
             text(ctx, "Δ", x, y + 1, 10, WHITE, false);
@@ -322,8 +353,8 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
             text(ctx, (delta > 0 ? "+" : "") + delta + "%", x + 138, y + 1, w - 138, color, true);
         })
             // #tr gtnr.gui.mega_gas_turbine.deviation
-            // # Load minus output limit. The white pointer is centered at the target.
-            // # zh_CN 当前负载减去设定上限。白色游标居中表示已达目标。
+            // # Load minus power cap; centered white bar means on target
+            // # zh_CN 当前负载与上限的差值，白条居中说明已跑满目标功率
             .tooltipBuilder(t -> t.addLine(IKey.lang("gtnr.gui.mega_gas_turbine.deviation")));
     }
 
@@ -405,9 +436,14 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
     private ButtonWidget<?> limitButton(int step) {
         return new ButtonWidget<>().name(step < 0 ? "turbineLimitDown" : "turbineLimitUp")
             .size(15, 16)
-            .overlay(
-                IKey.str(step < 0 ? "-" : "+")
-                    .color(WHITE))
+            .overlay((ctx, x, y, w, h, theme) -> {
+                int cx = x + w / 2;
+                int cy = y + h / 2;
+                GuiDraw.drawRect(cx - 3, cy - 1, 7, 3, 0xCC060B20);
+                if (step > 0) GuiDraw.drawRect(cx - 1, cy - 3, 3, 7, 0xCC060B20);
+                GuiDraw.drawRect(cx - 2, cy, 5, 1, WHITE);
+                if (step > 0) GuiDraw.drawRect(cx, cy - 2, 1, 5, WHITE);
+            })
             .onMousePressed(button -> {
                 if (button != 0) return false;
                 int next = Math.clamp(limit.getIntValue() + step, MIN_OUTPUT_LIMIT_PERCENT, MAX_OUTPUT_LIMIT_PERCENT);
@@ -416,8 +452,8 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
             })
             .tooltipBuilder(t -> {
                 // #tr gtnr.gui.mega_gas_turbine.limit_hint
-                // # Output limit %s%% to %s%%, in steps of %s%%
-                // # zh_CN 功率上限 %s%% 至 %s%%，每次调整 %s%%
+                // # Power cap: %s%% to %s%% (step %s%%)
+                // # zh_CN 调节功率上限（%s%%~%s%%，每次 ±%s%%）
                 t.addLine(
                     IKey.lang(
                         "gtnr.gui.mega_gas_turbine.limit_hint",
@@ -425,8 +461,8 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
                         MAX_OUTPUT_LIMIT_PERCENT,
                         LIMIT_STEP));
                 // #tr gtnr.gui.mega_gas_turbine.limit_cycle
-                // # Takes effect next fuel cycle without resetting speed
-                // # zh_CN 下一轮燃料结算时生效，转速不归零
+                // # Applies next second without losing speed
+                // # zh_CN 下秒生效并按需耗气，不会掉转速
                 t.addLine(IKey.lang("gtnr.gui.mega_gas_turbine.limit_cycle"));
             });
     }
@@ -439,7 +475,7 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
             .fullHeight()
             .crossAxisAlignment(Alignment.CrossAxis.CENTER)
             .child(
-                new Widget<>().size(37, 14)
+                new Widget<>().size(44, 14)
                     .marginRight(3)
                     .overlay(
                         (ctx, x, y, w, h,
@@ -449,26 +485,59 @@ public final class MegaGasTurbineGui extends GTNRMultiBlockBaseGui<MegaGasTurbin
     }
 
     @Override
+    protected Flow createButtonColumn(ModularPanel panel, PanelSyncManager sync) {
+        return super.createButtonColumn(panel, sync).child(createWirelessOutputButton());
+    }
+
+    private ToggleButton createWirelessOutputButton() {
+        return new ToggleButton().name("turbineWirelessOutput")
+            .value(wireless)
+            .overlay(false, GTGuiTextures.OVERLAY_BUTTON_WIRELESS_OFF)
+            .overlay(true, GTGuiTextures.OVERLAY_BUTTON_WIRELESS_ON)
+            .tooltipBuilder(t -> {
+                // #tr gtnr.gui.mega_gas_turbine.wireless_on
+                // # Direct wireless grid: ON
+                // # zh_CN 直连无线电网：已开启
+                // #tr gtnr.gui.mega_gas_turbine.wireless_off
+                // # Direct wireless grid: OFF
+                // # zh_CN 直连无线电网：已关闭
+                t.addLine(
+                    IKey.dynamic(
+                        () -> StatCollector.translateToLocal(
+                            wireless.getBoolValue() ? "gtnr.gui.mega_gas_turbine.wireless_on"
+                                : "gtnr.gui.mega_gas_turbine.wireless_off")));
+                // #tr gtnr.gui.mega_gas_turbine.wireless_hint
+                // # Feeds EU straight into the owner's wireless grid, no dynamos needed
+                // # zh_CN 发电直接进机主的无线电网，不用接动力仓也不受上限限制
+                t.addLine(IKey.lang("gtnr.gui.mega_gas_turbine.wireless_hint"));
+                // #tr gtnr.gui.mega_gas_turbine.wireless_speed
+                // # Toggle anytime without losing speed
+                // # zh_CN 随时可切，不会掉转速
+                t.addLine(IKey.lang("gtnr.gui.mega_gas_turbine.wireless_speed"));
+            });
+    }
+
+    @Override
     protected void createModeSwitchTooltip(RichTooltip tooltip) {
         // #tr gtnr.gui.mega_gas_turbine.mode_switch
-        // # Switch modes (current: %s)
-        // # zh_CN 点击切换模式（当前为%s）
+        // # Switch mode (current: %s)
+        // # zh_CN 切换档位（当前：%s）
         tooltip.addLine(
             IKey.dynamic(
                 () -> StatCollector.translateToLocalFormatted(
                     "gtnr.gui.mega_gas_turbine.mode_switch",
                     multiblock.getMachineModeName())));
         // #tr gtnr.gui.mega_gas_turbine.mode_effect
-        // # High speed multiplies output by %s and rotor wear by %s
-        // # zh_CN 高速档功率为普通档的 %s 倍，转子磨损为 %s 倍
+        // # High speed: %sx power, %sx rotor wear
+        // # zh_CN 高速档：%s 倍发电，%s 倍转子磨损
         tooltip.addLine(
             IKey.lang(
                 "gtnr.gui.mega_gas_turbine.mode_effect",
                 MegaGasTurbineController.HIGH_SPEED_OUTPUT,
                 MegaGasTurbineController.HIGH_SPEED_WEAR));
         // #tr gtnr.gui.mega_gas_turbine.mode_reset
-        // # Switching modes resets rotor speed
-        // # zh_CN 切换模式会使转速归零
+        // # Warning: switching resets rotor speed
+        // # zh_CN 注意：切换档位会重置转速
         tooltip.addLine(
             IKey.lang("gtnr.gui.mega_gas_turbine.mode_reset")
                 .color(AMBER));

@@ -16,6 +16,7 @@ import static gregtech.api.util.GTStructureUtility.ofFrame;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -57,17 +58,20 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.ErrorType;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.util.GTStructureUtility.ProxyStructureElement;
+import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.TurbineStatCalculator;
 import gregtech.api.util.shutdown.ShutDownReason;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 import gregtech.common.misc.GTStructureChannels;
+import gregtech.common.misc.WirelessNetworkManager;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 import gregtech.common.tileentities.machines.multi.xlturbines.MTEXLTurbineBase;
@@ -109,16 +113,16 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
             .addElement('B', CASING.asElement())
             .addElement(
                 'C',
-                buildHatchAdder(MegaGasTurbineController.class)
-                    .atLeast(
-                        Maintenance,
-                        InputHatch,
-                        Dynamo.withAdder(MegaGasTurbineController::addDynamo)
-                            .withCount(MegaGasTurbineController::dynamoCount))
+                buildHatchAdder(MegaGasTurbineController.class).atLeast(Maintenance, InputHatch)
                     .casingIndex(texture)
                     .hint(1)
                     .buildAndChain(
-                        buildHatchAdder(MegaGasTurbineController.class).anyOf(InputBus, OutputHatch)
+                        buildHatchAdder(MegaGasTurbineController.class)
+                            .anyOf(
+                                InputBus,
+                                OutputHatch,
+                                Dynamo.withAdder(MegaGasTurbineController::addDynamo)
+                                    .withCount(MegaGasTurbineController::dynamoCount))
                             .shouldReject(machine -> true)
                             .casingIndex(texture)
                             .hint(1)
@@ -182,6 +186,7 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
     private int rotorSpeed;
     private long fuelCredit;
     private int outputLimitPercent = MAX_OUTPUT_LIMIT_PERCENT;
+    private boolean wirelessOutput;
 
     private final List<MTEHatchTurbine> holders = new ArrayList<>(ROTOR_COUNT);
     private final List<IGregTechTileEntity> rearDynamos = new ArrayList<>(DYNAMOS_PER_PIECE);
@@ -204,6 +209,14 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity tile) {
         return new MegaGasTurbineController(mName);
+    }
+
+    @Override
+    public void onFirstTick(IGregTechTileEntity tile) {
+        super.onFirstTick(tile);
+        if (!tile.isServerSide() || !wirelessOutput) return;
+        UUID owner = resolveWirelessOwner();
+        if (owner != null) WirelessNetworkManager.strongCheckOrAddUser(owner);
     }
 
     @Override
@@ -287,7 +300,7 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
         requireHatches(errors, OutputHatch, mOutputHatches.size(), 0, 2);
         requireHatches(errors, InputBus, mInputBusses.size(), 0, 1);
         requireHatches(errors, Muffler, mMufflerHatches.size(), 1, 1);
-        requireHatches(errors, Dynamo, dynamoCount(), 1, DYNAMOS_PER_PIECE * (stackSize >= 2 ? 2 : 1));
+        requireHatches(errors, Dynamo, dynamoCount(), 0, DYNAMOS_PER_PIECE * (stackSize >= 2 ? 2 : 1));
         if (!StructureTooltipHooks.onCheckHatchKeys(this, ROTOR_COUNT, ROTOR_COUNT, ROTOR_KEY)
             && holders.size() != ROTOR_COUNT) {
             errors.add(
@@ -367,12 +380,32 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
         long power = (long) (stats.getOptimalGasEUt() * LARGE_TURBINES) * OUTPUT_MULTIPLIER;
         if (upgraded) power *= UPGRADE_MULTIPLIER;
         if (machineMode == 1) power *= HIGH_SPEED_OUTPUT;
-        ratedOutput = Math.min(power, getDynamoCapacity());
+        if (wirelessOutput) {
+            UUID owner = resolveWirelessOwner();
+            if (owner == null) {
+                // #tr GT5U.gui.text.recipe_result.mega_gas_turbine_no_wireless_owner
+                // # Missing owner for wireless grid
+                // # zh_CN 缺少机主，无法接入无线电网
+                return SimpleCheckRecipeResult.ofFailure("mega_gas_turbine_no_wireless_owner");
+            }
+            WirelessNetworkManager.strongCheckOrAddUser(owner);
+            ratedOutput = power;
+        } else {
+            long dynamoCapacity = getDynamoCapacity();
+            if (dynamoCapacity <= 0) {
+                // #tr GT5U.gui.text.recipe_result.mega_gas_turbine_no_dynamo
+                // # No dynamo hatch installed
+                // # zh_CN 未安装动力仓
+                return SimpleCheckRecipeResult.ofFailure("mega_gas_turbine_no_dynamo");
+            }
+            ratedOutput = Math.min(power, dynamoCapacity);
+        }
         fuelEfficiencyPercent = Math.round(stats.getGasEfficiency() * (upgraded ? UPGRADE_EFFICIENCY : 100));
         if (ratedOutput <= 0 || fuelEfficiencyPercent <= 0) return CheckRecipeResultRegistry.NO_FUEL_FOUND;
 
         int speed = Math.min(MAX_ROTOR_SPEED, rotorSpeed + acceleration() * CYCLE_TICKS);
-        long speedOutput = ratedOutput * speed * speed / MAX_ROTOR_SPEED / MAX_ROTOR_SPEED;
+        long speedOutput = speed == MAX_ROTOR_SPEED ? ratedOutput
+            : (long) ((double) ratedOutput * speed / MAX_ROTOR_SPEED * speed / MAX_ROTOR_SPEED);
         long target = Math.max(1, Math.min(speedOutput, ratedOutput * outputLimitPercent / 100));
         long demand = target * CYCLE_TICKS * 100 - fuelCredit;
         if (demand > 0) pendingFuel = drawFuel(demand);
@@ -432,11 +465,28 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
         }
         rotorSpeed = Math.min(MAX_ROTOR_SPEED, rotorSpeed + acceleration());
         if (machineMode == 1) mRuntime += HIGH_SPEED_MAINTENANCE * (upgraded ? UPGRADE_MULTIPLIER : 1) - 1;
-        lEUt = Math.min(lEUt, Math.min(getDynamoCapacity(), fuelCredit / 100));
+        long cap = wirelessOutput ? Long.MAX_VALUE : getDynamoCapacity();
+        lEUt = Math.min(lEUt, Math.min(cap, fuelCredit / 100));
         fuelCredit -= lEUt * 100;
-        if (lEUt > 0) addEnergyOutput(getCurrentOutput());
+        if (lEUt > 0) emitEnergy(getCurrentOutput());
         if (mProgresstime + 1 == mMaxProgresstime) wearRotors();
         return true;
+    }
+
+    private void emitEnergy(long eu) {
+        if (!wirelessOutput) {
+            addEnergyOutput(eu);
+            return;
+        }
+        UUID owner = resolveWirelessOwner();
+        if (owner != null) WirelessNetworkManager.addEUToGlobalEnergyMap(owner, eu);
+    }
+
+    private UUID resolveWirelessOwner() {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile == null) return null;
+        UUID owner = tile.getOwnerUuid();
+        return owner == null || owner.equals(GTUtility.defaultUuid) ? null : owner;
     }
 
     private int acceleration() {
@@ -639,6 +689,21 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
         tile.markDirty();
     }
 
+    public boolean isWirelessOutput() {
+        return wirelessOutput;
+    }
+
+    public void setWirelessOutput(boolean wireless) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile == null || !tile.isServerSide() || wireless == wirelessOutput) return;
+        wirelessOutput = wireless;
+        if (wireless) {
+            UUID owner = resolveWirelessOwner();
+            if (owner != null) WirelessNetworkManager.strongCheckOrAddUser(owner);
+        }
+        tile.markDirty();
+    }
+
     @Override
     public String getMachineModeName() {
         // #tr gtnr.machine.mega_gas_turbine.mode.high
@@ -657,6 +722,7 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
         tag.setInteger("rotorSpeed", rotorSpeed);
         tag.setLong("gasFuelCredit", fuelCredit);
         tag.setInteger("outputLimitPercent", outputLimitPercent);
+        tag.setBoolean("wirelessOutput", wirelessOutput);
     }
 
     @Override
@@ -667,6 +733,7 @@ public final class MegaGasTurbineController extends MTEExtendedPowerMultiBlockBa
         outputLimitPercent = tag.hasKey("outputLimitPercent")
             ? Math.clamp(tag.getInteger("outputLimitPercent"), MIN_OUTPUT_LIMIT_PERCENT, MAX_OUTPUT_LIMIT_PERCENT)
             : MAX_OUTPUT_LIMIT_PERCENT;
+        wirelessOutput = tag.getBoolean("wirelessOutput");
         pendingFuel = GasDraw.NONE;
         lastFuel = GasDraw.NONE;
     }
