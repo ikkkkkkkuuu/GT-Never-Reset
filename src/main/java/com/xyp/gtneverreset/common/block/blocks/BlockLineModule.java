@@ -13,6 +13,7 @@ import net.minecraft.world.World;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
+import com.xyp.gtneverreset.common.crafting.line.LineHardware;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -22,12 +23,24 @@ public final class BlockLineModule extends Block {
 
     public static final String NAME = "line_module";
     public static final int CORE_COUNT = 3;
+    // Preserve the original two banks of 13. Power modules use the next two metadata values.
     public static final int MODULE_COUNT = 13;
-    private final IIcon[] icons = new IIcon[CORE_COUNT + MODULE_COUNT * 2];
+    private static final int POWER_META = CORE_COUNT + MODULE_COUNT * 2;
+    private final IIcon[] icons = new IIcon[POWER_META + 2];
+    private final IIcon[] caps = new IIcon[icons.length];
 
     /** Item damage of the processing or upgrade module in {@code socket}; level 2 selects the II variant. */
     public static int moduleMeta(int socket, int level) {
+        if (socket == LineHardware.POWER) return POWER_META + (level >= 2 ? 1 : 0);
         return CORE_COUNT + socket + (level >= 2 ? MODULE_COUNT : 0);
+    }
+
+    public static int moduleIndex(int meta) {
+        return meta >= POWER_META ? LineHardware.POWER : (meta - CORE_COUNT) % MODULE_COUNT;
+    }
+
+    public static int moduleLevel(int meta) {
+        return meta == moduleMeta(moduleIndex(meta), 2) ? 2 : 1;
     }
 
     public BlockLineModule() {
@@ -75,14 +88,16 @@ public final class BlockLineModule extends Block {
     @Override
     @SideOnly(Side.CLIENT)
     public void registerBlockIcons(IIconRegister register) {
-        for (int i = 0; i < icons.length; i++)
+        for (int i = 0; i < icons.length; i++) {
             icons[i] = register.registerIcon(GTNeverReset.MODID + ":line/module_" + i);
+            caps[i] = register.registerIcon(GTNeverReset.MODID + ":line/cap_" + i);
+        }
     }
 
     @Override
     @SideOnly(Side.CLIENT)
     public IIcon getIcon(int side, int meta) {
-        return icons[damageDropped(meta)];
+        return (side == 0 || side == 1 ? caps : icons)[damageDropped(meta)];
     }
 
     @Override

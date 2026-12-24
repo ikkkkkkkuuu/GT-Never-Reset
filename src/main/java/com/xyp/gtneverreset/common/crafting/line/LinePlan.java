@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.crafting.line;
 
 import java.math.BigInteger;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -13,71 +14,93 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.fluids.FluidStack;
 
 import gregtech.api.util.GTRecipe;
-import gregtech.api.util.GTUtility;
-import gregtech.api.util.ParallelHelper;
 
 /** Immutable compilation of one ordered batch. Only recipe references and coefficients are saved. */
 public final class LinePlan {
 
-    public static final int MAX_STEPS = 128;
-    public static final int MAX_RUNS = 1280000;
+    public static final int MAX_STEPS = 999;
+    public static final int MAX_RUNS = 99_900_000;
+    private static final int MAX_MAP_LENGTH = 160;
+    public static final int MAX_CODE = 512 * 1024;
     public static final LinePlan EMPTY = new LinePlan(List.of());
 
     public final List<Step> steps;
     public final int runs;
     public final long workTicks;
     public final BigInteger energy;
-    public final int peak;
-    public final Map<LineMaterial, Long> inputs, outputs, reserves;
-    public final List<Chance> chances;
+    public final long peak;
+    public final int minimumCore;
+    public final Map<LineMaterial, Long> inputs, outputs;
+    public final Map<Object, Long> requiredInputs;
     private final int[] moduleLevels = new int[LineRecipe.GROUPS.size()];
 
     private LinePlan(List<Step> steps) {
         this.steps = List.copyOf(steps);
-        int count = 0, voltage = 0;
-        long time = 0;
-        BigInteger eu = BigInteger.ZERO;
-        Map<LineMaterial, Long> balances = new LinkedHashMap<>(), debt = new LinkedHashMap<>(),
-            tools = new LinkedHashMap<>();
-        List<Chance> random = new ArrayList<>();
+        int count = 0, core = 1;
+        long time = 0, power = 0;
+        Map<LineMaterial, Long> in = new LinkedHashMap<>(), out = new LinkedHashMap<>();
+        Map<LineMaterial, BigInteger> weighted = new LinkedHashMap<>();
         for (Step step : steps) {
             GTRecipe recipe = step.recipe.source();
             int module = step.recipe.module();
-            moduleLevels[module] = Math.max(moduleLevels[module], LineRecipe.moduleLevel(recipe));
+            moduleLevels[module] = Math.max(moduleLevels[module], step.recipe.moduleLevel());
+            core = Math.max(core, step.recipe.minimumCore());
             count = Math.addExact(count, step.runs);
-            voltage = Math.max(voltage, recipe.mEUt);
-            long ticks = (long) recipe.mDuration * step.runs;
-            time = Math.addExact(time, ticks);
-            eu = eu.add(
-                BigInteger.valueOf(ticks)
-                    .multiply(BigInteger.valueOf(recipe.mEUt)));
+            power = Math.addExact(power, recipe.mEUt);
+            time += step.batchTicks();
             step.visit((key, amount, chance) -> {
-                if (amount == 0) {
-                    if (!key.fluid() && !GTUtility.isAnyIntegratedCircuit(key.itemStack())) tools.put(key, 1L);
-                } else if (chance != 10000) {
-                    if (chance > 0) random.add(new Chance(key, amount, step.runs, chance));
-                } else {
-                    long balance = balances.merge(key, Math.multiplyExact(amount, step.runs), Math::addExact);
-                    if (balance < 0) debt.merge(key, -balance, Math::max);
+                if (amount < 0) {
+                    in.merge(key, -amount * step.runs, Math::addExact);
+                } else if (amount > 0 && chance > 0) {
+                    BigInteger share = BigInteger.valueOf(amount * step.runs)
+                        .multiply(BigInteger.valueOf(chance));
+                    weighted.merge(key, share, BigInteger::add);
                 }
             });
         }
-        Map<LineMaterial, Long> in = new LinkedHashMap<>(), out = new LinkedHashMap<>();
-        balances.forEach((key, balance) -> {
-            if (balance < 0) in.put(key, -balance);
-            if (balance > 0) out.put(key, balance);
-            // A later step cannot retroactively supply an earlier step. Keep that shortfall in the input bus.
-            long seed = debt.getOrDefault(key, 0L) - in.getOrDefault(key, 0L);
-            if (seed > 0) tools.merge(key, seed, Math::max);
+
+        // Round after pooling identical outputs, then cancel across the whole line, regardless of step order.
+        Map<Object, ArrayDeque<LineMaterial>> consumers = new LinkedHashMap<>();
+        in.keySet()
+            .forEach(
+                key -> consumers.computeIfAbsent(key.inputKey(), k -> new ArrayDeque<>())
+                    .add(key));
+        weighted.forEach((key, sum) -> {
+            long produced = sum.divide(BigInteger.valueOf(10000))
+                .longValueExact();
+            var matches = consumers.get(key.inputKey());
+            while (produced > 0 && matches != null && !matches.isEmpty()) {
+                var input = matches.peek();
+                long needed = in.get(input);
+                if (needed > produced) {
+                    in.put(input, needed - produced);
+                    return;
+                }
+                produced -= needed;
+                in.remove(matches.remove());
+            }
+            if (produced > 0) out.put(key, produced);
         });
+        Map<Object, Long> needed = new LinkedHashMap<>();
+        in.forEach((key, amount) -> needed.merge(key.inputKey(), amount, Math::addExact));
         runs = count;
         workTicks = time;
-        peak = voltage;
-        energy = eu;
+        peak = power;
+        minimumCore = core;
+        energy = BigInteger.valueOf(time)
+            .multiply(BigInteger.valueOf(power));
         inputs = Collections.unmodifiableMap(in);
         outputs = Collections.unmodifiableMap(out);
-        reserves = Collections.unmodifiableMap(tools);
-        chances = List.copyOf(random);
+        requiredInputs = Collections.unmodifiableMap(needed);
+    }
+
+    static LinePlan compile(List<Step> steps) {
+        try {
+            return new LinePlan(steps);
+        } catch (ArithmeticException overflow) {
+            // A modded stack may exceed long capacity when several very large outputs are combined.
+            return null;
+        }
     }
 
     public int required(int module) {
@@ -85,14 +108,14 @@ public final class LinePlan {
     }
 
     public boolean executable() {
-        return !inputs.isEmpty() && (!outputs.isEmpty() || !chances.isEmpty());
+        return !outputs.isEmpty() && workTicks > 0 && peak > 0;
     }
 
     public LinePlan append(LineRecipe recipe) {
         if (recipe == null || steps.size() >= MAX_STEPS || runs >= MAX_RUNS) return null;
         List<Step> next = new ArrayList<>(steps);
         next.add(new Step(recipe, 1));
-        return new LinePlan(next);
+        return compile(next);
     }
 
     public LinePlan edit(int index, int multiple) {
@@ -102,7 +125,7 @@ public final class LinePlan {
         if (runs - previous.runs + multiple > MAX_RUNS) return null;
         if (multiple == 0) next.remove(index);
         else next.set(index, new Step(previous.recipe, multiple));
-        return new LinePlan(next);
+        return compile(next);
     }
 
     public LinePlan move(int index, int offset) {
@@ -110,7 +133,7 @@ public final class LinePlan {
         if (index < 0 || index >= steps.size() || target < 0 || target >= steps.size()) return null;
         List<Step> next = new ArrayList<>(steps);
         Collections.swap(next, index, target);
-        return new LinePlan(next);
+        return compile(next);
     }
 
     public LinePlan rescale(int factor, int capacity) {
@@ -126,21 +149,12 @@ public final class LinePlan {
             capacity -= count;
             next.add(new Step(step.recipe, count));
         }
-        return new LinePlan(next);
+        return compile(next);
     }
 
-    public Map<LineMaterial, Long> roll() {
-        if (chances.isEmpty()) return outputs;
-        Map<LineMaterial, Long> result = new LinkedHashMap<>(outputs);
-        for (Chance chance : chances) {
-            long rolled = chance.amount
-                * ParallelHelper.calculateIntegralChancedOutputMultiplier(chance.probability, chance.runs);
-            if (rolled > 0) result.merge(chance.material, rolled, Math::addExact);
-        }
-        return result;
+    public String exportBoxCode() {
+        return BoxRoutingCode.encode(steps);
     }
-
-    public static final int MAX_CODE = 24000;
 
     public String exportCode() {
         StringBuilder result = new StringBuilder("GTNR1");
@@ -154,15 +168,17 @@ public final class LinePlan {
     }
 
     public static LinePlan importCode(String code, LineHardware frame) {
-        if (code == null || code.length() > MAX_CODE || !code.startsWith("GTNR1;")) return null;
+        if (code == null || code.length() > MAX_CODE || frame.stepLimit() == 0) return null;
+        code = code.trim();
+        if (!code.startsWith("GTNR1;")) return BoxRoutingCode.decode(code, frame);
         String[] records = code.substring(6)
-            .split(";", -1);
+            .split(";", frame.stepLimit() + 1);
         if (records.length > frame.stepLimit()) return null;
         int capacity = frame.runLimit();
         List<Step> steps = new ArrayList<>();
         for (String record : records) {
-            String[] parts = record.split(",", -1);
-            if (parts.length != 3 || parts[1].length() != 64 || parts[0].length() > 160) return null;
+            String[] parts = record.split(",", 4);
+            if (parts.length != 3 || parts[1].length() != 64 || parts[0].length() > MAX_MAP_LENGTH) return null;
             int count;
             try {
                 count = Integer.parseInt(parts[2]);
@@ -175,7 +191,7 @@ public final class LinePlan {
             if (recipe == null) return null;
             steps.add(new Step(recipe, count));
         }
-        return new LinePlan(steps);
+        return compile(steps);
     }
 
     public NBTTagList save() {
@@ -203,10 +219,15 @@ public final class LinePlan {
             steps.add(new Step(recipe, count));
             remaining -= count;
         }
-        return new LinePlan(steps);
+        return compile(steps);
     }
 
     public record Step(LineRecipe recipe, int runs) {
+
+        public long batchTicks() {
+            // Production time follows a logistic curve around 2,000 runs and saturates at 5,000 single runs.
+            return (long) (recipe.source().mDuration * 5000D / (1 + Math.exp((2000D - runs) / 320D)));
+        }
 
         public void visit(IngredientVisitor visitor) {
             GTRecipe r = recipe.source();
@@ -221,8 +242,7 @@ public final class LinePlan {
             }
             for (int i = 0; i < r.mFluidOutputs.length; i++) {
                 FluidStack fluid = r.mFluidOutputs[i];
-                if (fluid != null && fluid.amount > 0)
-                    visitor.accept(LineMaterial.of(fluid), fluid.amount, r.getFluidOutputChance(i));
+                if (fluid != null && fluid.amount > 0) visitor.accept(LineMaterial.of(fluid), fluid.amount, 10000);
             }
         }
     }
@@ -233,5 +253,4 @@ public final class LinePlan {
         void accept(LineMaterial key, long signedAmount, int chance);
     }
 
-    public record Chance(LineMaterial material, long amount, int runs, int probability) {}
 }

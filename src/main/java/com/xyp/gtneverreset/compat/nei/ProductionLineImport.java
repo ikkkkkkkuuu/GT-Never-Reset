@@ -17,9 +17,14 @@ import com.xyp.gtneverreset.common.gui.modularui.multiblock.ProductionLineGui.Se
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.loader.BlockLoader;
 
+import codechicken.nei.recipe.FurnaceRecipeHandler;
 import codechicken.nei.recipe.GuiOverlayButton;
 import codechicken.nei.recipe.GuiRecipeButton;
+import codechicken.nei.recipe.IRecipeHandler;
+import codechicken.nei.recipe.ShapedRecipeHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import gregtech.api.recipe.RecipeMap;
+import gregtech.api.recipe.RecipeMaps;
 import gregtech.nei.GTNEIDefaultHandler;
 
 public final class ProductionLineImport {
@@ -29,7 +34,9 @@ public final class ProductionLineImport {
         for (int i = 0; i < event.buttonList.size(); i++) {
             if (!(event.buttonList.get(i) instanceof GuiOverlayButton button)) continue;
             Session target = session(button.firstGui);
-            if (target != null && button.handlerRef.handler instanceof GTNEIDefaultHandler handler) {
+            IRecipeHandler handler = button.handlerRef.handler;
+            if (target != null && (handler instanceof GTNEIDefaultHandler || handler instanceof ShapedRecipeHandler
+                || handler instanceof FurnaceRecipeHandler)) {
                 event.buttonList.set(i, new StepButton(button, handler, target));
             }
         }
@@ -51,23 +58,51 @@ public final class ProductionLineImport {
         private final int module;
         private final int level;
 
-        private StepButton(GuiOverlayButton original, GTNEIDefaultHandler handler, Session editor) {
+        private StepButton(GuiOverlayButton original, IRecipeHandler handler, Session editor) {
             super(original.firstGui, original.handlerRef, original.xPosition, original.yPosition);
             this.editor = editor;
-            pool = PatternRecipeMap.nameForImport(handler.getRecipeMap());
-            module = LineRecipe.group(pool);
             int index = handlerRef.recipeIndex;
-            if (module >= 0 && index >= 0
-                && index < handler.arecipes.size()
-                && handler.arecipes.get(index) instanceof GTNEIDefaultHandler.CachedDefaultRecipe cached
-                && LineRecipe.supported(cached.mRecipe)) {
-                id = LineRecipe.key(cached.mRecipe);
-                level = LineRecipe.moduleLevel(cached.mRecipe);
+            if (handler instanceof GTNEIDefaultHandler gt && index >= 0
+                && index < gt.arecipes.size()
+                && gt.arecipes.get(index) instanceof GTNEIDefaultHandler.CachedDefaultRecipe cached
+                && gt.getRecipeMap() != RecipeMaps.assemblylineVisualRecipes) {
+                pool = PatternRecipeMap.nameForImport(gt.getRecipeMap());
+                module = LineRecipe.group(pool);
+                var map = RecipeMap.ALL_RECIPE_MAPS.get(pool);
+                boolean enabled = module >= 0 && LineRecipe.supported(map, cached.mRecipe);
+                id = enabled ? LineRecipe.key(cached.mRecipe) : null;
+                level = enabled ? LineRecipe.moduleLevel(map, cached.mRecipe) : 0;
             } else {
-                id = null;
-                level = 0;
+                LineRecipe step = lookup(handler, index);
+                pool = step == null ? null : step.map();
+                id = step == null ? null : step.id();
+                module = step == null ? -1 : step.module();
+                level = step == null ? 0 : step.moduleLevel();
             }
             refreshEnabled();
+        }
+
+        private static LineRecipe lookup(IRecipeHandler handler, int index) {
+            if (index < 0 || index >= handler.numRecipes()) return null;
+            if (handler instanceof GTNEIDefaultHandler gt) {
+                if (gt.getRecipeMap() != RecipeMaps.assemblylineVisualRecipes || index >= gt.arecipes.size()
+                    || !(gt.arecipes.get(index) instanceof GTNEIDefaultHandler.CachedDefaultRecipe cached)) return null;
+                return LineRecipe.assembly(cached.mRecipe);
+            }
+            var output = handler.getResultStack(index);
+            if (output == null || output.item == null) return null;
+            ItemStack[] inputs = handler.getIngredientStacks(index)
+                .stream()
+                .filter(s -> s != null && s.item != null)
+                .map(s -> s.item)
+                .toArray(ItemStack[]::new);
+            if (handler instanceof FurnaceRecipeHandler) {
+                if (inputs.length != 1) return null;
+                var step = LineRecipe.smelt(inputs[0]);
+                return step != null && ItemStack.areItemStacksEqual(step.source().mOutputs[0], output.item) ? step
+                    : null;
+            }
+            return LineRecipe.craft("extreme".equals(handler.getOverlayIdentifier()), output.item, inputs);
         }
 
         private void refreshEnabled() {

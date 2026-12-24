@@ -3,10 +3,12 @@ package com.xyp.gtneverreset.qa;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.SoundCategory;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.WorldSettings;
@@ -14,11 +16,20 @@ import net.minecraft.world.WorldType;
 
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.api.widget.Interactable;
+import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.screen.ModularScreen;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
+import com.xyp.gtneverreset.common.crafting.line.LineHardware;
 import com.xyp.gtneverreset.common.crafting.line.LinePlan;
+import com.xyp.gtneverreset.common.crafting.line.LineRecipe;
+import com.xyp.gtneverreset.common.gui.modularui.multiblock.ProductionLineGui;
 import com.xyp.gtneverreset.common.machine.multiblock.ProductionLineController;
+import com.xyp.gtneverreset.common.me.ProductionLinePattern;
+import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
+import appeng.api.implementations.ICraftingPatternItem;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiOverlayButton;
 import codechicken.nei.recipe.GuiRecipe;
@@ -44,7 +55,12 @@ public final class ProductionLineClientChecks {
     private int menu, ticks, frames, stage, age;
     private volatile boolean balanced, locked, imported;
     private volatile int plateStep = -1;
-    private static final String[] SHOTS = { "operation", "steps", "summary", "modules", "details", "frame", "empty" };
+    private volatile String submittedCode;
+    private volatile boolean received;
+    private volatile boolean boxImported, patternStarted, patternDelivered;
+    private volatile boolean loadedFour, allAdvancing;
+    private static final String[] SHOTS = { "operation", "steps", "summary", "modules", "details", "frame", "empty",
+        "max-steps", "guide", "guide-rates", "guide-parts", "pattern", "four-lines" };
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent e) {
@@ -74,6 +90,16 @@ public final class ProductionLineClientChecks {
                 var tile = machine.getBaseMetaTileEntity();
                 tile.setOwnerName(p.getCommandSenderName());
                 tile.setOwnerUuid(p.getUniqueID());
+                machine.sockets()
+                    .setStackInSlot(
+                        LineHardware.CAPACITY,
+                        new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(LineHardware.CAPACITY, 2)));
+                machine.sockets()
+                    .setStackInSlot(
+                        ProductionLineController.POWER,
+                        new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(LineHardware.POWER, 2)));
+                if (!machine.checkStructure(true, tile) || !machine.hardware()
+                    .wireless()) throw new AssertionError("Power II");
                 var example = ProductionLineChecks.example()
                     .edit(2, 2);
                 plate = example.steps.get(1);
@@ -84,11 +110,58 @@ public final class ProductionLineClientChecks {
                     .blankPattern()
                     .maybeStack(1)
                     .get();
+                machine.mInputBusses.get(0).mInventory[0] = p.inventory.mainInventory[0].copy();
+                tile.enableWorking();
                 placed = true;
             } else if (!opened && worldShot && ++age > 12) {
                 p.playerNetServerHandler.setPlayerLocation(.5, 91, -3.5, 0, 10);
                 if (!machine.mMachine) throw new AssertionError("Machine did not stay formed");
                 opened = machine.onRightclick(machine.getBaseMetaTileEntity(), p);
+            }
+            if (patternDelivered) {
+                if (!loadedFour) {
+                    machine.sockets()
+                        .setStackInSlot(ProductionLineController.POWER, null);
+                    var tile = machine.getBaseMetaTileEntity();
+                    if (!machine.checkStructure(true, tile)) throw new AssertionError("Wired recheck");
+                    var pool = gregtech.api.recipe.RecipeMaps.benderRecipes;
+                    var recipe = pool.getAllRecipes()
+                        .stream()
+                        .filter(
+                            r -> java.util.Arrays.stream(r.mInputs)
+                                .anyMatch(
+                                    input -> input != null && input.getItem() == net.minecraft.init.Items.ender_pearl))
+                        .findFirst()
+                        .orElseThrow();
+                    var step = LineRecipe.resolve(pool.unlocalizedName, LineRecipe.key(recipe));
+                    LinePlan plan = LinePlan.EMPTY;
+                    for (int slot = 0; slot < 4; slot++) {
+                        plan = plan.append(step);
+                        if (machine.locked(slot)) machine.toggleLock(slot);
+                        if (!machine.replace(slot, plan) || !machine.toggleLock(slot))
+                            throw new AssertionError("Four-line setup " + slot);
+                    }
+                    for (int i = 0; i < 10; i++) machine.mInputBusses.get(0).mInventory[i] = new ItemStack(
+                        net.minecraft.init.Items.ender_pearl,
+                        16);
+                    tile.enableWorking();
+                    loadedFour = true;
+                }
+                var energy = machine.mEnergyHatches.get(0);
+                ((gregtech.api.metatileentity.BaseMetaTileEntity) energy.getBaseMetaTileEntity())
+                    .setStoredEU(energy.maxEUStore());
+                int[] running = new int[4];
+                for (var task : machine.getRecipeThreadTasks()) {
+                    if (task.getProgress() > 0 && !task.isFinished()) running[task.getStation()]++;
+                }
+                if (!allAdvancing && java.util.Arrays.equals(running, new int[] { 16, 16, 16, 16 })) {
+                    System.out.println("Four lines running in-world " + java.util.Arrays.toString(running));
+                    allAdvancing = true;
+                }
+                if (allAdvancing && machine.getRecipeThreadTasks()
+                    .size() < 64 && machine.recipesDone < 2)
+                    throw new AssertionError("Lost running threads before delivery");
+                return;
             }
             emptyCore = machine.hardware()
                 .core() == 0;
@@ -98,6 +171,34 @@ public final class ProductionLineClientChecks {
             balanced = machine.plan(0).runs == 5;
             locked = machine.locked(0);
             imported = machine.plan(1) != null && machine.plan(1).steps.size() == 1;
+            if (submittedCode != null && !received && !machine.plan(2).steps.isEmpty()) {
+                LinePlan plan = machine.plan(2);
+                if (plan.runs != 99_900_000 || !plan.exportCode()
+                    .equals(submittedCode)) throw new AssertionError("Full plan changed in transit");
+                received = true;
+            }
+            if (!boxImported && !machine.plan(3).steps.isEmpty()) {
+                if (!machine.plan(3).outputs.equals(machine.plan(0).outputs) || machine.plan(3).runs != 5)
+                    throw new AssertionError("Box code round trip");
+                boxImported = true;
+            }
+            if (boxImported && !patternDelivered) {
+                for (var task : machine.getRecipeThreadTasks()) {
+                    if (task.getStation() < 0 && task.getDuration() == 100) patternStarted = true;
+                }
+                for (ItemStack stack : machine.mOutputBusses.get(0).mInventory) {
+                    if (stack == null || !(stack.getItem() instanceof ICraftingPatternItem pattern)) continue;
+                    var details = pattern.getPatternForItem(stack, p.worldObj);
+                    if (!patternStarted || details == null
+                        || details.getCondensedAEOutputs().length != 1
+                        || !ProductionLinePattern.matches(details, machine.plan(0))
+                        || !stack.getTagCompound()
+                            .getString("author")
+                            .equals(p.getDisplayName()))
+                        throw new AssertionError("Filtered pattern did not round-trip");
+                    patternDelivered = true;
+                }
+            }
         } catch (Throwable err) {
             failure = err;
         }
@@ -126,7 +227,7 @@ public final class ProductionLineClientChecks {
                     "Line QA",
                     new WorldSettings(42, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT));
             }
-            if (launched && ++ticks > 1700) throw new AssertionError("Timeout at stage " + stage);
+            if (launched && ++ticks > 2300) throw new AssertionError("Timeout at stage " + stage);
         } catch (Throwable error) {
             finish(error);
         }
@@ -233,8 +334,87 @@ public final class ProductionLineClientChecks {
                         throw new AssertionError("NEI");
                 }
                 case 17 -> {
-                    if (imported) finish(null);
-                    else return;
+                    if (!imported) return;
+                    press(panel, "line_tab_0");
+                }
+                case 18 -> press(panel, "line_select_2");
+                case 19 -> {
+                    if (editor().currentSlot() != 2) return;
+                    press(panel, "line_tab_1");
+                }
+                case 20 -> {
+                    submittedCode = fullPlanCode();
+                    paste(submittedCode);
+                }
+                case 21 -> {
+                    if (!received || !editor().atStepLimit()) return;
+                    capture(7);
+                    press(panel, "line_tab_4");
+                }
+                case 22 -> {
+                    capture(8);
+                    press(panel, "line_chapter_3");
+                }
+                case 23 -> {
+                    capture(9);
+                    press(panel, "line_chapter_4");
+                }
+                case 24 -> press(panel, "line_guide_module_" + LineHardware.POWER);
+                case 25 -> {
+                    capture(10);
+                    press(panel, "line_tab_0");
+                }
+                case 26 -> press(panel, "line_select_3");
+                case 27 -> {
+                    if (editor().currentSlot() != 3) return;
+                    String boxCode = ProductionLineChecks.example()
+                        .rescale(0, 160)
+                        .exportBoxCode();
+                    if (boxCode.isEmpty() || boxCode.startsWith("GTNR1;")) throw new AssertionError("Missing Box code");
+                    paste(boxCode);
+                }
+                case 28 -> {
+                    if (!boxImported) return;
+                    press(panel, "line_select_0");
+                }
+                case 29 -> {
+                    if (editor().currentSlot() != 0 || !editor().isLocked()) return;
+                    press(panel, "line_tab_2");
+                }
+                case 30 -> press(panel, "line_encode_filters");
+                case 31 -> {
+                    if (screen.getPanelManager()
+                        .getOpenPanelCount() < 2) return;
+                    var dialog = screen.getPanelManager()
+                        .getTopMostPanel();
+                    ((TextFieldWidget) find(dialog, "line_item_filter")).getStringValue()
+                        .setStringValue("0");
+                    ((TextFieldWidget) find(dialog, "line_fluid_filter")).getStringValue()
+                        .setStringValue("1");
+                }
+                case 32 -> {
+                    capture(11);
+                    press(
+                        screen.getPanelManager()
+                            .getTopMostPanel(),
+                        "line_pattern_write");
+                }
+                case 33 -> {
+                    if (!patternDelivered) return;
+                    press(panel, "line_tab_0");
+                }
+                case 34 -> {
+                    if (!allAdvancing) return;
+                    var session = editor();
+                    var outer = session.getClass()
+                        .getDeclaredField("this$0");
+                    outer.setAccessible(true);
+                    var usage = ProductionLineGui.class.getDeclaredField("slotUsage");
+                    usage.setAccessible(true);
+                    if (!java.util.Arrays.equals((int[]) usage.get(outer.get(session)), new int[] { 16, 16, 16, 16 }))
+                        return;
+                    capture(12);
+                    finish(null);
                 }
             }
             stage++;
@@ -242,6 +422,38 @@ public final class ProductionLineClientChecks {
         } catch (Throwable error) {
             finish(error);
         }
+    }
+
+    private static void paste(String code) throws ReflectiveOperationException {
+        // Exercise both import formats without replacing the user's clipboard.
+        var method = ProductionLineGui.Session.class.getDeclaredMethod("paste", String.class);
+        method.setAccessible(true);
+        method.invoke(editor(), code);
+    }
+
+    private static ProductionLineGui.Session editor() {
+        var container = (ModularContainer) Minecraft.getMinecraft().thePlayer.openContainer;
+        return container.getSyncManager()
+            .getMainPSM()
+            .findSyncHandlerNullable("lineEditor", ProductionLineGui.Session.class);
+    }
+
+    private static String fullPlanCode() {
+        StringBuilder code = new StringBuilder("GTNR1");
+        var keys = new HashSet<String>();
+        // Distinct recipes keep the compressed server reply above the vanilla packet limit as well.
+        for (var group : LineRecipe.GROUPS) for (var pool : group) for (var recipe : pool.getAllRecipes()) {
+            if (!LineRecipe.supported(pool, recipe) || LineRecipe.moduleLevel(pool, recipe) != 1) continue;
+            String key = LineRecipe.key(recipe);
+            if (!keys.add(key)) continue;
+            code.append(';')
+                .append(pool.unlocalizedName)
+                .append(',')
+                .append(key)
+                .append(",100000");
+            if (keys.size() == 999) return code.toString();
+        }
+        throw new AssertionError("Not enough recipes to fill a line");
     }
 
     private static void clickCore(IWidget panel) {

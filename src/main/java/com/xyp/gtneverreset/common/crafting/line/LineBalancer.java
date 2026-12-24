@@ -1,10 +1,12 @@
 package com.xyp.gtneverreset.common.crafting.line;
 
 import java.math.BigInteger;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /** Solve intermediate material conservation exactly. Ambiguous branches stay under manual control. */
 final class LineBalancer {
@@ -13,44 +15,48 @@ final class LineBalancer {
 
     static int[] balance(List<LinePlan.Step> steps, int capacity) {
         int n = steps.size();
-        Map<LineMaterial, long[]> flows = new LinkedHashMap<>();
+        // A material usually occurs in only two steps, even on a 999-step line.
+        Map<Object, TreeMap<Integer, BigInteger>> flows = new LinkedHashMap<>();
         for (int i = 0; i < n; i++) {
             int column = i;
             steps.get(i)
-                .visit(
-                    (key, amount, chance) -> {
-                        if (chance == 10000 && amount != 0)
-                            flows.computeIfAbsent(key, k -> new long[n])[column] += amount;
-                    });
+                .visit((key, amount, chance) -> {
+                    if (chance > 0 && amount != 0) flows.computeIfAbsent(key.inputKey(), k -> new TreeMap<>())
+                        .merge(column, BigInteger.valueOf(amount * chance), BigInteger::add);
+                });
         }
-        BigInteger[][] pivots = new BigInteger[n][];
-        for (long[] flow : flows.values()) {
+        List<TreeMap<Integer, BigInteger>> pivots = new ArrayList<>(Collections.nCopies(n, null));
+        for (var row : flows.values()) {
+            row.values()
+                .removeIf(value -> value.signum() == 0);
             boolean input = false, output = false;
-            for (long net : flow) {
-                input |= net < 0;
-                output |= net > 0;
+            for (BigInteger net : row.values()) {
+                input |= net.signum() < 0;
+                output |= net.signum() > 0;
             }
             if (!input || !output) continue;
-            BigInteger[] row = Arrays.stream(flow)
-                .mapToObj(BigInteger::valueOf)
-                .toArray(BigInteger[]::new);
-            for (int i = 0; i < n; i++) {
-                if (row[i].signum() == 0) continue;
-                if (pivots[i] == null) {
-                    pivots[i] = row;
+            while (!row.isEmpty()) {
+                int i = row.firstKey();
+                var pivot = pivots.get(i);
+                if (pivot == null) {
+                    pivots.set(i, row);
                     break;
                 }
-                BigInteger[] pivot = pivots[i];
-                BigInteger scale = row[i], gcd = BigInteger.ZERO;
-                for (int j = i + 1; j < n; j++) {
-                    row[j] = row[j].multiply(pivot[i])
-                        .subtract(pivot[j].multiply(scale));
-                    gcd = gcd.gcd(row[j]);
-                }
-                if (gcd.signum() == 0) break;
-                for (int j = i + 1; j < n; j++) {
-                    row[j] = row[j].divide(gcd);
-                    if (row[j].bitLength() > 256) return null;
+                BigInteger scale = row.get(i)
+                    .negate();
+                BigInteger leading = pivot.get(i);
+                row.replaceAll((column, value) -> value.multiply(leading));
+                pivot.forEach((column, value) -> row.merge(column, value.multiply(scale), BigInteger::add));
+                row.values()
+                    .removeIf(value -> value.signum() == 0);
+                if (row.isEmpty()) break;
+                BigInteger gcd = BigInteger.ZERO;
+                for (BigInteger value : row.values()) gcd = gcd.gcd(value);
+                for (var entry : row.entrySet()) {
+                    BigInteger value = entry.getValue()
+                        .divide(gcd);
+                    if (value.bitLength() > 256) return null;
+                    entry.setValue(value);
                 }
             }
         }
@@ -58,7 +64,7 @@ final class LineBalancer {
         int[] group = new int[n];
         BigInteger[] values = new BigInteger[n];
         for (int i = n - 1; i >= 0; i--) {
-            BigInteger[] row = pivots[i];
+            var row = pivots.get(i);
             if (row == null) {
                 values[i] = BigInteger.ONE;
                 group[i] = i;
@@ -66,17 +72,22 @@ final class LineBalancer {
             }
             int owner = -1;
             BigInteger need = BigInteger.ZERO;
-            for (int j = i + 1; j < n; j++) {
-                if (row[j].signum() == 0) continue;
+            for (var entry : row.tailMap(i, false)
+                .entrySet()) {
+                int j = entry.getKey();
                 if (owner != -1 && owner != group[j]) return null;
                 owner = group[j];
-                need = need.subtract(row[j].multiply(values[j]));
+                need = need.subtract(
+                    entry.getValue()
+                        .multiply(values[j]));
             }
-            if (need.signum() != row[i].signum()) return null;
-            BigInteger divisor = need.gcd(row[i]);
-            BigInteger factor = row[i].abs()
+            BigInteger leading = row.get(i);
+            if (need.signum() != leading.signum()) return null;
+            BigInteger divisor = need.gcd(leading);
+            BigInteger factor = leading.abs()
                 .divide(divisor);
-            for (int j = i + 1; j < n; j++) if (group[j] == owner) values[j] = values[j].multiply(factor);
+            if (!BigInteger.ONE.equals(factor))
+                for (int j = i + 1; j < n; j++) if (group[j] == owner) values[j] = values[j].multiply(factor);
             group[i] = owner;
             values[i] = need.abs()
                 .divide(divisor);

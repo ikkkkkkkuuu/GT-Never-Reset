@@ -39,9 +39,8 @@ public final class ItemBlockLineModule extends ItemBlock {
             addCoreTooltip(meta + 1, lines);
             return;
         }
-        int offset = meta - BlockLineModule.CORE_COUNT;
-        int level = offset >= BlockLineModule.MODULE_COUNT ? 2 : 1;
-        int socket = offset % BlockLineModule.MODULE_COUNT;
+        int level = BlockLineModule.moduleLevel(meta);
+        int socket = BlockLineModule.moduleIndex(meta);
         int requiredCore = LineHardware.minimumCore(socket);
         // #tr gtnr.line.item.need_core
         // # Requires Core %s
@@ -61,33 +60,74 @@ public final class ItemBlockLineModule extends ItemBlock {
         }
         if (socket == LineHardware.CAPACITY) {
             // #tr gtnr.line.item.capacity
-            // # Total multiplier limit: ×%s
-            // # zh_CN 总倍率上限：×%s
+            // # Up to %s steps and %s total parallels per batch
+            // # zh_CN 每批最多 %s 道工序，总并行上限 %s
+            var spec = LineHardware.withCapacity(level);
             lines.add(
                 coreLine + EnumChatFormatting.GRAY
                     + " · "
                     + EnumChatFormatting.GREEN
-                    + StatCollector.translateToLocalFormatted("gtnr.line.item.capacity", level == 1 ? 4 : 10));
+                    + StatCollector.translateToLocalFormatted(
+                        "gtnr.line.item.capacity",
+                        spec.stepLimit(),
+                        formatNumber(spec.runLimit())));
+            addParallelTooltip(lines);
             return;
         }
-        // #tr gtnr.line.item.voltage_iv
-        // # Up to IV recipes
-        // # zh_CN 支持最高 IV 配方
-        // #tr gtnr.line.item.voltage_all
-        // # All voltage tiers
-        // # zh_CN 支持全电压配方
+        if (socket == LineHardware.POWER) {
+            // #tr gtnr.line.item.laser
+            // # Allows laser energy hatches.
+            // # zh_CN 解锁激光能源仓。
+            lines.add(
+                coreLine + EnumChatFormatting.GREEN + " · " + StatCollector.translateToLocal("gtnr.line.item.laser"));
+            if (level == 2) {
+                // #tr gtnr.line.item.wireless
+                // # Prepay each batch from the owner's GT wireless network. No energy hatch required.
+                // # zh_CN 从机主的 GT 无线电网预付整批电量，可不装能源仓。
+                lines.add(EnumChatFormatting.AQUA + StatCollector.translateToLocal("gtnr.line.item.wireless"));
+                // #tr gtnr.line.item.wireless_time
+                // # The fifth root of base ticks, rounded down, with a minimum of 10 ticks.
+                // # zh_CN 基础耗时按 tick 开五次方，向下取整，最短 10 tick。
+                lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("gtnr.line.item.wireless_time"));
+            }
+            return;
+        }
+        // #tr gtnr.line.item.standard
+        // # Basic machines
+        // # zh_CN 基础机型
+        // #tr gtnr.line.item.advanced
+        // # Basic and advanced machines
+        // # zh_CN 包含基础和进阶机型
         lines.add(
             coreLine + EnumChatFormatting.GRAY
                 + " · "
                 + EnumChatFormatting.YELLOW
-                + StatCollector
-                    .translateToLocal(level == 1 ? "gtnr.line.item.voltage_iv" : "gtnr.line.item.voltage_all"));
+                + StatCollector.translateToLocal(level == 1 ? "gtnr.line.item.standard" : "gtnr.line.item.advanced"));
         // #tr gtnr.line.item.pools
         // # Recipe maps: %s
         // # zh_CN 支持配方池：%s
         var pools = LineRecipe.GROUPS.get(socket);
         StringJoiner joiner = new StringJoiner(", ");
-        for (var pool : pools) joiner.add(StatCollector.translateToLocal(pool.unlocalizedName));
+        for (var pool : pools)
+            if (LineRecipe.moduleLevel(pool) <= level) joiner.add(StatCollector.translateToLocal(pool.unlocalizedName));
+        if (socket == 1) {
+            // #tr gtnr.line.item.crafting
+            // # 3×3 crafting
+            // # zh_CN 普通工作台
+            joiner.add(StatCollector.translateToLocal("gtnr.line.item.crafting"));
+            if (level == 2) {
+                // #tr gtnr.line.item.extreme_crafting
+                // # Extreme crafting
+                // # zh_CN 终极工作台
+                joiner.add(StatCollector.translateToLocal("gtnr.line.item.extreme_crafting"));
+            }
+        }
+        if (socket == 8) {
+            // #tr gtnr.line.item.furnace_heat
+            // # Blast furnace recipes above 5,402 K require tier II.
+            // # zh_CN 超过 5,402 K 的高炉配方需要 II 级模块。
+            lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("gtnr.line.item.furnace_heat"));
+        }
         lines.add(
             EnumChatFormatting.GRAY
                 + StatCollector.translateToLocalFormatted("gtnr.line.item.pools", joiner.toString()));
@@ -96,8 +136,8 @@ public final class ItemBlockLineModule extends ItemBlock {
     private static void addCoreTooltip(int tier, List<String> lines) {
         var spec = new LineHardware(tier, 0);
         // #tr gtnr.line.item.core_limits
-        // # Max steps: %s · Base total ×%s · Threads: %s
-        // # zh_CN 工序上限：%s · 基础总倍率 ×%s · 线程：%s
+        // # Per line: %s steps · %s base parallels · %s threads
+        // # zh_CN 每套方案最多 %s 道工序 · 基础总并行 %s · 独立线程 %s
         lines.add(
             EnumChatFormatting.AQUA + StatCollector.translateToLocalFormatted(
                 "gtnr.line.item.core_limits",
@@ -116,10 +156,18 @@ public final class ItemBlockLineModule extends ItemBlock {
             default -> "gtnr.line.ring_unlock_3";
         };
         lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal(unlockKey));
+        addParallelTooltip(lines);
         // #tr gtnr.line.item.core_install
-        // # Place in the center slot on the Core & Modules tab.
-        // # zh_CN 放入产线封装器「核心与模块」页中心槽位。
+        // # Place in the center socket. All four locked lines can run at once.
+        // # zh_CN 放入模块页中心槽，四套锁定方案可同时运行。
         lines.add(EnumChatFormatting.DARK_GRAY + StatCollector.translateToLocal("gtnr.line.item.core_install"));
+    }
+
+    private static void addParallelTooltip(List<String> lines) {
+        // #tr gtnr.line.item.parallel_example
+        // # Each thread runs one batch. Step counts of 1, 1 and 3 use 5 total parallels.
+        // # zh_CN 每个线程跑一批。三道工序各执行 1、1、3 次，合计占用 5 并行。
+        lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("gtnr.line.item.parallel_example"));
     }
 
     private static String roman(int tier) {
@@ -219,6 +267,12 @@ public final class ItemBlockLineModule extends ItemBlock {
         // #tr tile.gtneverreset.line_module.28.name
         // # Capacity Line Module II
         // # zh_CN 产线扩容模块 II
+        // #tr tile.gtneverreset.line_module.29.name
+        // # Power Supply Line Module I
+        // # zh_CN 产线供电模块 I
+        // #tr tile.gtneverreset.line_module.30.name
+        // # Power Supply Line Module II
+        // # zh_CN 产线供电模块 II
         return super.getUnlocalizedName() + "." + getMetadata(stack.getItemDamage());
     }
 }

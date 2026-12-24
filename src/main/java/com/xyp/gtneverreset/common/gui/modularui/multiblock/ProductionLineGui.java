@@ -3,7 +3,9 @@ package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
@@ -12,6 +14,8 @@ import java.util.function.Supplier;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTSizeTracker;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.StatCollector;
@@ -50,6 +54,7 @@ import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtnewhorizon.gtnhlib.util.ServerThreadUtil;
+import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.crafting.line.LineHardware;
 import com.xyp.gtneverreset.common.crafting.line.LineMaterial;
@@ -69,7 +74,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     private static final int HEIGHT = 206, STEP_ROWS = 8;
     private static final int SELECT = 0, IMPORT = 1, EDIT = 2, BALANCE = 3, DOUBLE = 4, HALVE = 5, LOCK = 6, ENCODE = 7,
-        RESET = 8, DETECT = 9, PASTE = 10, MOVE = 11;
+        RESET = 8, DETECT = 9, PASTE = 10, MOVE = 11, WRITE_PATTERN = 12;
     private static final int SLOT_EMPTY = 0, SLOT_DRAFT = 1, SLOT_LOCKED = 2, SLOT_INVALID = 3, SLOT_BLOCKED = 4;
 
     private static final int TEXT = 0xFF202020;
@@ -81,17 +86,19 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
     private final int[] slotStates = new int[ProductionLineController.SLOTS];
     private final int[] slotSteps = new int[ProductionLineController.SLOTS];
     private final int[] slotRuns = new int[ProductionLineController.SLOTS];
+    private final int[] slotUsage = new int[ProductionLineController.SLOTS];
 
     private LinePlan plan = LinePlan.EMPTY;
     private LineHardware hardware = LineHardware.OFFLINE;
     private int slot, revision, selected, stepPage, module = ProductionLineController.CORE, feedback,
         pendingSelect = -1;
     private boolean locked, invalid, canChangeModules = true;
-    private long voltage;
+    private long availablePower;
     private String detailError = "";
 
     private ListWidget<IWidget, ?> inputsList, outputsList, detailList;
     private TextFieldWidget countField;
+    private ItemStack selectedMachine;
 
     public ProductionLineGui(ProductionLineController machine) {
         super(machine, HEIGHT, "line", 1, false);
@@ -137,15 +144,24 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 // #tr gtnr.line.modules
                 // # Core and modules
                 // # zh_CN 核心与模块
-                "gtnr.line.modules") };
+                "gtnr.line.modules"),
+            tab(
+                4,
+                new ItemDrawable(Items.written_book),
+                // #tr gtnr.line.guide
+                // # Production line guide
+                // # zh_CN 产线使用手册
+                "gtnr.line.guide") };
     }
 
     @Override
     protected void addPages(PagedWidget<?> content, ModularPanel panel, PanelSyncManager sync) {
+        var export = sync.syncedPanel("line_pattern", false, (manager, handler) -> patternPanel(panel, handler));
         content.addPage(operation(panel, sync))
-            .addPage(steps(panel, sync))
-            .addPage(summary())
-            .addPage(modules());
+            .addPage(steps(panel, sync, export))
+            .addPage(summary(export))
+            .addPage(modules())
+            .addPage(guide());
     }
 
     @Override
@@ -194,9 +210,26 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             page.child(planButton(i, 40 + i * 24, 0, 22, true));
         }
         page.child(button(() -> tr("gtnr.line.steps"), 138, 0, 94, () -> pages.setPage(1)));
-        page.child(label(this::status, 0, 22, BODY_WIDTH));
-        page.child(label(this::limits, 0, 35, BODY_WIDTH));
-        page.child(label(this::operationRate, 0, 48, BODY_WIDTH));
+        page.child(label(this::status, 0, 20, BODY_WIDTH).height(10));
+        page.child(
+            label(this::limits, 0, 30, BODY_WIDTH).height(10)
+                .tooltipBuilder(this::parallelTooltip));
+        page.child(
+            label(this::operationRate, 0, 40, BODY_WIDTH).height(10)
+                .tooltipBuilder(this::rateTooltip));
+        for (int i = 0; i < ProductionLineController.SLOTS; i++) {
+            int index = i;
+            // #tr gtnr.line.active_count
+            // # L%s %s/%s
+            // # zh_CN 方案%s %s/%s
+            page.child(
+                label(
+                    () -> tr("gtnr.line.active_count", index + 1, slotUsage[index], hardware.threads()),
+                    58 * index,
+                    51,
+                    57).height(10)
+                        .tooltipBuilder(t -> buildSlotTooltip(index, t)));
+        }
         page.child(createTerminalRow(panel, sync).pos(0, 63));
         return page;
     }
@@ -262,15 +295,16 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             default -> "";
         };
         tooltip.addLine(tr("gtnr.line.plan", index + 1) + " — " + stateText);
+        tooltip.addLine(threadUsage(index));
         if (slotSteps[index] > 0) {
             // #tr gtnr.line.slot_summary
-            // # %s steps · Total ×%s
-            // # zh_CN %s 道工序 · 总倍率 ×%s
+            // # %s steps · Total parallel %s
+            // # zh_CN %s 道工序 · 总并行 %s
             tooltip.addLine(tr("gtnr.line.slot_summary", slotSteps[index], formatNumber(slotRuns[index])));
         }
     }
 
-    private ParentWidget<?> steps(ModularPanel parent, PanelSyncManager sync) {
+    private ParentWidget<?> steps(ModularPanel parent, PanelSyncManager sync, IPanelHandler export) {
         var page = page("line_steps");
         var detail = sync.syncedPanel("line_details", false, (manager, handler) -> detailPanel(parent, handler));
         var clear = sync.syncedPanel("line_clear", false, (manager, handler) -> confirmClear(parent, handler));
@@ -278,7 +312,19 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         for (int i = 0; i < ProductionLineController.SLOTS; i++) {
             page.child(planButton(i, i * 21, 0, 20, false));
         }
-        page.child(label(this::compactLimits, 88, 3, BODY_WIDTH - 88));
+        // #tr gtnr.line.step_threads
+        // # Steps %s/%s · %s threads per line
+        // # zh_CN 工序 %s/%s · 每套 %s 线程
+        page.child(
+            label(
+                () -> tr("gtnr.line.step_threads", plan.steps.size(), hardware.stepLimit(), hardware.threads()),
+                88,
+                0,
+                BODY_WIDTH - 88).height(10)
+                    .tooltipBuilder(this::parallelTooltip));
+        page.child(
+            label(this::compactLimits, 88, 10, BODY_WIDTH - 88).height(10)
+                .tooltipBuilder(this::parallelTooltip));
 
         // #tr gtnr.line.steps_empty
         // # Open NEI and click + on a GT recipe, or click Detect step.
@@ -332,8 +378,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             // # Step details
             // # zh_CN 工序细节
             // #tr gtnr.line.step_click
-            // # Click to inspect or edit multiplier
-            // # zh_CN 点击查看详情或修改倍率
+            // # Click to view details or edit step parallel
+            // # zh_CN 点击查看详情或修改工序并行
             line.child(
                 new ButtonWidget<>().pos(0, 0)
                     .size(102, 18)
@@ -353,10 +399,9 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                                         plan.steps.get(index)
                                             .runs()))
                                 .addLine(
-                                    StatCollector.translateToLocal(
-                                        plan.steps.get(index)
-                                            .recipe()
-                                            .map()))
+                                    plan.steps.get(index)
+                                        .recipe()
+                                        .displayName())
                                 .addLine(IKey.lang("gtnr.line.step_click"));
                         }
                     })
@@ -410,27 +455,42 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         }
 
         pager(page, 0, 186, 137, () -> stepPage, () -> plan.steps.size(), STEP_ROWS, value -> stepPage = value);
+        // #tr gtnr.line.box_copy
+        // # Copy Box code
+        // # zh_CN 复制 Box 码
+        // #tr gtnr.line.box_copy_tip
+        // # Copy this line in Box format. Import either format into an empty line.
+        // # zh_CN 复制为 Box 格式。空白方案可直接粘贴 Box 或 GTNR 工序码。
+        page.child(
+            gatedButton(
+                () -> tr("gtnr.line.box_copy"),
+                142,
+                186,
+                90,
+                () -> !plan.steps.isEmpty(),
+                () -> tr("gtnr.line.box_copy_tip"),
+                () -> copy(true)).name("line_copy_box"));
 
         // #tr gtnr.line.double_tip
-        // # Double all step multipliers
-        // # zh_CN 全部工序倍率翻倍
+        // # Double the parallel count of every step
+        // # zh_CN 各道工序的并行数翻倍
         page.child(gatedButton(() -> "×2", 142, 21, 22, this::editable, () -> tr("gtnr.line.double_tip"), () -> {
             feedback = 0;
             session.send(DOUBLE, 0);
         }));
         // #tr gtnr.line.halve_tip
-        // # Halve all even step multipliers
-        // # zh_CN 全部偶数工序倍率减半
+        // # Halve all parallel counts if every count is even
+        // # zh_CN 所有工序并行数均为偶数时，整线减半
         page.child(gatedButton(() -> "÷2", 166, 21, 22, this::editable, () -> tr("gtnr.line.halve_tip"), () -> {
             feedback = 0;
             session.send(HALVE, 0);
         }));
         // #tr gtnr.line.paste
-        // # Import a copied line into an empty draft
-        // # zh_CN 从剪贴板导入空白方案
+        // # Paste a GTNR or Box code into this empty line
+        // # zh_CN 向空白方案粘贴 GTNR 或 Box 工序码
         // #tr gtnr.line.copy
-        // # Copy line code to clipboard
-        // # zh_CN 复制工序代码
+        // # Copy GTNR line code
+        // # zh_CN 复制 GTNR 工序码
         page.child(
             gatedAction(
                 new DynamicDrawable(
@@ -444,9 +504,9 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 () -> {
                     if (plan.steps.isEmpty()) {
                         feedback = 0;
-                        session.paste();
+                        session.paste(getClipboard());
                     } else {
-                        copy();
+                        copy(false);
                     }
                 }));
         // #tr gtnr.line.clear
@@ -489,20 +549,17 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         }).name("line_balance")
             .setEnabledIf(w -> !locked));
         // #tr gtnr.line.encode
-        // # Encode pattern
-        // # zh_CN 写入样板
+        // # Machine
+        // # zh_CN 机器写入
         page.child(
             gatedButton(
                 () -> tr("gtnr.line.encode"),
                 142,
                 43,
                 90,
-                () -> locked && !plan.outputs.isEmpty(),
+                this::canWritePattern,
                 this::encodeTooltip,
-                () -> {
-                    feedback = 0;
-                    session.send(ENCODE, 0);
-                }).setEnabledIf(w -> locked));
+                export::openPanel).setEnabledIf(w -> locked));
         // #tr gtnr.line.unlock
         // # Unlock
         // # zh_CN 解锁编辑
@@ -540,7 +597,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             IKey.dynamic(this::message)
                 .asWidget()
                 .pos(142, 132)
-                .size(90, 68)
+                .size(90, 52)
                 .textAlign(Alignment.TopLeft)
                 .scale(0.8f)
                 .color(TEXT)
@@ -587,32 +644,24 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         rebuildDetailList(true);
 
         dialog.child(
-            icon(
-                () -> currentStep() == null ? null
-                    : moduleIcon(
-                        currentStep().recipe()
-                            .module()),
-                8,
-                146).tooltipAutoUpdate(true)
-                    .tooltipBuilder(t -> {
-                        var step = currentStep();
-                        if (step != null) {
-                            int mod = step.recipe()
-                                .module();
-                            int need = LineRecipe.moduleLevel(
-                                step.recipe()
-                                    .source());
-                            t.addLine(
-                                new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(mod, need))
-                                    .getDisplayName());
-                        }
-                    }));
+            icon(() -> selectedMachine, 8, 146).tooltipAutoUpdate(true)
+                .tooltipBuilder(t -> {
+                    var step = currentStep();
+                    if (step != null) {
+                        var source = step.recipe();
+                        int mod = source.module();
+                        int need = source.moduleLevel();
+                        t.addLine(source.displayName());
+                        t.addLine(
+                            new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(mod, need))
+                                .getDisplayName());
+                    }
+                }));
         dialog.child(
             label(
                 () -> currentStep() == null ? ""
-                    : StatCollector.translateToLocal(
-                        currentStep().recipe()
-                            .map()),
+                    : currentStep().recipe()
+                        .displayName(),
                 31,
                 143,
                 184));
@@ -632,9 +681,9 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         }, 31, 155, 184));
 
         // #tr gtnr.line.multiplier
-        // # Multiplier
-        // # zh_CN 工序倍率
-        dialog.child(label(() -> tr("gtnr.line.multiplier"), 8, 177, 52));
+        // # Parallel
+        // # zh_CN 工序并行
+        dialog.child(label(() -> tr("gtnr.line.multiplier"), 8, 177, 52).tooltipBuilder(this::parallelTooltip));
         countField = new TextFieldWidget() {
 
             @Override
@@ -650,7 +699,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         }.value(count)
             .numbersLong(() -> 1L, () -> (long) maxStepRuns())
             .usingScrollStep()
-            .setMaxLength(7)
+            .setMaxLength(formatNumber(LinePlan.MAX_RUNS).length())
             .autoUpdateOnChange(true)
             .pos(62, 174)
             .size(86, 18)
@@ -669,7 +718,12 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 this::editable,
                 () -> "",
                 () -> applyDetailMultiplier(panelHandler)).name("line_apply"));
-        dialog.child(label(() -> detailError, 8, 196, 208));
+        // #tr gtnr.line.parallel_hint
+        // # Each step runs this many times per batch.
+        // # zh_CN 工序并行数决定这一批执行该工序几次。
+        dialog.child(
+            label(() -> detailError.isEmpty() ? tr("gtnr.line.parallel_hint") : detailError, 8, 196, 208)
+                .tooltipBuilder(this::parallelTooltip));
         return dialog;
     }
 
@@ -695,8 +749,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             long parsed = Long.parseLong(source);
             if (parsed < 1 || parsed > limit) {
                 // #tr gtnr.line.multiplier_range
-                // # Enter a multiplier between 1 and %s.
-                // # zh_CN 请输入 1 到 %s 之间的倍率。
+                // # Enter a parallel count from 1 to %s.
+                // # zh_CN 请输入 1 到 %s 之间的并行数。
                 detailError = tr("gtnr.line.multiplier_range", formatNumber(limit));
                 return;
             }
@@ -758,15 +812,15 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         return dialog;
     }
 
-    private ParentWidget<?> summary() {
+    private ParentWidget<?> summary(IPanelHandler export) {
         var page = page("line_summary");
         // #tr gtnr.line.input
-        // # Net inputs / ◇ retained
-        // # zh_CN 净输入 / ◇ 常驻
+        // # Net inputs
+        // # zh_CN 净输入
         page.child(label(() -> tr("gtnr.line.input"), 0, 1, 114));
         // #tr gtnr.line.output
-        // # Net outputs / ? chance
-        // # zh_CN 净输出 / ? 概率
+        // # Net outputs
+        // # zh_CN 净输出
         page.child(label(() -> tr("gtnr.line.output"), 118, 1, 114));
 
         inputsList = materialList(0, 15, 113, 114);
@@ -776,11 +830,11 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         rebuildSummaryLists(true);
 
         // #tr gtnr.line.raw_work
-        // # Raw total: %s EU · Serial %s tick
-        // # zh_CN 原始总耗：%s EU · 串行 %s tick
+        // # Base batch: %s EU · %s ticks
+        // # zh_CN 每批基础耗电 %s EU · 基础耗时 %s tick
         // #tr gtnr.line.raw_work_tip
-        // # Sum of each step's base EU and serial duration before peak-power conversion and overclocking.
-        // # zh_CN 各工序原始耗电与串行工时之和，实际单批耗时按最高工序功率折算并超频。
+        // # Add all step power draws and multiply by the adjusted batch time. See Rates in the guide.
+        // # zh_CN 各工序功率相加，再乘按工序并行折算的总耗时。详见手册的「能耗」页。
         page.child(
             label(
                 () -> plan.steps.isEmpty() ? ""
@@ -789,18 +843,36 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 133,
                 BODY_WIDTH).tooltipBuilder(
                     t -> { if (!plan.steps.isEmpty()) t.addLine(IKey.lang("gtnr.line.raw_work_tip")); }));
-        page.child(label(this::rate, 0, 149, BODY_WIDTH));
+        page.child(label(this::rate, 0, 149, BODY_WIDTH).tooltipBuilder(this::rateTooltip));
         page.child(label(this::message, 0, 165, BODY_WIDTH));
 
-        page.child(button(() -> tr("gtnr.line.steps"), 0, 186, 70, () -> pages.setPage(1)));
+        // #tr gtnr.line.edit_short
+        // # Steps
+        // # zh_CN 工序
+        page.child(button(() -> tr("gtnr.line.edit_short"), 0, 186, 40, () -> pages.setPage(1)));
         page.child(
             gatedButton(
                 () -> tr("gtnr.line.encode"),
-                74,
+                42,
                 186,
-                76,
-                () -> locked && !plan.outputs.isEmpty(),
+                64,
+                this::canWritePattern,
                 this::encodeTooltip,
+                export::openPanel).name("line_encode_filters"));
+        // #tr gtnr.line.encode_quick
+        // # Quick
+        // # zh_CN 背包快写
+        // #tr gtnr.line.encode_quick_tip
+        // # Write all outputs to a blank pattern in your inventory immediately.
+        // # zh_CN 立即将所有净产物写入背包中的一张空白样板。
+        page.child(
+            gatedButton(
+                () -> tr("gtnr.line.encode_quick"),
+                108,
+                186,
+                59,
+                this::canEncode,
+                () -> canEncode() ? tr("gtnr.line.encode_quick_tip") : encodeTooltip(),
                 () -> {
                     feedback = 0;
                     session.send(ENCODE, 0);
@@ -811,9 +883,9 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         page.child(
             gatedButton(
                 () -> tr(locked ? "gtnr.line.unlock" : "gtnr.line.lock"),
-                154,
+                169,
                 186,
-                78,
+                63,
                 () -> !invalid && (locked || hardware.accepts(plan)),
                 () -> locked || hardware.accepts(plan) ? "" : status(),
                 () -> {
@@ -822,13 +894,21 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 }).name("line_lock")
                     .setEnabledIf(w -> !(invalid && !locked)));
         // #tr gtnr.line.reset
-        // # Clear invalid line
+        // # Clear line
         // # zh_CN 清除失效方案
-        page.child(button(() -> tr("gtnr.line.reset"), 154, 186, 78, () -> {
+        page.child(button(() -> tr("gtnr.line.reset"), 169, 186, 63, () -> {
             feedback = 0;
             session.send(RESET, 0);
         }).setEnabledIf(w -> invalid && !locked));
         return page;
+    }
+
+    private boolean canEncode() {
+        return locked && hardware.accepts(plan) && !plan.inputs.isEmpty() && !plan.outputs.isEmpty();
+    }
+
+    private boolean canWritePattern() {
+        return canEncode() && canChangeModules;
     }
 
     private String encodeTooltip() {
@@ -838,13 +918,100 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             // # zh_CN 请先锁定方案再写入 AE2 样板。
             return tr("gtnr.line.encode_need_lock");
         }
-        if (plan.outputs.isEmpty()) {
+        if (plan.outputs.isEmpty() || plan.inputs.isEmpty()) {
             // #tr gtnr.line.encode_no_output
-            // # Chance-only lines have no guaranteed outputs for a pattern.
-            // # zh_CN 纯概率产物方案没有确定产物，无法写入样板。
+            // # An AE2 pattern needs both inputs and outputs.
+            // # zh_CN AE2 样板必须同时有净输入和净输出。
             return tr("gtnr.line.encode_no_output");
         }
-        return "";
+        // #tr gtnr.line.encode_wait
+        // # Wait for all batches to finish before encoding in the machine.
+        // # zh_CN 等全部批次完成并交付产物后，才能在机器内写入样板。
+        if (!canChangeModules) return tr("gtnr.line.encode_wait");
+        // #tr gtnr.line.encode_machine_tip
+        // # Choose outputs and encode a pattern from an input bus in 100 ticks.
+        // # zh_CN 选择产物，使用输入总线中的样板，100 tick 后从输出总线取回。
+        return canEncode() ? tr("gtnr.line.encode_machine_tip") : status();
+    }
+
+    private ModularPanel patternPanel(ModularPanel parent, IPanelHandler handler) {
+        var panel = dialog("line_pattern", parent, 240, 212);
+        int openedSlot = slot, openedRevision = revision;
+        // #tr gtnr.line.pattern_title
+        // # AE2 outputs for line %s
+        // # zh_CN 方案 %s · 选择写入 AE2 样板的产物
+        panel.child(label(() -> tr("gtnr.line.pattern_title", openedSlot + 1), 9, 7, 211));
+        panel.child(
+            ButtonWidget.panelCloseButton()
+                .name("line_pattern_close"));
+
+        List<Row> items = new ArrayList<>(), fluids = new ArrayList<>();
+        plan.outputs.forEach((key, amount) -> {
+            var rows = key.fluid() ? fluids : items;
+            rows.add(new Row(key, amount, "#" + (rows.size() + 1) + " ", 10000));
+        });
+        // #tr gtnr.line.pattern_items
+        // # Items (%s)
+        // # zh_CN 物品（%s）
+        var itemFilter = outputFilter(panel, items, 8, "gtnr.line.pattern_items", "line_item_filter");
+        // #tr gtnr.line.pattern_fluids
+        // # Fluids (%s)
+        // # zh_CN 流体（%s）
+        var fluidFilter = outputFilter(panel, fluids, 123, "gtnr.line.pattern_fluids", "line_fluid_filter");
+        // #tr gtnr.line.pattern_syntax
+        // # Use 1,3-5 for a selection. Leave blank for all or enter 0 for none.
+        // # zh_CN 分别填写序号，如 1,3-5。留空全选，填 0 跳过该类。
+        // #tr gtnr.line.pattern_hint
+        // # Place a blank or encoded pattern in an input bus. The machine overwrites it and outputs it after 100 ticks.
+        // # zh_CN 输入总线可放空白或已编码样板。机器将覆盖原内容，100 tick 后送到输出总线。
+        // #tr gtnr.line.pattern_error
+        // # Select at least one output. Check for invalid or repeated numbers.
+        // # zh_CN 请至少选择一项产物，检查序号是否重复或越界。
+        StringValue note = new StringValue("");
+        panel.child(paragraph(() -> tr("gtnr.line.pattern_syntax"), 9, 121, 222, 21));
+        panel.child(
+            paragraph(
+                () -> note.getStringValue()
+                    .isEmpty() ? tr("gtnr.line.pattern_hint") : note.getStringValue(),
+                9,
+                145,
+                222,
+                32));
+        panel.child(button(() -> tr("gtnr.line.cancel"), 8, 185, 107, handler::closePanel));
+        panel.child(button(() -> tr("gtnr.line.encode"), 123, 185, 109, () -> {
+            if (revision != openedRevision || slot != openedSlot || !canWritePattern()) {
+                note.setStringValue(tr("gtnr.line.stale"));
+                return;
+            }
+            String solids = itemFilter.getText()
+                .trim(),
+                liquids = fluidFilter.getText()
+                    .trim();
+            if (ProductionLinePattern.selectedOutputs(plan, solids, liquids)
+                .isEmpty()) {
+                note.setStringValue(tr("gtnr.line.pattern_error"));
+                return;
+            }
+            feedback = 0;
+            session.writePattern(solids, liquids);
+            handler.closePanel();
+        }).name("line_pattern_write"));
+        return panel;
+    }
+
+    private static TextFieldWidget outputFilter(ModularPanel panel, List<Row> rows, int x, String title, String name) {
+        panel.child(label(() -> tr(title, rows.size()), x, 22, 109));
+        var list = materialList(x, 35, 109, 61);
+        panel.child(list);
+        rebuildMaterialList(list, rows, 105, () -> 1, true);
+        var field = new TextFieldWidget().value(new StringValue(""))
+            .autoUpdateOnChange(true)
+            .setMaxLength(ProductionLinePattern.MAX_FILTER_LENGTH)
+            .name(name)
+            .pos(x, 99)
+            .size(109, 18);
+        panel.child(field);
+        return field;
     }
 
     private ParentWidget<?> modules() {
@@ -871,16 +1038,21 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             int row = i;
             page.child(label(() -> moduleDescription(row), 127, 31 + i * 10, 105));
         }
-        page.child(socket(LineHardware.EFFICIENCY, 127, 101));
-        page.child(socket(LineHardware.CAPACITY, 181, 101));
+        page.child(socket(LineHardware.EFFICIENCY, 117, 101));
+        page.child(socket(LineHardware.CAPACITY, 156, 101));
+        page.child(socket(ProductionLineController.POWER, 195, 101));
         // #tr gtnr.line.efficiency
         // # EU
         // # zh_CN 能效
-        page.child(label(() -> tr("gtnr.line.efficiency"), 149, 104, 29));
+        page.child(label(() -> tr("gtnr.line.efficiency"), 137, 104, 19));
         // #tr gtnr.line.capacity
         // # Cap
         // # zh_CN 扩容
-        page.child(label(() -> tr("gtnr.line.capacity"), 203, 104, 29));
+        page.child(label(() -> tr("gtnr.line.capacity"), 176, 104, 19).tooltipBuilder(this::parallelTooltip));
+        // #tr gtnr.line.supply
+        // # Pwr
+        // # zh_CN 供电
+        page.child(label(() -> tr("gtnr.line.supply"), 215, 104, 17).tooltipBuilder(this::powerTooltip));
 
         for (int i = 0; i < BlockLineModule.CORE_COUNT; i++) {
             int tier = i + 1;
@@ -910,12 +1082,274 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         return page;
     }
 
+    private ParentWidget<?> guide() {
+        var page = page("line_guide");
+        var chapters = new PagedWidget.Controller();
+        // #tr gtnr.line.wiki.start
+        // # Start
+        // # zh_CN 入门
+        // #tr gtnr.line.wiki.build
+        // # Build
+        // # zh_CN 搭建
+        // #tr gtnr.line.wiki.steps
+        // # Steps
+        // # zh_CN 工序
+        // #tr gtnr.line.wiki.rates
+        // # Rates
+        // # zh_CN 能耗
+        // #tr gtnr.line.wiki.parts
+        // # Parts
+        // # zh_CN 模块
+        String[] labels = { "gtnr.line.wiki.start", "gtnr.line.wiki.build", "gtnr.line.wiki.steps",
+            "gtnr.line.wiki.rates", "gtnr.line.wiki.parts", "AE2" };
+        for (int i = 0; i < labels.length; i++) {
+            page.child(
+                new PageButton(i, chapters).name("line_chapter_" + i)
+                    .pos(i * 39, 0)
+                    .size(37, 18)
+                    .background(true, GTGuiTextures.BUTTON_STANDARD_PRESSED)
+                    .background(false, GTGuiTextures.BUTTON_STANDARD)
+                    .overlay(i == 5 ? IKey.str(labels[i]) : IKey.lang(labels[i])));
+        }
+        var book = new PagedWidget<>().controller(chapters)
+            .pos(0, 23)
+            .size(BODY_WIDTH, 182);
+        // #tr gtnr.line.wiki.start.title
+        // # From a recipe to an automated line
+        // # zh_CN 从第一道工序到自动生产
+        // #tr gtnr.line.wiki.start.plan
+        // # Choose a line. In Edit steps, click NEI + to add a recipe. Shift-click + to keep NEI open.
+        // # zh_CN 在运行页任选一套方案。打开工序编排，在 NEI 配方旁点 + 即可添加工序。按住 Shift 点 + 可连续添加。
+        // #tr gtnr.line.wiki.start.lock
+        // # Lock all four lines to run them together. Each gets 1, 4 or 16 threads, for 4, 16 or 64 total.
+        // # zh_CN 在最终配方页核对净输入和净输出再锁定。四套方案可同时运行，各自有 1、4 或 16 个线程，整机合计 4、16 或 64 个。编号只决定当前编辑哪套。
+        // #tr gtnr.line.wiki.start.share
+        // # Paste a GTNR or Box code into an empty line. The server verifies each recipe.
+        // # zh_CN 工序页的导出图标可复制 GTNR 工序码，也可选「复制 Box 码」。选中空白方案再点导入图标即可粘贴，服务端会重新核对各道工序。
+        book.addPage(
+            chapter(
+                "gtnr.line.wiki.start.title",
+                "gtnr.line.wiki.start.plan",
+                "gtnr.line.wiki.start.lock",
+                "gtnr.line.wiki.start.share"));
+
+        // #tr gtnr.line.wiki.build.title
+        // # Assemble the machine and connect power
+        // # zh_CN 搭建机架与接入电源
+        // #tr gtnr.line.wiki.build.frame
+        // # Follow the projector. Add one maintenance hatch, inputs, outputs and a wired energy hatch.
+        // # zh_CN 按投影搭建机架，装一个维护仓、至少一个输入端和一个输出端。物品走总线，流体走仓室。有线供电还要安装能源仓。
+        // #tr gtnr.line.wiki.build.core
+        // # Center the core on the Modules tab. Install matching parts. Finish all batches before swapping.
+        // # zh_CN 在模块页中心放核心。核心等级越高，可用槽越多。按工序细节的提示安装加工模块。等所有批次交付完毕再换模块。
+        // #tr gtnr.line.wiki.build.power
+        // # With Core III, Power I enables lasers. Power II uses the owner's wireless grid without a hatch.
+        // # zh_CN 装好核心 III 后，供电 I 可用激光能源仓。升级为供电 II 后直接接入机主的 GT 无线电网，可将能源仓换回机壳。
+        book.addPage(
+            chapter(
+                "gtnr.line.wiki.build.title",
+                "gtnr.line.wiki.build.frame",
+                "gtnr.line.wiki.build.core",
+                "gtnr.line.wiki.build.power"));
+
+        // #tr gtnr.line.wiki.steps.title
+        // # Balance a batch and set parallel counts
+        // # zh_CN 配平、并行与批次
+        // #tr gtnr.line.wiki.steps.detect
+        // # Supply a machine and samples for detection. Include data sticks or imprints where required.
+        // # zh_CN 也可把机器主机和原料样品放入输入端，点「检测工序」。有研究数据棒或印刻要求时一并放入。点击工序可改并行数。
+        // #tr gtnr.line.wiki.steps.balance
+        // # Auto-balance finds integer ratios. Runs of 1, 1 and 3 use 5 parallels per batch on one thread.
+        // # zh_CN 自动配平会求出中间产物的整数配比。例如并行 1、1、3 的三道工序，每批共占 5 并行。一个线程执行一批，各批独立计算。
+        // #tr gtnr.line.wiki.steps.flow
+        // # Pool weighted outputs, round down and cancel matching inputs. Supply only net ingredients.
+        // # zh_CN 概率产物先按概率折算，同类合计后向下取整。全线统一抵消同种输入和产物，循环返料和不消耗的催化剂无需常驻，只需供应净输入。
+        book.addPage(
+            chapter(
+                "gtnr.line.wiki.steps.title",
+                "gtnr.line.wiki.steps.detect",
+                "gtnr.line.wiki.steps.balance",
+                "gtnr.line.wiki.steps.flow"));
+
+        // #tr gtnr.line.wiki.rates.title
+        // # Batch power and processing time
+        // # zh_CN 每批耗电和加工时间
+        // #tr gtnr.line.wiki.rates.power
+        // # Add all step EU/t. Each step adds floor(5000t / (1 + exp((2000 - n) / 320))) ticks for n runs.
+        // # zh_CN 各工序功率直接相加。单步原耗时为 t、并行为 n，该步折算耗时为 5000t / (1 + exp((2000 - n) / 320))，向下取整后逐步相加。
+        // #tr gtnr.line.wiki.rates.wired
+        // # Core I has no overclock. Each 4x power increase halves time on Core II and quarters it on III.
+        // # zh_CN 有线供电按所有能源仓的合计功率计算。核心 I 不超频。功率每提高到 4 倍，核心 II 耗时减半，核心 III 耗时变为四分之一。
+        // #tr gtnr.line.wiki.rates.grid
+        // # Wireless prepays each batch. Duration is the fifth root of base ticks, rounded down, minimum 10.
+        // # zh_CN 无线供电预付整批电量，能效模块可降低耗电。基础耗时取五次方根，向下取整，至少 10 tick。电量不足时不扣料。
+        book.addPage(
+            chapter(
+                "gtnr.line.wiki.rates.title",
+                "gtnr.line.wiki.rates.power",
+                "gtnr.line.wiki.rates.wired",
+                "gtnr.line.wiki.rates.grid"));
+        book.addPage(moduleGuide());
+
+        // #tr gtnr.line.wiki.ae.title
+        // # Encode an AE2 processing pattern
+        // # zh_CN 写入 AE2 处理样板
+        // #tr gtnr.line.wiki.ae.machine
+        // # Lock the line. Machine overwrites a blank or encoded input pattern and outputs it after 100 ticks.
+        // # zh_CN 锁定方案，把空白或已编码样板放进输入总线，选择「机器写入」。旧样板的内容会被覆盖，100 tick 后从输出总线取回。
+        // #tr gtnr.line.wiki.ae.select
+        // # Number items and fluids separately. Select e.g. 1,3-5, leave blank for all or use 0 for none.
+        // # zh_CN 物品与流体分别从 1 编号。填写 1,3-5 可选第 1、3、4、5 项。留空全选，填 0 跳过该类。筛选只改变样板，机器仍产出全部副产物。
+        // #tr gtnr.line.wiki.ae.quick
+        // # Quick writes all products to a blank pattern in your inventory. AE2 needs net inputs and outputs.
+        // # zh_CN 「背包快写」直接消耗背包内一张空白样板，立即写入全部净产物。AE2 方案必须同时有净输入和净输出，含流体时请用支持流体的接口。
+        book.addPage(
+            chapter(
+                "gtnr.line.wiki.ae.title",
+                "gtnr.line.wiki.ae.machine",
+                "gtnr.line.wiki.ae.select",
+                "gtnr.line.wiki.ae.quick"));
+        page.child(book);
+        return page;
+    }
+
+    private static ParentWidget<?> chapter(String title, String... sections) {
+        var page = new ParentWidget<>().size(BODY_WIDTH, 182);
+        page.child(
+            IKey.lang(title)
+                .asWidget()
+                .size(BODY_WIDTH, 16)
+                .textAlign(Alignment.CenterLeft)
+                .color(0xFF243952)
+                .shadow(false));
+        for (int i = 0; i < sections.length; i++) {
+            int top = 22 + i * 53;
+            String section = sections[i];
+            page.child(
+                IKey.str(Integer.toString(i + 1))
+                    .asWidget()
+                    .pos(0, top)
+                    .size(17, 17)
+                    .background(GTGuiTextures.SLOT_ITEM_STANDARD)
+                    .textAlign(Alignment.Center)
+                    .color(TEXT)
+                    .shadow(false));
+            page.child(paragraph(() -> tr(section), 23, top + 2, BODY_WIDTH - 26, 48));
+        }
+        return page;
+    }
+
+    private ParentWidget<?> moduleGuide() {
+        var page = new ParentWidget<>().size(BODY_WIDTH, 182);
+        int[] selectedModule = { 0 };
+        ItemStack[] icons = new ItemStack[LineHardware.POWER + 1];
+        var list = materialList(0, 78, BODY_WIDTH, 104);
+        for (int i = 0; i <= LineHardware.POWER; i++) {
+            int index = i;
+            ItemStack stack = new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(index, 1));
+            icons[index] = stack;
+            page.child(
+                new ButtonWidget<>().name("line_guide_module_" + i)
+                    .pos((i % 7) * 33, (i / 7) * 25)
+                    .size(31, 23)
+                    .background(
+                        new DynamicDrawable(
+                            () -> selectedModule[0] == index ? GTGuiTextures.BUTTON_STANDARD_PRESSED
+                                : GTGuiTextures.BUTTON_STANDARD))
+                    .overlay(
+                        new ItemDrawable(stack).asIcon()
+                            .size(16)
+                            .center())
+                    .tooltipBuilder(t -> t.addFromItem(stack))
+                    .onMousePressed(mouse -> {
+                        if (mouse == 0 && selectedModule[0] != index) {
+                            selectedModule[0] = index;
+                            showModuleGuide(list, index);
+                        }
+                        return true;
+                    }));
+        }
+        page.child(
+            label(
+                () -> icons[selectedModule[0]].getDisplayName() + "  ·  "
+                    + tr("gtnr.line.core", LineHardware.minimumCore(selectedModule[0])),
+                1,
+                53,
+                BODY_WIDTH - 2));
+        // #tr gtnr.line.wiki.upgrade
+        // # Tier II also supports tier I recipes.
+        // # zh_CN II 级模块也能执行 I 级工序。
+        page.child(
+            label(
+                () -> selectedModule[0] < LineHardware.EFFICIENCY ? tr("gtnr.line.wiki.upgrade")
+                    : tr("gtnr.line.ring_unlock_3"),
+                1,
+                65,
+                BODY_WIDTH - 2));
+        page.child(list);
+        showModuleGuide(list, 0);
+        return page;
+    }
+
+    private static void showModuleGuide(ListWidget<IWidget, ?> list, int index) {
+        list.removeAll();
+        for (int i = 1; i <= 2; i++) {
+            int tier = i;
+            var stack = new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(index, tier));
+            var heading = new ParentWidget<>().size(BODY_WIDTH - 5, 20);
+            heading.child(icon(() -> stack, 0, 0).tooltipBuilder(t -> t.addFromItem(stack)));
+            heading.child(label(stack::getDisplayName, 23, 3, BODY_WIDTH - 30));
+            list.child(heading);
+            if (index == LineHardware.POWER) {
+                list.child(
+                    new ParentWidget<>().size(BODY_WIDTH - 6, 24)
+                        .child(
+                            paragraph(
+                                () -> tr(tier == 1 ? "gtnr.line.laser" : "gtnr.line.wireless_help"),
+                                0,
+                                0,
+                                BODY_WIDTH - 6,
+                                24)));
+            } else if (index == LineHardware.CAPACITY) {
+                var frame = LineHardware.withCapacity(tier);
+                addGuideRow(
+                    list,
+                    () -> tr("gtnr.line.slot_summary", frame.stepLimit(), formatNumber(frame.runLimit())));
+            } else if (index == LineHardware.EFFICIENCY) {
+                addGuideRow(list, () -> "−" + (tier * 10) + "% EU");
+            } else {
+                if (index == 1) addGuideRow(
+                    list,
+                    () -> tr(tier == 1 ? "gtnr.line.item.crafting" : "gtnr.line.item.extreme_crafting"));
+                if (index == 8 && tier == 2) addGuideRow(list, () -> tr("gtnr.line.item.furnace_heat"));
+                for (var pool : LineRecipe.GROUPS.get(index)) if (LineRecipe.moduleLevel(pool) == tier)
+                    addGuideRow(list, () -> StatCollector.translateToLocal(pool.unlocalizedName));
+            }
+        }
+        if (list.isValid()) {
+            list.scheduleResize();
+            list.getScrollData()
+                .scrollTo(list.getScrollArea(), 0);
+        }
+    }
+
+    private static void addGuideRow(ListWidget<IWidget, ?> list, Supplier<String> text) {
+        list.child(
+            new ParentWidget<>().size(BODY_WIDTH - 6, 12)
+                .child(label(text, 1, 0, BODY_WIDTH - 8)));
+    }
+
     private boolean canSwapModulesNow() {
         var tile = multiblock.getBaseMetaTileEntity();
         return tile != null && tile.isServerSide() ? multiblock.canChangeModules() : canChangeModules;
     }
 
+    private static int moduleIndex(int socket) {
+        return socket == ProductionLineController.POWER ? LineHardware.POWER : socket;
+    }
+
     private ItemSlot socket(int index, int x, int y) {
+        int type = moduleIndex(index);
         var inventory = multiblock.sockets();
         var slotObj = new ModularSlot(inventory, index) {
 
@@ -947,8 +1381,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             .background(new DynamicDrawable(() -> {
                 boolean core = index == ProductionLineController.CORE;
                 if (core) return GTGuiTextures.SLOT_ITEM_DARK;
-                if (hardware.level(index) < plan.required(index)) return GTGuiTextures.SLOT_ITEM_GOLD;
-                return hardware.core() < LineHardware.minimumCore(index) ? GTGuiTextures.SLOT_ITEM_DARK
+                if (hardware.level(type) < plan.required(type)) return GTGuiTextures.SLOT_ITEM_GOLD;
+                return hardware.core() < LineHardware.minimumCore(type) ? GTGuiTextures.SLOT_ITEM_DARK
                     : GTGuiTextures.SLOT_ITEM_STANDARD;
             }), new DynamicDrawable(() -> {
                 if (inventory.getStackInSlot(index) != null) return IDrawable.EMPTY;
@@ -965,6 +1399,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 // # zh_CN 放入对应方块。所有批次结束后才可更换模块。
                 t.addLine(IKey.lang("gtnr.line.socket"));
                 appendSocketStatusTooltip(index, t);
+                if (index == ProductionLineController.POWER) powerTooltip(t);
+                if (index == LineHardware.CAPACITY) parallelTooltip(t);
                 if (index < LineHardware.EFFICIENCY) {
                     for (var pool : LineRecipe.GROUPS.get(index)) t.addLine(IKey.lang(pool.unlocalizedName));
                 }
@@ -973,14 +1409,15 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     private void appendSocketStatusTooltip(int index, RichTooltip tooltip) {
         if (index != ProductionLineController.CORE) {
-            int tier = LineHardware.minimumCore(index);
+            int type = moduleIndex(index);
+            int tier = LineHardware.minimumCore(type);
             if (hardware.core() < tier) {
                 tooltip.addLine("§c" + tr("gtnr.line.core", tier));
-            } else if (hardware.level(index) < plan.required(index)) {
+            } else if (hardware.level(type) < plan.required(type)) {
                 // #tr gtnr.line.socket_need_upgrade
                 // # Current line needs tier %s of this module.
                 // # zh_CN 当前方案需要此模块的 %s 级版本。
-                tooltip.addLine("§6" + tr("gtnr.line.socket_need_upgrade", plan.required(index)));
+                tooltip.addLine("§6" + tr("gtnr.line.socket_need_upgrade", plan.required(type)));
             }
         }
         if (!canChangeModules) {
@@ -995,7 +1432,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         ItemStack stack = multiblock.sockets()
             .getStackInSlot(index);
         if (stack != null) return stack;
-        int meta = index == ProductionLineController.CORE ? 0 : BlockLineModule.moduleMeta(index, plan.required(index));
+        int type = moduleIndex(index);
+        int meta = index == ProductionLineController.CORE ? 0 : BlockLineModule.moduleMeta(type, plan.required(type));
         return new ItemStack(BlockLoader.lineModule, 1, meta);
     }
 
@@ -1017,8 +1455,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
     private String moduleStatus() {
         if (module == ProductionLineController.CORE) {
             // #tr gtnr.line.core_stat
-            // # %s steps · %s threads
-            // # zh_CN %s 工序 · %s 线程
+            // # %s steps · %s T/line
+            // # zh_CN %s 工序 · 每套 %s 线程
             // #tr gtnr.line.core_insert
             // # Insert a core in the center
             // # zh_CN 在中心放入核心
@@ -1031,25 +1469,39 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // #tr gtnr.line.core
         // # Required core: %s
         // # zh_CN 需要核心 %s
-        int tier = LineHardware.minimumCore(module);
+        int type = moduleIndex(module);
+        int tier = LineHardware.minimumCore(type);
         if (hardware.core() < tier) return tr("gtnr.line.core", tier);
-        return tr("gtnr.line.level", hardware.level(module), plan.required(module));
+        if (type >= LineHardware.EFFICIENCY) {
+            // #tr gtnr.line.module_empty
+            // # Empty socket
+            // # zh_CN 未安装
+            // #tr gtnr.line.module_active
+            // # Tier %s active
+            // # zh_CN 已启用 %s 级
+            return hardware.level(type) == 0 ? tr("gtnr.line.module_empty")
+                : tr("gtnr.line.module_active", hardware.level(type));
+        }
+        return tr("gtnr.line.level", hardware.level(type), plan.required(type));
     }
 
     private String moduleDescription(int row) {
         if (module == ProductionLineController.CORE) {
             // #tr gtnr.line.core_runs
-            // # Total ×%s
-            // # zh_CN 总倍率 ×%s
+            // # Max parallel %s
+            // # zh_CN 总并行上限 %s
             // #tr gtnr.line.base_oc
-            // # IV · No overclock
-            // # zh_CN IV · 不超频
+            // # No overclock
+            // # zh_CN 不超频
             // #tr gtnr.line.standard_oc
-            // # ZPM · Normal OC
-            // # zh_CN ZPM · 普通超频
+            // # Normal overclock
+            // # zh_CN 普通超频
             // #tr gtnr.line.perfect_oc
-            // # MAX · Perfect OC
-            // # zh_CN MAX · 无损超频
+            // # Perfect overclock
+            // # zh_CN 无损超频
+            // #tr gtnr.line.wireless_active
+            // # GT wireless grid
+            // # zh_CN 机主无线电网供电
             // #tr gtnr.line.ring_unlock_1
             // # Unlocks inner ring (4)
             // # zh_CN 解锁内圈 4 个模块槽
@@ -1057,11 +1509,11 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             // # Unlocks inner + mid (8)
             // # zh_CN 解锁内中两圈 8 个槽
             // #tr gtnr.line.ring_unlock_3
-            // # Unlocks all + EU/Cap
+            // # Unlocks all sockets
             // # zh_CN 解锁全部模块与性能槽
             return switch (row) {
                 case 0 -> hardware.core() == 0 ? "" : tr("gtnr.line.core_runs", formatNumber(hardware.runLimit()));
-                case 1 -> switch (hardware.core()) {
+                case 1 -> hardware.wireless() ? tr("gtnr.line.wireless_active") : switch (hardware.core()) {
                         case 1 -> tr("gtnr.line.base_oc");
                         case 2 -> tr("gtnr.line.standard_oc");
                         case 3 -> tr("gtnr.line.perfect_oc");
@@ -1073,57 +1525,148 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                         case 3 -> tr("gtnr.line.ring_unlock_3");
                         default -> "";
                     };
+                // #tr gtnr.line.total_threads
+                // # Up to %s threads total
+                // # zh_CN 整机最多 %s 个线程
+                case 3 -> hardware.core() == 0 ? ""
+                    : tr("gtnr.line.total_threads", hardware.threads() * ProductionLineController.SLOTS);
                 default -> "";
             };
         }
-        if (module >= LineHardware.EFFICIENCY) {
+        if (module == ProductionLineController.POWER) {
+            // #tr gtnr.line.laser
+            // # I Laser hatches
+            // # zh_CN I 解锁激光能源仓
+            // #tr gtnr.line.wireless
+            // # II GT wireless grid
+            // # zh_CN II 接入机主无线电网
+            // #tr gtnr.line.wireless_prepay
+            // # Prepay EU per batch
+            // # zh_CN 启动时预付整批 EU
+            // #tr gtnr.line.no_hatch
+            // # No hatch needed
+            // # zh_CN 可不装能源仓
             return switch (row) {
-                case 0 -> "I   " + (module == LineHardware.EFFICIENCY ? "−10% EU" : "×4");
-                case 1 -> "II  " + (module == LineHardware.EFFICIENCY ? "−20% EU" : "×10");
+                case 0 -> tr("gtnr.line.laser");
+                case 1 -> tr("gtnr.line.wireless");
+                case 2 -> tr("gtnr.line.wireless_prepay");
+                case 3 -> tr("gtnr.line.no_hatch");
+                default -> "";
+            };
+        }
+        if (module == LineHardware.CAPACITY) {
+            // #tr gtnr.line.capacity_stats
+            // # Steps / Max parallel
+            // # zh_CN 工序上限 / 总并行上限
+            if (row == 0) return tr("gtnr.line.capacity_stats");
+            if (row > 2) return "";
+            var expanded = LineHardware.withCapacity(row);
+            return "I".repeat(row) + "   " + expanded.stepLimit() + " / " + formatNumber(expanded.runLimit());
+        }
+        if (module == LineHardware.EFFICIENCY) {
+            return switch (row) {
+                case 0 -> "I   −10% EU";
+                case 1 -> "II  −20% EU";
                 case 2 -> tr("gtnr.line.core", LineHardware.minimumCore(module));
                 default -> "";
             };
         }
         var pools = LineRecipe.GROUPS.get(module);
-        return row < pools.size() ? StatCollector.translateToLocal(pools.get(row).unlocalizedName) : "";
+        return row < pools.size() ? "I".repeat(LineRecipe.moduleLevel(pools.get(row))) + "  "
+            + StatCollector.translateToLocal(pools.get(row).unlocalizedName) : "";
+    }
+
+    private void parallelTooltip(RichTooltip tooltip) {
+        // #tr gtnr.line.parallel_total
+        // # Add the step counts to get the total parallel count.
+        // # zh_CN 总并行等于各道工序的并行数之和。
+        // #tr gtnr.line.parallel_example
+        // # Run counts of 1, 1 and 3 use 5 total parallels per batch.
+        // # zh_CN 例如三道工序设为 1、1、3，每批共占 5 并行。
+        // #tr gtnr.line.parallel_threads
+        // # Each line has its own threads. Each thread runs one batch with a separate parallel limit.
+        // # zh_CN 四套方案的线程独立分配，每个线程运行一批，各批分别计算并行上限。
+        tooltip.addLine(limits())
+            .addLine(threadUsage(slot))
+            .addLine(IKey.lang("gtnr.line.parallel_hint"))
+            .addLine(IKey.lang("gtnr.line.parallel_total"))
+            .addLine(IKey.lang("gtnr.line.parallel_example"))
+            .addLine(IKey.lang("gtnr.line.parallel_threads"));
+    }
+
+    private void powerTooltip(RichTooltip tooltip) {
+        // #tr gtnr.line.wireless_help
+        // # Tier II prepays each batch from the owner's GT wireless grid. No energy hatch required.
+        // # zh_CN II 级从机主的 GT 无线电网预付整批 EU，可不装能源仓。
+        tooltip.addLine(IKey.lang("gtnr.line.laser"))
+            .addLine(IKey.lang("gtnr.line.wireless_help"))
+            .addLine(IKey.lang("gtnr.line.item.wireless_time"));
+    }
+
+    private String threadUsage(int line) {
+        int total = 0;
+        for (int used : slotUsage) total += used;
+        // #tr gtnr.line.thread_usage
+        // # Occupied threads · Line %s/%s · Machine %s/%s
+        // # zh_CN 已占线程 · 本方案 %s/%s · 整机 %s/%s
+        return tr(
+            "gtnr.line.thread_usage",
+            slotUsage[line],
+            hardware.threads(),
+            total,
+            hardware.threads() * ProductionLineController.SLOTS);
     }
 
     private String limits() {
         // #tr gtnr.line.limits
-        // # Steps %s/%s Total ×%s/%s Threads %s
-        // # zh_CN 工序 %s/%s 总倍率 %s/%s 线程 %s
+        // # Steps %s/%s · Parallel %s/%s · %s T/line · %s total
+        // # zh_CN 工序 %s/%s · 并行 %s/%s · 每套 %s 线程 · 整机 %s
         return tr(
             "gtnr.line.limits",
             plan.steps.size(),
             hardware.stepLimit(),
             formatNumber(plan.runs),
             formatNumber(hardware.runLimit()),
-            hardware.threads());
+            hardware.threads(),
+            hardware.threads() * ProductionLineController.SLOTS);
     }
 
     private String compactLimits() {
         // #tr gtnr.line.limits_compact
-        // # %s/%s steps · ×%s/%s · %sT
-        // # zh_CN 工序 %s/%s · ×%s/%s · %s线程
-        return tr(
-            "gtnr.line.limits_compact",
-            plan.steps.size(),
-            hardware.stepLimit(),
-            formatNumber(plan.runs),
-            formatNumber(hardware.runLimit()),
-            hardware.threads());
+        // # Parallel %s/%s
+        // # zh_CN 总并行 %s/%s
+        return tr("gtnr.line.limits_compact", formatNumber(plan.runs), formatNumber(hardware.runLimit()));
+    }
+
+    private void rateTooltip(RichTooltip tooltip) {
+        if (plan.steps.isEmpty()) return;
+        tooltip.addLine(rate());
+        if (hardware.wireless()) {
+            tooltip.addLine(IKey.lang("gtnr.line.wireless_help"))
+                .addLine(IKey.lang("gtnr.line.item.wireless_time"));
+        }
     }
 
     private String rate() {
         if (plan.steps.isEmpty()) return "";
-        var result = hardware.rate(plan, voltage);
+        var result = hardware.rate(plan, availablePower);
+        if (hardware.wireless()) {
+            // #tr gtnr.line.wireless_cost
+            // # Wireless · %s tick · Prepay %s EU
+            // # zh_CN 无线供电 · %s tick · 每批预付 %s EU
+            return result == null ? tr("gtnr.line.wireless_active")
+                : tr(
+                    "gtnr.line.wireless_cost",
+                    formatNumber(result.ticks()),
+                    formatNumber(hardware.wirelessCost(plan)));
+        }
         // #tr gtnr.line.power
-        // # Minimum %s EU/t · Available voltage %s
-        // # zh_CN 至少 %s EU/t · 可用电压 %s
-        if (result == null) return tr("gtnr.line.power", formatNumber(plan.peak), formatNumber(voltage));
+        // # Need %s EU/t · Supply %s EU/t
+        // # zh_CN 需要 %s EU/t · 总供电 %s EU/t
+        if (result == null) return tr("gtnr.line.power", formatNumber(plan.peak), formatNumber(availablePower));
         // #tr gtnr.line.time
-        // # Per batch at full power: %s EU/t · %s ticks
-        // # zh_CN 满功率单批 %s EU/t · %s tick
+        // # One batch using all power: %s EU/t · %s ticks
+        // # zh_CN 单批独占供电时 %s EU/t · %s tick
         return tr("gtnr.line.time", formatNumber(result.eut()), formatNumber(result.ticks()));
     }
 
@@ -1157,6 +1700,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // # Open Edit steps and use NEI + to add a GT recipe.
         // # zh_CN 打开工序编排，在 NEI 配方页点击 + 添加工序
         if (plan.steps.isEmpty()) return tr("gtnr.line.hint");
+        if (hardware.core() < plan.minimumCore) return tr("gtnr.line.core", plan.minimumCore);
         int missing = hardware.missing(plan);
         // #tr gtnr.line.need
         // # Missing %s. Check the core tier.
@@ -1166,39 +1710,40 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(missing, plan.required(missing)))
                 .getDisplayName());
         // #tr gtnr.line.empty
-        // # A line must consume and produce materials.
-        // # zh_CN 方案必须有实际消耗和产物
+        // # No net products. Check the step ratios.
+        // # zh_CN 没有净产物，请检查工序配比。
         if (!plan.executable()) return tr("gtnr.line.empty");
         // #tr gtnr.line.limit
-        // # Exceeds core voltage, step or multiplier limit.
-        // # zh_CN 超过核心电压、工序或倍率上限
+        // # Exceeds the step or parallel limit.
+        // # zh_CN 超过工序或总并行上限
         if (!hardware.accepts(plan)) return tr("gtnr.line.limit");
         // #tr gtnr.line.duration
-        // # Batch duration overflows. Reduce the multipliers.
-        // # zh_CN 耗时超出上限，请降低倍率
-        if (hardware.rate(plan, hardware.voltage()) == null) return tr("gtnr.line.duration");
+        // # Batch duration overflows. Reduce step parallel counts.
+        // # zh_CN 耗时超出上限，请降低工序并行数
+        if (hardware.rate(plan, plan.peak) == null) return tr("gtnr.line.duration");
         // #tr gtnr.line.locked
-        // # Locked · check supply and retained materials
-        // # zh_CN 已锁定 · 请确保供料和常驻物品齐全
+        // # Locked · supply the net inputs to start
+        // # zh_CN 已锁定 · 供应净输入即可开始生产
         // #tr gtnr.line.draft
         // # Draft · confirm on the final recipe tab
         // # zh_CN 草稿 · 在最终配方页确认锁定
+        if (locked && slotUsage[slot] > 0) return threadUsage(slot);
         return tr(locked ? "gtnr.line.locked" : "gtnr.line.draft");
     }
 
     private String message() {
         return switch (feedback) {
             // #tr gtnr.line.rejected
-            // # Invalid change. Check the recipe and multiplier limit.
-            // # zh_CN 未能应用，请检查配方、倍率和容量
+            // # Invalid change. Check the recipe and parallel limit.
+            // # zh_CN 未能应用，请检查配方和总并行上限
             case 1 -> tr("gtnr.line.rejected");
             // #tr gtnr.line.no_balance
             // # No unique ratio within limits. Adjust manually.
-            // # zh_CN 限额内无唯一配比，请手动调整倍率
+            // # zh_CN 限额内无唯一配比，请手动调整工序并行
             case 2 -> tr("gtnr.line.no_balance");
             // #tr gtnr.line.no_pattern
-            // # Check blank patterns, free space and guaranteed outputs.
-            // # zh_CN 请检查空白样板、背包空间和确定产物
+            // # Check blank patterns, free space and net amounts.
+            // # zh_CN 请检查空白样板、背包空间和配方净输入输出
             case 3 -> tr("gtnr.line.no_pattern");
             // #tr gtnr.line.encoded
             // # Pattern written to inventory.
@@ -1220,6 +1765,18 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             // # Hold Shift and click × to remove a step.
             // # zh_CN 请按住 Shift + 单击 × 删除工序。
             case 8 -> tr("gtnr.line.remove_hint");
+            // #tr gtnr.line.pattern_queued
+            // # Pattern queued. Collect it from the output bus after 100 ticks.
+            // # zh_CN 已开始写入，100 tick 后请从输出总线取回样板。
+            case 9 -> tr("gtnr.line.pattern_queued");
+            // #tr gtnr.line.pattern_rejected
+            // # Check the input pattern, output selection and machine status.
+            // # zh_CN 写入失败，请检查输入总线中的样板、筛选序号及机器状态。
+            case 10 -> tr("gtnr.line.pattern_rejected");
+            // #tr gtnr.line.box_unavailable
+            // # This line has steps that Box cannot represent.
+            // # zh_CN 此方案含有无法转换为 Box 码的工序。
+            case 11 -> tr("gtnr.line.box_unavailable");
             default -> status();
         };
     }
@@ -1228,14 +1785,20 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         return !locked && !plan.steps.isEmpty();
     }
 
-    private void copy() {
-        setClipboard(plan.exportCode());
+    private void copy(boolean box) {
+        String code = box ? plan.exportBoxCode() : plan.exportCode();
+        if (code.isEmpty()) {
+            feedback = 11;
+            return;
+        }
+        setClipboard(code);
         feedback = 6;
     }
 
     private void select(int index) {
         if (index < 0 || index >= plan.steps.size()) {
             ingredients.clear();
+            selectedMachine = null;
             rebuildDetailList(true);
             return;
         }
@@ -1243,6 +1806,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         selected = index;
         ingredients.clear();
         var step = plan.steps.get(index);
+        selectedMachine = step.recipe()
+            .machine();
         if (stepChanged || countField == null || !countField.isFocused()) {
             count.setStringValue(Integer.toString(step.runs()));
         }
@@ -1263,7 +1828,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         slot = state.getInteger("slot");
         revision = state.getInteger("revision");
         hardware = new LineHardware(state.getInteger("core"), state.getInteger("modules"));
-        voltage = state.getLong("voltage");
+        availablePower = state.getLong("power");
         locked = state.getBoolean("locked");
         canChangeModules = !state.hasKey("canChangeModules") || state.getBoolean("canChangeModules");
         int incomingFeedback = state.getInteger("feedback");
@@ -1271,12 +1836,18 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         int[] states = state.getIntArray("slotStates");
         int[] counts = state.getIntArray("slotSteps");
         int[] runs = state.getIntArray("slotRuns");
+        int[] usage = state.getIntArray("slotUsage");
         for (int i = 0; i < ProductionLineController.SLOTS; i++) {
             slotStates[i] = i < states.length ? states[i] : SLOT_EMPTY;
             slotSteps[i] = i < counts.length ? counts[i] : 0;
             slotRuns[i] = i < runs.length ? runs[i] : 0;
+            slotUsage[i] = i < usage.length ? usage[i] : 0;
         }
 
+        if (state.getBoolean("samePlan")) {
+            pendingSelect = -1;
+            return;
+        }
         LinePlan updated = state.getBoolean("invalid") ? null : LinePlan.load(state.getTagList("steps", 10));
         invalid = updated == null;
         plan = invalid ? LinePlan.EMPTY : updated;
@@ -1298,11 +1869,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             products.add(product == null ? new ItemStack(Items.book) : product);
         }
         plan.inputs.forEach((key, n) -> inputs.add(new Row(key, n, "", 10000)));
-        plan.reserves.forEach((key, n) -> inputs.add(new Row(key, n, "◇", 10000)));
         plan.outputs.forEach((key, n) -> outputs.add(new Row(key, n, "", 10000)));
-        for (var chance : plan.chances) {
-            outputs.add(new Row(chance.material(), chance.amount() * chance.runs(), "?", chance.probability()));
-        }
 
         boolean slotChanged = oldSlot != slot;
         boolean moved = !slotChanged && pendingSelect >= 0 && pendingSelect < plan.steps.size();
@@ -1329,6 +1896,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         rebuildSummaryLists(slotChanged);
         if (plan.steps.isEmpty()) {
             ingredients.clear();
+            selectedMachine = null;
             rebuildDetailList(true);
         } else {
             boolean keepInput = !slotChanged && selected == oldSelected && countField != null && countField.isFocused();
@@ -1437,6 +2005,17 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             active,
             () -> tr(hintKey),
             click).size(10, 9);
+    }
+
+    private static IWidget paragraph(Supplier<String> text, int x, int y, int width, int height) {
+        return IKey.dynamic(text)
+            .asWidget()
+            .pos(x, y)
+            .size(width, height)
+            .textAlign(Alignment.TopLeft)
+            .scale(0.8f)
+            .color(TEXT)
+            .shadow(false);
     }
 
     private static Widget<?> label(Supplier<String> text, int x, int y, int width) {
@@ -1586,10 +2165,17 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     public final class Session extends SyncHandler<Session> {
 
+        private static final int CHUNK_BYTES = 24 * 1024;
+        private static final int SNAPSHOT_LIMIT = 1024 * 1024;
         private int lastRevision = -1;
         private LineHardware lastHardware;
-        private long lastVoltage = -1;
+        private int lastPlanSlot = -1;
+        private LinePlan lastPlan;
+        private long lastPower = -1;
+        private final int[] usage = new int[ProductionLineController.SLOTS];
         private boolean lastCanChangeModules = true;
+        private byte[] incoming;
+        private int received, incomingRevision, incomingSlot;
 
         private Session() {
             allowC2S();
@@ -1636,17 +2222,63 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             });
         }
 
-        private void paste() {
+        private void paste(String code) {
             if (!isValid()) return;
-            String code = getClipboard();
-            if (code.length() > LinePlan.MAX_CODE || !code.startsWith("GTNR1;")) {
+            if (code.isEmpty() || code.length() > LinePlan.MAX_CODE) {
                 feedback = 1;
                 return;
             }
-            syncToServer(PASTE, buf -> {
+            transfer(PASTE, revision, code.getBytes(StandardCharsets.UTF_8));
+        }
+
+        // Both vanilla strings and compressed NBT use short-sized payloads in 1.7.10.
+        private void transfer(int action, int version, byte[] bytes) {
+            for (int offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
+                int start = offset;
+                sync(action, buf -> {
+                    buf.writeInt(version);
+                    buf.writeInt(slot);
+                    buf.writeInt(bytes.length);
+                    buf.writeInt(start);
+                    buf.writeBytes(bytes, start, Math.min(CHUNK_BYTES, bytes.length - start));
+                });
+            }
+        }
+
+        private byte[] receive(PacketBuffer buf, int version, int expectedSlot, int limit) {
+            if (buf.readableBytes() < 8) return null;
+            int total = buf.readInt();
+            int offset = buf.readInt();
+            int length = buf.readableBytes();
+            if (total <= 0 || total > limit
+                || offset < 0
+                || offset >= total
+                || length != Math.min(CHUNK_BYTES, total - offset)) return null;
+            if (offset == 0) {
+                incoming = new byte[total];
+                received = 0;
+                incomingRevision = version;
+                incomingSlot = expectedSlot;
+            }
+            if (incoming == null || total != incoming.length
+                || offset != received
+                || incomingRevision != version
+                || incomingSlot != expectedSlot) return null;
+            buf.readBytes(incoming, offset, length);
+            received += length;
+            if (received < total) return null;
+            byte[] completed = incoming;
+            incoming = null;
+            return completed;
+        }
+
+        private void writePattern(String items, String fluids) {
+            if (!isValid()) return;
+            syncToServer(WRITE_PATTERN, buf -> {
                 buf.writeInt(revision);
                 buf.writeInt(slot);
-                buf.writeStringToBuffer(code);
+                buf.writeStringToBuffer(items);
+                buf.writeStringToBuffer(fluids);
             });
         }
 
@@ -1662,24 +2294,37 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
         @Override
         public void detectAndSendChanges(boolean init) {
+            if (init) lastPlanSlot = -1;
             if (init || lastRevision != multiblock.revision()
                 || !multiblock.hardware()
                     .equals(lastHardware)
-                || lastVoltage != multiblock.getMaxInputVoltage()
-                || lastCanChangeModules != multiblock.canChangeModules()) snapshot(0);
+                || lastPower != multiblock.getMaxInputEu()
+                || lastCanChangeModules != multiblock.canChangeModules()
+                || !lastCanChangeModules && !Arrays.equals(slotUsage, occupiedThreads())) snapshot(0);
+        }
+
+        private int[] occupiedThreads() {
+            Arrays.fill(usage, 0);
+            for (var task : multiblock.getRecipeThreadTasks()) {
+                int station = task.getStation();
+                if (station >= 0 && station < usage.length) usage[station]++;
+            }
+            return usage;
         }
 
         private void snapshot(int code) {
             NBTTagCompound tag = new NBTTagCompound();
             lastRevision = multiblock.revision();
             lastHardware = multiblock.hardware();
-            lastVoltage = multiblock.getMaxInputVoltage();
+            lastPower = multiblock.getMaxInputEu();
             lastCanChangeModules = multiblock.canChangeModules();
             tag.setInteger("revision", lastRevision);
             tag.setInteger("slot", slot);
             tag.setInteger("core", lastHardware.core());
             tag.setInteger("modules", lastHardware.modules());
-            tag.setLong("voltage", lastVoltage);
+            tag.setLong("power", lastPower);
+            System.arraycopy(occupiedThreads(), 0, slotUsage, 0, slotUsage.length);
+            tag.setIntArray("slotUsage", slotUsage);
             tag.setBoolean("locked", multiblock.locked(slot));
             tag.setBoolean("canChangeModules", lastCanChangeModules);
             tag.setInteger("feedback", code);
@@ -1708,29 +2353,53 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             tag.setIntArray("slotRuns", runs);
 
             LinePlan current = multiblock.plan(slot);
+            // Busy state and power updates need not resend or rebuild hundreds of unchanged steps.
             if (current == null) tag.setBoolean("invalid", true);
+            else if (lastPlanSlot == slot && lastPlan == current && code == 0) tag.setBoolean("samePlan", true);
             else tag.setTag("steps", current.save());
-            syncToClient(0, buf -> buf.writeNBTTagCompoundToBuffer(tag));
+            try {
+                transfer(0, lastRevision, CompressedStreamTools.compress(tag));
+                lastPlan = current;
+                lastPlanSlot = slot;
+            } catch (IOException ex) {
+                GTNeverReset.LOG.error("cannot encode production line snapshot", ex);
+            }
         }
 
         @Override
         @SideOnly(Side.CLIENT)
         public void readOnClient(int id, PacketBuffer buf) throws IOException {
-            var state = buf.readNBTTagCompoundFromBuffer();
+            if (id != 0 || buf.readableBytes() < 8) return;
+            byte[] bytes = receive(buf, buf.readInt(), buf.readInt(), SNAPSHOT_LIMIT);
+            if (bytes == null) return;
+            var state = CompressedStreamTools.func_152457_a(bytes, new NBTSizeTracker(2L * SNAPSHOT_LIMIT));
             net.minecraft.client.Minecraft.getMinecraft()
                 .func_152344_a(() -> { if (isValid() && state != null) refresh(state); });
         }
 
         @Override
         public void readOnServer(int action, PacketBuffer buf) throws IOException {
-            if (action < SELECT || action > MOVE) return;
+            if (action < SELECT || action > WRITE_PATTERN || buf.readableBytes() < 8) return;
             int version = buf.readInt();
             int expectedSlot = buf.readInt();
-            String pool = action == IMPORT ? buf.readStringFromBuffer(160)
-                : action == PASTE ? buf.readStringFromBuffer(LinePlan.MAX_CODE) : "";
-            String id = action == IMPORT ? buf.readStringFromBuffer(64) : "";
-            int index = action == IMPORT || action == PASTE ? 0 : buf.readInt();
-            int value = action == IMPORT || action == PASTE ? 0 : buf.readInt();
+            if (expectedSlot < 0 || expectedSlot >= ProductionLineController.SLOTS) return;
+            String pool, id;
+            if (action == PASTE) {
+                byte[] bytes = receive(buf, version, expectedSlot, 3 * LinePlan.MAX_CODE);
+                if (bytes == null) return;
+                pool = new String(bytes, StandardCharsets.UTF_8);
+                id = "";
+            } else if (action == WRITE_PATTERN) {
+                pool = buf.readStringFromBuffer(ProductionLinePattern.MAX_FILTER_LENGTH);
+                id = buf.readStringFromBuffer(ProductionLinePattern.MAX_FILTER_LENGTH);
+            } else {
+                pool = action == IMPORT ? buf.readStringFromBuffer(160) : "";
+                id = action == IMPORT ? buf.readStringFromBuffer(64) : "";
+            }
+            boolean numeric = action != IMPORT && action != PASTE && action != WRITE_PATTERN;
+            if (numeric && buf.readableBytes() < 8) return;
+            int index = numeric ? buf.readInt() : 0;
+            int value = numeric ? buf.readInt() : 0;
             ServerThreadUtil.addScheduledTask(() -> {
                 if (!isValid()) return;
                 var player = getSyncManager().getPlayer();
@@ -1749,6 +2418,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             if (action == RESET) return multiblock.replace(slot, LinePlan.EMPTY) ? 0 : 1;
             if (current == null) return 1;
             if (action == LOCK) return multiblock.toggleLock(slot) ? 0 : 1;
+            if (action == WRITE_PATTERN)
+                return multiblock.writePattern(getSyncManager().getPlayer(), slot, pool, id) ? 9 : 10;
             if (action == ENCODE) return multiblock.locked(slot) && multiblock.hardware()
                 .accepts(current) && ProductionLinePattern.write(getSyncManager().getPlayer(), current) ? 4 : 3;
             if (multiblock.locked(slot)) return 1;

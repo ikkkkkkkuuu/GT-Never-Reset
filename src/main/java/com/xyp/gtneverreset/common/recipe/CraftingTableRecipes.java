@@ -17,6 +17,10 @@ import net.minecraft.item.crafting.ShapelessRecipes;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
 
+import com.dreammaster.item.NHItemList;
+import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
+import com.xyp.gtneverreset.common.crafting.line.LineHardware;
+import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.loader.ItemLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
@@ -29,6 +33,7 @@ import ggfab.GGItemList;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.Mods;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.util.GTModHandler;
@@ -38,6 +43,24 @@ import thaumcraft.common.config.ConfigBlocks;
 public final class CraftingTableRecipes {
 
     public static void register() {
+        GameRegistry.addRecipe(
+            new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(LineHardware.POWER, 2)),
+            "DSD",
+            "FMF",
+            "EPE",
+            'D',
+            ItemList.DysonSwarmModule.get(1),
+            'S',
+            ItemList.DysonSwarmController.get(1),
+            'F',
+            NHItemList.StargateShieldingFoil.get(),
+            'M',
+            GTModHandler.getModItem(Mods.GalacticraftMars.ID, "tile.marsMachine", 1, 4),
+            'E',
+            NHItemList.HeavyDutyRocketEngineTier4.get(),
+            'P',
+            new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(10, 1)));
+
         GTModHandler.addCraftingRecipe(
             CustomItemList.hatch_CreativeMaintenance.get(1),
             GTModHandler.RecipeBits.MIRRORED | GTModHandler.RecipeBits.KEEPNBT

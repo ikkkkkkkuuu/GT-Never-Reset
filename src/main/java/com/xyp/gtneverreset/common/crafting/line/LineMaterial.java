@@ -4,6 +4,9 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.FluidStack;
 
+import gregtech.api.enums.OrePrefixes;
+import gregtech.api.util.GTOreDictUnificator;
+
 /** Exact material identity. Stack amounts are always carried separately. */
 public record LineMaterial(Object type, int damage, NBTTagCompound tag) {
 
@@ -17,6 +20,15 @@ public record LineMaterial(Object type, int damage, NBTTagCompound tag) {
 
     public boolean fluid() {
         return type instanceof net.minecraftforge.fluids.Fluid;
+    }
+
+    /** Compare the process inputs without NBT. Deliver the original stack, including its tag. */
+    public Object inputKey() {
+        if (fluid()) return fluidStack().getUnlocalizedName();
+        var association = GTOreDictUnificator.getAssociation(new ItemStack((net.minecraft.item.Item) type, 1, damage));
+        if (association != null && association.mPrefix == OrePrefixes.circuit && association.mMaterial != null)
+            return association.mMaterial.mMaterial;
+        return tag == null ? this : new LineMaterial(type, damage, null);
     }
 
     public ItemStack itemStack() {

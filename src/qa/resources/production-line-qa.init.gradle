@@ -2,19 +2,19 @@
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
-    def fixture = 'ProductionLineClientChecks'
     def directoryName = 'production-line-qa'
     def marker = 'gtnr.production.line.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
-    def fixtureSource = root.file("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java")
-    def checks = root.file("src/qa/java/com/xyp/gtneverreset/qa/ProductionLineChecks.java")
-    root.spotless.java { target fixtureSource, checks }
+    def checks = root.fileTree('src/qa/java/com/xyp/gtneverreset/qa') {
+        include 'ProductionLine*Checks.java'
+    }
+    root.spotless.java { target checks }
 
     root.tasks.named('compileTestJava').configure {
         options.incremental = false
         options.release.set(17)
         destinationDirectory.set(qaDirectory.map { it.dir('test-classes') })
-        setSource(root.files(fixtureSource, checks))
+        setSource(checks)
     }
     def snapshot = root.tasks.register('snapshotProductionLineQA', Sync) {
         dependsOn root.tasks.named('testClasses')
@@ -41,7 +41,10 @@ gradle.projectsEvaluated {
             new File(workingDir, 'config').mkdirs()
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
-            ['result.txt', 'screenshots/operation.png', 'screenshots/steps.png', 'screenshots/summary.png', 'screenshots/modules.png', 'screenshots/details.png', 'screenshots/frame.png', 'screenshots/empty.png'].each {
+            ['result.txt', 'screenshots/operation.png', 'screenshots/steps.png', 'screenshots/summary.png',
+                'screenshots/modules.png', 'screenshots/details.png', 'screenshots/frame.png', 'screenshots/empty.png',
+                'screenshots/max-steps.png', 'screenshots/guide.png', 'screenshots/guide-rates.png',
+                'screenshots/guide-parts.png', 'screenshots/pattern.png', 'screenshots/four-lines.png'].each {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
             }
             new File(workingDir, 'options.txt').setText(

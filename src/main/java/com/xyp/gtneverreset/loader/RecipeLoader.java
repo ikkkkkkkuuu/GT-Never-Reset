@@ -9,6 +9,7 @@ import com.xyp.gtneverreset.common.recipe.gregtech.AlloyBlastSmelterRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.AssemblerRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.BenderRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.BlastFurnaceRecipes;
+import com.xyp.gtneverreset.common.recipe.gregtech.ChemicalPlantRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.ExtruderRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.LargeChemicalReactorRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.MixerRecipes;
@@ -77,6 +78,7 @@ public final class RecipeLoader implements IContentLoader {
         AssemblerRecipes.register();
         com.xyp.gtneverreset.common.recipe.gregtech.AssemblyLineRecipes.register();
         LargeChemicalReactorRecipes.register();
+        ChemicalPlantRecipes.register();
         BenderRecipes.register();
         MixerRecipes.register();
         BlastFurnaceRecipes.register();

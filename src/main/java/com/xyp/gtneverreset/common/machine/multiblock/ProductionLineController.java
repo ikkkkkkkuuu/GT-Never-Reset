@@ -10,12 +10,16 @@ import static gregtech.api.enums.HatchElement.Maintenance;
 import static gregtech.api.enums.HatchElement.OutputBus;
 import static gregtech.api.enums.HatchElement.OutputHatch;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
+import static gregtech.api.util.GTUtility.validMTEList;
 
+import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -36,6 +40,8 @@ import com.xyp.gtneverreset.common.crafting.line.LineRecipe;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.ProductionLineGui;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
+import com.xyp.gtneverreset.common.me.ProductionLinePattern;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
@@ -46,10 +52,14 @@ import gregtech.api.enums.Textures;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
-import gregtech.api.interfaces.tileentity.RecipeMapWorkable;
+import gregtech.api.metatileentity.implementations.MTEHatch;
+import gregtech.api.recipe.check.CheckRecipeResult;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.StructureError;
-import gregtech.common.blocks.ItemMachines;
+import gregtech.api.structure.error.StructureErrors;
+import gregtech.common.misc.WirelessNetworkManager;
+import tectech.thing.metaTileEntity.hatch.MTEHatchEnergyMulti;
 
 @IMetaTileEntity.SkipGenerateDescription
 public final class ProductionLineController extends GTNRMultiBlockBase<ProductionLineController>
@@ -57,6 +67,7 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
 
     public static final int SLOTS = 4;
     public static final int CORE = BlockLineModule.MODULE_COUNT;
+    public static final int POWER = CORE + 1;
     private static final int CASING = 16;
     private static final String PIECE = "main";
     private static final int X = 6, Y = 6, Z = 0;
@@ -69,6 +80,9 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
     private final Sockets sockets = new Sockets();
     private LineHardware hardware = LineHardware.OFFLINE;
     private IStructureDefinition<ProductionLineController> structure;
+    private boolean processingInputs;
+    private WirelessDebit pendingDebit;
+    private ItemStack patternToWrite;
 
     public ProductionLineController(int id, String name, String regionalName) {
         super(id, name, regionalName);
@@ -159,8 +173,25 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
     protected void checkMachineHatches(List<StructureError> errors) {
         checkHatchMin(errors, InputBus.or(InputHatch), 1);
         checkHatchMin(errors, OutputBus.or(OutputHatch), 1);
-        checkHatchMin(errors, Energy.or(ExoticEnergy), 1);
+        if (!hardware.wireless()) checkHatchMin(errors, Energy.or(ExoticEnergy), 1);
         checkHatchRange(errors, Maintenance, 1, 1);
+        if (hardware.level(LineHardware.POWER) == 0) {
+            for (MTEHatch hatch : validMTEList(getExoticAndNormalEnergyHatchList())) {
+                if (hardware.core() < 2 && hatch instanceof MTEHatchEnergyMulti) {
+                    // #tr gtnr.structure.line.multi_amp
+                    // # Multi-amp energy hatches require Core II or III.
+                    // # zh_CN 高电流能源仓需要核心 II 或 III。
+                    errors.add(StructureErrors.of("gtnr.structure.line.multi_amp"));
+                    break;
+                }
+                if (hatch.getConnectionType() != MTEHatch.ConnectionType.LASER) continue;
+                // #tr gtnr.structure.line.laser_power
+                // # Laser energy hatches require Core III and Power Module I or II.
+                // # zh_CN 激光能源仓需要核心 III 和供电模块 I 或 II。
+                errors.add(StructureErrors.of("gtnr.structure.line.laser_power"));
+                break;
+            }
+        }
     }
 
     public ItemStackHandler sockets() {
@@ -176,38 +207,19 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
         return new ProductionLineProcessingLogic(this);
     }
 
+    @Override
+    protected boolean usesInstantThreadFill() {
+        // The line scheduler shares power between supplied plans and respects their individual thread limits.
+        return true;
+    }
+
     public LineRecipe detect() {
-        if (!mMachine) return null;
-        List<ItemStack> displayed = getStoredInputs();
-        FluidStack[] fluids = getStoredFluids().stream()
-            .filter(java.util.Objects::nonNull)
-            .map(FluidStack::copy)
-            .toArray(FluidStack[]::new);
-        LineRecipe found = null;
-        for (ItemStack machine : displayed) {
-            if (machine == null || !(ItemMachines.getMetaTileEntity(machine) instanceof RecipeMapWorkable workable))
-                continue;
-            var pool = workable.getRecipeMap();
-            if (pool == null || LineRecipe.group(pool.unlocalizedName) < 0) continue;
-            ItemStack[] inputs = displayed.stream()
-                .filter(s -> s != null && s != machine)
-                .map(ItemStack::copy)
-                .toArray(ItemStack[]::new);
-            var candidates = pool.findRecipeQuery()
-                .items(inputs)
-                .fluids(fluids)
-                .voltage(Long.MAX_VALUE)
-                .dontCheckStackSizes(true)
-                .findAll()
-                .filter(LineRecipe::supported)
-                .limit(2)
-                .toList();
-            if (candidates.size() > 1) return null;
-            if (candidates.isEmpty()) continue;
-            if (found != null) return null;
-            found = LineRecipe.resolve(pool.unlocalizedName, LineRecipe.key(candidates.get(0)));
-        }
-        return found;
+        return mMachine ? LineRecipe.detect(
+            getStoredInputs(),
+            getStoredFluids(),
+            hardware.core(),
+            mInputBusses,
+            getBaseMetaTileEntity().getWorld()) : null;
     }
 
     public LineHardware hardware() {
@@ -242,7 +254,7 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
             LinePlan plan = plans[slot];
             if (!hardware().accepts(plan)) return false;
             LinePlan verified = LinePlan.load(plan.save());
-            if (hardware().rate(verified, hardware().voltage()) == null) return false;
+            if (verified == null || hardware().rate(verified, verified.peak) == null) return false;
             plans[slot] = verified;
         }
         locks ^= 1 << slot;
@@ -255,8 +267,91 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
         return cursor;
     }
 
-    void started(int slot) {
-        cursor = (slot + 1) % SLOTS;
+    public boolean writePattern(EntityPlayer player, int slot, String items, String fluids) {
+        var tile = getBaseMetaTileEntity();
+        if (tile == null || !tile.isServerSide()
+            || !tile.isUseableByPlayer(player)
+            || slot < 0
+            || slot >= SLOTS
+            || !locked(slot)
+            || !hardware().accepts(plans[slot])
+            || processingInputs
+            || !getRecipeThreadTasks().isEmpty()) return false;
+        LinePlan plan = plans[slot];
+        if (plan.steps.stream()
+            .anyMatch(
+                step -> !step.recipe()
+                    .current()))
+            return false;
+        patternToWrite = ProductionLinePattern.encode(plan, items, fluids, player.getDisplayName());
+        if (patternToWrite == null) return false;
+        try {
+            // Run the same preflight, ME extraction and output buffering as a processing batch.
+            return checkRecipe();
+        } finally {
+            patternToWrite = null;
+        }
+    }
+
+    @Override
+    protected CheckRecipeResult doCheckRecipe() {
+        if (patternToWrite == null) return super.doCheckRecipe();
+        return processingLogic.setInputItems(getStoredInputs())
+            .setInputFluids(new FluidStack[0])
+            .process();
+    }
+
+    ItemStack patternToWrite() {
+        return patternToWrite;
+    }
+
+    @Override
+    public void startRecipeProcessing() {
+        super.startRecipeProcessing();
+        processingInputs = true;
+    }
+
+    @Override
+    protected CheckRecipeResult commitThreadInputs(RecipeThreadProcessingLogic logic, RecipeThreadTask task) {
+        int slot = task.getStation();
+        if (slot < 0) return super.commitThreadInputs(logic, task);
+        WirelessDebit debit = null;
+        if (task.getEUt() == 0) {
+            if (!hardware.wireless()) return CheckRecipeResultRegistry.NO_RECIPE;
+            UUID owner = getBaseMetaTileEntity().getOwnerUuid();
+            BigInteger cost = hardware.wirelessCost(plans[slot]);
+            if (owner == null || !WirelessNetworkManager.addEUToGlobalEnergyMap(owner, cost.negate()))
+                return CheckRecipeResultRegistry.insufficientStartupPower(cost);
+            debit = new WirelessDebit(owner, cost, task);
+        }
+        boolean committed = false;
+        try {
+            CheckRecipeResult result = super.commitThreadInputs(logic, task);
+            committed = result.wasSuccessful();
+            if (committed) {
+                if (debit != null && processingInputs) pendingDebit = debit;
+                else cursor = (slot + 1) % SLOTS;
+            }
+            return result;
+        } finally {
+            if (!committed && debit != null) debit.refund();
+        }
+    }
+
+    @Override
+    public void endRecipeProcessing() {
+        try {
+            super.endRecipeProcessing();
+        } finally {
+            processingInputs = false;
+            // A stocking hatch can reject extraction or stop the machine during its final commit.
+            WirelessDebit debit = pendingDebit;
+            pendingDebit = null;
+            if (debit != null) {
+                if (getRecipeThreadTasks().contains(debit.task)) cursor = (debit.task.getStation() + 1) % SLOTS;
+                else debit.refund();
+            }
+        }
     }
 
     @Override
@@ -298,6 +393,12 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
             values.put("steps" + i, tier.stepLimit());
             values.put("runs" + i, tier.runLimit());
             values.put("threads" + i, tier.threads());
+            values.put("totalThreads" + i, SLOTS * tier.threads());
+        }
+        for (int i = 1; i <= 2; i++) {
+            var expanded = LineHardware.withCapacity(i);
+            values.put("capacitySteps" + i, expanded.stepLimit());
+            values.put("capacityRuns" + i, expanded.runLimit());
         }
         values.put("plans", SLOTS);
         return values;
@@ -321,7 +422,7 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
         var inventory = tag.getCompoundTag("lineModules");
-        inventory.setInteger("Size", CORE + 1);
+        inventory.setInteger("Size", sockets.getSlots());
         sockets.deserializeNBT(inventory);
         locks = tag.getInteger("lineLocks") & ((1 << SLOTS) - 1);
         for (int i = 0; i < SLOTS; i++) {
@@ -340,7 +441,7 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
 
     @Override
     public int getMaxRecipeThreads() {
-        return capabilities().threads();
+        return SLOTS * capabilities().threads();
     }
 
     @Override
@@ -387,10 +488,17 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
         return false;
     }
 
+    private record WirelessDebit(UUID owner, BigInteger cost, RecipeThreadTask task) {
+
+        private void refund() {
+            WirelessNetworkManager.addEUToGlobalEnergyMap(owner, cost);
+        }
+    }
+
     private final class Sockets extends ItemStackHandler {
 
         private Sockets() {
-            super(CORE + 1);
+            super(POWER + 1);
         }
 
         @Override
@@ -403,14 +511,19 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
             if (stack == null || stack.getItem() != Item.getItemFromBlock(BlockLoader.lineModule)) return false;
             int meta = stack.getItemDamage();
             if (index == CORE) return meta >= 0 && meta < BlockLineModule.CORE_COUNT;
-            int first = BlockLineModule.CORE_COUNT + index;
-            return meta == first || meta == first + BlockLineModule.MODULE_COUNT;
+            int module = index == POWER ? LineHardware.POWER : index;
+            return meta == BlockLineModule.moduleMeta(module, 1) || meta == BlockLineModule.moduleMeta(module, 2);
         }
 
         @Override
         protected void onContentsChanged(int slot) {
+            int previousPower = hardware.level(LineHardware.POWER);
             onLoad();
             if (getBaseMetaTileEntity() != null && getBaseMetaTileEntity().isServerSide()) {
+                if (slot == CORE || previousPower != hardware.level(LineHardware.POWER)) {
+                    onStructureChange();
+                    setStructureUpdateTime(1);
+                }
                 revision++;
                 markDirty();
             }
@@ -419,12 +532,12 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
         @Override
         protected void onLoad() {
             int core = 0, modules = 0;
-            for (int i = 0; i <= CORE; i++) {
+            for (int i = 0; i < getSlots(); i++) {
                 ItemStack item = getStackInSlot(i);
                 if (!isItemValid(i, item) || item.stackSize != 1) continue;
-                if (i == CORE) core = item.getItemDamage() + 1;
-                else modules |= (item.getItemDamage() < BlockLineModule.CORE_COUNT + BlockLineModule.MODULE_COUNT ? 1
-                    : 2) << (2 * i);
+                int meta = item.getItemDamage();
+                if (i == CORE) core = meta + 1;
+                else modules |= BlockLineModule.moduleLevel(meta) << (2 * BlockLineModule.moduleIndex(meta));
             }
             hardware = new LineHardware(core, modules);
         }
