@@ -6,6 +6,7 @@ import java.nio.file.Path;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
@@ -17,16 +18,21 @@ import net.minecraft.world.WorldType;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.api.IMuiScreen;
+import com.cleanroommc.modularui.api.UpOrDown;
 import com.cleanroommc.modularui.api.widget.IWidget;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
-import com.cleanroommc.modularui.widgets.PageButton;
 import com.cleanroommc.modularui.widgets.PagedWidget;
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
 import com.xyp.gtneverreset.common.packet.UniversalWandNetwork;
 import com.xyp.gtneverreset.common.wand.UniversalWandMiningHandler;
 import com.xyp.gtneverreset.config.ScreenThemeConfig;
+import com.xyp.gtneverreset.config.UniversalWandConfig;
+import com.xyp.gtnrlib.gui.theme.AE2Theme;
 import com.xyp.gtnrlib.gui.theme.ScreenTheme;
-import com.xyp.gtnrlib.gui.widget.SlideSwitch;
+import com.xyp.gtnrlib.gui.theme.ae2.AE2Look;
+import com.xyp.gtnrlib.gui.widget.PageTabs;
+import com.xyp.gtnrlib.gui.widget.ValueStepper;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
@@ -48,6 +54,9 @@ public final class UniversalWandChecks {
     private int ticks, theme, frames;
     private volatile int stage;
     private boolean oldProtection, oldBackfill, selectFortune, selectGt;
+    private boolean oldChain;
+    private int expectedRate, expectedAoe;
+    private volatile boolean collectionPassed;
     private volatile boolean enginePassed;
     private volatile boolean syncPassed;
     private volatile boolean miningChecked;
@@ -61,18 +70,35 @@ public final class UniversalWandChecks {
 
     @SubscribeEvent
     public void client(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || finished) return;
+        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
+        if (finished) {
+            if (mc.theWorld != null) {
+                mc.theWorld.sendQuittingDisconnectingPacket();
+                mc.loadWorld(null);
+                mc.displayGuiScreen(new GuiMainMenu());
+            }
+            mc.shutdown();
+            return;
+        }
         try {
-            if (!launched && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu) {
+            if (++ticks > 1800) throw new AssertionError(
+                "Timed out at theme " + themes[theme] + " stage " + stage + " screen " + mc.currentScreen);
+            if (!launched && mc.theWorld == null
+                && mc.currentScreen != null
+                && (mc.currentScreen instanceof GuiMainMenu || mc.currentScreen.getClass()
+                    .getSimpleName()
+                    .equals("GSGuiMainMenu"))) {
                 launched = true;
+                if (ScreenThemeConfig.universalWand != ScreenTheme.AE2_DARK
+                    || ScreenThemeConfig.universalWand != ScreenThemeConfig.projector)
+                    throw new AssertionError("Expected the projector's default dark theme");
                 mc.launchIntegratedServer(
                     "wand-" + System.currentTimeMillis(),
                     "Wand QA",
                     new WorldSettings(16, WorldSettings.GameType.SURVIVAL, false, false, WorldType.FLAT));
             }
             if (mc.thePlayer == null) return;
-            if (++ticks > 1800) throw new AssertionError("Timed out at theme " + themes[theme] + " stage " + stage);
             if (waiting || mc.currentScreen != null) return;
             if (mc.thePlayer.getHeldItem() == null || !(mc.thePlayer.getHeldItem()
                 .getItem() instanceof ItemUniversalWand)) {
@@ -90,7 +116,27 @@ public final class UniversalWandChecks {
             mc.ingameGUI.getChatGUI()
                 .clearChatMessages();
             mc.gameSettings.guiScale = themes[theme] == ScreenTheme.DEFAULT ? 1
-                : themes[theme] == ScreenTheme.AE2_DARK ? 3 : 2;
+                : themes[theme] == ScreenTheme.AE2_DARK_PURPLE ? 3 : 2;
+            if (themes[theme] == ScreenTheme.AE2_DARK_PURPLE) {
+                UniversalWandConfig.universalWandAccelerationRates = new int[] { 2, 4, 16, 32, 64, 128, 256, 512, 1024,
+                    2048, 65536, Integer.MAX_VALUE };
+                // With Unicode fonts Minecraft rounds scale three down to two.
+                var languages = mc.getLanguageManager();
+                mc.gameSettings.language = "en_US";
+                languages.setCurrentLanguage(
+                    languages.getLanguages()
+                        .stream()
+                        .filter(
+                            lang -> lang.getLanguageCode()
+                                .equals("en_US"))
+                        .findFirst()
+                        .orElseThrow());
+                languages.onResourceManagerReload(mc.getResourceManager());
+                mc.fontRenderer.setUnicodeFlag(mc.func_152349_b());
+            }
+            var resolution = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
+            if (resolution.getScaleFactor() != mc.gameSettings.guiScale)
+                throw new AssertionError("Unexpected GUI scale " + resolution.getScaleFactor());
             ScreenThemeConfig.universalWand = themes[theme];
             UniversalWandNetwork.requestOpenGui(mc.thePlayer.inventory.currentItem);
             waiting = true;
@@ -113,13 +159,31 @@ public final class UniversalWandChecks {
             var panel = screen.getMainPanel();
             var panels = screen.getPanelManager()
                 .getOpenPanels();
-            if (stage == 1 && !syncPassed || stage == 6 && !enginePassed || stage >= 5 && panels.size() < stage - 3)
-                return;
+            if (stage == 1 && !syncPassed || stage == 2 && !collectionPassed
+                || stage == 5 && !enginePassed
+                || stage == 6 && panels.size() < 2) return;
             var pages = (PagedWidget<?>) panel.getChildren()
                 .stream()
                 .filter(w -> w instanceof PagedWidget)
                 .findFirst()
                 .orElseThrow();
+            var tabs = (PageTabs) panel.getChildren()
+                .stream()
+                .filter(PageTabs.class::isInstance)
+                .findFirst()
+                .orElseThrow();
+            if (AE2Look.of(panel)
+                .variant() != AE2Theme.variant(themes[theme].themeId))
+                throw new AssertionError(
+                    "Wrong wand theme " + panel.getTheme()
+                        .getId());
+            var bounds = screen.getScreenArea();
+            if (tabs.getChildren()
+                .size() != 5 || !bounds.contains(panel.getArea()))
+                throw new AssertionError("Wand panel out of bounds or missing tabs " + panel.getArea());
+            if (stage == 6 && panels.stream()
+                .anyMatch(open -> !bounds.contains(open.getArea())))
+                throw new AssertionError("Wand dialog outside the viewport");
             if (find(panel, "shears") != null || find(panel, "hoe") != null)
                 throw new AssertionError("Removed tools visible");
             if (find(panel, "gt_mode") != null) throw new AssertionError("GT tool mode is still visible");
@@ -134,55 +198,61 @@ public final class UniversalWandChecks {
             if (stage == 0) {
                 oldProtection = ItemUniversalWand.isProtectionMode(mc.thePlayer.getHeldItem());
                 oldBackfill = ItemUniversalWand.isOreBackfillEnabled(mc.thePlayer.getHeldItem());
-                ((SlideSwitch) find(panel, "ore_backfill")).onMousePressed(0);
+                oldChain = ItemUniversalWand.isEnhancedChain(mc.thePlayer.getHeldItem());
                 syncPassed = false;
                 selectFortune = ItemUniversalWand.getEnchantMode(mc.thePlayer.getHeldItem())
                     == ItemUniversalWand.EnchantMode.SILK;
-                var enchant = (ButtonWidget<?>) find(panel, selectFortune ? "fortune" : "silk");
-                enchant.onMousePressed(0);
-                enchant.onMousePressed(0);
-                ((SlideSwitch) find(panel, "protection")).onMousePressed(0);
-            }
-            if (stage < 4) {
-                var nextTab = panel.getChildren()
-                    .stream()
-                    .filter(w -> w instanceof PageButton)
-                    .skip(stage + 1)
-                    .findFirst()
-                    .orElseThrow();
-                ((PageButton) nextTab).onMousePressed(0);
+                click(panel, "ore_backfill");
+                click(panel, selectFortune ? "fortune" : "silk");
+                click(panel, "protection");
+                click(panel, "quick_enhanced_chain");
+                click(panel, "radius_32");
+            } else if (stage == 1) {
+                collectionPassed = false;
+                click(panel, "ae_priority");
+                click(panel, "crop_harvest");
+            } else if (stage == 2) {
+                click(panel, "quick_collect_items");
+                expectedAoe = ItemUniversalWand.getAoeSize(mc.thePlayer.getHeldItem()) == 11 ? 5 : 11;
+                click(panel, "aoe_size_" + (expectedAoe - 1) / 2);
             } else if (stage == 4) {
-                ((ButtonWidget<?>) find(panel, "acceleration")).onMousePressed(0);
-            } else if (stage == 5) {
                 selectGt = !ItemUniversalWand.isAccelerationGtMode(mc.thePlayer.getHeldItem());
                 enginePassed = false;
-                var engine = panels.stream()
-                    .map(p -> find(p, selectGt ? "acceleration_engine_gt" : "acceleration_engine_normal"))
-                    .filter(java.util.Objects::nonNull)
-                    .findFirst()
-                    .orElseThrow();
-                ((ButtonWidget<?>) engine).onMousePressed(0);
-                ((ButtonWidget<?>) engine).onMousePressed(0);
-                var history = panels.stream()
-                    .map(p -> find(p, "history"))
-                    .filter(java.util.Objects::nonNull)
-                    .findFirst()
-                    .orElseThrow();
-                ((ButtonWidget<?>) history).onMousePressed(0);
-            } else {
+                expectedRate = ItemUniversalWand.getAccelerationRate(mc.thePlayer.getHeldItem()) == 64 ? 32 : 64;
+                click(panel, selectGt ? "acceleration_engine_gt" : "acceleration_engine_normal");
+                if (themes[theme] == ScreenTheme.AE2_DARK_PURPLE) {
+                    ValueStepper steps = (ValueStepper) find(panel, "rate_pages");
+                    if (steps == null || !steps.onMouseScroll(UpOrDown.UP, 1))
+                        throw new AssertionError("Missing rate page control");
+                    expectedRate = 2048;
+                }
+                click(panel, "rate_" + expectedRate);
+            } else if (stage == 5) {
+                click(panel, "history");
+            } else if (stage == 6) {
                 mc.thePlayer.closeScreen();
                 waiting = false;
                 if (++theme == themes.length) finish(null);
             }
+            if (stage < 4) ((ButtonWidget<?>) tabs.getChildren()
+                .get(stage + 1)).onMousePressed(0);
             stage++;
         } catch (Throwable failure) {
             finish(failure);
         }
     }
 
+    private static void click(IWidget panel, String name) {
+        IWidget widget = find(panel, name);
+        if (!(widget instanceof Interactable control) || !widget.areAncestorsEnabled() || !widget.isEnabled())
+            throw new AssertionError("Missing or hidden control " + name);
+        control.onMousePressed(0);
+    }
+
     @SubscribeEvent
     public void server(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || finished || miningChecked && stage != 1 && stage != 6) return;
+        if (event.phase != TickEvent.Phase.END || finished || miningChecked && stage != 1 && stage != 2 && stage != 5)
+            return;
         var players = MinecraftServer.getServer()
             .getConfigurationManager().playerEntityList;
         if (players.isEmpty()) return;
@@ -205,8 +275,17 @@ public final class UniversalWandChecks {
         } else if (stage == 1) {
             syncPassed = ItemUniversalWand.isProtectionMode(held) != oldProtection
                 && ItemUniversalWand.isOreBackfillEnabled(held) != oldBackfill
+                && ItemUniversalWand.isEnhancedChain(held) != oldChain
+                && ItemUniversalWand.getEnhancedChainRadius(held) == 32
                 && (ItemUniversalWand.getEnchantMode(held) == ItemUniversalWand.EnchantMode.FORTUNE) == selectFortune;
-        } else if (stage == 6) enginePassed = ItemUniversalWand.isAccelerationGtMode(held) == selectGt;
+        } else if (stage == 2) {
+            collectionPassed = ItemUniversalWand.isAePriority(held) && ItemUniversalWand.isInventoryCollection(held);
+        } else if (stage == 5) {
+            enginePassed = !ItemUniversalWand.isAePriority(held) && !ItemUniversalWand.isInventoryCollection(held)
+                && ItemUniversalWand.isAccelerationGtMode(held) == selectGt
+                && ItemUniversalWand.getAoeSize(held) == expectedAoe
+                && ItemUniversalWand.getAccelerationRate(held) == expectedRate;
+        }
     }
 
     private static void checkInstantMining(EntityPlayerMP player, ItemStack original) {
@@ -392,7 +471,5 @@ public final class UniversalWandChecks {
         }, "wand-qa-exit");
         exit.setDaemon(true);
         exit.start();
-        Minecraft.getMinecraft()
-            .shutdown();
     }
 }

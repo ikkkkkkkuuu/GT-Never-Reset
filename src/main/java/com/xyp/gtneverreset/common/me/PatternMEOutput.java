@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.me;
 
+import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.getFluidUnit;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -93,6 +95,22 @@ public final class PatternMEOutput {
                 return stack == null ? null : stack.setStackSize(tag.getLong("amount"));
             }
 
+            @Override
+            public String getTypePrefix() {
+                return "item";
+            }
+
+            @Override
+            public String getUnitSuffix() {
+                return "";
+            }
+
+            @Override
+            public String getLocalizedName(NBTTagCompound tag) {
+                ItemStack stack = ItemStack.loadItemStackFromNBT(tag);
+                return stack == null ? null : stack.getDisplayName();
+            }
+
             public MTEHatchOutputMEBase<IAEItemStack> getProvider() {
                 return items;
             }
@@ -125,6 +143,22 @@ public final class PatternMEOutput {
                 IAEFluidStack stack = AEFluidStack
                     .create(FluidStack.loadFluidStackFromNBT(tag.getCompoundTag("stack")));
                 return stack == null ? null : stack.setStackSize(tag.getLong("amount"));
+            }
+
+            @Override
+            public String getTypePrefix() {
+                return "fluid";
+            }
+
+            @Override
+            public String getUnitSuffix() {
+                return " " + getFluidUnit();
+            }
+
+            @Override
+            public String getLocalizedName(NBTTagCompound tag) {
+                FluidStack stack = FluidStack.loadFluidStackFromNBT(tag);
+                return stack == null ? null : stack.getLocalizedName();
             }
 
             public MTEHatchOutputMEBase<IAEFluidStack> getProvider() {

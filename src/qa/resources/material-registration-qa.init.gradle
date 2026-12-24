@@ -1,0 +1,47 @@
+// Run :runServer twice with -I src/qa/resources/material-registration-qa.init.gradle --no-configuration-cache.
+// Add -PverifyMaterialMigration on the second run to reload the isolated world with Postea mappings active.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def verify = root.providers.gradleProperty('verifyMaterialMigration').isPresent()
+    def output = root.layout.buildDirectory.dir('material-registration-qa').get().asFile
+    def fixture = root.tasks.register('compileMaterialRegistrationQA', JavaCompile) {
+        dependsOn root.tasks.named('classes')
+        source root.file('src/qa/java/com/xyp/gtneverreset/qa/MaterialRegistrationChecks.java')
+        classpath = root.sourceSets.test.compileClasspath
+        destinationDirectory.set(new File(output, 'classes'))
+        javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
+        options.release.set(8)
+        options.compilerArgs += ['-proc:none']
+    }
+    root.tasks.named('runServer', JavaExec).configure {
+        dependsOn fixture
+        classpath += root.files(new File(output, 'classes'))
+        systemProperty 'gtnr.qa.verifyMaterialMigration', verify.toString()
+        standardInput = new ByteArrayInputStream('stop\n'.getBytes('UTF-8'))
+        args 'nogui'
+        timeout = java.time.Duration.ofMinutes(5)
+        notCompatibleWithConfigurationCache('isolated material migration regression')
+        def seed = new File(output, 'seed.txt')
+        doFirst {
+            output.mkdirs()
+            workingDir = java.nio.file.Files.createTempDirectory(output.toPath(), 'run-').toFile()
+            if (verify) {
+                def original = new File(output, seed.getText('UTF-8').trim())
+                if (!new File(original, 'world/level.dat').isFile()) throw new GradleException('Missing QA seed world')
+                root.copy { from original; into workingDir; include 'world/**' }
+            }
+            new File(workingDir, 'eula.txt').setText('eula=true\n', 'UTF-8')
+            new File(workingDir, 'server.properties').setText(
+                'server-ip=127.0.0.1\nserver-port=0\nonline-mode=false\nlevel-type=FLAT\nview-distance=2\n', 'UTF-8')
+        }
+        doLast {
+            def expected = verify ? 'MATERIAL_QA PASS reloaded' : 'MATERIAL_QA PASS seeded'
+            def server = new File(workingDir, 'logs/latest.log').getText('UTF-8')
+            if (!new File(workingDir, 'logs/fml-server-latest.log').getText('UTF-8').contains(expected) ||
+                !server.contains('Done (') || !server.contains('Stopping server')) {
+                throw new GradleException("Material regression failed in ${workingDir}")
+            }
+            if (!verify) seed.setText(workingDir.name, 'UTF-8')
+        }
+    }
+}

@@ -24,13 +24,14 @@
 
 | GTNH 版本 | 模组版本 | 现状 | 下载 |
 | --- | --- | --- | --- |
-| `2.9.2`（当前开发基准） | `0.1.71` | 仅适配 `2.9.2` | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.71) |
+| `2.9.3`（当前开发基准） | `0.1.72` | 仅适配 `2.9.3` | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.72) |
+| `2.9.2` | `0.1.71` | 仅适配 `2.9.2` | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.71) |
 | `2.9.0` | `0.1.63` | 已发布 | [下载](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.63) |
 | `2.9.0-RC-2` | `0.1.10` | 已发布 | [![Download Releases](https://img.shields.io/badge/Download-Releases-blue)](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.10) |
 
-可在 [0.1.71 发行页](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.71) 下载正式模组文件 `gtneverreset-0.1.71.jar`。构建状态与日志可在 [Actions](https://github.com/ikkkkkkkuuu/GT-Never-Reset/actions) 查看。
+**0.1.72 只适配 GTNH 2.9.3。** 可在 [0.1.72 发行页](https://github.com/ikkkkkkkuuu/GT-Never-Reset/releases/tag/0.1.72) 下载 `gtneverreset-0.1.72.jar` 和 `gtnrlib-0.1.43.jar`。构建状态与日志可在 [Actions](https://github.com/ikkkkkkkuuu/GT-Never-Reset/actions) 查看。
 
-开发环境使用 Minecraft `1.7.10`、Forge `10.13.4.1614`，主模组与 GTNRLib 共用 GTNH [`2.9.2` 正式版依赖清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.2.json)，由 `gradle.properties` 中的 `elytra.manifest.version` 统一选择。
+开发环境使用 Minecraft `1.7.10`、Forge `10.13.4.1614`，主模组与 GTNRLib 共用 GTNH [`2.9.3` 正式版依赖清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.3.json)，由 `gradle.properties` 中的 `elytra.manifest.version` 统一选择。
 
 > **安装提醒**：安装 GT-Never-Reset 时，请**同时放入同次构建的 `GTNRLib`（`0.1.44`）**。如果你只想用第一人称手臂动画，装好 GTNH 常规前置和 `GTNRLib` 即可独立运行。所有配置均可在游戏内「模组选项」或 `config/GTNeverReset/{general,item,machine,recipe,client}.cfg` 中按需开关。
 
@@ -152,8 +153,9 @@
 把 **Flux Networks 风格**搬进 GT 无线电网：
 
 - **通量插头**：贴在发电机或储电设备上，把发出来的 EU 直接存进 GT 无线电网。
+- **激光源仓入网**时，把通量插头紧贴源仓的输出面放置，无需染色或激光管道。插头会读取源仓当时的电压和安培数。例如 UV 16,384 A 激光源仓可以直接这样给电网充电。先放插头或之后调高源仓安培数时，右键插头调整设置。
 - **通量点**：贴在任何用电机器、电缆或能源仓上，直接从 GT 无线电网取电。
-- 两者都能在界面里**自由设定电压和安培数**，支持过载模式与区块加载选项，适合给不方便绑电网卡的第三方/混合供电场景搭桥。
+- 两者都能在界面里**自由设定电压和安培数**，支持过载模式与区块加载。电压、安培数均可设为正的 64 位整数，每刻最多传输 9,223,372,036,854,775,807 EU。源仓的实际输出能力、接收端的耐压和线缆的载流量仍然有效。
 
 ![通量插头与通量点世界连接示意](docs/images/readme/flux-connectors-world.png)
 

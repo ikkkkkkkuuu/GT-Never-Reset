@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.flux;
 
+import com.xyp.gtnrlib.utils.LongMath;
+
 /**
  * EU-only port of Flux Networks' bounded buffer and per-tick transfer accounting.
  * Unlike the upstream FE conversion layer, all values are exact GT EU. Existing cargo is never
@@ -26,7 +28,7 @@ public final class FluxTransferBuffer {
      */
     public long receive(long voltage, long amperes, long voltageLimit, long ampLimit) {
         if (voltage <= 0 || voltage > voltageLimit || amperes <= 0) return 0;
-        long limit = Math.multiplyExact(voltageLimit, ampLimit);
+        long limit = LongMath.saturatedMultiply(voltageLimit, ampLimit);
         long valid = Math.max(0, Math.min(limit - added, limit - buffer));
         long accepted = Math.max(0, Math.min(amperes, Math.min(ampLimit - acceptedAmperes, valid / voltage)));
         long amount = accepted * voltage;

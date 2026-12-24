@@ -559,15 +559,16 @@ public class ProjectorCreativeChecks {
 
     private void clearStructure(EntityPlayerMP player) {
         int[] offset = new int[3];
-        boolean updates = gregtech.api.threads.RunnableMachineUpdate.isCurrentThreadEnabled();
-        gregtech.api.threads.RunnableMachineUpdate.setCurrentThreadEnabled(false);
+        var updateManager = gregtech.GTMod.proxy.getRunnableUpdateManager();
+        boolean updates = updateManager.isCurrentThreadEnabled();
+        updateManager.setCurrentThreadEnabled(false);
         try {
             for (int i = 0; i < expected.size; i++) {
                 facing.getWorldOffset(new int[] { expected.a[i], expected.b[i], expected.c[i] }, offset);
                 player.worldObj.setBlockToAir(x + offset[0], y + offset[1], z + offset[2]);
             }
         } finally {
-            gregtech.api.threads.RunnableMachineUpdate.setCurrentThreadEnabled(updates);
+            updateManager.setCurrentThreadEnabled(updates);
         }
     }
 

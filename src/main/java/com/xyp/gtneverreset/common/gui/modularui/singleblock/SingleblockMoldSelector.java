@@ -14,13 +14,13 @@ import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.layout.Grid;
+import com.xyp.gtneverreset.common.gui.modularui.MoldSlotButton;
 import com.xyp.gtneverreset.common.me.MoldDataManager;
 import com.xyp.gtneverreset.common.me.overloaded.OverloadedMachineMolds;
 
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.modularui2.GTGuis;
-import gregtech.common.modularui2.widget.SlotLikeButtonWidget;
 
 /** Server-validated selector for singleblock molds; no real inventory slot or transferable item is created. */
 public final class SingleblockMoldSelector {
@@ -44,11 +44,10 @@ public final class SingleblockMoldSelector {
                     .asWidget()
                     .pos(7, 7));
             panel.child(
-                new SlotLikeButtonWidget(() -> OverloadedMachineMolds.at(selection.getIntValue()))
-                    .onMousePressed(button -> {
-                        if (button == 1) selection.setIntValue(-1);
-                        return true;
-                    })
+                new MoldSlotButton(() -> OverloadedMachineMolds.at(selection.getIntValue())).onMousePressed(button -> {
+                    if (button == 1) selection.setIntValue(-1);
+                    return true;
+                })
                     .horizontalCenter()
                     .top(24));
             ItemStack[] choices = MoldDataManager.getMolds();
@@ -56,7 +55,7 @@ public final class SingleblockMoldSelector {
                 new Grid().minColWidth(18)
                     .gridOfWidthHeight(9, (choices.length + 8) / 9, (x, y, index) -> {
                         if (index >= choices.length) return null;
-                        return new SlotLikeButtonWidget(choices[index]).size(18)
+                        return new MoldSlotButton(choices[index]).size(18)
                             .background(
                                 new DynamicDrawable(
                                     () -> selection.getIntValue() == index ? GTGuiTextures.SLOT_ITEM_DARK
@@ -71,7 +70,7 @@ public final class SingleblockMoldSelector {
                     .pos(5, 46));
             return panel;
         });
-        return new SlotLikeButtonWidget(() -> OverloadedMachineMolds.at(selection.getIntValue())) {
+        return new MoldSlotButton(() -> OverloadedMachineMolds.at(selection.getIntValue())) {
 
             @Override
             @Nonnull
@@ -97,21 +96,23 @@ public final class SingleblockMoldSelector {
         }.name("virtual_mold")
             .size(18)
             .background(GTGuiTextures.SLOT_ITEM_STANDARD, GTGuiTextures.OVERLAY_SLOT_MOLD)
-            // #tr gtnr.singleblock.mold.help
-            // # Shift+left-click to select a mold
-            // # zh_CN Shift+左键选择模具
-            .addTooltipLine(IKey.lang("gtnr.singleblock.mold.help"))
-            // #tr gtnr.singleblock.mold.cycle
-            // # Scroll or click to cycle molds
-            // # zh_CN 滚动滚轮或点击切换模具
-            .addTooltipLine(IKey.lang("gtnr.singleblock.mold.cycle"))
-            // #tr gtnr.singleblock.mold.clear
-            // # Shift+right-click to clear the selection
-            // # zh_CN Shift+右键清空模具
-            .addTooltipLine(IKey.lang("gtnr.singleblock.mold.clear"))
-            // #tr gtnr.singleblock.mold.idle
-            // # Stop the machine and empty its inputs before changing molds
-            // # zh_CN 更换模具前，需停止机器并清空输入
-            .addTooltipLine(IKey.lang("gtnr.singleblock.mold.idle"));
+            .tooltipBuilder(
+                tooltip -> tooltip
+                    // #tr gtnr.singleblock.mold.help
+                    // # Shift+left-click to select a mold
+                    // # zh_CN Shift+左键选择模具
+                    .addLine(IKey.lang("gtnr.singleblock.mold.help"))
+                    // #tr gtnr.singleblock.mold.cycle
+                    // # Scroll or click to cycle molds
+                    // # zh_CN 滚动滚轮或点击切换模具
+                    .addLine(IKey.lang("gtnr.singleblock.mold.cycle"))
+                    // #tr gtnr.singleblock.mold.clear
+                    // # Shift+right-click to clear the selection
+                    // # zh_CN Shift+右键清空模具
+                    .addLine(IKey.lang("gtnr.singleblock.mold.clear"))
+                    // #tr gtnr.singleblock.mold.idle
+                    // # Stop the machine and empty its inputs before changing molds
+                    // # zh_CN 更换模具前，需停止机器并清空输入
+                    .addLine(IKey.lang("gtnr.singleblock.mold.idle")));
     }
 }
