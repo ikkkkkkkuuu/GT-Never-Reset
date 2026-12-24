@@ -74,6 +74,7 @@ public enum GTNRItemList implements IItemContainer {
     MegaElectricBlastFurnace,
     UniversalJointFactory,
     ProductionLine,
+    IntegratedAssembler,
     HadronCatalyticRefinery,
     QuantumComputer,
     AssemblerMatrix,

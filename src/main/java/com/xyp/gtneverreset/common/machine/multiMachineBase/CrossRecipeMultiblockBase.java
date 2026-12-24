@@ -67,7 +67,7 @@ public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockB
             String buffer = AutoMultiblockTooltipBuilder
                 .mechanicName("gtnr.machine.tooltip.cross_recipe_pattern_buffer");
             // #tr gtnr.machine.tooltip.cross_recipe_pattern_modes
-            // # A %s can run patterns across maps at once. Other inputs and untyped patterns use the selected mode.
+            // # A %s runs patterns across maps at once; other inputs use the selected mode.
             // # zh_CN %s可同时加工不同配方池的样板。普通输入和未标注配方类型的样板按机器界面选定的模式加工。
             lines.add(
                 StatCollector.translateToLocalFormatted("gtnr.machine.tooltip.cross_recipe_pattern_modes", buffer));
