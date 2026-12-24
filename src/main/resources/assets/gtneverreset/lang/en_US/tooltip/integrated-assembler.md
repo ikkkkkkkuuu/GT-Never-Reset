@@ -1,4 +1,11 @@
-Place a data stick for the assembly line recipe in the controller or a data access hatch. The stick is reusable.
-Items and fluids can go in any order. Standard inputs are pooled by default. ME crafting input buffers also work.
-Precise assembly needs no data stick. Use a single tier of electronic unit casings and upgrade them together to unlock higher tiers.
-Imprecise casings provide tier 0. Precise casings Mk-I through Mk-IV unlock the matching tier. Assembly line recipes have no precision requirement.
+{gold:A massive workshop combining an unordered assembly line with precision assembly}
+{hr}
+{aqua:{bold:Unordered Assembly Line}}
+Place a data stick in the {white:controller} or a {white:data access hatch}; sticks are never consumed
+Items and fluids go in {green:any order}, with pooled inputs and {white:ME pattern} support
+
+{light_purple:{bold:Precise Assembly}}
+No data stick needed; tier is set by matching {white:electronic unit casings} (no mixing)
+{white:Imprecise} gives {aqua:tier 0}; upgrading the set to {white:Mk-I to Mk-IV} unlocks {aqua:tiers I-IV}
+Assembly line recipes are unaffected by precision tier
+{hr}

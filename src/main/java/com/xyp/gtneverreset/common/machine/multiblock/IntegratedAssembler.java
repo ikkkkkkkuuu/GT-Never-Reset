@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.common.machine.multiblock;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksTiered;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.withDescription;
 import static gregtech.api.enums.HatchElement.Energy;
 import static gregtech.api.enums.HatchElement.ExoticEnergy;
 import static gregtech.api.enums.HatchElement.InputBus;
@@ -39,6 +40,8 @@ import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
+import com.xyp.gtneverreset.common.gui.modularui.multiblock.CrossRecipeMultiblockGui;
+import com.xyp.gtneverreset.common.gui.modularui.multiblock.IntegratedAssemblerGui;
 import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultiblockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
@@ -128,10 +131,21 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
             .addElement('M', Casings.ProcessorMachineCasing.asElement())
             .addElement('O', Casings.AssemblyLineCasing.asElement())
             .addElement('P', Casings.ChemicalGradeGlass.asElement())
-            .addElement('Q', GTStructureChannels.PRASS_UNIT_CASING.use(ofBlocksTiered((block, meta) -> {
-                int tier = units.indexOf(Pair.of(block, meta));
-                return tier < 0 ? null : tier;
-            }, units, -1, (machine, tier) -> machine.mCasingTier = tier, IntegratedAssembler::getPrecisionTier)))
+            // #tr gtnr.structure.integrated_assembler.electronic_unit_casing
+            // # Electronic Unit Casing
+            // # zh_CN 电子单元机械方块
+            .addElement(
+                'Q',
+                withDescription(
+                    List.of("gtnr.structure.integrated_assembler.electronic_unit_casing"),
+                    GTStructureChannels.PRASS_UNIT_CASING.use(ofBlocksTiered((block, meta) -> {
+                        int tier = units.indexOf(Pair.of(block, meta));
+                        return tier < 0 ? null : tier;
+                    },
+                        units,
+                        -1,
+                        (machine, tier) -> machine.mCasingTier = tier,
+                        IntegratedAssembler::getPrecisionTier))))
             .addElement('R', ofBlock(Blocks.iron_bars, 0))
             .addElement('S', Casings.TungstensteelPipeCasing.asElement())
             .addElement('T', Casings.HermeticCasing9.asElement())
@@ -286,10 +300,10 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
         if (tag.hasKey(PRECISION_TIER_TAG)) lines.add(precisionTierText(tag.getInteger(PRECISION_TIER_TAG)));
     }
 
-    private static String precisionTierText(int tier) {
+    public static String precisionTierText(int tier) {
         // #tr gtnr.machine.integrated_assembler.precision_tier
-        // # Precision tier %s
-        // # zh_CN 精密组装等级 %s
+        // # Precision tier: {\\AQUA}%s{\\RESET}
+        // # zh_CN 精密组装等级：{\\AQUA}%s{\\RESET}
         return StatCollector.translateToLocalFormatted(
             "gtnr.machine.integrated_assembler.precision_tier",
             GTUtility.getRomanNumeral(tier));
@@ -320,6 +334,11 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
         // # zh_CN 无序装配线
         return getRecipeMap() == RecipeMaps.assemblylineVisualRecipes ? "gtnr.machine.integrated_assembler.unordered"
             : super.getMachineModeKey();
+    }
+
+    @Override
+    protected CrossRecipeMultiblockGui<?> getGui() {
+        return new IntegratedAssemblerGui(this);
     }
 
     @Override
