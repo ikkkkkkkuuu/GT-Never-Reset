@@ -2,7 +2,7 @@
 gradle.beforeProject { project ->
     if (project.path == ':gtnrlib') {
         project.afterEvaluate {
-            ['Backhand', 'Angelica'].each { mod ->
+            ['Backhand', 'Angelica', 'CosmeticArmorReworked'].each { mod ->
                 if (gradle.startParameter.projectProperties.containsKey('animationQa' + mod)) {
                     project.dependencies.add('runtimeOnly', project.rootProject.extensions.getByName('elytraModpackVersion').gtnhdev(mod)) { transitive = false }
                 }
@@ -45,6 +45,7 @@ gradle.projectsEvaluated {
     def offhand = gradle.startParameter.projectProperties.containsKey('animationQaOffhand')
     def backhand = gradle.startParameter.projectProperties.containsKey('animationQaBackhand')
     def angelica = gradle.startParameter.projectProperties.containsKey('animationQaAngelica')
+    def cosmeticArmor = gradle.startParameter.projectProperties.containsKey('animationQaCosmeticArmorReworked')
     def ysmuJar = gradle.startParameter.projectProperties['animationQaYsmuJar']
     if (ysmuJar) {
         if (!defaults) throw new GradleException('YSMU QA requires -PanimationQaDefaults')
@@ -59,6 +60,7 @@ gradle.projectsEvaluated {
         throw new GradleException('Doll mod JARs require -PanimationQaDoll and -PanimationQaStandaloneMods or -PanimationQaHost')
     }
     def mode = (modsOnly ? 'library-mods' : host == lib ? 'library' : 'host') + (defaults ? '-defaults' : '') + (toolbox ? '-toolbox' : '') + (offhand ? (backhand ? '-backhand' : '-no-backhand') : '') + (angelica ? '-angelica' : '') + (doll ? (dollMods ? '-doll-gtnl' : '-doll-no-gtnl') : '') + (ysmuJar ? '-ysmu' : '')
+    if (cosmeticArmor) mode += '-cosmetic-armor'
     def output = lib.file("build/animation-qa/" + mode)
     def classes = new File(output, 'classes')
     def fixture = host.tasks.register('compileAnimationQA', JavaCompile) {
@@ -70,6 +72,7 @@ gradle.projectsEvaluated {
         source lib.file('scripts/qa/AnimationHandheldInspectChecks.java')
         source lib.file('scripts/qa/AnimationBlockUseChecks.java')
         source lib.file('scripts/qa/AnimationOffhandChecks.java')
+        source lib.file('scripts/qa/AnimationCosmeticArmorChecks.java')
         source lib.file('scripts/qa/AnimationYsmuChecks.java')
         source lib.file('scripts/qa/AnimationGripChecks.java')
         source lib.file('scripts/qa/AnimationMovementChecks.java')
@@ -79,6 +82,8 @@ gradle.projectsEvaluated {
         doLast { lib.copy { from fixtureAssets; into classes } }
         classpath = host == lib ? lib.sourceSets.test.compileClasspath : host.sourceSets.main.compileClasspath + lib.sourceSets.main.output
         if (host != lib) {
+            def armor = host.extensions.getByName('elytraModpackVersion').gtnhdev('CosmeticArmorReworked')
+            classpath += host.configurations.detachedConfiguration(host.dependencies.create(armor)).setTransitive(false)
             source lib.file('scripts/qa/AnimationWrenchChecks.java')
             source lib.file('scripts/qa/AnimationToolChecks.java')
             source lib.file('scripts/qa/AnimationSpecialToolInspectChecks.java')
@@ -120,6 +125,7 @@ gradle.projectsEvaluated {
         systemProperty 'gtnrlib.animation.qa.offhand', offhand
         systemProperty 'gtnrlib.animation.qa.backhand', backhand
         systemProperty 'gtnrlib.animation.qa.angelica', angelica
+        systemProperty 'gtnrlib.animation.qa.cosmeticArmor', cosmeticArmor
         systemProperty 'gtnrlib.animation.qa.ysmu', ysmuJar != null
         systemProperty 'gtnrlib.animation.qa.doll', doll
         systemProperty 'gtnrlib.animation.qa.doll.expectGTNL', dollMods != null
