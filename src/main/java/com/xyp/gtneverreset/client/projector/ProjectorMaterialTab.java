@@ -15,9 +15,11 @@ import net.minecraft.util.StatCollector;
 
 import org.lwjgl.opengl.GL11;
 
+import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.Widget;
+import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.github.bsideup.jabel.Desugar;
 import com.xyp.gtneverreset.common.gui.ProjectorMaterialSync;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
@@ -35,6 +37,7 @@ final class ProjectorMaterialTab {
 
     private final ProjectorGui gui;
     private final ProjectorMaterialSync materialStock;
+    private boolean missingOnly;
 
     ProjectorMaterialTab(ProjectorGui gui, ProjectorMaterialSync materialStock) {
         this.gui = gui;
@@ -48,15 +51,48 @@ final class ProjectorMaterialTab {
     Widget<?> build() {
         return column().size(RIGHT_WIDTH, PAGE_HEIGHT)
             .childPadding(4)
-            .child(new MaterialList().size(RIGHT_WIDTH, PAGE_HEIGHT - BUTTON - 4))
+            .child(new MaterialList().size(RIGHT_WIDTH, PAGE_HEIGHT - 2 * BUTTON - 8))
             .child(
-                // #tr gtneverreset.projector.gui.craft_missing
-                // # Craft missing materials
-                // # zh_CN 一键合成
-                new AE2Button(() -> StatCollector.translateToLocal(LANG + "craft_missing"), this::craftMissingMaterials)
-                    .available(() -> canCraftMaterials(gui.previewStructure()))
-                    .name("craft_missing_materials")
-                    .size(RIGHT_WIDTH, BUTTON));
+                new AE2Button(
+                    () -> StatCollector.translateToLocal(
+                        LANG + (missingOnly
+                            // #tr gtneverreset.projector.gui.show_materials
+                            // # Show all
+                            // # zh_CN 显示全部
+                            ? "show_materials"
+                            // #tr gtneverreset.projector.gui.missing_only
+                            // # Show shortages
+                            // # zh_CN 只看缺料
+                            : "missing_only")),
+                    () -> missingOnly = !missingOnly).size(RIGHT_WIDTH, BUTTON)
+                        .name("material_filter"))
+            .child(
+                Flow.row()
+                    .size(RIGHT_WIDTH, BUTTON)
+                    .childPadding(2)
+                    .child(
+                        // #tr gtneverreset.projector.gui.craft_missing
+                        // # Craft missing materials
+                        // # zh_CN 一键合成
+                        new AE2Button(
+                            () -> StatCollector.translateToLocal(LANG + "craft_missing"),
+                            this::craftMissingMaterials).available(() -> canCraftMaterials(gui.previewStructure()))
+                                .name("craft_missing_materials")
+                                .expanded()
+                                .height(BUTTON))
+                    // #tr gtneverreset.projector.gui.supply_build
+                    // # Stock & build
+                    // # zh_CN 备齐后建造
+                    .child(
+                        new AE2Button(() -> StatCollector.translateToLocal(LANG + "supply_build"), gui::supply)
+                            .name("supply_build")
+                            .available(gui::canSupply)
+                            // #tr gtneverreset.projector.gui.supply_hint
+                            // # Lock in survival to order parts and build within 15 min. Stop cancels.
+                            // # zh_CN 生存模式锁定后可用。下单缺料，15 分钟内备齐自动施工。点击停止可取消等待。
+                            .addTooltipLine(IKey.lang(LANG + "supply_hint"))
+                            .expanded()
+                            .height(BUTTON)));
     }
 
     private void craftMissingMaterials() {
@@ -69,14 +105,19 @@ final class ProjectorMaterialTab {
             || !shape.failure.isEmpty()
             || !shape.limit.isEmpty()) return false;
         if (shape instanceof ProjectorBatchPreview array && (array.outlineOnly || !array.compatible)) return false;
+        boolean onSite = gui.countedSite();
         List<Material> materials = shape.materials;
         for (int i = 0; i < materials.size(); i++) {
             if (!materialStock.isCraftable(materials, i)) continue;
             int owned = materialStock.count(materials, i);
-            if (owned >= 0 && owned < materials.get(i)
-                .count()) return true;
+            if (owned >= 0 && (long) owned + materialStock.incoming(materials, i) < demand(materials.get(i), onSite))
+                return true;
         }
         return false;
+    }
+
+    private int demand(Material material, boolean onSite) {
+        return onSite ? ProjectorClient.CHECK.needed(material.stack()) : material.count();
     }
 
     private List<Row> materialRows() {
@@ -90,7 +131,13 @@ final class ProjectorMaterialTab {
         int required = structure.materials.stream()
             .mapToInt(Material::count)
             .sum();
-        rows.add(
+        boolean onSite = gui.countedSite();
+        if (onSite) {
+            // #tr gtneverreset.projector.gui.site_demand
+            // # Stock + crafting / to install
+            // # zh_CN 库存 + 合成中 / 现场待装
+            rows.add(Row.header(StatCollector.translateToLocal(LANG + "site_demand")));
+        } else rows.add(
             Row.header(
                 StatCollector
                     // #tr gtneverreset.projector.gui.materials_total
@@ -101,13 +148,22 @@ final class ProjectorMaterialTab {
             Material material = structure.materials.get(i);
             ItemStack stack = material.stack();
             int owned = materialStock.count(structure.materials, i);
+            int incoming = materialStock.incoming(structure.materials, i);
+            int demand = demand(material, onSite);
+            if (missingOnly && owned >= 0 && (long) owned + incoming >= demand) continue;
             rows.add(
                 Row.colored(
                     stack,
                     stack.getDisplayName(),
-                    (owned < 0 ? "…" : Integer.toString(owned)) + "/" + material.count(),
-                    owned < 0 ? gui.muted : owned >= material.count() ? IconRowList.GOOD : IconRowList.BAD)
+                    (owned < 0 ? "…" : Integer.toString(owned)) + (incoming > 0 ? "+" + incoming : "") + "/" + demand,
+                    owned < 0 ? gui.muted : (long) owned + incoming >= demand ? IconRowList.GOOD : IconRowList.BAD)
                     .withKey(new MaterialRow(i, materialStock.isCraftable(structure.materials, i))));
+        }
+        if (missingOnly && rows.size() == 1) {
+            // #tr gtneverreset.projector.gui.stocked
+            // # No outstanding shortages
+            // # zh_CN 无需补料
+            rows.add(Row.header(StatCollector.translateToLocal(LANG + "stocked")));
         }
         return rows;
     }

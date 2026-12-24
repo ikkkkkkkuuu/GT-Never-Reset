@@ -71,6 +71,7 @@ public final class ProjectorBuilder {
         UUID owner = player.getUniqueID();
         Long previous = builder.requests.get(owner);
         if (builder.building(player) || ProjectorBuildActions.INSTANCE.busy(player)
+            || ProjectorMaterialCrafting.awaitingBuild(player)
             || previous != null && builder.serverTick - previous < REQUEST_COOLDOWN_TICKS) {
             // #tr gtneverreset.projector.build.busy
             // # A generation request is already active or was just submitted.

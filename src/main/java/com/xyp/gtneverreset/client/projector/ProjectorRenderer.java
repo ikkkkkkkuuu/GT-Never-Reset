@@ -104,6 +104,20 @@ public class ProjectorRenderer {
             }
             if (ProjectorClient.placed && plan.display != ProjectorPlan.Display.BOX) drawWrong(check, x, y, z);
             if (ProjectorClient.placed) drawFocus(check, x, y, z);
+            int[] point = ProjectorClient.markedFault();
+            if (point != null) {
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                GL11.glLineWidth(3);
+                drawBox(
+                    point[0] - .06,
+                    point[1] - .06,
+                    point[2] - .06,
+                    point[0] + 1.06,
+                    point[1] + 1.06,
+                    point[2] + 1.06,
+                    0xFF8733,
+                    255);
+            }
         } finally {
             GL11.glPopAttrib();
             GL11.glPopMatrix();

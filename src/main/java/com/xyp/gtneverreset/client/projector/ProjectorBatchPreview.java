@@ -1,7 +1,9 @@
 package com.xyp.gtneverreset.client.projector;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -46,11 +48,23 @@ final class ProjectorBatchPreview extends ProjectorStructure {
         final int total;
         int finished, formed, unchecked;
         final Map<String, Integer> errors = new LinkedHashMap<>();
-        private final Map<Map<Long, Integer>, Integer> pending = new LinkedHashMap<>();
+        private final Map<Map<Long, Integer>, List<Integer>> pending = new LinkedHashMap<>();
+        final List<List<Fault>> results;
+        final int[][] origins;
+        private int registered;
         private ProjectorPlan.Settings requested;
 
-        Formation(int total) {
+        Formation(int total, ProjectorBatch.Layout layout) {
             this.total = total;
+            int size = total > ProjectorBatch.MAX_COPIES ? 0 : total;
+            results = new ArrayList<>(Collections.nCopies(size, Collections.emptyList()));
+            origins = new int[size][3];
+            for (int i = 0; i < size; i++) layout.copyOffset(i, origins[i]);
+        }
+
+        void enqueue(Map<Long, Integer> edits) {
+            pending.computeIfAbsent(edits, k -> new ArrayList<>())
+                .add(registered++);
         }
 
         void update(ProjectorStructure template) {
@@ -76,7 +90,11 @@ final class ProjectorBatchPreview extends ProjectorStructure {
                 checked = ProjectorStructures.get(requested);
                 if (checked == null) return;
             }
-            int count = group.getValue();
+            List<Fault> faults = checked.failure.isEmpty() ? checked.faults
+                : Collections.singletonList(new Fault(checked.failure, 0, 0, 0, false));
+            for (int copy : group.getValue()) results.set(copy, faults);
+            int count = group.getValue()
+                .size();
             if (!checked.failure.isEmpty() || !checked.limit.isEmpty() || !checked.checked) unchecked += count;
             else if (checked.formed) formed += count;
             else for (String error : checked.errors) errors.merge(error, count, Integer::sum);
@@ -298,9 +316,8 @@ final class ProjectorBatchPreview extends ProjectorStructure {
             bounds[axis] = Math.min(first[axis], last[axis]);
             bounds[axis + 3] = Math.max(first[axis], last[axis]);
         }
-        var formation = new Formation(copies);
-        var batch = ProjectorBatchCells
-            .collect(shape, plan, facing, layout, overrides -> formation.pending.merge(overrides, 1, Integer::sum));
+        var formation = new Formation(copies, layout);
+        var batch = ProjectorBatchCells.collect(shape, plan, facing, layout, formation::enqueue);
         return new ProjectorBatchPreview(shape, batch, bounds, facing, formation, layout);
     }
 }

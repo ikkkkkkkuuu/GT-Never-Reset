@@ -4,17 +4,20 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentTranslation;
 
 import com.github.bsideup.jabel.Desugar;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
+import com.xyp.gtneverreset.config.ProjectorConfig;
 
 import appeng.api.config.CraftingAllow;
 import appeng.api.config.SecurityPermissions;
@@ -33,6 +36,8 @@ public final class ProjectorMaterialCrafting {
     public static final ProjectorMaterialCrafting INSTANCE = new ProjectorMaterialCrafting();
     private static final int SIMULATION_ROUND_CELLS = 256;
     private static final long SIMULATION_BUDGET_NANOS = 2_000_000L;
+    private static final int MAX_WAIT_TICKS = 20 * 60 * 15;
+    private static final int STOCK_RECHECK_TICKS = 40;
     private static final int CPU_RETRY_TICKS = 10;
     private static final int MAX_SUBMISSION_ATTEMPTS = 2;
     private final Deque<Batch> batches = new ArrayDeque<>();
@@ -41,12 +46,17 @@ public final class ProjectorMaterialCrafting {
     private ProjectorMaterialCrafting() {}
 
     public static boolean[] craftable(EntityPlayerMP player, ItemStack[] items) {
+        return craftable(player, items, new int[items.length]);
+    }
+
+    public static boolean[] craftable(EntityPlayerMP player, ItemStack[] items, int[] incoming) {
         var connections = connections(player);
         boolean[] result = new boolean[items.length];
         if (connections.isEmpty()) return result;
         for (int i = 0; i < items.length; i++) {
             IAEItemStack item = AEItemStack.create(items[i]);
             if (item == null) continue;
+            incoming[i] = incoming(item, connections, Integer.MAX_VALUE);
             for (Connection connection : connections.values()) {
                 if (hasPattern(player, connection, item)) {
                     result[i] = true;
@@ -58,6 +68,23 @@ public final class ProjectorMaterialCrafting {
     }
 
     public static void request(EntityPlayerMP player, ProjectorPlan plan) {
+        request(player, plan, null);
+    }
+
+    static boolean awaitingBuild(EntityPlayerMP player) {
+        return INSTANCE.batches.stream()
+            .anyMatch(batch -> batch.player == player && batch.location != null);
+    }
+
+    static boolean cancel(EntityPlayerMP player) {
+        return INSTANCE.batches.removeIf(batch -> {
+            if (batch.player != player) return false;
+            batch.stopWaiting();
+            return true;
+        });
+    }
+
+    static void request(EntityPlayerMP player, ProjectorPlan plan, Integer location) {
         if (INSTANCE.batches.stream()
             .anyMatch(batch -> batch.player == player)) {
             // #tr gtneverreset.projector.crafting.busy
@@ -70,7 +97,7 @@ public final class ProjectorMaterialCrafting {
             reportNoNetwork(player);
             return;
         }
-        INSTANCE.batches.addLast(new Batch(player, plan));
+        INSTANCE.batches.addLast(new Batch(player, plan, location));
         // #tr gtneverreset.projector.crafting.planning
         // # Checking the projection for materials to craft…
         // # zh_CN 正在检查投影方案中需要合成的材料……
@@ -129,18 +156,22 @@ public final class ProjectorMaterialCrafting {
     private static int missing(EntityPlayerMP player, Material material, IAEItemStack item,
         Map<IGrid, Connection> connections) {
         int amount = material.count() - ProjectorBuildMaterials.available(player, material.stack(), material.count());
-        if (amount <= 0) return 0;
+        return amount <= 0 ? 0 : amount - incoming(item, connections, amount);
+    }
+
+    private static int incoming(IAEItemStack item, Map<IGrid, Connection> connections, int limit) {
+        int amount = limit;
         for (Connection connection : connections.values()) {
             for (var cpu : connection.crafting.getCpus()) {
                 if (!cpu.isBusy() || !cpu.isCraftingLinkStandalone()) continue;
                 var output = cpu.getFinalMultiOutput();
                 if (item.equals(output)) {
                     amount -= (int) Math.max(0, Math.min(amount, output.getStackSize()));
-                    if (amount == 0) return 0;
+                    if (amount == 0) return limit;
                 }
             }
         }
-        return amount;
+        return limit - amount;
     }
 
     private static void reportNoNetwork(EntityPlayerMP player) {
@@ -171,13 +202,28 @@ public final class ProjectorMaterialCrafting {
         private final EntityPlayerMP player;
         private final ProjectorPlan plan;
         private final Deque<Order> pending = new ArrayDeque<>();
+        private final Integer location;
+        private final NBTTagCompound expected;
+        private final ItemStack projector;
+        private final long expires;
         private ProjectorSimulation simulation;
+        private ProjectorMaterialPlan site;
+        private List<Material> required;
+        private int stockIndex;
+        private boolean waiting, queued;
         private Calculation calculation;
         private int submitted, failed, consecutiveWaits;
         private long retryAt;
         private boolean reportedWait;
 
-        Batch(EntityPlayerMP player, ProjectorPlan plan) {
+        Batch(EntityPlayerMP player, ProjectorPlan plan, Integer location) {
+            this.location = location;
+            projector = location == null ? null : ProjectorServer.projectorAt(player, location);
+            expected = projector == null || !projector.hasTagCompound() ? null
+                : (NBTTagCompound) projector.getTagCompound()
+                    .getCompoundTag(ProjectorPlan.TAG)
+                    .copy();
+            expires = INSTANCE.tick + MAX_WAIT_TICKS;
             this.player = player;
             this.plan = plan;
             this.simulation = new ProjectorSimulation(
@@ -185,14 +231,60 @@ public final class ProjectorMaterialCrafting {
                 SIMULATION_ROUND_CELLS);
         }
 
+        private boolean validTarget() {
+            if (plan.isPlaced() && player.dimension != plan.dimension) return false;
+            return location == null || (ProjectorConfig.buildEnabled && !player.capabilities.isCreativeMode
+                && player.capabilities.allowEdit
+                && projector != null
+                && ProjectorServer.projectorAt(player, location) == projector
+                && expected != null
+                && projector.hasTagCompound()
+                && expected.equals(
+                    projector.getTagCompound()
+                        .getCompoundTag(ProjectorPlan.TAG)));
+        }
+
+        private void stopWaiting() {
+            cancelCalculation();
+            // #tr gtneverreset.projector.crafting.stopped
+            // # Projector queue stopped. Submitted ME jobs are unaffected.
+            // # zh_CN 已停止投影备料与续建，已提交的 ME 合成仍会执行。
+            player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.crafting.stopped"));
+        }
+
         boolean advance(long now) {
+            if (now >= expires || !validTarget()) {
+                stopWaiting();
+                return false;
+            }
             if (now < retryAt) return true;
+            if (waiting) return waitForStock(now);
             if (simulation != null) {
                 if (!simulation.step(SIMULATION_BUDGET_NANOS)) return true;
-                for (Material material : ProjectorMaterialPlan.materials(simulation.result(), plan)) {
-                    pending.addLast(new Order(material));
+                ProjectorStructure shape = simulation.result();
+                if (shape == null || shape.isEmpty() || !shape.failure.isEmpty() || !shape.limit.isEmpty()) {
+                    player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.build.incomplete"));
+                    return false;
                 }
+                if (plan.isPlaced()) site = new ProjectorMaterialPlan(shape, plan);
+                else required = ProjectorMaterialPlan.materials(shape, plan);
                 simulation = null;
+            }
+            if (site != null) {
+                if (!site.advance(player, System.nanoTime() + SIMULATION_BUDGET_NANOS)) return true;
+                required = site.outstanding();
+                site = null;
+                if (required == null) {
+                    // #tr gtneverreset.projector.crafting.unavailable
+                    // # Could not inspect the full site. Check range, array and loaded chunks.
+                    // # zh_CN 现场检查未完成，请检查距离、阵列和区块加载状态。
+                    player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.crafting.unavailable"));
+                    return false;
+                }
+            }
+            if (!queued) {
+                for (Material material : required) pending.addLast(new Order(material));
+                queued = true;
             }
             if (calculation != null) {
                 if (!calculation.future.isDone()) return true;
@@ -207,6 +299,27 @@ public final class ProjectorMaterialCrafting {
             }
             if (calculation != null || !pending.isEmpty()) return true;
             reportResult();
+            if (location == null || failed > 0) return false;
+            waiting = true;
+            // #tr gtneverreset.projector.crafting.awaiting
+            // # Building when stocked (15 min limit). Use Stop to cancel.
+            // # zh_CN 备齐后自动建造，最多等待 15 分钟。可点击停止取消。
+            player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.crafting.awaiting"));
+            return true;
+        }
+
+        private boolean waitForStock(long now) {
+            long deadline = System.nanoTime() + SIMULATION_BUDGET_NANOS;
+            while (stockIndex < required.size()) {
+                Material material = required.get(stockIndex);
+                if (ProjectorBuildMaterials.available(player, material.stack(), material.count()) < material.count()) {
+                    retryAt = now + STOCK_RECHECK_TICKS;
+                    return true;
+                }
+                stockIndex++;
+                if (System.nanoTime() >= deadline) return true;
+            }
+            ProjectorBuilder.request(player, location, plan.batchProjection && plan.batch.machines() > 1);
             return false;
         }
 
@@ -253,7 +366,7 @@ public final class ProjectorMaterialCrafting {
             }
             if (busy) waitForCpu(order, now);
             else {
-                if (craftable) failed++;
+                if (craftable || location != null) failed++;
                 consecutiveWaits = 0;
             }
         }
