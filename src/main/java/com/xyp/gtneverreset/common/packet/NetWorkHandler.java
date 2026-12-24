@@ -185,6 +185,7 @@ public final class NetWorkHandler {
             nextPacketId++,
             Side.CLIENT);
         registerServerbound(ProjectorRemovalReadyPacket.class);
+        registerServerbound(TerminalBookmarkPacket.class);
         FMLCommonHandler.instance()
             .bus()
             .register(INSTANCE);

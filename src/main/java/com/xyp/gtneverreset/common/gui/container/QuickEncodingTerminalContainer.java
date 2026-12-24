@@ -43,6 +43,7 @@ import com.xyp.gtneverreset.common.terminal.RecipePoolMatches.Query;
 import com.xyp.gtneverreset.common.terminal.RecipePoolMatches.Status;
 import com.xyp.gtneverreset.common.terminal.TerminalFluidTransactions;
 import com.xyp.gtneverreset.common.terminal.TerminalPatternState;
+import com.xyp.gtneverreset.common.terminal.TerminalPatternUpload;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
 
@@ -147,6 +148,10 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     private final ActionHandler<Long> extractRecipePoolConflictAction;
     private final ActionHandler<Long> highlightRecipePoolProviderAction;
     private final ActionHandler<Batch> recipePoolMatchesAction;
+    private final ActionHandler<Long> replaceRecipePoolConflictAction;
+    private final ActionHandler<Integer> undoUploadAction;
+    private final ActionHandler<Status> undoResultAction;
+    private final IntSyncHandler uploadIdSync;
     private final TerminalPatternState patternState;
     private boolean appliedCraftingMode;
     private boolean appliedCraftingModeInitialized;
@@ -162,6 +167,9 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     private int incomingRecipePoolSnapshotId;
     private final List<Machine> incomingRecipePoolMatches = new ArrayList<>();
     private RecipePoolSearch recipePoolSearch;
+    private TerminalPatternUpload lastUpload;
+    private int uploadId;
+    private Status undoResult;
 
     public QuickEncodingTerminalContainer(InventoryPlayer inventoryPlayer, ITerminalHost host) {
         super(inventoryPlayer, host, true);
@@ -181,6 +189,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         appliedCraftingModeInitialized = true;
 
         SyncRegistrar sync = syncRegistrar();
+        uploadIdSync = sync.intSync("patternUploadId");
         arcaneModeSync = sync.booleanSync("arcaneMode");
         arcaneWorkbenchViewSync = sync.booleanSync("arcaneWorkbenchView")
             .onServerChange((oldValue, newValue) -> getDualTerminal().setArcaneWorkbenchView(newValue));
@@ -266,6 +275,12 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             .onServerAction(this::highlightRecipePoolProvider);
         recipePoolMatchesAction = sync.actionS2C("recipePoolMatches", Batch.CODEC)
             .onClientAction(this::receiveRecipePoolMatches);
+        replaceRecipePoolConflictAction = sync.actionC2S("replaceRecipePoolConflict", StreamCodecs.longValue())
+            .onServerAction(this::replaceRecipePoolConflict);
+        undoUploadAction = sync.actionC2S("undoPatternUpload", StreamCodecs.intValue())
+            .onServerAction(this::undoPatternUpload);
+        undoResultAction = sync.actionS2C("patternUndoResult", StreamCodecs.enumValue(Status.class))
+            .onClientAction(status -> undoResult = status);
 
         interfaceDelegate = new ContainerInterfaceTerminal(inventoryPlayer, (IInterfaceTerminal) host);
     }
@@ -282,6 +297,8 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         // beyond the snapshot array.
         if (encodingWithLogicalInventorySize) return;
         if (Platform.isServer()) {
+            if (lastUpload != null && lastUpload.expired((EntityPlayerMP) getPlayerInv().player)) lastUpload = null;
+            uploadIdSync.set(lastUpload == null ? 0 : uploadId);
             IPatternTerminalEx terminal = getExtendedPatternTerminal();
             arcaneModeSync.set(
                 !isCraftingMode() && getDualTerminal().getArcaneLayout()
@@ -496,6 +513,34 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         return true;
     }
 
+    public boolean requestReplaceRecipePoolConflict(int conflict) {
+        if (recipePoolMatches == null || conflict < 0
+            || conflict >= recipePoolMatches.conflicts()
+                .size()
+            || !recipePoolMatches.conflicts()
+                .get(conflict)
+                .replaceable())
+            return false;
+        recipePoolMatches = null;
+        incomingRecipePoolMatches.clear();
+        replaceRecipePoolConflictAction.send(recipePoolSelection(conflict));
+        return true;
+    }
+
+    public boolean canUndoPatternUpload() {
+        return uploadIdSync.get() != 0;
+    }
+
+    public void requestUndoPatternUpload() {
+        if (canUndoPatternUpload()) undoUploadAction.send(uploadIdSync.get());
+    }
+
+    public Status consumePatternUndoResult() {
+        Status result = undoResult;
+        undoResult = null;
+        return result;
+    }
+
     public void requestHighlightRecipePoolProvider(int row, boolean conflict) {
         if (recipePoolMatches == null || row < 0) return;
         highlightRecipePoolProviderAction.send(recipePoolSelection(conflict ? row | Integer.MIN_VALUE : row));
@@ -582,6 +627,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
 
     @Override
     public void onContainerClosed(EntityPlayer player) {
+        lastUpload = null;
         if (Platform.isServer()) {
             rememberArcaneLayout();
             boolean activeMode = appliedCraftingModeInitialized ? appliedCraftingMode : isCraftingMode();
@@ -1055,7 +1101,9 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
                             conflict -> new RecipePoolMatches.Conflict(
                                 conflict.name(),
                                 conflict.icon(),
-                                conflict.samePattern()))
+                                conflict.samePattern(),
+                                conflict.replaceable(),
+                                conflict.slot()))
                         .toList();
                     recipePoolSearch = new RecipePoolSearch(
                         query,
@@ -1163,8 +1211,85 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             placed = ItemStack.areItemStacksEqual(inserted, inventory.getStackInSlot(slot));
             if (!placed) encodedPatternSlot.putStack(pattern);
         }
-        if (placed) updateRecipePoolInventory(provider, inventory, slot, pattern);
+        if (placed) {
+            rememberUpload(
+                TerminalPatternUpload.uploaded(player, grid, provider, slot, inventory.getStackInSlot(slot)));
+            updateRecipePoolInventory(provider, inventory, slot, pattern);
+        }
         return placed;
+    }
+
+    private void replaceRecipePoolConflict(long selection) {
+        RecipePoolSearch search = recipePoolSearchFor(selection);
+        int index = (int) selection;
+        if (search == null || index < 0
+            || index >= search.conflicts()
+                .size()) {
+            refreshStaleRecipePoolSearch();
+            return;
+        }
+        var conflict = search.conflicts()
+            .get(index);
+        var player = (EntityPlayerMP) getPlayerInv().player;
+        var provider = conflict.provider();
+        var row = search.result()
+            .rows()
+            .stream()
+            .filter(candidate -> candidate.provider() == provider)
+            .findFirst()
+            .orElse(null);
+        if (row == null || !conflict.replaceable()
+            || !GridAccess.isReachableProvider(provider, search.grid(), player)
+            || !RecipeRoutingSearch.canPlace(player, search.grid(), search.pattern(), row)) {
+            queueRecipePoolMatches(search.query(), Status.TARGET_UNAVAILABLE);
+            return;
+        }
+        if (!hasRoomForPatterns(player.inventory, List.of(conflict.pattern()))) {
+            queueRecipePoolMatches(search.query(), Status.EXTRACT_FAILED);
+            return;
+        }
+        var receipt = TerminalPatternUpload.replace(player, search.grid(), conflict, encodedPatternSlot);
+        if (receipt == null) {
+            queueRecipePoolMatches(search.query(), Status.TARGET_UNAVAILABLE);
+            return;
+        }
+        rememberUpload(receipt);
+        RememberedChoices.remember(
+            player,
+            search.result()
+                .preferenceKey(),
+            provider);
+        player.inventoryContainer.detectAndSendChanges();
+        updateRecipePoolInventory(provider, provider.getPatterns(), conflict.slot(), search.pattern());
+        queueRecipePoolMatches(search.query(), Status.REPLACED);
+    }
+
+    private void rememberUpload(TerminalPatternUpload upload) {
+        lastUpload = upload;
+        if (++uploadId == 0) uploadId++;
+    }
+
+    private void undoPatternUpload(int id) {
+        var receipt = lastUpload;
+        if (receipt == null || id != uploadId) {
+            undoResultAction.send(Status.TARGET_UNAVAILABLE);
+            return;
+        }
+        EntityPlayerMP player = (EntityPlayerMP) getPlayerInv().player;
+        lastUpload = null;
+        Status status = receipt.undo(player, recipePoolGrid());
+        if (status == Status.EXTRACT_FAILED) lastUpload = receipt;
+        if (status == Status.UNDONE) {
+            player.inventoryContainer.detectAndSendChanges();
+            updateRecipePoolInventory(
+                receipt.provider(),
+                receipt.provider()
+                    .getPatterns(),
+                receipt.slot(),
+                receipt.pattern());
+            if (recipePoolSearch != null) queueRecipePoolMatches(recipePoolSearch.query(), Status.READY);
+        } else detectAndSendChanges();
+        undoResultAction.send(status);
     }
 
     private void extractRecipePoolConflict(long selection) {
@@ -1192,7 +1317,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         IInventory inventory = provider.getPatterns();
         if (inventory == null || conflict.slot() < 0 || conflict.slot() >= inventory.getSizeInventory()) return false;
         ItemStack existing = inventory.getStackInSlot(conflict.slot());
-        if (!ItemStack.areItemStacksEqual(existing, conflict.pattern())) return false;
+        if (!conflict.unchanged(existing)) return false;
         if (!hasRoomForPatterns(player.inventory, List.of(existing))) return false;
         ItemStack remaining = existing.copy();
         inventory.setInventorySlotContents(conflict.slot(), null);
@@ -1366,7 +1491,12 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         if (!placed) return false;
         interfaceDelegate.scheduleUpdate();
         queuePatternOutputs(pattern);
-        refreshCraftingAvailability(target);
+        var provider = refreshCraftingAvailability(target);
+        ItemStack stored = patterns.getStackInSlot(slot);
+        rememberUpload(
+            provider != null && ItemStack.areItemStacksEqual(stored, inserted)
+                ? TerminalPatternUpload.uploaded(player, recipePoolGrid(), provider, slot, stored)
+                : null);
         detectAndSendChanges();
         return true;
     }
@@ -1437,11 +1567,11 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         if (!changed.isEmpty()) postChange(null, changed, getActionSource());
     }
 
-    private void refreshCraftingAvailability(InterfacePatternTarget target) {
-        if (TRACKED == null || TRACKED_BY_ID == null || getDualTerminal().getActionableNode() == null) return;
+    private IInterfaceViewable refreshCraftingAvailability(InterfacePatternTarget target) {
+        if (TRACKED == null || TRACKED_BY_ID == null || getDualTerminal().getActionableNode() == null) return null;
         try {
             Object tracker = ((Map<?, ?>) TRACKED_BY_ID.get(interfaceDelegate)).get(target.getEntryId());
-            if (tracker == null) return;
+            if (tracker == null) return null;
             for (Map.Entry<?, ?> entry : ((Map<?, ?>) TRACKED.get(interfaceDelegate)).entrySet()) {
                 if (entry.getValue() != tracker || !(entry.getKey() instanceof IInterfaceViewable viewable)) continue;
                 if (viewable instanceof IInterfaceHost interfaceHost) {
@@ -1453,9 +1583,10 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
                     : null;
                 (node == null ? getDualTerminal().getActionableNode()
                     .getGrid() : node.getGrid()).postEvent(new MENetworkCraftingPatternChange(provider, node));
-                return;
+                return viewable;
             }
         } catch (IllegalAccessException ignored) {}
+        return null;
     }
 
     private static IGridNode interfaceNode(IInterfaceViewable viewable) {

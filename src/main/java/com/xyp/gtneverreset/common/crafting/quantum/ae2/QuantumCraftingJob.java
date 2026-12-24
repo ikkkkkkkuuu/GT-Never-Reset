@@ -2,6 +2,8 @@ package com.xyp.gtneverreset.common.crafting.quantum.ae2;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -16,6 +18,7 @@ import net.minecraft.world.World;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.gtnewhorizon.gtnhlib.util.ServerThreadUtil;
 import com.xyp.gtneverreset.common.crafting.quantum.api.crafting.IPatternDetails;
 import com.xyp.gtneverreset.common.crafting.quantum.api.stacks.AEKey;
 import com.xyp.gtneverreset.common.crafting.quantum.api.stacks.KeyCounter;
@@ -53,17 +56,25 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     implements ICraftingJob<StackType>, Future<ICraftingJob<StackType>> {
 
     private static final int MAX_MATRIX_CANDIDATE_PATTERNS = 512;
+    private static final int MAX_STOCK_REPLANS = 2;
 
     private final World world;
+    private final IGrid grid;
+    private final BaseActionSource actionSource;
     private final StackType output;
     private final CraftingMode craftingMode;
     @Nullable
     private final ICraftingCallback callback;
     @Nullable
     private final Supplier<ICraftingJob<StackType>> nativeJobFactory;
-    private final QuantumNetworkSnapshot snapshot;
-    private final CraftingCalculation calculation;
-    private final CountDownLatch completion = new CountDownLatch(1);
+    private QuantumNetworkSnapshot snapshot;
+    private volatile CraftingCalculation calculation;
+    private volatile CountDownLatch completion = new CountDownLatch(1);
+    private final CountDownLatch published = new CountDownLatch(1);
+    private final Map<IAEStack<?>, Long> extractionLimits = new HashMap<>();
+    private int stockReplans;
+    private Iterator<Object2LongMap.Entry<AEKey>> stockChecks;
+    private KeyCounter shortfalls;
 
     private volatile boolean started;
     private volatile boolean cancelled;
@@ -87,17 +98,24 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
         CraftingMode craftingMode, @Nullable ICraftingCallback callback,
         @Nullable Supplier<ICraftingJob<StackType>> nativeJobFactory) {
         this.world = world;
+        this.grid = grid;
+        this.actionSource = actionSource;
         this.output = what.copy();
         this.craftingMode = craftingMode;
         this.callback = callback;
         this.nativeJobFactory = nativeJobFactory;
+        prepareCalculation();
+    }
+
+    private void prepareCalculation() {
         this.snapshot = new QuantumNetworkSnapshot(
             grid.getCache(IStorageGrid.class),
             (CraftingGridCache) grid.<ICraftingGrid>getCache(ICraftingGrid.class),
-            world);
+            world,
+            Map.copyOf(this.extractionLimits));
 
         final StackKey key = this.snapshot.getKeyFactory()
-            .of(what);
+            .of(this.output);
         if (key == null) {
             throw new IllegalArgumentException("Invalid Crafting Job Request");
         }
@@ -106,7 +124,7 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
             this.snapshot,
             this.snapshot,
             describe(actionSource),
-            key.toGeneric(what.getStackSize()));
+            key.toGeneric(this.output.getStackSize()));
     }
 
     public static <S extends IAEStack<S>> QuantumCraftingJob<S> forMatrix(World world, IGrid grid,
@@ -185,6 +203,7 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
             }
         } catch (InterruptedException e) {
             this.cancelled = true;
+            this.published.countDown();
         } catch (Throwable t) {
             // Already logged by the calculation
             this.errorMessage = describe(t);
@@ -279,7 +298,7 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
 
     @Override
     public boolean simulateFor(int milli) {
-        if (isCancelledMatrixJob()) return false;
+        if (this.cancelled) return false;
         if (this.completion.getCount() != 0) {
             // Byte accounting can still be running after the solver releases the stepping thread.
             if (needsCalculationSlice(milli) || this.completion.getCount() != 0) return true;
@@ -299,7 +318,17 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     }
 
     private synchronized boolean publishResult(int milli, long deadline) {
-        if (this.completedJob != null) return false;
+        if (this.completedJob != null || this.cancelled) return false;
+        if (this.completion.getCount() != 0) return true;
+        if (this.nativeJobFactory == null && this.plan != null && this.actionSource != null) {
+            try {
+                if (checkStock(milli, deadline)) return true;
+            } catch (RuntimeException ex) {
+                this.errorMessage = describe(ex);
+                this.plan = null;
+                this.byteTotal = 0;
+            }
+        }
         ICraftingJob<StackType> completed = this;
         if (this.nativeJobFactory != null) {
             if (this.cancelled) return false;
@@ -320,8 +349,63 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
             }
         }
         this.completedJob = completed;
+        this.published.countDown();
         if (this.callback != null) this.callback.calculationComplete(completed);
         return false;
+    }
+
+    // A storage listing can include items this source cannot actually extract. Check only the plan's withdrawals.
+    private boolean checkStock(int milli, long deadline) {
+        if (this.plan.usedItems()
+            .isEmpty()) return false;
+        if (this.stockChecks == null) {
+            this.stockChecks = this.plan.usedItems()
+                .iterator();
+            this.shortfalls = KeyCounter.checked();
+        }
+        long end = deadline == 0 ? System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(1, milli)) : deadline;
+        while (this.stockChecks.hasNext()) {
+            var entry = this.stockChecks.next();
+            var key = (StackKey) entry.getKey();
+            long required = entry.getLongValue();
+            long available = this.snapshot.simulateExtraction(key, required, this.actionSource);
+            if (available < required) {
+                this.extractionLimits.put(key.getStack(), available);
+                this.shortfalls.add(key, required - available);
+            }
+            if (System.nanoTime() - end >= 0) return true;
+        }
+        this.stockChecks = null;
+        if (this.shortfalls.isEmpty()) return false;
+        if (this.stockReplans >= MAX_STOCK_REPLANS) {
+            var previous = this.plan;
+            var used = KeyCounter.checked();
+            used.addAll(previous.usedItems());
+            used.removeAll(this.shortfalls);
+            used.removeZeros();
+            this.shortfalls.addAll(previous.missingItems());
+            this.plan = new CraftingPlan(
+                previous.finalOutput(),
+                previous.bytes(),
+                true,
+                used,
+                previous.emittedItems(),
+                this.shortfalls,
+                previous.patternTimes(),
+                previous.variantBudgets());
+            return false;
+        }
+        this.stockReplans++;
+        this.storageAtBeginning = null;
+        this.plan = null;
+        this.byteTotal = 0;
+        prepareCalculation();
+        this.started = false;
+        this.completion = new CountDownLatch(1);
+        // Keep the same future and AE tick registration. Only the last attempt may publish or invoke the callback.
+        CraftingGridCache.getCraftingPool()
+            .execute(this::runCalculation);
+        return true;
     }
 
     @Override
@@ -478,9 +562,10 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
     }
 
     @Override
-    public boolean cancel(boolean mayInterruptIfRunning) {
+    public synchronized boolean cancel(boolean mayInterruptIfRunning) {
         if (isDone()) return false;
         this.cancelled = true;
+        this.published.countDown();
         this.calculation.cancel();
         if (this.nativeJob instanceof Future<?>nativeFuture) nativeFuture.cancel(mayInterruptIfRunning);
         return true;
@@ -493,39 +578,41 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
 
     @Override
     public boolean isDone() {
-        if (this.nativeJobFactory == null) return this.completion.getCount() == 0;
-        return this.cancelled || this.completedJob != null || this.completion.getCount() == 0 && this.plan != null;
+        return this.cancelled || this.completedJob != null;
     }
 
     @Override
     public ICraftingJob<StackType> get() throws InterruptedException, ExecutionException {
+        if (!ServerThreadUtil.isCallingFromMinecraftThread()) {
+            this.published.await();
+            return getCompletedResult();
+        }
         while (!isDone() && !this.cancelled) {
             if (needsCalculationSlice(Integer.MAX_VALUE / 1000)) continue;
-            if (isCancelledMatrixJob()) break;
+            if (this.cancelled) break;
             this.completion.await();
             if (!publishResult(Integer.MAX_VALUE / 1000)) break;
         }
-        if (!isCancelledMatrixJob()) this.completion.await();
         return getCompletedResult();
     }
 
     @Override
     public ICraftingJob<StackType> get(long timeout, TimeUnit unit)
         throws InterruptedException, ExecutionException, TimeoutException {
+        if (!ServerThreadUtil.isCallingFromMinecraftThread()) {
+            if (!this.published.await(timeout, unit)) throw new TimeoutException();
+            return getCompletedResult();
+        }
         final long deadline = System.nanoTime() + unit.toNanos(timeout);
         while (!isDone() && !this.cancelled) {
             int slice = remainingSlice(deadline);
             if (slice == 0) throw new TimeoutException();
             if (needsCalculationSlice(slice)) continue;
-            if (isCancelledMatrixJob()) break;
+            if (this.cancelled) break;
             if (!this.completion.await(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
                 throw new TimeoutException();
             }
             if (!publishResult(slice, deadline)) break;
-        }
-        if (!isCancelledMatrixJob()
-            && !this.completion.await(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
-            throw new TimeoutException();
         }
         return getCompletedResult();
     }
@@ -536,12 +623,8 @@ public final class QuantumCraftingJob<StackType extends IAEStack<StackType>>
         return (int) Math.min(Integer.MAX_VALUE / 1000, Math.max(1L, TimeUnit.NANOSECONDS.toMillis(nanos)));
     }
 
-    private boolean isCancelledMatrixJob() {
-        return this.nativeJobFactory != null && this.cancelled;
-    }
-
     private ICraftingJob<StackType> getCompletedResult() {
-        if (isCancelledMatrixJob()) throw new CancellationException();
+        if (this.cancelled) throw new CancellationException();
         return this.completedJob == null ? this : this.completedJob;
     }
 }

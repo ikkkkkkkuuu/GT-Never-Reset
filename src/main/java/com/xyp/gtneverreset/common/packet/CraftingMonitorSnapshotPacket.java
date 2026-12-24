@@ -7,6 +7,8 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 
 import com.xyp.gtneverreset.client.gui.crafting.CraftingMonitorTooltip;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.BatchLimit;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.LimitingFactor;
 import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtnrlib.network.ClientboundPacket;
 
@@ -21,6 +23,7 @@ public final class CraftingMonitorSnapshotPacket extends ClientboundPacket {
 
     private static final int MAX_AMOUNT_BYTES = 64;
     private static final Reason[] DISPATCH_REASONS = Reason.values();
+    private static final LimitingFactor[] BATCH_FACTORS = LimitingFactor.values();
 
     private int windowId;
     private int requestId;
@@ -109,6 +112,14 @@ public final class CraftingMonitorSnapshotPacket extends ClientboundPacket {
                 buffer.writeBoolean(machineDetails.waitingForOutput());
                 buffer.writeBoolean(machineDetails.hatchControllerUnavailable());
             }
+            BatchLimit batch = details.batchLimit();
+            if (batch != null) {
+                buffer.writeByte(
+                    batch.factor()
+                        .ordinal());
+                buffer.writeLong(batch.crafts());
+                buffer.writeLong(batch.requested());
+            }
         }
     }
 
@@ -143,7 +154,6 @@ public final class CraftingMonitorSnapshotPacket extends ClientboundPacket {
             int reasonId = buffer.readUnsignedByte();
             if (jobPercent < -1 || jobPercent > 100 || reasonId > DISPATCH_REASONS.length)
                 throw new IllegalArgumentException("Invalid crafting monitor details");
-            details = new StatusDetails(jobPercent, reasonId == 0 ? null : DISPATCH_REASONS[reasonId - 1]);
             for (int i = 0; i < count; i++) {
                 BigInteger cycleOutput = readAmount(buffer);
                 BigInteger outputPerParallel = readAmount(buffer);
@@ -164,6 +174,14 @@ public final class CraftingMonitorSnapshotPacket extends ClientboundPacket {
                                 buffer.readBoolean(),
                                 buffer.readBoolean())));
             }
+            BatchLimit batch = null;
+            if (buffer.isReadable()) {
+                int factor = buffer.readUnsignedByte();
+                if (factor >= BATCH_FACTORS.length || buffer.readableBytes() != 2 * Long.BYTES)
+                    throw new IllegalArgumentException("Invalid crafting monitor batch");
+                batch = new BatchLimit(buffer.readLong(), buffer.readLong(), BATCH_FACTORS[factor]);
+            }
+            details = new StatusDetails(jobPercent, reasonId == 0 ? null : DISPATCH_REASONS[reasonId - 1], batch);
         }
         machines = List.copyOf(rows);
         if (buffer.isReadable()) throw new IllegalArgumentException("Trailing crafting monitor data");
@@ -222,7 +240,12 @@ public final class CraftingMonitorSnapshotPacket extends ClientboundPacket {
         private static final Result[] VALUES = values();
     }
 
-    public record StatusDetails(int jobPercent, Reason dispatchReason) {}
+    public record StatusDetails(int jobPercent, Reason dispatchReason, BatchLimit batchLimit) {
+
+        public StatusDetails(int jobPercent, Reason dispatchReason) {
+            this(jobPercent, dispatchReason, null);
+        }
+    }
 
     public record Machine(String name, Position machine, Position provider, int progress, int duration, long parallel,
         String shutdown, boolean active, boolean canOpenMachine, boolean canOpenProvider, MachineDetails details) {

@@ -143,6 +143,12 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             mixins.add("structurelib.TooltipLazyStructureElementMixin");
         }
         if (loadedMods.contains(ModList.ModIds.APPLIED_ENERGISTICS_2)) {
+            if (loadedMods.contains(ModList.NeoEcoAEExtension.ID) && loadedMods.contains(ModList.GTNotLeisure.ID)
+                && loadedMods.contains(ModList.ModIds.GREGTECH)
+                && LateMixinsLoader.class.getResource(
+                    "/cn/dancingsnow/neoecoae/platform/ae2/crafting/ECONativeBatchDispatch.class") != null) {
+                mixins.add("neoecoae.NeoEcoAssemblerSizeMixin");
+            }
             if (loadedMods.contains(ModList.NeoEcoAEExtension.ID) && loadedMods.contains(ModList.ModIds.GREGTECH)
                 && LateMixinsLoader.class.getResource(
                     "/cn/dancingsnow/neoecoae/compat/gtnr/upload/CrossRecipePatternUpload.class") != null) {
@@ -264,6 +270,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         }
         if (loadedMods.contains(ModList.ModIds.NOT_ENOUGH_ITEMS)) {
             mixins.add("nei.TerminalPanelWidgetMixin");
+            mixins.add("nei.TerminalBookmarkPanelMixin");
             mixins.add("nei.TerminalBookmarkSlotMixin");
             mixins.add("nei.TerminalRecipeIngredientMixin");
         }

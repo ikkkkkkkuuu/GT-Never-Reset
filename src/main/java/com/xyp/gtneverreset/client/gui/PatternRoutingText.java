@@ -12,9 +12,46 @@ final class PatternRoutingText {
             // # Extract
             // # zh_CN 取出
             case "patternrouter.button.extract" -> I18n.format("gtnr.terminal.routing.panel.button.extract", args);
+            // #tr gtnr.terminal.routing.panel.button.replace
+            // # Replace
+            // # zh_CN 替换
+            case "patternrouter.button.replace" -> I18n.format("gtnr.terminal.routing.panel.button.replace", args);
+            // #tr gtnr.terminal.routing.panel.button.undo
+            // # Undo
+            // # zh_CN 撤销
+            case "patternrouter.button.undo" -> I18n.format("gtnr.terminal.routing.panel.button.undo", args);
+            // #tr gtnr.terminal.routing.panel.replace.ask
+            // # Replace the pattern in %1$s, slot %2$s? The old pattern will go to your inventory.
+            // # zh_CN 替换 %1$s 第 %2$s 格的样板？旧样板将放入背包。
+            case "patternrouter.replace.ask" -> I18n.format("gtnr.terminal.routing.panel.replace.ask", args);
+            // #tr gtnr.terminal.routing.panel.tip.replace
+            // # Replace the pattern in slot %s and keep the old one.
+            // # zh_CN 在第 %s 格原位替换，旧样板放入背包。
+            case "patternrouter.tip.replace" -> I18n.format("gtnr.terminal.routing.panel.tip.replace", args);
+            // #tr gtnr.terminal.routing.panel.tip.undo
+            // # Undo the last upload within 30 seconds and take back the new pattern.
+            // # zh_CN 30 秒内撤销上次上传，新样板退回背包。
+            case "patternrouter.tip.undo" -> I18n.format("gtnr.terminal.routing.panel.tip.undo", args);
+            // #tr gtnr.terminal.routing.panel.tip.undo_old
+            // # Keep the replaced pattern in its inventory slot. Other removals and capacity cards are unchanged.
+            // # zh_CN 请保留旧样板在背包原位。其他已取出的样板及扩容卡不受影响。
+            case "patternrouter.tip.undo_old" -> I18n.format("gtnr.terminal.routing.panel.tip.undo_old", args);
+            // #tr gtnr.terminal.routing.panel.result.replaced
+            // # Replaced the pattern in %s. The old pattern is in your inventory.
+            // # zh_CN 已替换 %s 的样板，旧样板已放入背包。
+            case "patternrouter.result.replaced" -> I18n.format("gtnr.terminal.routing.panel.result.replaced", args);
+            // #tr gtnr.terminal.routing.panel.result.undone
+            // # Upload undone. Pattern returned to inventory.
+            // # zh_CN 已撤销上传，样板已退回背包。
+            case "patternrouter.result.undone" -> I18n.format("gtnr.terminal.routing.panel.result.undone", args);
+            // #tr gtnr.terminal.routing.panel.result.undo_failed
+            // # Unable to undo. The slot, network or permissions changed, or the undo expired.
+            // # zh_CN 撤销失败，槽位、网络或权限已变化，或已超过撤销时限。
+            case "patternrouter.result.undo_failed" -> I18n
+                .format("gtnr.terminal.routing.panel.result.undo_failed", args);
             // #tr gtnr.terminal.routing.panel.conflict.more
-            // # …and %s more
-            // # zh_CN …还有 %s 个
+            // # %1$s–%2$s/%3$s (scroll)
+            // # zh_CN %1$s–%2$s/%3$s（滚轮翻页）
             case "patternrouter.conflict.more" -> I18n.format("gtnr.terminal.routing.panel.conflict.more", args);
             // #tr gtnr.terminal.routing.panel.conflict.title
             // # ⚠ A pattern for this result already exists: %s

@@ -18,6 +18,7 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import com.xyp.gtneverreset.api.mixinHelper.CraftingMonitorScreen;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.BatchLimit;
 import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorCellProgressPacket;
 import com.xyp.gtneverreset.common.packet.CraftingMonitorRequestPacket;
@@ -118,12 +119,13 @@ public final class CraftingMonitorTooltip {
             statusDetails = null;
         }
         if (statusRequest == 0 && now >= nextRefresh) {
-            statusRequest = send(windowId, stack, Action.STATUS, CraftingMonitorRequestPacket.STATUS_WITH_DETAILS);
+            statusRequest = send(windowId, stack, Action.STATUS, CraftingMonitorRequestPacket.STATUS_WITH_BATCH_LIMIT);
             replyDeadline = now + REPLY_TIMEOUT_MS;
             nextRefresh = now + REFRESH_INTERVAL_MS;
         }
         if (machines.isEmpty()
-            && (statusDetails == null || statusDetails.jobPercent() < 0 && statusDetails.dispatchReason() == null))
+            && (statusDetails == null || statusDetails.jobPercent() < 0 && statusDetails.dispatchReason() == null
+                && statusDetails.batchLimit() == null))
             return nativeTooltip;
         int titleEnd = nativeTooltip.indexOf('\n');
         String title = titleEnd < 0 ? nativeTooltip : nativeTooltip.substring(0, titleEnd);
@@ -377,6 +379,41 @@ public final class CraftingMonitorTooltip {
         return I18n.format("gtnr.gui.crafting_monitor.dispatch", I18n.format(key));
     }
 
+    private static String batchLimitText(BatchLimit limit) {
+        String key = switch (limit.factor()) {
+            // #tr gtnr.gui.crafting_monitor.batch.medium
+            // # This pattern and its providers only support single crafts
+            // # zh_CN 当前样板与供应器组合仅支持单份投料
+            case Medium -> "gtnr.gui.crafting_monitor.batch.medium";
+            // #tr gtnr.gui.crafting_monitor.batch.physical
+            // # Input slot capacity reached
+            // # zh_CN 已达到实体输入槽的容量上限
+            case PhysicalInput -> "gtnr.gui.crafting_monitor.batch.physical";
+            // #tr gtnr.gui.crafting_monitor.batch.operations
+            // # CPU operation limit reached for this tick
+            // # zh_CN 已用完本刻的 CPU 操作次数
+            case Operations -> "gtnr.gui.crafting_monitor.batch.operations";
+            // #tr gtnr.gui.crafting_monitor.batch.material
+            // # Too few available ingredients for a larger batch
+            // # zh_CN 可用原料不足，无法投放更多份
+            case Material -> "gtnr.gui.crafting_monitor.batch.material";
+            // #tr gtnr.gui.crafting_monitor.batch.energy
+            // # Not enough AE power for a larger batch
+            // # zh_CN AE 能量不足，无法投放更多份
+            case Energy -> "gtnr.gui.crafting_monitor.batch.energy";
+            // #tr gtnr.gui.crafting_monitor.batch.arithmetic
+            // # A larger batch would overflow an input or output count
+            // # zh_CN 继续增加份数会导致输入或输出数量溢出
+            case LongArithmetic -> "gtnr.gui.crafting_monitor.batch.arithmetic";
+            // #tr gtnr.gui.crafting_monitor.batch.stack
+            // # Pattern inputs or outputs cannot be scaled
+            // # zh_CN 样板的输入或输出不支持批量放大
+            case StackContract -> "gtnr.gui.crafting_monitor.batch.stack";
+            case Requested, Task -> throw new IllegalArgumentException("Not a batch limit");
+        };
+        return I18n.format(key);
+    }
+
     record ProgressSample(double from, double to, long receivedAt) {
 
         double valueAt(long now) {
@@ -417,6 +454,18 @@ public final class CraftingMonitorTooltip {
             }
             if (status != null && status.dispatchReason() != null) {
                 appendWrapped(lines, dispatchText(status.dispatchReason()), LOOK.bad(), contentWidth, font);
+            }
+            if (status != null && status.batchLimit() != null) {
+                BatchLimit limit = status.batchLimit();
+                // #tr gtnr.gui.crafting_monitor.batch.size
+                // # Last dispatch sent %s of %s remaining crafts
+                // # zh_CN 上次投料 %s 份（投料前剩余 %s 份）
+                String size = I18n.format(
+                    "gtnr.gui.crafting_monitor.batch.size",
+                    String.format(Locale.ROOT, "%,d", limit.crafts()),
+                    String.format(Locale.ROOT, "%,d", limit.requested()));
+                appendWrapped(lines, size, LOOK.listText(), contentWidth, font);
+                appendWrapped(lines, batchLimitText(limit), LOOK.listMuted(), contentWidth, font);
             }
             long linked = machines.stream()
                 .map(Machine::machine)

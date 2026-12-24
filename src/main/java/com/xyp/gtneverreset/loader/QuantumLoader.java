@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.loader;
 
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingCache;
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingMode;
+import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingWarmup;
 import com.xyp.gtneverreset.common.crafting.quantum.hooks.ticking.TickHandler;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -11,9 +12,10 @@ public final class QuantumLoader implements IContentLoader {
 
     @Override
     public void init() {
-        FMLCommonHandler.instance()
-            .bus()
-            .register(QuantumCraftingMode.INSTANCE);
+        var bus = FMLCommonHandler.instance()
+            .bus();
+        bus.register(QuantumCraftingMode.INSTANCE);
+        bus.register(QuantumCraftingWarmup.INSTANCE);
     }
 
     @Override
@@ -27,6 +29,7 @@ public final class QuantumLoader implements IContentLoader {
         TickHandler.instance()
             .closeSession();
         QuantumCraftingMode.clear();
+        QuantumCraftingWarmup.INSTANCE.clear();
         QuantumCraftingCache.clearAll();
     }
 }
