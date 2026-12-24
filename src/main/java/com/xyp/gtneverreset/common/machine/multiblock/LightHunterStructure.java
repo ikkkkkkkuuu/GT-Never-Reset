@@ -64,6 +64,10 @@ final class LightHunterStructure {
                     .get());
             default -> throw new IllegalArgumentException("Unknown station symbol " + symbol);
         };
+        return element(stack);
+    }
+
+    static <T> IStructureElement<T> element(ItemStack stack) {
         Block block = Block.getBlockFromItem(stack.getItem());
         int metadata = stack.getItemDamage();
         IStructureElement<T> inactive = StructureUtility.ofBlock(block, metadata);

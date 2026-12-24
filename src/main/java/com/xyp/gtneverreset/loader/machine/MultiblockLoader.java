@@ -14,6 +14,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.BloodMeteorHarvester;
 import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicatorController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
+import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeCropBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeFragmentWorldCollector;
@@ -122,6 +123,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.ProductionLine.id,
                 "gtneverreset.production_line",
                 StatCollector.translateToLocal("gtnr.machine.production_line.name")));
+        // #tr gtnr.machine.integrated_assembler.name
+        // # Integrated Assembler
+        // # zh_CN 综合组装车间
+        register(
+            GTNRItemList.IntegratedAssembler,
+            new IntegratedAssembler(
+                GTNRMachineID.IntegratedAssembler.id,
+                "gtneverreset.integrated_assembler",
+                StatCollector.translateToLocal("gtnr.machine.integrated_assembler.name")));
         // #tr gtnr.machine.hadron_catalytic_refinery.name
         // # Hadron Catalytic Refinery
         // # zh_CN 强子流态催化精炼塔

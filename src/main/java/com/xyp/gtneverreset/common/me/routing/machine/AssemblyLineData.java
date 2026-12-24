@@ -5,6 +5,9 @@ import java.util.List;
 
 import net.minecraft.item.ItemStack;
 
+import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
+import com.xyp.gtneverreset.common.me.routing.RoutingItems;
+
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchDataAccess;
 import gregtech.api.util.AssemblyLineUtils;
@@ -28,26 +31,21 @@ public final class AssemblyLineData {
         if (output == null) return null;
         Boolean result = null;
         for (IMetaTileEntity mte : machines) {
-            if (!(mte instanceof MTEAssemblyLine line)) continue;
+            if (!(mte instanceof MTEAssemblyLine || mte instanceof IntegratedAssembler)) continue;
             try {
-                if (!knows(line, output)) return Boolean.FALSE;
+                if (recipeOf(mte, output) == null) return Boolean.FALSE;
                 result = Boolean.TRUE;
             } catch (Throwable ignored) {}
         }
         return result;
     }
 
-    private static boolean knows(MTEAssemblyLine line, ItemStack output) {
-        return recipeOf(line, output) != null;
-    }
-
     /** The researched recipe for this output on the first assembly line among the machines that has it, or null. */
     public static RecipeAssemblyLine recipeFor(List<IMetaTileEntity> machines, ItemStack output) {
         if (output == null) return null;
         for (IMetaTileEntity mte : machines) {
-            if (!(mte instanceof MTEAssemblyLine line)) continue;
             try {
-                RecipeAssemblyLine r = recipeOf(line, output);
+                RecipeAssemblyLine r = recipeOf(mte, output);
                 if (r != null) return r;
             } catch (Throwable ignored) {}
         }
@@ -55,7 +53,14 @@ public final class AssemblyLineData {
     }
 
     /** The same places GT's checkProcessing reads: the stick in the controller slot, then the data hatches. */
-    private static RecipeAssemblyLine recipeOf(MTEAssemblyLine line, ItemStack output) {
+    private static RecipeAssemblyLine recipeOf(IMetaTileEntity machine, ItemStack output) {
+        if (machine instanceof IntegratedAssembler assembler) {
+            return assembler.researchedRecipes()
+                .filter(recipe -> recipe != null && RoutingItems.sameItem(recipe.mOutput, output))
+                .findFirst()
+                .orElse(null);
+        }
+        if (!(machine instanceof MTEAssemblyLine line)) return null;
         try {
             ItemStack controllerStick = line.getStackInSlot(1);
             if (AssemblyLineUtils.isItemDataStick(controllerStick)) {

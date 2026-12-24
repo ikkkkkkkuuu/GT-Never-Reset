@@ -162,17 +162,20 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
     protected Stream<GTRecipe> findRecipeMatches(@Nullable RecipeMap<?> selected) {
         RecipeMap<?> map = patternRecipeMap == null ? selected : patternRecipeMap;
         if (map == null) return Stream.empty();
-        Stream<GTRecipe> query = map.findRecipeQuery()
-            .items(inputItems)
-            .fluids(inputFluids)
-            .specialSlot(specialSlotItem)
-            .findAll()
-            .peek(recipe -> controller.setProcessingRecipeMap(map));
+        Stream<GTRecipe> query = queryRecipes(map, pattern).peek(recipe -> controller.setProcessingRecipeMap(map));
         if (pattern == null) return query;
         // A pattern is an explicit ingredient list, so an output-only match must not run a recipe that ignores some
         // of those ingredients and produce the output while leaving them behind.
         return query.filter(this::matchesPatternQuantities)
             .peek(recipe -> matchedPatternRecipe = recipe);
+    }
+
+    protected Stream<GTRecipe> queryRecipes(RecipeMap<?> map, @Nullable ICraftingPatternDetails pattern) {
+        return map.findRecipeQuery()
+            .items(inputItems)
+            .fluids(inputFluids)
+            .specialSlot(specialSlotItem)
+            .findAll();
     }
 
     /**

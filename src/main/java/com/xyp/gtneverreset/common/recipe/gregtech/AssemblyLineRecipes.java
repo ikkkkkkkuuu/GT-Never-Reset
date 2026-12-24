@@ -16,6 +16,7 @@ import com.xyp.gtneverreset.common.item.items.ItemLineResearch.Part;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
+import bartworks.system.material.WerkstoffLoader;
 import cpw.mods.fml.common.registry.GameRegistry;
 import ggfab.GGItemList;
 import goodgenerator.items.GGMaterial;
@@ -57,6 +58,7 @@ public final class AssemblyLineRecipes {
         registerArcaneStarChart();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
+        registerIntegratedAssembler();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -788,6 +790,36 @@ public final class AssemblyLineRecipes {
             GTNRItemList.GtlQuantumComputer.get(1),
             20 * 60 * 2,
             (int) TierEU.RECIPE_UHV);
+    }
+
+    private static void registerIntegratedAssembler() {
+        research(
+            ItemRefer.Precise_Assembler.get(1),
+            64_000,
+            128,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.IntegratedAssembler.get(1),
+            TierEU.RECIPE_UHV,
+            800,
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(5760),
+                Materials.Kanthal.getMolten(5760), MaterialsElements.getInstance().CALIFORNIUM.getFluidStack(2880),
+                MaterialsElements.getInstance().FERMIUM.getFluidStack(2880) },
+            ItemList.AssemblingMachineUHV.get(32),
+            ItemRefer.Precise_Electronic_Unit_T4.get(16),
+            ItemList.FluidRegulator_UHV.get(32),
+            ItemList.Robot_Arm_UHV.get(64),
+            new Object[] { OrePrefixes.circuit.get(Materials.UIV), 32 },
+            GTOreDictUnificator.get(OrePrefixes.screw, Materials.TungstenCarbide, 64),
+            GTOreDictUnificator.get(OrePrefixes.screw, Materials.YttriumBariumCuprate, 64),
+            WerkstoffLoader.RhodiumPlatedPalladium.get(OrePrefixes.screw, 64),
+            GTOreDictUnificator.get(OrePrefixes.screw, Materials.NaquadahAlloy, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.HSSS, 32),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.TungstenCarbide, 32),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.TungstenSteel, 32),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Ultimet, 32),
+            MaterialsAlloy.LAFIUM.getPlate(16),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Iridium, 8));
     }
 
     private static void registerCrossRecipeElementReplicator() {

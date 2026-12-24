@@ -45,7 +45,9 @@ public enum GTNRMachineID {
     BloodMeteorHarvester(29439),
     PrimitiveMobFarm(29440),
     ProductionLine(29441),
-    // 预留：29442–29499（58 个）。
+    // 29442 留给巨型燃气轮机。
+    IntegratedAssembler(29443),
+    // 预留：29444–29499（56 个）。
     // endregion
 
     // region 舱室
