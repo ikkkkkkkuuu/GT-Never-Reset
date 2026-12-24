@@ -9,6 +9,10 @@ on:
 
 jobs:
   build-and-test:
+    permissions:
+      actions: read
+      contents: read
+      packages: read
     uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/build-and-test.yml@master
     with:
       # The shared runServer command selects both projects but prepares only the root server.
