@@ -262,6 +262,13 @@ public final class AutoMultiblockTooltipBuilder extends MultiblockTooltipBuilder
     }
 
     private void addSection(Section section) {
+        if (!section.hatches()
+            .isEmpty()) {
+            // #tr gtnr.tooltip.structure.tier.hatch_totals
+            // # Updated hatch counts for the whole machine
+            // # zh_CN 升级后有变化的仓室（整机总数）
+            addStructureInfo(StatCollector.translateToLocal("gtnr.tooltip.structure.tier.hatch_totals"));
+        }
         for (HatchLine hatch : section.hatches()) addHatch(hatch);
         for (BlockLine block : section.blocks()) addBlock(block);
         for (var tier : section.materialTiers()) {

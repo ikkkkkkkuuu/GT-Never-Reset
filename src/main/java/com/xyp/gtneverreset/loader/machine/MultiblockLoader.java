@@ -23,6 +23,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.LargeSteelKilnController;
 import com.xyp.gtneverreset.common.machine.multiblock.LifeGeneratorController;
 import com.xyp.gtneverreset.common.machine.multiblock.LightHunterSpaceStation;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaGasTurbineController;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
@@ -158,6 +159,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.LifeGenerator.id,
                 "gtneverreset.life_generator",
                 StatCollector.translateToLocal("gtnr.machine.life_generator.name")));
+        // #tr gtnr.machine.mega_gas_turbine.name
+        // # Mega Gas Turbine
+        // # zh_CN 特大燃气涡轮
+        register(
+            GTNRItemList.MegaGasTurbine,
+            new MegaGasTurbineController(
+                GTNRMachineID.MegaGasTurbine.id,
+                "gtneverreset.mega_gas_turbine",
+                StatCollector.translateToLocal("gtnr.machine.mega_gas_turbine.name")));
         if (SunwellController.isAvailable()) {
             GTUtility.addTexturePage((byte) (SunwellController.CASING_TEXTURE_ID >> 7));
             Textures.BlockIcons
