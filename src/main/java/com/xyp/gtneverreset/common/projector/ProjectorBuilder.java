@@ -306,6 +306,10 @@ public final class ProjectorBuilder {
                 if (site.select(scanned++, cell)) scan();
             }
             if (scanned < site.size()) return false;
+            if (!site.hatchesCompatible()) {
+                player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.gui.batch_no_fit"));
+                return true;
+            }
             if (materials != null && !materials.reserve()) return true;
             order = candidates.toLongArray();
             Arrays.sort(order);

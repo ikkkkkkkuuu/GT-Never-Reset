@@ -21,7 +21,7 @@ final class ProjectorMaterialPlan {
     private boolean incomplete;
 
     ProjectorMaterialPlan(ProjectorStructure shape, ProjectorPlan plan) {
-        site = new ProjectorBuildSite(plan, shape, plan.batchProjection);
+        site = new ProjectorBuildSite(plan, shape, plan.isBatch());
     }
 
     boolean advance(EntityPlayerMP player, long deadline) {
@@ -56,7 +56,7 @@ final class ProjectorMaterialPlan {
     }
 
     List<Material> outstanding() {
-        if (incomplete) return null;
+        if (incomplete || !site.hatchesCompatible()) return null;
         List<Material> result = new ArrayList<>();
         demand.forEach((stack, count) -> result.add(new Material(stack, count)));
         return result;
@@ -67,7 +67,7 @@ final class ProjectorMaterialPlan {
             || !shape.settings.equals(plan.batchProjection ? plan.batchSettings() : plan.settings())
             || !shape.failure.isEmpty()
             || !shape.limit.isEmpty()) return Collections.emptyList();
-        if (!plan.batchProjection || plan.batch.machines() == 1) return shape.materials;
+        if (!plan.isBatch()) return shape.materials;
         if (!ProjectorBatchCells.fitsPreview(shape, plan.batch)) return Collections.emptyList();
 
         var layout = new ProjectorBatch.Layout(plan, shape, plan.facing);

@@ -1303,8 +1303,68 @@ public class ProjectorSurvivalChecks {
             return true;
         }
 
-        private void seed(EntityPlayerMP player) {
+        private void checkSiteOrders(EntityPlayerMP player) throws ReflectiveOperationException {
+            var plan = ProjectorPlan.read(projector);
+            plan.batchProjection = true;
+            plan.batch.copyHatches = false;
+            plan.batch.setAdditional(ForgeDirection.EAST, 1);
+            var hatch = ItemList.Hatch_Energy_MV.get(1);
+            int id = ProjectorMachines.idOf(hatch);
+            for (int i = 0; i < shape.size; i++) {
+                var slot = shape.slotAt(i);
+                if (slot == null || !casing.isItemEqual(shape.items[i])
+                    || Arrays.stream(slot.candidates())
+                        .noneMatch(candidate -> candidate == id))
+                    continue;
+                plan.batchOverrides.put(ProjectorPlan.pack(shape.a[i], shape.b[i], shape.c[i]), id);
+                break;
+            }
+            require(!plan.batchOverrides.isEmpty(), "no casing accepts the test energy hatch");
+            var pair = siteDemand(player, plan);
+            require(
+                pair != null && pair.getOrDefault(hatch, 0) == 1
+                    && pair.getOrDefault(casing, 0) == 2 * need.get(casing) - 1,
+                "two machines should replace exactly one casing with the selected hatch");
+
+            plan.batch.setAdditional(ForgeDirection.EAST, 0);
+            var single = siteDemand(player, plan);
+            require(
+                single != null && single.size() == need.size()
+                    && need.entrySet()
+                        .stream()
+                        .allMatch(
+                            entry -> entry.getValue()
+                                .equals(single.get(entry.getKey()))),
+                "reducing the array to one machine retained an array hatch in the order");
+
+            plan.batch.setAdditional(ForgeDirection.EAST, 1);
+            plan.batchOverrides.put(ProjectorPlan.pack(0, 0, 0), id);
+            require(siteDemand(player, plan) == null, "ordered fallback blocks for a hatch on the controller");
+            System.out.println("[projector-supply-qa] single-machine demand restored and incompatible array rejected");
+        }
+
+        private Map<ItemStack, Integer> siteDemand(EntityPlayerMP player, ProjectorPlan plan)
+            throws ReflectiveOperationException {
+            var type = Class.forName("com.xyp.gtneverreset.common.projector.ProjectorMaterialPlan");
+            var constructor = type.getDeclaredConstructor(ProjectorStructure.class, ProjectorPlan.class);
+            var advance = type.getDeclaredMethod("advance", EntityPlayerMP.class, long.class);
+            var outstanding = type.getDeclaredMethod("outstanding");
+            constructor.setAccessible(true);
+            advance.setAccessible(true);
+            outstanding.setAccessible(true);
+            var scan = constructor.newInstance(shape, plan);
+            require((boolean) advance.invoke(scan, player, Long.MAX_VALUE), "site scan did not finish");
+            @SuppressWarnings("unchecked")
+            var materials = (List<ProjectorStructure.Material>) outstanding.invoke(scan);
+            if (materials == null) return null;
+            Map<ItemStack, Integer> counts = new ItemStackMap<>(true);
+            for (var material : materials) counts.merge(material.stack(), material.count(), Integer::sum);
+            return counts;
+        }
+
+        private void seed(EntityPlayerMP player) throws ReflectiveOperationException {
             if (supply) {
+                checkSiteOrders(player);
                 inject(unpatterned, need.get(unpatterned));
                 for (int i = 0; i < shape.size; i++) {
                     if (!casing.isItemEqual(shape.items[i])) continue;

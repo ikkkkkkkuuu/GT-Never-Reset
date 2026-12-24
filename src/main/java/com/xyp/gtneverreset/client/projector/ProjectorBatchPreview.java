@@ -271,7 +271,7 @@ final class ProjectorBatchPreview extends ProjectorStructure {
         }
 
         ProjectorStructure get(ProjectorStructure shape, ProjectorPlan plan, ExtendedFacing nextFacing) {
-            if (shape == null || shape.isEmpty() || !plan.batchProjection || plan.batch.machines() == 1) {
+            if (shape == null || shape.isEmpty() || !plan.isBatch()) {
                 clear();
                 return shape;
             }

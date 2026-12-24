@@ -443,7 +443,7 @@ public class ProjectorClient {
     }
 
     private static ExtendedFacing rotateWithView(ProjectorPlan plan, int turns) {
-        if (plan.batchProjection && plan.batch.machines() > 1) return plan.facing;
+        if (plan.isBatch()) return plan.facing;
         return ProjectorOrientation.rotateY(plan.facing, turns, ProjectorMachines.validFacings(plan.machine));
     }
 
@@ -794,13 +794,9 @@ public class ProjectorClient {
                 plan.z,
                 plan.facing,
                 plan.settings(),
-                isBatch(plan),
+                plan.isBatch(),
                 plan.batch.arrangementKey(),
                 new TreeMap<>(plan.batchOverrides));
-        }
-
-        private static boolean isBatch(ProjectorPlan plan) {
-            return plan.batchProjection && plan.batch.machines() > 1;
         }
 
         boolean matches(int slot, ProjectorPlan plan, boolean batchMode) {

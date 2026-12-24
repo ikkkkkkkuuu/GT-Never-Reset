@@ -699,6 +699,9 @@ public class ProjectorGui extends ModularPanel {
     }
 
     private boolean canGenerate(boolean batch) {
+        if (batch && working.isBatch()
+            && previewStructure() instanceof ProjectorBatchPreview array
+            && !array.compatible) return false;
         return ProjectorConfig.buildEnabled && Minecraft.getMinecraft().thePlayer.capabilities.allowEdit
             && working.hasMachine()
             && !ProjectorClient.hasOnlyKeptObstacles(location, working, batch)

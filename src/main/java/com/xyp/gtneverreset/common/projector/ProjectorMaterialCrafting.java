@@ -313,13 +313,15 @@ public final class ProjectorMaterialCrafting {
             while (stockIndex < required.size()) {
                 Material material = required.get(stockIndex);
                 if (ProjectorBuildMaterials.available(player, material.stack(), material.count()) < material.count()) {
+                    // Stock checked before the wait can be consumed by other jobs.
+                    stockIndex = 0;
                     retryAt = now + STOCK_RECHECK_TICKS;
                     return true;
                 }
                 stockIndex++;
                 if (System.nanoTime() >= deadline) return true;
             }
-            ProjectorBuilder.request(player, location, plan.batchProjection && plan.batch.machines() > 1);
+            ProjectorBuilder.request(player, location, plan.isBatch());
             return false;
         }
 
