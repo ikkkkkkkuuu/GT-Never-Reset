@@ -3,9 +3,11 @@ package com.xyp.gtneverreset.common.packet;
 import net.minecraft.entity.player.EntityPlayerMP;
 
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingMode;
+import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingWarmup;
 import com.xyp.gtnrlib.network.ServerboundPacket;
 
 import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.container.implementations.ContainerCraftAmount;
 import io.netty.buffer.ByteBuf;
 
@@ -40,7 +42,10 @@ public class QuantumCraftingModePacket extends ServerboundPacket {
         } catch (RuntimeException e) {
             grid = null;
         }
-        NetWorkHandler.sendTo(new QuantumCraftingAvailabilityPacket(QuantumCraftingMode.isAvailable(grid)), player);
+        boolean available = QuantumCraftingMode.isAvailable(grid);
+        NetWorkHandler.sendTo(new QuantumCraftingAvailabilityPacket(available), player);
+        if (available && this.enabled)
+            QuantumCraftingWarmup.INSTANCE.select(player, container, grid.getCache(ICraftingGrid.class));
     }
 
 }

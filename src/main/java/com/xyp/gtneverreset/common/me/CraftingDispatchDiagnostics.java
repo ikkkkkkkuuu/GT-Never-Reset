@@ -11,6 +11,7 @@ import net.minecraft.server.MinecraftServer;
 
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.BatchLimit;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 
 import appeng.api.networking.crafting.CraftingItemList;
@@ -25,6 +26,7 @@ public final class CraftingDispatchDiagnostics {
 
     private static final int MAX_OUTPUTS = 128;
     private static final int MAX_AGE_TICKS = 20;
+    private static final int BATCH_AGE_TICKS = 200;
     private static final Map<CraftingCPUCluster, Job> JOBS = new WeakHashMap<>();
     private static final ThreadLocal<Attempt> ATTEMPT = new ThreadLocal<>();
 
@@ -55,35 +57,61 @@ public final class CraftingDispatchDiagnostics {
 
     public static void recordRejection(CraftingCPUCluster cpu, ICraftingPatternDetails details, Reason reason) {
         MinecraftServer server = MinecraftServer.getServer();
-        String id = jobId(cpu);
-        if (server == null || id == null) return;
-        Job job = JOBS.get(cpu);
-        if (job == null || !id.equals(job.id)) {
-            job = new Job(id, new LinkedHashMap<>());
-            JOBS.put(cpu, job);
-        }
+        Job job = jobFor(cpu);
+        if (server == null || job == null) return;
         IAEStack<?>[] outputs = details.getCondensedAEOutputs();
         if (outputs == null) return;
-        Observation observation = new Observation(reason, server.getTickCounter());
+        record(job.rejections, outputs, reason, server.getTickCounter());
+    }
+
+    public static void recordAcceptance(CraftingCPUCluster cpu, IAEStack<?>[] outputs, @Nullable BatchLimit limit) {
+        Job job = limit == null ? JOBS.get(cpu) : jobFor(cpu);
+        if (job == null) return;
+        for (IAEStack<?> output : outputs) job.rejections.remove(output);
+        if (limit == null) {
+            for (IAEStack<?> output : outputs) job.limits.remove(output);
+        } else {
+            MinecraftServer server = MinecraftServer.getServer();
+            if (server != null) record(job.limits, outputs, limit, server.getTickCounter());
+        }
+        if (job.empty()) clear(cpu);
+    }
+
+    @Nullable
+    private static Job jobFor(CraftingCPUCluster cpu) {
+        String id = jobId(cpu);
+        if (id == null) return null;
+        Job job = JOBS.get(cpu);
+        if (job == null || !id.equals(job.id)) {
+            job = new Job(id, new LinkedHashMap<>(16, 0.75f, true), new LinkedHashMap<>(16, 0.75f, true));
+            JOBS.put(cpu, job);
+        }
+        return job;
+    }
+
+    private static <T> void record(LinkedHashMap<IAEStack<?>, Observation<T>> observations, IAEStack<?>[] outputs,
+        T value, int tick) {
+        var observation = new Observation<>(value, tick);
         for (IAEStack<?> output : outputs) {
             if (output == null || output.getStackSize() <= 0) continue;
-            job.outputs.remove(output);
-            if (job.outputs.size() >= MAX_OUTPUTS) job.outputs.remove(
-                job.outputs.keySet()
+            // Repeated single-craft handoffs for one output can occur thousands of times in the same tick.
+            if (observations.replace(output, observation) != null) continue;
+            if (observations.size() >= MAX_OUTPUTS) observations.remove(
+                observations.keySet()
                     .iterator()
                     .next());
-            job.outputs.put(
+            observations.put(
                 output.copy()
                     .setStackSize(1),
                 observation);
         }
     }
 
-    public static void recordAcceptance(CraftingCPUCluster cpu, IAEStack<?>[] outputs) {
+    public static void returned(CraftingCPUCluster cpu, IAEStack<?> stack) {
         Job job = JOBS.get(cpu);
-        if (job == null) return;
-        for (IAEStack<?> output : outputs) job.outputs.remove(output);
-        if (job.outputs.isEmpty()) clear(cpu);
+        if (job == null || !job.limits.containsKey(stack)) return;
+        if (cpu.getStackAmount(stack, CraftingItemList.ACTIVE) <= 0) job.limits.remove(stack);
+        if (job.empty()) clear(cpu);
     }
 
     public static void clear(CraftingCPUCluster cpu) {
@@ -93,15 +121,29 @@ public final class CraftingDispatchDiagnostics {
     @Nullable
     public static Reason find(CraftingCPUCluster cpu, IAEStack<?> stack) {
         Job job = JOBS.get(cpu);
-        MinecraftServer server = MinecraftServer.getServer();
-        if (job == null || server == null || !Objects.equals(job.id, jobId(cpu))) return null;
-        Observation observation = job.outputs.get(stack);
+        return job == null ? null : find(cpu, stack, job, job.rejections, CraftingItemList.PENDING, MAX_AGE_TICKS);
+    }
+
+    @Nullable
+    public static BatchLimit findLimit(CraftingCPUCluster cpu, IAEStack<?> stack) {
+        Job job = JOBS.get(cpu);
+        return job == null ? null : find(cpu, stack, job, job.limits, CraftingItemList.ACTIVE, BATCH_AGE_TICKS);
+    }
+
+    @Nullable
+    private static <T> T find(CraftingCPUCluster cpu, IAEStack<?> stack, Job job,
+        Map<IAEStack<?>, Observation<T>> observations, CraftingItemList list, int maxAge) {
+        Observation<T> observation = observations.get(stack);
         if (observation == null) return null;
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null || !Objects.equals(job.id, jobId(cpu))) {
+            clear(cpu);
+            return null;
+        }
         int age = server.getTickCounter() - observation.tick;
-        if (age >= 0 && age <= MAX_AGE_TICKS && cpu.getStackAmount(stack, CraftingItemList.PENDING) > 0)
-            return observation.reason;
-        job.outputs.remove(stack);
-        if (job.outputs.isEmpty()) clear(cpu);
+        if (age >= 0 && age <= maxAge && cpu.getStackAmount(stack, list) > 0) return observation.value;
+        observations.remove(stack);
+        if (job.empty()) clear(cpu);
         return null;
     }
 
@@ -151,7 +193,13 @@ public final class CraftingDispatchDiagnostics {
         }
     }
 
-    private record Job(String id, LinkedHashMap<IAEStack<?>, Observation> outputs) {}
+    private record Job(String id, LinkedHashMap<IAEStack<?>, Observation<Reason>> rejections,
+        LinkedHashMap<IAEStack<?>, Observation<BatchLimit>> limits) {
 
-    private record Observation(Reason reason, int tick) {}
+        boolean empty() {
+            return rejections.isEmpty() && limits.isEmpty();
+        }
+    }
+
+    private record Observation<T> (T value, int tick) {}
 }

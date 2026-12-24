@@ -182,7 +182,7 @@ public final class CraftingSeedReservations {
         return 0;
     }
 
-    boolean hasCycles() {
+    public boolean hasCycles() {
         return !this.seeds.isEmpty();
     }
 

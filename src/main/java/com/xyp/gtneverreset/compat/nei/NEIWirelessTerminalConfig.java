@@ -31,6 +31,7 @@ public final class NEIWirelessTerminalConfig implements IConfigureNEI {
 
     @Override
     public void loadConfig() {
+        API.registerBookmarkContainerHandler(QuickEncodingTerminalGui.class, new TerminalBookmarkHandler(null));
         API.registerNEIGuiHandler(new INEIGuiAdapter() {
 
             @Override

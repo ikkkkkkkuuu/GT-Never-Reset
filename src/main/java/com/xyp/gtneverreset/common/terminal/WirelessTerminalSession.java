@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.terminal;
 
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.function.BiFunction;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -8,18 +9,21 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.xyp.gtneverreset.common.gui.WirelessTerminalGuiHandler;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
 import com.xyp.gtneverreset.common.item.items.ItemWirelessDualInterfaceTerminal;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
 
+import appeng.api.config.Actionable;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.core.localization.PlayerMessages;
 import appeng.helpers.WirelessTerminalGuiObject;
+import appeng.util.InventoryAdaptor;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
 import baubles.api.BaublesApi;
@@ -188,6 +192,45 @@ public final class WirelessTerminalSession {
         }
     }
 
+    /** Only the open terminal may supply a bookmark pull, even if another linked terminal is in the inventory. */
+    public static void pullBookmarks(EntityPlayerMP player, int windowId, List<ItemStack> items) {
+        if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)
+            || container.windowId != windowId
+            || !container.canInteractWith(player)
+            || !(container.getPatternTerminal() instanceof DualTerminalGuiObject host)
+            || getTerminalInSlot(player, terminalSlot(host)) != host.getItemStack()
+            || !host.rangeCheck()) return;
+        var node = host.getActionableNode();
+        if (node == null || !node.isActive() || node.getGrid() == null || node.getGrid() != host.getGrid()) return;
+        ISecurityGrid security = node.getGrid()
+            .getCache(ISecurityGrid.class);
+        if (security == null || !security.hasPermission(player, SecurityPermissions.EXTRACT)
+            || !security.hasPermission(player, SecurityPermissions.CRAFT)
+            || !security.hasPermission(player, SecurityPermissions.BUILD)) return;
+        var monitor = container.getItemMonitor();
+        var power = container.getPowerSource();
+        var source = container.getActionSource();
+        if (monitor == null || power == null || source == null) return;
+        InventoryAdaptor inventory = InventoryAdaptor.getAdaptor(player, ForgeDirection.UNKNOWN);
+        boolean changed = false;
+        for (ItemStack item : items) {
+            ItemStack overflow = inventory.simulateAdd(item.copy());
+            int amount = item.stackSize - (overflow == null ? 0 : overflow.stackSize);
+            if (amount <= 0) continue;
+            IAEItemStack request = AEItemStack.create(item)
+                .setStackSize(amount);
+            IAEItemStack extracted = Platform.poweredExtraction(power, monitor, request, source);
+            if (extracted == null || extracted.getStackSize() <= 0) continue;
+            changed = true;
+            ItemStack rejected = inventory.addItems(extracted.getItemStack());
+            if (rejected != null && rejected.stackSize > 0) {
+                var left = monitor.injectItems(AEItemStack.create(rejected), Actionable.MODULATE, source);
+                if (left != null) Platform.handleLeftover(player, left);
+            }
+        }
+        if (changed) syncInventory(player, host);
+    }
+
     private static WirelessTerminalGuiObject storageHost(EntityPlayerMP player, SecurityPermissions permission) {
         return findTerminal(player, (slot, stack) -> {
             if (unusableReason(player, stack) != null) return null;
@@ -214,12 +257,14 @@ public final class WirelessTerminalSession {
         return space;
     }
 
-    private static void syncInventory(EntityPlayerMP player, WirelessTerminalGuiObject host) {
+    private static int terminalSlot(WirelessTerminalGuiObject host) {
         int nativeSlot = host.getInventorySlot();
-        int slot = nativeSlot >= Platform.baublesSlotsOffset
-            ? BAUBLE_SLOT_OFFSET + nativeSlot - Platform.baublesSlotsOffset
+        return nativeSlot >= Platform.baublesSlotsOffset ? BAUBLE_SLOT_OFFSET + nativeSlot - Platform.baublesSlotsOffset
             : nativeSlot;
-        writeBackTerminal(player, slot, host.getItemStack());
+    }
+
+    private static void syncInventory(EntityPlayerMP player, WirelessTerminalGuiObject host) {
+        writeBackTerminal(player, terminalSlot(host), host.getItemStack());
         player.inventory.markDirty();
         player.inventoryContainer.detectAndSendChanges();
     }

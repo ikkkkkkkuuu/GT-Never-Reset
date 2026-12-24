@@ -108,8 +108,12 @@ public final class CraftingMonitorService {
             List<Machine> machines = rows.stream()
                 .map(Row::display)
                 .toList();
-            if (row == CraftingMonitorRequestPacket.STATUS_WITH_DETAILS) {
-                var details = new StatusDetails(jobPercent(cpu), CraftingDispatchDiagnostics.find(cpu, stack));
+            boolean includeBatch = row == CraftingMonitorRequestPacket.STATUS_WITH_BATCH_LIMIT;
+            if (row == CraftingMonitorRequestPacket.STATUS_WITH_DETAILS || includeBatch) {
+                var details = new StatusDetails(
+                    jobPercent(cpu),
+                    CraftingDispatchDiagnostics.find(cpu, stack),
+                    includeBatch ? CraftingDispatchDiagnostics.findLimit(cpu, stack) : null);
                 NetWorkHandler
                     .sendTo(new CraftingMonitorSnapshotPacket(windowId, requestId, machines, details), player);
             } else {

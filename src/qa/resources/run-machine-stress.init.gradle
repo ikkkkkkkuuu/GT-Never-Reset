@@ -1,7 +1,14 @@
 // Run with: gradlew.bat -I src/qa/resources/run-machine-stress.init.gradle :runServer25 --no-configuration-cache
+// For EcoMatrixOrderChecks / MatrixDispatchChecks add -PbenchEcoJar=<neoecoae-7.3.18-dev.jar>.
+// Use a separate -PbenchOutput per mod set. -PbenchGtnlMods=<directory containing the GTNL, GTNLLib and
+// BloodArsenal dev jars> tests the three-mod case. -PbenchEcoFast=false uses AE's normal planner on ECO.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     def output = root.file(root.findProperty('benchOutput') ?: 'build/run-machine-stress')
+    def eco = root.findProperty('benchEcoJar')?.with { root.file(it) }
+    def gtnl = root.findProperty('benchGtnlMods')?.with { root.file(it) }
+    if (eco && !eco.isFile()) throw new GradleException("Missing Neo ECO dev jar: ${eco}")
+    if (gtnl && !gtnl.isDirectory()) throw new GradleException("Missing GTNL dev mods: ${gtnl}")
     def budgetMicros = root.findProperty('benchThreadBudgetMicros')?.toString()?.toInteger()
     if (budgetMicros != null && budgetMicros < 1) throw new GradleException('benchThreadBudgetMicros must be positive')
     def fixture = root.tasks.register('compileRunMachineStressQA', JavaCompile) {
@@ -13,7 +20,7 @@ gradle.projectsEvaluated {
         } else {
             source root.file(root.findProperty('benchFixture') ?: 'src/qa/java/com/xyp/gtneverreset/qa/RunMachineStressChecks.java')
         }
-        classpath = root.sourceSets.test.compileClasspath
+        classpath = (eco ? root.files(eco) : root.files()) + root.sourceSets.test.compileClasspath
         destinationDirectory.set(new File(output, 'classes'))
         javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
         options.compilerArgs += ['-proc:none']
@@ -24,6 +31,10 @@ gradle.projectsEvaluated {
         classpath += root.files(new File(output, 'classes'))
         workingDir new File(output, 'run')
         systemProperty 'gtnr.bench.output', output.absolutePath
+        if (eco) {
+            systemProperty 'matrix.qa.fast', root.findProperty('benchEcoFast') ?: 'true'
+            systemProperty 'matrix.qa.gtnl', gtnl != null
+        }
         systemProperty 'gtnr.bench.slots', root.findProperty('benchSlots') ?: '16'
         systemProperty 'gtnr.bench.shortSlots', root.findProperty('benchShortSlots') ?: 'true'
         if (budgetMicros != null) systemProperty 'gtnr.bench.threadBudgetMicros', budgetMicros.toString()
@@ -35,6 +46,13 @@ gradle.projectsEvaluated {
         notCompatibleWithConfigurationCache('isolated dedicated-server regression')
         doFirst {
             workingDir.mkdirs()
+            if (eco) {
+                root.copy {
+                    from eco
+                    if (gtnl) from root.fileTree(gtnl) { include '*.jar' }
+                    into new File(workingDir, 'mods')
+                }
+            }
             if (budgetMicros != null) {
                 def config = new File(workingDir, 'config/GTNeverReset/machine.cfg')
                 config.parentFile.mkdirs()
