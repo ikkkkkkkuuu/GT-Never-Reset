@@ -73,6 +73,10 @@ public final class RecipeThreadTask {
         return duration;
     }
 
+    public int durationAtCurrentRate() {
+        return fullDurationAtCurrentRate > 0 ? fullDurationAtCurrentRate : duration;
+    }
+
     public int getParallels() {
         return parallels;
     }

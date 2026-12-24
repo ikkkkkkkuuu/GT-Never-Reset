@@ -99,6 +99,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     private int firstFreeThreadHint;
     private boolean useRemainingPower;
     private boolean paused = true;
+    private int progressPerTick;
     private boolean pendingThreadFill;
     private boolean pendingThreadAcceleration;
     private RecipeThreadTask pendingTask;
@@ -321,6 +322,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
 
     @Override
     protected final void runMachine(IGregTechTileEntity tile, long tick) {
+        progressPerTick = 0;
         paused = !tile.isAllowedToWork();
         if (paused) {
             if (pendingThreadFill) cancelThreadFill();
@@ -374,12 +376,13 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
                 || !polluteEnvironment(getPollutionPerTick(getControllerSlot()));
             if (!paused) {
                 int progress = getRecipeThreadProgressPerTick();
+                progressPerTick = progress;
                 for (RecipeThreadTask task : threadTasks.values()) {
                     if (!task.canRun(total)) continue;
                     task.advance(progress);
                     if (task.isFinished()) {
                         hasFinished = true;
-                        onRecipeThreadFinished();
+                        onRecipeThreadFinished(task);
                         releasedPower |= task.getEUt() > 0;
                     }
                 }
@@ -461,6 +464,10 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     /** Called once when processing reaches its final tick, even if outputs are still waiting for space. */
+    protected void onRecipeThreadFinished(RecipeThreadTask task) {
+        onRecipeThreadFinished();
+    }
+
     protected void onRecipeThreadFinished() {}
 
     protected boolean flushRecipeThreadOutputs(RecipeThreadTask task) {
@@ -943,7 +950,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     public boolean shouldDisplayCheckRecipeResult() {
         // A failed start can reflect power already used by a running thread. The GUI syncs its displayed duration.
         return super.shouldDisplayCheckRecipeResult()
-            && (mMaxProgresstime <= 0 || !(getCheckRecipeResult() instanceof ResultInsufficientPower));
+            && (mMaxProgresstime <= 0 || (!(getCheckRecipeResult() instanceof ResultInsufficientPower)
+                && !CheckRecipeResultRegistry.NO_RECIPE.equals(getCheckRecipeResult())));
     }
 
     @Override
@@ -1035,6 +1043,11 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (task.canRun(total)) running++;
         }
         return running;
+    }
+
+    /** Read the last applied rate. Querying the actual progress hook can consume machine resources. */
+    public final int lastRecipeProgressPerTick() {
+        return paused || !mMachine ? 0 : progressPerTick;
     }
 
     public final List<RecipeThreadTask> getRecipeThreadTasks() {

@@ -60,6 +60,22 @@ public final class GTNRRecipeMaps {
                 .setMaxRecipesPerPage(1))
         .build();
 
+    public static final RecipeMap<RecipeMapBackend> ORBITAL_MOLTEN = RecipeMapBuilder
+        // #tr gtnr.recipe.orbital_molten
+        // # Orbital Ring Melting
+        // # zh_CN 星环阵列熔炼
+        .of("gtnr.recipe.orbital_molten")
+        .maxIO(6, 6, 1, 9)
+        .minInputs(1, 0)
+        .frontend(LargeNEIFrontend::new)
+        .neiSpecialInfoFormatter(
+            info -> Collections.singletonList(
+                StatCollector.translateToLocalFormatted(
+                    "GT5U.nei.heat_capacity",
+                    String.format("%,d", info.recipe.mSpecialValue))))
+        .neiHandlerInfo(builder -> builder.setDisplayStack(GTNRItemList.OrbitalRing.get(1)))
+        .build();
+
     public static final RecipeMap<RecipeMapBackend> PETROCHEMICAL_PLANT = RecipeMapBuilder
         // #tr gtnr.recipe.petrochemical_plant
         // # Integrated Petrochemistry

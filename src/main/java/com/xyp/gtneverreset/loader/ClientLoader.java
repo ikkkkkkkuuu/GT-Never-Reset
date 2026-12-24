@@ -12,6 +12,7 @@ import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.quantum.QuantumCraftingClientEvents;
 import com.xyp.gtneverreset.client.quantum.RecursivePatternReport;
 import com.xyp.gtneverreset.client.render.FluxConnectorRender;
+import com.xyp.gtneverreset.client.render.OrbitalRingRenderer;
 import com.xyp.gtneverreset.client.render.PackagedCoreRenderer;
 import com.xyp.gtneverreset.client.render.StableEndCrystalRender;
 import com.xyp.gtneverreset.client.render.SunwellRenderer;
@@ -65,6 +66,7 @@ public final class ClientLoader {
             .register(new WindowsTaskbarButton());
         registerPackagedCoreRenderers();
         MinecraftForge.EVENT_BUS.register(new WirelessConnectorRenderer());
+        MinecraftForge.EVENT_BUS.register(OrbitalRingRenderer.INSTANCE);
         if (SunwellController.isAvailable()) MinecraftForge.EVENT_BUS.register(SunwellRenderer.INSTANCE);
         RadialMenuLoader.init();
         RenderingRegistry.registerEntityRenderingHandler(StableEndCrystalEntity.class, new StableEndCrystalRender());
