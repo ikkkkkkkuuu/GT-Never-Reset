@@ -56,7 +56,8 @@ public final class ProjectorBuildActions {
             return;
         }
         if (!ProjectorConfig.buildEnabled || !player.capabilities.allowEdit) return;
-        if (INSTANCE.busy(player) || ProjectorBuilder.isBuilding(player)) {
+        if (INSTANCE.busy(player) || ProjectorBuilder.isBuilding(player)
+            || ProjectorMaterialCrafting.awaitingBuild(player)) {
             player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.build.busy"));
             return;
         }
@@ -73,6 +74,11 @@ public final class ProjectorBuildActions {
         INSTANCE.lastRequests.values()
             .removeIf(previous -> tick - previous >= REQUEST_COOLDOWN_TICKS);
         if (INSTANCE.lastRequests.putIfAbsent(owner, tick) != null) return;
+        if (action == Action.SUPPLY) {
+            if (plan.state == ProjectorPlan.State.LOCKED && plan.batchProjection == batch
+                && !player.capabilities.isCreativeMode) ProjectorMaterialCrafting.request(player, plan, location);
+            return;
+        }
         ProjectorBuildLedger.Build build = action == Action.UNDO ? ProjectorBuildLedger.latest(player, plan) : null;
         if (action == Action.UNDO && build == null) {
             // #tr gtneverreset.projector.removal.no_undo
@@ -127,7 +133,7 @@ public final class ProjectorBuildActions {
     private void cancel(EntityPlayerMP player) {
         Removal job = jobs.remove(player.getUniqueID());
         if (job == null) {
-            if (ProjectorBuilder.cancel(player)) return;
+            if (ProjectorBuilder.cancel(player) || ProjectorMaterialCrafting.cancel(player)) return;
             // #tr gtneverreset.projector.removal.no_task
             // # No projector construction task is running.
             // # zh_CN 当前没有进行中的投影施工任务。

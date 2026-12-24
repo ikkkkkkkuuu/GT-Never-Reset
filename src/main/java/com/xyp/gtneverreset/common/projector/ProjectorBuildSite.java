@@ -84,6 +84,11 @@ final class ProjectorBuildSite {
         return bounds != null;
     }
 
+    // Sampling a cell can reject a previously saved hatch, even when the layout itself fits.
+    boolean hatchesCompatible() {
+        return layout.hatches() == null || !layout.hatches().incompatible;
+    }
+
     int size() {
         return perCopy * copies;
     }

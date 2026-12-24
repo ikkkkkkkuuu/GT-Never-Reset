@@ -22,6 +22,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.Teleporter;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
@@ -37,6 +38,7 @@ import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.client.projector.ProjectorClient;
 import com.xyp.gtneverreset.client.projector.ProjectorDeploymentRenderer;
 import com.xyp.gtneverreset.client.projector.ProjectorGui;
+import com.xyp.gtneverreset.client.projector.ProjectorSurvey;
 import com.xyp.gtneverreset.common.gui.WirelessTerminalGuiHandler;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.*;
@@ -88,6 +90,7 @@ public class ProjectorSurvivalChecks {
         CROSS_PREVIEW,
         CROSS_BUILD,
         MATERIAL_CRAFTING,
+        SURVEY,
         STOCK,
         STOCK_CHANGED,
         SHORT,
@@ -250,6 +253,18 @@ public class ProjectorSurvivalChecks {
             } catch (Throwable error) {
                 finish(error);
             }
+        }
+    }
+
+    @SubscribeEvent
+    public void surveyFrame(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || done
+            || stage != Stage.SURVEY
+            || materialCrafting.surveyFailure != null) return;
+        try {
+            materialCrafting.verifySurvey(Minecraft.getMinecraft());
+        } catch (Throwable error) {
+            materialCrafting.surveyFailure = error;
         }
     }
 
@@ -548,6 +563,7 @@ public class ProjectorSurvivalChecks {
                     request(p, true);
                 }
                 case LOOK, REMOVAL_EFFECT -> {}
+                case SURVEY -> materialCrafting.updateSurveySite(p.worldObj);
                 case DISMANTLE -> {
                     var draft = checkedBatch(p);
                     draft.batch.setAdditional(ForgeDirection.SOUTH, 0);
@@ -987,12 +1003,234 @@ public class ProjectorSurvivalChecks {
 
         private static final int BACKPACK_CASINGS = 3;
         private static final int STORED_CASINGS = 4;
-
+        private final boolean supply = Boolean.getBoolean("gtnr.projector.supplyQa");
+        private ItemStack unpatterned;
         private List<CraftOrder> orders;
         private final int[] processed = new int[3];
         private TileInterface provider;
         private TileEntityChest processingChest;
         private int completeTicks;
+        private volatile SurveyStep surveyStep = SurveyStep.ENGINEERING;
+        private volatile Throwable surveyFailure;
+        private Coil originalCoil, secondCoil;
+        private final Map<Long, Integer> expectedHatches = new HashMap<>();
+        private int surveyTicks, lastSurveyFrame = -1;
+        private Object engineering, blueprints;
+        private NBTTagCompound draft;
+
+        private void prepareSurvey(World world) {
+            require(shape.countChannel("coil") == 16, "expected 16 coil cells in the blast furnace");
+            for (int i = 0; i < shape.size; i++) {
+                if (ProjectorMachines.isHatch(shape.machines[i])) {
+                    expectedHatches.put(ProjectorPlan.pack(shape.a[i], shape.b[i], shape.c[i]), shape.machines[i]);
+                }
+                var choice = shape.choiceAt(i);
+                if (originalCoil != null || choice == null || !"coil".equals(choice.channel())) continue;
+                int[] offset = new int[3];
+                shape.canonical.getWorldOffset(new int[] { shape.a[i], shape.b[i], shape.c[i] }, offset);
+                int cx = x + offset[0], cy = y + offset[1], cz = z + offset[2];
+                originalCoil = new Coil(cx, cy, cz, world.getBlock(cx, cy, cz), world.getBlockMetadata(cx, cy, cz));
+                require(
+                    originalCoil.block == shape.blocks[i] && choice.tierOf(shape.items[i]) == 1,
+                    "expected a built tier 1 coil at " + originalCoil);
+                ItemStack tierTwo = choice.blockOfTier(2);
+                require(tierTwo != null && choice.tierOf(tierTwo) == 2, "no tier 2 coil in the simulated choices");
+                Item item = tierTwo.getItem();
+                secondCoil = new Coil(
+                    cx,
+                    cy,
+                    cz,
+                    Block.getBlockFromItem(item),
+                    item.getMetadata(tierTwo.getItemDamage()));
+                require(secondCoil.block != Blocks.air && !secondCoil.matches(world), "invalid alternate coil");
+            }
+            require(!expectedHatches.isEmpty(), "no expected exhaust hatch in the simulation");
+            require(world.setBlockToAir(originalCoil.x, originalCoil.y, originalCoil.z), "remove one coil for survey");
+        }
+
+        private void updateSurveySite(World world) {
+            if (surveyFailure != null) {
+                if (!originalCoil.matches(world)) originalCoil.install(world);
+                finish(surveyFailure);
+                return;
+            }
+            switch (surveyStep) {
+                case INSTALL_SECOND -> {
+                    secondCoil.install(world);
+                    surveyStep = SurveyStep.RESTART;
+                }
+                case RESTORE -> {
+                    originalCoil.install(world);
+                    surveyStep = SurveyStep.RESCAN;
+                }
+            }
+        }
+
+        private void verifySurvey(Minecraft mc) throws Exception {
+            if (mc.thePlayer == null || lastSurveyFrame == mc.thePlayer.ticksExisted) return;
+            lastSurveyFrame = mc.thePlayer.ticksExisted;
+            require(++surveyTicks < 400, "survey timed out at " + surveyStep);
+            var screen = ModularScreen.getCurrent();
+            if (screen == null || !(screen.getMainPanel() instanceof ProjectorGui gui)) return;
+            if (draft != null && surveyStep != SurveyStep.APPLIED) {
+                require(draft.equals(gui.working.writeToNBT()), "survey changed the current draft at " + surveyStep);
+            }
+            switch (surveyStep) {
+                case ENGINEERING -> {
+                    PageTabs tabs = (PageTabs) gui.getChildren()
+                        .stream()
+                        .filter(PageTabs.class::isInstance)
+                        .findFirst()
+                        .orElseThrow();
+                    ((ThemedButton<?>) tabs.getChildren()
+                        .get(ProjectorGui.ENGINEERING)).onMousePressed(0);
+                    surveyStep = SurveyStep.LIBRARY;
+                }
+                case LIBRARY -> {
+                    AE2Button library = WidgetTree.findFirstWithName(gui, "engineering_library", AE2Button.class);
+                    if (library == null || !library.areAncestorsEnabled()) return;
+                    library.onMousePressed(0);
+                    engineering = field(gui, "engineering");
+                    blueprints = field(engineering, "blueprints");
+                    draft = gui.working.writeToNBT();
+                    surveyStep = SurveyStep.START;
+                }
+                case START, RESTART, RESCAN -> {
+                    if (surveyStep == SurveyStep.START
+                        && !mc.theWorld.isAirBlock(originalCoil.x, originalCoil.y, originalCoil.z)) return;
+                    if (surveyStep == SurveyStep.RESTART && !secondCoil.matches(mc.theWorld)) return;
+                    if (surveyStep == SurveyStep.RESCAN && !originalCoil.matches(mc.theWorld)) return;
+                    var hit = ProjectorClient.trace(mc.theWorld, mc.thePlayer);
+                    require(
+                        hit != null && hit.blockX == x && hit.blockY == y && hit.blockZ == z,
+                        "controller is not under the survey ray: " + hit);
+                    click(surveyStep == SurveyStep.RESCAN ? "survey_rescan" : "survey_start");
+                    surveyStep = switch (surveyStep) {
+                        case START -> SurveyStep.MISSING;
+                        case RESTART -> SurveyStep.MIXED;
+                        default -> SurveyStep.INTACT;
+                    };
+                }
+                case MISSING, MIXED, INTACT -> checkReport(mc, gui);
+                case APPLIED -> {
+                    require(
+                        field(blueprints, "survey") == null && row("survey_start").available(),
+                        "did not return to library");
+                    require(gui.working.state == ProjectorPlan.State.IDLE, "scanned design is not portable");
+                    require(gui.working.machine == blastFurnaceId(), "lost scanned machine");
+                    require(gui.working.facing.getDirection() == ForgeDirection.NORTH, "lost scanned facing");
+                    require(
+                        gui.working.overrides.equals(expectedHatches),
+                        "lost hatch overrides: " + gui.working.overrides);
+                    require(gui.working.channels.getOrDefault("coil", 0) == 1, "lost scanned tier 1 coil");
+                    screenshot(mc, "scanned-blueprint.png");
+                    finish(null);
+                }
+            }
+        }
+
+        private void checkReport(Minecraft mc, ProjectorGui gui) throws Exception {
+            var report = (ProjectorSurvey) field(blueprints, "survey");
+            require(report != null, "survey ended before review at " + surveyStep);
+            if (report.status() != ProjectorSurvey.Status.REVIEW) return;
+            var coil = report.channels()
+                .stream()
+                .filter(
+                    channel -> channel.key()
+                        .equals("coil"))
+                .findFirst()
+                .orElseThrow();
+            boolean intact = surveyStep == SurveyStep.INTACT;
+            boolean mixed = surveyStep == SurveyStep.MIXED;
+            int missing = surveyStep == SurveyStep.MISSING ? 1 : 0;
+            require(report.hatches() == expectedHatches.size(), "wrong hatch count at " + surveyStep);
+            require(
+                coil.missing()
+                    .count() == missing && report.unresolved() == missing,
+                "wrong unknown count at " + surveyStep);
+            var seen = coil.observed();
+            require(
+                seen.size() == (mixed ? 2 : 1) && seen.containsKey(1)
+                    && seen.get(1)
+                        .count() == (intact ? 16 : 15),
+                "unexpected observed coil counts at " + surveyStep + ": " + seen);
+            if (mixed) require(
+                seen.containsKey(2) && seen.get(2)
+                    .count() == 1,
+                "missing the single tier 2 coil");
+            if (!intact) {
+                var sample = mixed ? seen.get(2) : coil.missing();
+                require(
+                    sample.x() == originalCoil.x && sample.y() == originalCoil.y && sample.z() == originalCoil.z,
+                    "wrong changed coil coordinates at " + surveyStep);
+            }
+            System.out.println(
+                "[projector-supply-qa] " + surveyStep
+                    + " hatches="
+                    + report.hatches()
+                    + " tier1="
+                    + seen.get(1)
+                        .count()
+                    + " tier2="
+                    + (mixed ? seen.get(2)
+                        .count() : 0)
+                    + " unknown="
+                    + report.unresolved()
+                    + " selected="
+                    + coil.selected());
+            screenshot(
+                mc,
+                "survey-" + surveyStep.name()
+                    .toLowerCase(Locale.ROOT) + ".png");
+            if (intact) {
+                require(coil.selected() == 1 && report.ready(), "complete scan did not infer tier 1");
+                click("survey_apply");
+                surveyStep = SurveyStep.APPLIED;
+                return;
+            }
+            require(coil.selected() == 0 && !report.ready(), surveyStep + " tier should require confirmation");
+            require(!row("survey_apply").available(), "apply enabled before explicit selection at " + surveyStep);
+            int manual = mixed ? 2 : 1;
+            click("survey_level_coil_" + manual);
+            require(
+                coil.selected() == manual && report.ready() && row("survey_apply").available(),
+                "selection did not enable apply at " + surveyStep);
+            require(draft.equals(gui.working.writeToNBT()), "tier selection edited the current draft at " + surveyStep);
+            if (!mixed) click("survey_cancel");
+            surveyStep = mixed ? SurveyStep.RESTORE : SurveyStep.INSTALL_SECOND;
+        }
+
+        private static Object field(Object target, String name) throws Exception {
+            var field = target.getClass()
+                .getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        }
+
+        private IconRowList.Row row(String key) throws Exception {
+            var method = engineering.getClass()
+                .getDeclaredMethod("rows");
+            method.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            var controls = (List<IconRowList.Row>) method.invoke(engineering);
+            return controls.stream()
+                .filter(row -> key.equals(row.key()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("missing control " + key + " at " + surveyStep));
+        }
+
+        private void click(String key) throws Exception {
+            var control = row(key);
+            require(control.available() && control.click() != null, "unavailable control " + key + " at " + surveyStep);
+            control.click()
+                .run();
+        }
+
+        private static void screenshot(Minecraft mc, String name) {
+            net.minecraft.util.ScreenShotHelper
+                .saveScreenshot(new java.io.File("."), name, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            require(Files.isRegularFile(Path.of("screenshots", name)), "missing screenshot " + name);
+        }
 
         private void setUp(EntityPlayerMP player, int x, int y, int z) {
             var defs = AEApi.instance()
@@ -1020,6 +1258,7 @@ public class ProjectorSurvivalChecks {
                 .filter(stack -> !casing.isItemEqual(stack))
                 .toList();
             require(otherMaterials.size() == 3, "fixture has four different material rows");
+            unpatterned = otherMaterials.get(2);
             orders = List.of(
                 new CraftOrder(casing, Items.stick, BACKPACK_CASINGS + STORED_CASINGS),
                 new CraftOrder(otherMaterials.get(0), Items.paper, 0),
@@ -1064,7 +1303,82 @@ public class ProjectorSurvivalChecks {
             return true;
         }
 
-        private void seed(EntityPlayerMP player) {
+        private void checkSiteOrders(EntityPlayerMP player) throws ReflectiveOperationException {
+            var plan = ProjectorPlan.read(projector);
+            plan.batchProjection = true;
+            plan.batch.copyHatches = false;
+            plan.batch.setAdditional(ForgeDirection.EAST, 1);
+            var hatch = ItemList.Hatch_Energy_MV.get(1);
+            int id = ProjectorMachines.idOf(hatch);
+            for (int i = 0; i < shape.size; i++) {
+                var slot = shape.slotAt(i);
+                if (slot == null || !casing.isItemEqual(shape.items[i])
+                    || Arrays.stream(slot.candidates())
+                        .noneMatch(candidate -> candidate == id))
+                    continue;
+                plan.batchOverrides.put(ProjectorPlan.pack(shape.a[i], shape.b[i], shape.c[i]), id);
+                break;
+            }
+            require(!plan.batchOverrides.isEmpty(), "no casing accepts the test energy hatch");
+            var pair = siteDemand(player, plan);
+            require(
+                pair != null && pair.getOrDefault(hatch, 0) == 1
+                    && pair.getOrDefault(casing, 0) == 2 * need.get(casing) - 1,
+                "two machines should replace exactly one casing with the selected hatch");
+
+            plan.batch.setAdditional(ForgeDirection.EAST, 0);
+            var single = siteDemand(player, plan);
+            require(
+                single != null && single.size() == need.size()
+                    && need.entrySet()
+                        .stream()
+                        .allMatch(
+                            entry -> entry.getValue()
+                                .equals(single.get(entry.getKey()))),
+                "reducing the array to one machine retained an array hatch in the order");
+
+            plan.batch.setAdditional(ForgeDirection.EAST, 1);
+            plan.batchOverrides.put(ProjectorPlan.pack(0, 0, 0), id);
+            require(siteDemand(player, plan) == null, "ordered fallback blocks for a hatch on the controller");
+            System.out.println("[projector-supply-qa] single-machine demand restored and incompatible array rejected");
+        }
+
+        private Map<ItemStack, Integer> siteDemand(EntityPlayerMP player, ProjectorPlan plan)
+            throws ReflectiveOperationException {
+            var type = Class.forName("com.xyp.gtneverreset.common.projector.ProjectorMaterialPlan");
+            var constructor = type.getDeclaredConstructor(ProjectorStructure.class, ProjectorPlan.class);
+            var advance = type.getDeclaredMethod("advance", EntityPlayerMP.class, long.class);
+            var outstanding = type.getDeclaredMethod("outstanding");
+            constructor.setAccessible(true);
+            advance.setAccessible(true);
+            outstanding.setAccessible(true);
+            var scan = constructor.newInstance(shape, plan);
+            require((boolean) advance.invoke(scan, player, Long.MAX_VALUE), "site scan did not finish");
+            @SuppressWarnings("unchecked")
+            var materials = (List<ProjectorStructure.Material>) outstanding.invoke(scan);
+            if (materials == null) return null;
+            Map<ItemStack, Integer> counts = new ItemStackMap<>(true);
+            for (var material : materials) counts.merge(material.stack(), material.count(), Integer::sum);
+            return counts;
+        }
+
+        private void seed(EntityPlayerMP player) throws ReflectiveOperationException {
+            if (supply) {
+                checkSiteOrders(player);
+                inject(unpatterned, need.get(unpatterned));
+                for (int i = 0; i < shape.size; i++) {
+                    if (!casing.isItemEqual(shape.items[i])) continue;
+                    int[] offset = new int[3];
+                    ProjectorPlan.read(projector).facing
+                        .getWorldOffset(new int[] { shape.a[i], shape.b[i], shape.c[i] }, offset);
+                    require(
+                        player.worldObj
+                            .setBlock(x + offset[0], y + offset[1], z + offset[2], shape.blocks[i], shape.metas[i], 3),
+                        "preinstall casing");
+                    decrement(casing);
+                    break;
+                }
+            }
             give(player, casing, BACKPACK_CASINGS);
             for (CraftOrder order : orders) {
                 inject(new ItemStack(order.input()), 32);
@@ -1085,6 +1399,7 @@ public class ProjectorSurvivalChecks {
                 int available = order.map(CraftOrder::initiallyAvailable)
                     .orElse(0);
                 int required = need.get(row.icon());
+                if (supply && unpatterned.isItemEqual(row.icon())) available = required;
                 var badgeMethod = row.key()
                     .getClass()
                     .getDeclaredMethod("craftable");
@@ -1108,10 +1423,11 @@ public class ProjectorSurvivalChecks {
                 mc.displayHeight,
                 mc.getFramebuffer());
             require(Files.isRegularFile(Path.of("screenshots", screenshot)), "material crafting screenshot written");
-            AE2Button craft = WidgetTree.findFirstWithName(gui, "craft_missing_materials", AE2Button.class);
+            AE2Button craft = WidgetTree
+                .findFirstWithName(gui, supply ? "supply_build" : "craft_missing_materials", AE2Button.class);
             require(craft != null && craft.areAncestorsEnabled(), "one-click crafting button on material page");
             craft.onMousePressed(0);
-            craft.onMousePressed(0);
+            if (!supply) craft.onMousePressed(0);
             stockChecked = true;
         }
 
@@ -1134,6 +1450,27 @@ public class ProjectorSurvivalChecks {
             }
             for (int i = 0; i < orders.size(); i++) if (processed[i] != missing(orders.get(i))) return;
             if (++completeTicks < 40) return;
+            if (supply) {
+                if (!"done".equals(feedback)) return;
+                require(built == 33, "expected 33 new blocks around one existing casing, got " + built);
+                require(
+                    player.worldObj.getTileEntity(x, y, z) instanceof IGregTechTileEntity controller
+                        && controller.getMetaTileID() == blastFurnaceId(),
+                    "automatic build did not place the controller");
+                for (var item : need.keySet())
+                    require(total(player, item) == 0, "excess material after automatic build " + item);
+                System.out.println(
+                    "[projector-supply-qa] real ME CPU delivered " + Arrays.toString(processed)
+                        + " then placed "
+                        + built
+                        + " blocks");
+                player.worldObj.setBlock(x, y - 2, z - 6, Blocks.stone);
+                player.playerNetServerHandler.setPlayerLocation(x + 0.5, y - 1, z - 5.5, 0, 0);
+                prepareSurvey(player.worldObj);
+                stage = Stage.SURVEY;
+                ProjectorServer.openGui(player, 0);
+                return;
+            }
             for (var entry : need.entrySet()) {
                 boolean hasPattern = orders.stream()
                     .anyMatch(
@@ -1168,6 +1505,31 @@ public class ProjectorSurvivalChecks {
             ItemStack stack = def.maybeStack(1)
                 .get();
             player.worldObj.setBlock(x, y, z, Block.getBlockFromItem(stack.getItem()), stack.getItemDamage(), 3);
+        }
+
+        private enum SurveyStep {
+            ENGINEERING,
+            LIBRARY,
+            START,
+            MISSING,
+            INSTALL_SECOND,
+            RESTART,
+            MIXED,
+            RESTORE,
+            RESCAN,
+            INTACT,
+            APPLIED
+        }
+
+        private record Coil(int x, int y, int z, Block block, int meta) {
+
+            boolean matches(World world) {
+                return world.getBlock(x, y, z) == block && world.getBlockMetadata(x, y, z) == meta;
+            }
+
+            void install(World world) {
+                require(world.setBlock(x, y, z, block, meta, 3) && matches(world), "could not install " + this);
+            }
         }
 
         private record CraftOrder(ItemStack output, Item input, int initiallyAvailable) {}

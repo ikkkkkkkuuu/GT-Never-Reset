@@ -29,7 +29,7 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
     private static final int STOCK = 0, CRAFT = 1, PAGE_SIZE = 24;
     private final PlayerInventoryGuiData data;
     private List<Material> displayed;
-    private int[] counts;
+    private int[] counts, incoming;
     private boolean[] craftable;
     private int sequence, offset, refreshAt, timeoutAt;
     private boolean waiting;
@@ -44,6 +44,7 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
         if (displayed != materials) {
             displayed = materials;
             counts = materials == null ? null : new int[materials.size()];
+            incoming = materials == null ? null : new int[materials.size()];
             craftable = materials == null ? null : new boolean[materials.size()];
             if (counts != null) Arrays.fill(counts, -1);
             offset = 0;
@@ -74,6 +75,11 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
     @SideOnly(Side.CLIENT)
     public int count(List<Material> materials, int index) {
         return materials == displayed && counts != null ? counts[index] : -1;
+    }
+
+    @SideOnly(Side.CLIENT)
+    public int incoming(List<Material> materials, int index) {
+        return materials == displayed && incoming != null ? incoming[index] : 0;
     }
 
     @SideOnly(Side.CLIENT)
@@ -116,7 +122,8 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
             int[] available = new int[length];
             for (int i = 0; i < length; i++)
                 available[i] = ProjectorBuildMaterials.available(player, items[i], Integer.MAX_VALUE);
-            boolean[] hasPattern = ProjectorMaterialCrafting.craftable(player, items);
+            int[] orders = new int[length];
+            boolean[] hasPattern = ProjectorMaterialCrafting.craftable(player, items, orders);
             syncToClient(STOCK, reply -> {
                 reply.writeInt(request);
                 reply.writeByte(length);
@@ -126,6 +133,7 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
                     if (hasPattern[i]) patterns |= 1 << i;
                 }
                 reply.writeInt(patterns);
+                for (int order : orders) reply.writeInt(order);
             });
         });
     }
@@ -146,11 +154,14 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
         int[] available = new int[length];
         for (int i = 0; i < length; i++) available[i] = buf.readInt();
         int patterns = buf.readableBytes() >= Integer.BYTES ? buf.readInt() : 0;
+        int[] orders = new int[length];
+        if (buf.readableBytes() >= length * Integer.BYTES) for (int i = 0; i < length; i++) orders[i] = buf.readInt();
         Minecraft.getMinecraft()
             .func_152344_a(() -> {
                 if (!isValid() || !waiting || request != sequence || counts == null || offset + length > counts.length)
                     return;
                 System.arraycopy(available, 0, counts, offset, length);
+                System.arraycopy(orders, 0, incoming, offset, length);
                 for (int i = 0; i < length; i++) craftable[offset + i] = (patterns & 1 << i) != 0;
                 offset += length;
                 waiting = false;

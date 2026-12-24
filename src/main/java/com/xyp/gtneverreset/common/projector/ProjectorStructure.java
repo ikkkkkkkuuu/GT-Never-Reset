@@ -17,6 +17,11 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 
 public class ProjectorStructure {
 
+    public static final int MAX_FAULTS = 256;
+
+    @Desugar
+    public record Fault(String message, int a, int b, int c, boolean precise) {}
+
     @Desugar
     public record HatchSlot(int[] candidates, int[] accepted, ItemStack casing) {}
 
@@ -98,6 +103,7 @@ public class ProjectorStructure {
     public final List<String> channels;
     public final boolean formed, checked;
     public final List<String> errors;
+    public final List<Fault> faults;
     public final String limit;
     public final String failure;
     public final int rounds;
@@ -120,6 +126,7 @@ public class ProjectorStructure {
             simulation.formed,
             simulation.checked,
             Collections.unmodifiableList(simulation.errors),
+            Collections.unmodifiableList(simulation.faults),
             simulation.limit,
             simulation.failure,
             simulation.rounds,
@@ -140,6 +147,7 @@ public class ProjectorStructure {
             template.formed,
             template.checked,
             template.errors,
+            Collections.emptyList(),
             template.limit,
             template.failure,
             template.rounds,
@@ -149,8 +157,8 @@ public class ProjectorStructure {
 
     private ProjectorStructure(int size, ProjectorPlan.Settings settings, ExtendedFacing canonical,
         List<HatchSlot> hatchSlots, List<Choice> choices, long[] emptyCells, List<String> channels, boolean formed,
-        boolean checked, List<String> errors, String limit, String failure, int rounds, ProjectorSimulationWorld world,
-        int[] bounds) {
+        boolean checked, List<String> errors, List<Fault> faults, String limit, String failure, int rounds,
+        ProjectorSimulationWorld world, int[] bounds) {
         this.size = size;
         a = new int[size];
         b = new int[size];
@@ -171,6 +179,7 @@ public class ProjectorStructure {
         this.formed = formed;
         this.checked = checked;
         this.errors = errors;
+        this.faults = faults;
         this.limit = limit;
         this.failure = failure;
         this.rounds = rounds;

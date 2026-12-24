@@ -72,6 +72,10 @@ public class ProjectorPlan {
         return state == State.LOCKED || state == State.ANCHORED;
     }
 
+    public boolean isBatch() {
+        return batchProjection && batch.machines() > 1;
+    }
+
     public Settings settings() {
         Settings last = settings;
         if (last != null && last.machine() == machine

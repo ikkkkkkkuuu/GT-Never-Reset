@@ -30,6 +30,7 @@ public final class ProjectorBuildActionPacket extends ServerboundPacket {
             case 0 -> Action.CANCEL;
             case 1 -> Action.UNDO;
             case 2 -> Action.DISMANTLE;
+            case 3 -> Action.SUPPLY;
             default -> throw new IllegalArgumentException("Unknown projector build action");
         };
         batch = buf.readBoolean();
@@ -42,6 +43,7 @@ public final class ProjectorBuildActionPacket extends ServerboundPacket {
             case CANCEL -> 0;
             case UNDO -> 1;
             case DISMANTLE -> 2;
+            case SUPPLY -> 3;
         });
         buf.writeBoolean(batch);
     }
@@ -54,6 +56,7 @@ public final class ProjectorBuildActionPacket extends ServerboundPacket {
     public enum Action {
         CANCEL,
         UNDO,
-        DISMANTLE
+        DISMANTLE,
+        SUPPLY
     }
 }

@@ -1,10 +1,12 @@
 package com.xyp.gtneverreset.client.projector;
 
 import java.util.BitSet;
+import java.util.Map;
 
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.ChunkCoordIntPair;
@@ -13,6 +15,7 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.EmptyChunk;
 
 import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
+import com.gtnewhorizon.gtnhlib.util.map.ItemStackMap;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.projector.ProjectorBlockRemoval;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
@@ -43,6 +46,9 @@ public class ProjectorCheck {
     public int correct, missing, wrong, unloaded, kept;
     public boolean scanned;
     public int revision;
+    private final Map<ItemStack, Integer> needed = new ItemStackMap<>(true);
+    private final BitSet chargeable = new BitSet();
+
     private final BitSet obstacles = new BitSet();
     private World world;
     private final Long2IntOpenHashMap byPosition = new Long2IntOpenHashMap();
@@ -53,6 +59,10 @@ public class ProjectorCheck {
 
     public ProjectorCheck() {
         byPosition.defaultReturnValue(-1);
+    }
+
+    int needed(ItemStack stack) {
+        return needed.getOrDefault(stack, 0);
     }
 
     public boolean isActive() {
@@ -67,6 +77,8 @@ public class ProjectorCheck {
         byChunk.clear();
         dirty.clear();
         obstacles.clear();
+        needed.clear();
+        chargeable.clear();
         machineCells.clear();
         correct = missing = wrong = unloaded = kept = 0;
         scanned = false;
@@ -221,6 +233,14 @@ public class ProjectorCheck {
     private void evaluate(int cell) {
         byte next = compute(cell);
         byte previous = status[cell];
+        if (cell < structure.size && structure.items[cell] != null) {
+            boolean requires = next == MISSING
+                || next == WRONG && !controllerNeedsTurn(cell, worldX[cell], worldY[cell], worldZ[cell]);
+            if (requires != chargeable.get(cell)) {
+                needed.merge(structure.items[cell], requires ? 1 : -1, Integer::sum);
+                chargeable.set(cell, requires);
+            }
+        }
         if (next == previous) return;
         count(previous, -1);
         count(next, 1);

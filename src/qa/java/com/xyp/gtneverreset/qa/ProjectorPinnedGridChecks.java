@@ -6,6 +6,7 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import net.minecraft.client.Minecraft;
@@ -30,6 +31,7 @@ import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.client.projector.ProjectorClient;
 import com.xyp.gtneverreset.client.projector.ProjectorGui;
+import com.xyp.gtneverreset.client.projector.ProjectorPreviewWidget;
 import com.xyp.gtneverreset.common.projector.ProjectorBatch;
 import com.xyp.gtneverreset.common.projector.ProjectorBatchCells;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
@@ -39,6 +41,7 @@ import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
 import com.xyp.gtnrlib.client.input.KeyBuffer;
 import com.xyp.gtnrlib.gui.widget.AE2Button;
 import com.xyp.gtnrlib.gui.widget.IconButton;
+import com.xyp.gtnrlib.gui.widget.IconRowList.Row;
 import com.xyp.gtnrlib.gui.widget.NumberEntryWidget;
 import com.xyp.gtnrlib.gui.widget.PageTabs;
 import com.xyp.gtnrlib.gui.widget.ThemedButton;
@@ -64,6 +67,9 @@ public class ProjectorPinnedGridChecks {
         OPEN,
         BATCH_TAB,
         SEED_BATCH_GRID,
+        ENGINEERING,
+        GRID,
+        BLUEPRINTS,
         CHECK_TOOLBAR,
         PAINT_EDITOR,
         EDIT,
@@ -206,8 +212,11 @@ public class ProjectorPinnedGridChecks {
                     requireAction(gui, "cancel_batch_build");
                     requireAction(gui, "undo_batch_build");
                     requireAction(gui, "dismantle_batch");
-                    stage = Stage.CHECK_TOOLBAR;
+                    selectPage(gui, ProjectorGui.ENGINEERING);
+                    captureAfterTick = ticks + 15;
+                    stage = Stage.ENGINEERING;
                 }
+                case ENGINEERING, GRID, BLUEPRINTS -> {}
                 case CHECK_TOOLBAR -> {
                     var gui = fullGui();
                     require(gui != null, "Projector GUI closed while visiting tabs");
@@ -372,26 +381,95 @@ public class ProjectorPinnedGridChecks {
         if (done || event.phase != TickEvent.Phase.END) return;
         var mc = Minecraft.getMinecraft();
         try {
-            if (stage == Stage.VERIFY_EDITOR && !editorCaptured && ticks >= captureAfterTick && previewMatchesGrid()) {
-                screenshot(mc, EDITOR_SCREENSHOT);
-                editorCaptured = true;
-            } else if (stage == Stage.VERIFY_HUD && !hudCaptured && mc.currentScreen == null && serverSynced) {
-                if (!previewMatchesGrid() || ProjectorClient.CHECK.kept != 1) return;
-                require(ProjectorClient.CHECK.wrong == 1, "Unbreakable obstruction was not counted as a mismatch");
+            if (stage == Stage.ENGINEERING && ticks >= captureAfterTick) {
+                var gui = fullGui();
+                require(gui.working.batchProjection && gui.working.batch.machines() == 4, "Lost array in inspection");
+                var rows = engineeringRows(gui);
+                for (int copy = 1; copy <= 4; copy++) {
+                    String prefix = "#" + copy + " ";
+                    require(
+                        rows.stream()
+                            .anyMatch(
+                                row -> row.text()
+                                    .startsWith(prefix)),
+                        "Missing diagnostic for " + copy);
+                }
+                screenshot(mc, "engineering.png");
+                rows.get(1)
+                    .click()
+                    .run();
                 require(
-                    ProjectorClient.CHECK.buildable() && !ProjectorClient.CHECK.hasOnlyKeptObstacles(),
-                    "One unbreakable obstruction suppressed the remaining buildable cells");
-                screenshot(mc, HUD_SCREENSHOT);
-                hudCaptured = true;
-            } else if (stage == Stage.VERIFY_FULL_GUI && !fullCaptured && ticks >= captureAfterTick) {
-                var batch = WidgetTree.findFirstWithName(fullGui(), "generate_batch", AE2Button.class);
-                require(batch != null && batch.areAncestorsEnabled(), "Batch page did not become visible");
-                screenshot(mc, FULL_SCREENSHOT);
-                fullCaptured = true;
-            } else if (stage == Stage.SUBMIT_DISMANTLE && !confirmationCaptured) {
-                screenshot(mc, ACTION_SCREENSHOT);
-                confirmationCaptured = true;
-            }
+                    engineeringRows(gui).get(1)
+                        .selected(),
+                    "Issue selection did not focus");
+                preview(gui).resetCamera();
+                requireAction(gui, "engineering_site").onMousePressed(0);
+                captureAfterTick = ticks + 6;
+                stage = Stage.GRID;
+            } else if (stage == Stage.GRID && ticks >= captureAfterTick) {
+                var gui = fullGui();
+                screenshot(mc, "site.png");
+                checkAlignment(gui);
+                requireAction(gui, "slice_axis").onMousePressed(0);
+                ProjectorPreviewWidget preview = preview(gui);
+                checkSlices(gui, preview);
+                requireAction(gui, "engineering_library").onMousePressed(0);
+                captureAfterTick = ticks + 6;
+                stage = Stage.BLUEPRINTS;
+            } else if (stage == Stage.BLUEPRINTS && ticks >= captureAfterTick) {
+                var gui = fullGui();
+                var original = gui.working.writeToNBT();
+                engineeringRows(gui).get(7)
+                    .click()
+                    .run();
+                if (engineeringRows(gui).get(1)
+                    .icon() == null || engineeringRows(gui).get(7)
+                        .text()
+                        .contains("确认"))
+                    engineeringRows(gui).get(7)
+                        .click()
+                        .run();
+                require(
+                    engineeringRows(gui).get(1)
+                        .icon() != null,
+                    "Blueprint did not save");
+                require(Files.isRegularFile(Path.of("config/GTNeverReset/blueprints/1.dat")), "Missing blueprint file");
+                screenshot(mc, "blueprints.png");
+                gui.working.batchProjection = false;
+                engineeringRows(gui).get(8)
+                    .click()
+                    .run();
+                require(
+                    gui.working.batchProjection && gui.working.batch.machines() == 4
+                        && !gui.working.isPlaced()
+                        && gui.working.x == 0
+                        && gui.working.y == 0
+                        && gui.working.z == 0,
+                    "Blueprint retained site or lost layout");
+                gui.working.readFromNBT(original);
+                stage = Stage.CHECK_TOOLBAR;
+            } else if (stage == Stage.VERIFY_EDITOR && !editorCaptured
+                && ticks >= captureAfterTick
+                && previewMatchesGrid()) {
+                    screenshot(mc, EDITOR_SCREENSHOT);
+                    editorCaptured = true;
+                } else if (stage == Stage.VERIFY_HUD && !hudCaptured && mc.currentScreen == null && serverSynced) {
+                    if (!previewMatchesGrid() || ProjectorClient.CHECK.kept != 1) return;
+                    require(ProjectorClient.CHECK.wrong == 1, "Unbreakable obstruction was not counted as a mismatch");
+                    require(
+                        ProjectorClient.CHECK.buildable() && !ProjectorClient.CHECK.hasOnlyKeptObstacles(),
+                        "One unbreakable obstruction suppressed the remaining buildable cells");
+                    screenshot(mc, HUD_SCREENSHOT);
+                    hudCaptured = true;
+                } else if (stage == Stage.VERIFY_FULL_GUI && !fullCaptured && ticks >= captureAfterTick) {
+                    var batch = WidgetTree.findFirstWithName(fullGui(), "generate_batch", AE2Button.class);
+                    require(batch != null && batch.areAncestorsEnabled(), "Batch page did not become visible");
+                    screenshot(mc, FULL_SCREENSHOT);
+                    fullCaptured = true;
+                } else if (stage == Stage.SUBMIT_DISMANTLE && !confirmationCaptured) {
+                    screenshot(mc, ACTION_SCREENSHOT);
+                    confirmationCaptured = true;
+                }
         } catch (Throwable failure) {
             finish(failure);
         }
@@ -405,6 +483,91 @@ public class ProjectorPinnedGridChecks {
             case "gtneverreset.projector.removal.no_undo" -> undoReceived = true;
             case "gtneverreset.projector.removal.done" -> dismantleReceived = true;
             default -> {}
+        }
+    }
+
+    private static Object part(ProjectorGui gui, String name) throws Exception {
+        var field = ProjectorGui.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(gui);
+    }
+
+    private static ProjectorPreviewWidget preview(ProjectorGui gui) throws Exception {
+        return (ProjectorPreviewWidget) part(gui, "preview");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Row> engineeringRows(ProjectorGui gui) throws Exception {
+        Object tab = part(gui, "engineering");
+        var method = tab.getClass()
+            .getDeclaredMethod("rows");
+        method.setAccessible(true);
+        return (List<Row>) method.invoke(tab);
+    }
+
+    private static void checkSlices(ProjectorGui gui, ProjectorPreviewWidget preview) throws Exception {
+        var shapeField = ProjectorPreviewWidget.class.getDeclaredField("structure");
+        shapeField.setAccessible(true);
+        var shape = (ProjectorStructure) shapeField.get(preview);
+        var axisMethod = ProjectorPreviewWidget.class.getDeclaredMethod("axis");
+        axisMethod.setAccessible(true);
+        var visible = ProjectorPreviewWidget.class.getDeclaredMethod("visible", int.class);
+        visible.setAccessible(true);
+        int mask = 0;
+        int[] world = new int[3];
+        var facing = gui.working.facing;
+        int[] bounds = shape.worldBounds(facing);
+        for (int turn = 0; turn < 3; turn++) {
+            int axis = (int) axisMethod.invoke(preview);
+            mask |= 1 << axis;
+            for (int step : new int[] { -1, 1 }) {
+                preview.stepLayer(step);
+                int edge = bounds[axis + (step < 0 ? 3 : 0)];
+                require(preview.layer() == edge, "wrong starting face");
+                for (int i = 0; i < shape.size; i++) {
+                    facing.getWorldOffset(new int[] { shape.a[i], shape.b[i], shape.c[i] }, world);
+                    require(
+                        (boolean) visible.invoke(preview, i) == (world[axis] == edge),
+                        "bad slice mask at cell " + i);
+                }
+                preview.stepLayer(-step);
+                require(preview.layer() == ProjectorPreviewWidget.ALL_LAYERS, "slice reset");
+            }
+            requireAction(gui, "slice_axis").onMousePressed(0);
+        }
+        require(mask == 7, "not all slice axes tested");
+    }
+
+    private static void checkAlignment(ProjectorGui gui) throws Exception {
+        var method = part(gui, "engineering").getClass()
+            .getDeclaredMethod("shift", int.class, int.class, int.class);
+        method.setAccessible(true);
+        for (int min = -32; min <= 32; min++) for (int width = 1; width <= 65; width++) {
+            int max = min + width - 1;
+            int delta = (int) method.invoke(null, min, max, 0);
+            int target = (width + 15) / 16;
+            require(((max + delta) >> 4) - ((min + delta) >> 4) + 1 == target, "not the minimum occupied chunk count");
+            for (int d = 1 - Math.abs(delta); d < Math.abs(delta); d++)
+                require(((max + d) >> 4) - ((min + d) >> 4) + 1 > target, "unnecessary displacement");
+            int edge = (int) method.invoke(null, min, max, 1);
+            require(((edge + min) & 15) == 0, "edge alignment");
+            int center = (int) method.invoke(null, min, max, 2);
+            require(Math.abs(((min + center) & 15) - (15 - ((max + center) & 15))) <= 1, "centering");
+        }
+        var plan = gui.working;
+        int x = plan.x, z = plan.z;
+        var rows = engineeringRows(gui);
+        for (int i = 3; i <= 5; i++) {
+            if (!rows.get(i)
+                .available()) continue;
+            rows.get(i)
+                .click()
+                .run();
+            require(x != plan.x || z != plan.z, "alignment ignored");
+            engineeringRows(gui).get(6)
+                .click()
+                .run();
+            require(x == plan.x && z == plan.z, "alignment was not reverted");
         }
     }
 

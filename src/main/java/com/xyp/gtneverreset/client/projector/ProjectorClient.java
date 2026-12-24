@@ -82,7 +82,9 @@ public class ProjectorClient {
     private static int[] spot;
     private static int spotMachine;
     private static int pinnedSlot = Integer.MIN_VALUE, pinnedHotbar;
-    private static CheckedSite checkedSite;
+    private static CheckedSite checkedSite, diagnosed;
+    private static int[] marked;
+    private static long markUntil;
 
     ProjectorClient() {}
 
@@ -177,6 +179,7 @@ public class ProjectorClient {
         visible = false;
         CHECK.clear();
         checkedSite = null;
+        diagnosed = null;
         GROUND.clear();
         ProjectorStructures.clear();
         ProjectorDeploymentRenderer.clear();
@@ -362,6 +365,27 @@ public class ProjectorClient {
         return template != null && template.failure.isEmpty() && template.limit.isEmpty() && !template.isEmpty();
     }
 
+    static void markFault(ProjectorPlan draft, int[] point) {
+        diagnosed = new CheckedSite(location, draft);
+        marked = point;
+        markUntil = ticks + 20 * 30;
+    }
+
+    static int[] markedFault() {
+        if (diagnosed == null || plan == null
+            || !placed
+            || ticks >= markUntil
+            || !diagnosed.matches(location, plan, plan.batchProjection)) return null;
+        return marked;
+    }
+
+    static boolean countedSite(int location, ProjectorPlan plan) {
+        return plan.isPlaced() && checkedSite != null
+            && checkedSite.matches(location, plan, plan.batchProjection)
+            && CHECK.scanned
+            && CHECK.unloaded == 0;
+    }
+
     static boolean hasOnlyKeptObstacles(int slot, ProjectorPlan target, boolean batch) {
         return target.isPlaced() && CHECK.hasOnlyKeptObstacles()
             && checkedSite != null
@@ -419,7 +443,7 @@ public class ProjectorClient {
     }
 
     private static ExtendedFacing rotateWithView(ProjectorPlan plan, int turns) {
-        if (plan.batchProjection && plan.batch.machines() > 1) return plan.facing;
+        if (plan.isBatch()) return plan.facing;
         return ProjectorOrientation.rotateY(plan.facing, turns, ProjectorMachines.validFacings(plan.machine));
     }
 
@@ -770,13 +794,9 @@ public class ProjectorClient {
                 plan.z,
                 plan.facing,
                 plan.settings(),
-                isBatch(plan),
+                plan.isBatch(),
                 plan.batch.arrangementKey(),
                 new TreeMap<>(plan.batchOverrides));
-        }
-
-        private static boolean isBatch(ProjectorPlan plan) {
-            return plan.batchProjection && plan.batch.machines() > 1;
         }
 
         boolean matches(int slot, ProjectorPlan plan, boolean batchMode) {

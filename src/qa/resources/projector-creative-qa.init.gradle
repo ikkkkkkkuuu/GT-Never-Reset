@@ -12,7 +12,8 @@ gradle.projectsEvaluated {
     def tallSingularity = root.hasProperty('projectorSingularityTallChecks')
     def coldShaders = root.hasProperty('projectorColdShaders')
     if (root.hasProperty('projectorDeploymentChecks') || tallSingularity || coldShaders) fixture = 'ProjectorDeploymentChecks'
-    def materialCrafting = root.hasProperty('projectorMaterialCraftingChecks')
+    def supply = root.hasProperty('projectorSupplyChecks')
+    def materialCrafting = supply || root.hasProperty('projectorMaterialCraftingChecks')
     if (materialCrafting) fixture = 'ProjectorSurvivalChecks'
     root.spotless.java { target root.file("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java") }
     def crossDimension = Boolean.getBoolean('gtnr.projector.crossDimensionQa')
@@ -20,9 +21,11 @@ gradle.projectsEvaluated {
     def directoryName = tallSingularity ? 'projector-singularity-tall-qa' : materialCrafting ? 'projector-material-crafting-qa' : crossDimension ? (baseline ? 'projector-cross-dimension-baseline' : 'projector-cross-dimension-qa') : 'projector-creative-qa'
     if (obstacles) directoryName = 'projector-obstacle-qa'
     if (coldShaders) directoryName = 'projector-cold-shader-qa'
+    if (supply) directoryName = 'projector-supply-qa'
     if (pinnedGrid) directoryName = 'projector-pinned-grid-qa'
     def marker = pinnedGrid ? 'gtnr.projector.pinnedGrid.qa' : 'gtnr.projector.creative.qa'
     if (obstacles) marker = 'gtnr.projector.obstacles.qa'
+    if (supply) marker = 'gtnr.projector.supplyQa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
 
     def snapshot

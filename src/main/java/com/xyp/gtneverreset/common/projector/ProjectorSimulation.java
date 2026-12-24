@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.projector;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
@@ -14,9 +15,12 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -40,8 +44,10 @@ import gregtech.GTMod;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.api.structure.error.PositionedStructureError;
 import gregtech.api.structure.error.StructureError;
 import gregtech.common.misc.GTStructureChannels;
+import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 
@@ -67,6 +73,7 @@ public class ProjectorSimulation {
     public final List<HatchSlot> hatchSlots = new ArrayList<>();
     public final List<Choice> choices = new ArrayList<>();
     public final LongArrayList emptyCells = new LongArrayList();
+    public final List<ProjectorStructure.Fault> faults = new ArrayList<>();
     public final List<String> errors = new ArrayList<>();
     public boolean formed, checked;
     public List<Material> materials = new ArrayList<>();
@@ -232,12 +239,13 @@ public class ProjectorSimulation {
         for (StructureError error : found) {
             String line;
             try {
-                line = error.getDisplayString();
+                line = describe(error.getDisplayString());
             } catch (RuntimeException | LinkageError e) {
                 line = error.getId()
                     .name();
             }
             if (!errors.contains(line)) errors.add(line);
+            if (faults.size() < ProjectorStructure.MAX_FAULTS) faults.add(locate(error, line));
         }
         if (settings.overrides()
             .isEmpty()) return;
@@ -253,6 +261,47 @@ public class ProjectorSimulation {
         Integer index = choiceOfElement.get(element);
         Choice choice = index == null ? null : choices.get(index);
         return choice == null || choice.channel() != null ? null : choice;
+    }
+
+    private static String describe(String text) {
+        String plain = EnumChatFormatting.getTextWithoutFormattingCodes(text);
+        // Some GT packs only translate the hatch name in the generic missing-hatch message.
+        if (plain == null || !plain.startsWith("Missing ")) return text;
+        String name = plain.substring("Missing ".length());
+        if (name.equals("Input")) {
+            // #tr gtneverreset.projector.gui.needs_input
+            // # Missing input bus or hatch
+            // # zh_CN 缺少输入总线或输入仓
+            return StatCollector.translateToLocal("gtneverreset.projector.gui.needs_input");
+        }
+        if (name.equals("Output")) {
+            // #tr gtneverreset.projector.gui.needs_output
+            // # Missing output bus or hatch
+            // # zh_CN 缺少输出总线或输出仓
+            return StatCollector.translateToLocal("gtneverreset.projector.gui.needs_output");
+        }
+        // #tr gtneverreset.projector.gui.needs
+        // # Missing %s
+        // # zh_CN 缺少%s
+        return StatCollector.translateToLocalFormatted("gtneverreset.projector.gui.needs", name);
+    }
+
+    private ProjectorStructure.Fault locate(StructureError error, String message) {
+        if (error instanceof PositionedStructureError) {
+            // The GT5 positioned error payload starts with three world coordinates.
+            PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+            try {
+                error.serialize(data);
+                int[] local = new int[3];
+                relative(data.readInt(), data.readInt(), data.readInt(), local);
+                return new ProjectorStructure.Fault(message, local[0], local[1], local[2], true);
+            } catch (IOException | RuntimeException ex) {
+                GTNeverReset.LOG.debug("could not locate structure fault", ex);
+            } finally {
+                data.release();
+            }
+        }
+        return new ProjectorStructure.Fault(message, 0, 0, 0, false);
     }
 
     public void relative(int x, int y, int z, int[] out) {
