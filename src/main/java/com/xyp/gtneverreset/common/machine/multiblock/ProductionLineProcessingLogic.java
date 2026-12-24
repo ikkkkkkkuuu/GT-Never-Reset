@@ -182,7 +182,7 @@ final class ProductionLineProcessingLogic extends RecipeThreadProcessingLogic {
     }
 
     private static boolean supplied(LinePlan plan, Map<Object, Long> stock) {
-        for (var entry : plan.requiredInputs.entrySet())
+        for (var entry : plan.requiredStock.entrySet())
             if (stock.getOrDefault(entry.getKey(), 0L) < entry.getValue()) return false;
         return true;
     }

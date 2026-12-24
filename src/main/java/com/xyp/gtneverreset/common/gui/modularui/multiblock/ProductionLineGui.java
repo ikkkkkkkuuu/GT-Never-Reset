@@ -59,6 +59,7 @@ import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.crafting.line.LineHardware;
 import com.xyp.gtneverreset.common.crafting.line.LineMaterial;
 import com.xyp.gtneverreset.common.crafting.line.LinePlan;
+import com.xyp.gtneverreset.common.crafting.line.LinePreset;
 import com.xyp.gtneverreset.common.crafting.line.LineRecipe;
 import com.xyp.gtneverreset.common.machine.multiblock.ProductionLineController;
 import com.xyp.gtneverreset.common.me.ProductionLinePattern;
@@ -74,14 +75,16 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     private static final int HEIGHT = 206, STEP_ROWS = 8;
     private static final int SELECT = 0, IMPORT = 1, EDIT = 2, BALANCE = 3, DOUBLE = 4, HALVE = 5, LOCK = 6, ENCODE = 7,
-        RESET = 8, DETECT = 9, PASTE = 10, MOVE = 11, WRITE_PATTERN = 12;
+        RESET = 8, DETECT = 9, PASTE = 10, MOVE = 11, WRITE_PATTERN = 12, LOAD_PRESET = 13;
     private static final int SLOT_EMPTY = 0, SLOT_DRAFT = 1, SLOT_LOCKED = 2, SLOT_INVALID = 3, SLOT_BLOCKED = 4;
+    private static final int PRESET_UNAVAILABLE = 12, PRESET_CAPACITY = 13, PRESET_OCCUPIED = 14, PRESET_LOADED = 15;
 
     private static final int TEXT = 0xFF202020;
 
     private final Session session = new Session();
     private final StringValue count = new StringValue("1");
     private final List<Row> ingredients = new ArrayList<>(), inputs = new ArrayList<>(), outputs = new ArrayList<>();
+    private final List<Row> retained = new ArrayList<>();
     private final List<ItemStack> products = new ArrayList<>();
     private final int[] slotStates = new int[ProductionLineController.SLOTS];
     private final int[] slotSteps = new int[ProductionLineController.SLOTS];
@@ -92,7 +95,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
     private LineHardware hardware = LineHardware.OFFLINE;
     private int slot, revision, selected, stepPage, module = ProductionLineController.CORE, feedback,
         pendingSelect = -1;
-    private boolean locked, invalid, canChangeModules = true;
+    private boolean locked, invalid, showRetained, canChangeModules = true;
     private long availablePower;
     private String detailError = "";
 
@@ -112,7 +115,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     @Override
     protected void onPageChanged(int page) {
-        if (feedback == 6 || feedback == 8) feedback = 0;
+        if (feedback == 6 || feedback == 8 || feedback == PRESET_LOADED) feedback = 0;
     }
 
     @Override
@@ -149,8 +152,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 4,
                 new ItemDrawable(Items.written_book),
                 // #tr gtnr.line.guide
-                // # Production line guide
-                // # zh_CN 产线使用手册
+                // # Production Matrix guide
+                // # zh_CN 产线矩阵使用手册
                 "gtnr.line.guide") };
     }
 
@@ -308,6 +311,10 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         var page = page("line_steps");
         var detail = sync.syncedPanel("line_details", false, (manager, handler) -> detailPanel(parent, handler));
         var clear = sync.syncedPanel("line_clear", false, (manager, handler) -> confirmClear(parent, handler));
+        var presets = sync.syncedPanel(
+            "line_presets",
+            false,
+            (manager, handler) -> new PresetPicker().build(parent, handler, manager.isClient()));
 
         for (int i = 0; i < ProductionLineController.SLOTS; i++) {
             page.child(planButton(i, i * 21, 0, 20, false));
@@ -327,8 +334,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 .tooltipBuilder(this::parallelTooltip));
 
         // #tr gtnr.line.steps_empty
-        // # Open NEI and click + on a GT recipe, or click Detect step.
-        // # zh_CN 在 NEI 配方页点击 + 添加工序，或点击右侧「检测工序」。
+        // # Choose a preset below, use NEI + or click Detect step.
+        // # zh_CN 从下方选择预设，或用 NEI 的 + 和右侧「检测工序」添加配方。
         page.child(
             IKey.lang("gtnr.line.steps_empty")
                 .asWidget()
@@ -454,7 +461,17 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             page.child(line);
         }
 
-        pager(page, 0, 186, 137, () -> stepPage, () -> plan.steps.size(), STEP_ROWS, value -> stepPage = value);
+        pager(page, 0, 186, 90, () -> stepPage, () -> plan.steps.size(), STEP_ROWS, value -> stepPage = value);
+        // #tr gtnr.line.presets
+        // # Presets
+        // # zh_CN 产线预设
+        // #tr gtnr.line.presets_tip
+        // # Preview a production line and load it into an empty slot as an editable draft.
+        // # zh_CN 预览工序、所需模块和净产物。选择空白方案可载入为可编辑的草稿。
+        page.child(
+            button(() -> tr("gtnr.line.presets"), 94, 186, 56, () -> openForCurrentLine(presets))
+                .name("line_open_presets")
+                .tooltipBuilder(t -> t.addLine(IKey.lang("gtnr.line.presets_tip"))));
         // #tr gtnr.line.box_copy
         // # Copy Box code
         // # zh_CN 复制 Box 码
@@ -464,9 +481,9 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         page.child(
             gatedButton(
                 () -> tr("gtnr.line.box_copy"),
-                142,
+                154,
                 186,
-                90,
+                78,
                 () -> !plan.steps.isEmpty(),
                 () -> tr("gtnr.line.box_copy_tip"),
                 () -> copy(true)).name("line_copy_box"));
@@ -520,7 +537,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 18,
                 this::editable,
                 () -> tr("gtnr.line.clear"),
-                clear::openPanel));
+                clear::openPanel).name("line_clear_current"));
 
         // #tr gtnr.line.detect
         // # Detect step
@@ -559,7 +576,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 90,
                 this::canWritePattern,
                 this::encodeTooltip,
-                export::openPanel).setEnabledIf(w -> locked));
+                () -> openForCurrentLine(export)).setEnabledIf(w -> locked));
         // #tr gtnr.line.unlock
         // # Unlock
         // # zh_CN 解锁编辑
@@ -804,7 +821,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             feedback = 0;
             session.send(RESET, 0);
             handler.closePanel();
-        }));
+        }).name("line_clear_confirm"));
         // #tr gtnr.line.cancel
         // # Cancel
         // # zh_CN 取消
@@ -812,12 +829,243 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         return dialog;
     }
 
+    private static void openForCurrentLine(IPanelHandler handler) {
+        // These dialogs capture the line and revision at opening. Discard a previous line's view.
+        handler.deleteCachedPanel();
+        handler.openPanel();
+    }
+
+    private static int presetStatus(LinePlan draft, LineHardware frame) {
+        if (draft == null || !draft.executable()) return PRESET_UNAVAILABLE;
+        if (draft.steps.size() > frame.stepLimit() || draft.runs > frame.runLimit()) return PRESET_CAPACITY;
+        return 0;
+    }
+
+    private String presetMessage(int code) {
+        return switch (code) {
+            // #tr gtnr.line.preset_unavailable
+            // # The recipes for this preset are unavailable.
+            // # zh_CN 当前环境缺少预设所需的配方，无法载入。
+            case PRESET_UNAVAILABLE -> tr("gtnr.line.preset_unavailable");
+            // #tr gtnr.line.preset_capacity
+            // # Capacity exceeded. Current limits are %s steps and %s parallels.
+            // # zh_CN 容量不足。当前最多 %s 道工序、%s 总并行。
+            case PRESET_CAPACITY -> tr(
+                "gtnr.line.preset_capacity",
+                hardware.stepLimit(),
+                formatNumber(hardware.runLimit()));
+            // #tr gtnr.line.preset_occupied
+            // # Select an empty line. Presets cannot overwrite a saved line.
+            // # zh_CN 当前方案已有内容或已锁定，请先选择空白方案。
+            case PRESET_OCCUPIED -> tr("gtnr.line.preset_occupied");
+            // #tr gtnr.line.preset_loaded
+            // # Loaded as a draft. Check the final recipe before locking.
+            // # zh_CN 已载入草稿，请核对最终配方后再锁定。
+            case PRESET_LOADED -> tr("gtnr.line.preset_loaded");
+            default -> "";
+        };
+    }
+
+    private final class PresetPicker {
+
+        private final int target = slot, version = revision;
+        private final ListWidget<IWidget, ?> preview = materialList(97, 51, 135, 112);
+        private LinePreset choice;
+        private LinePlan draft;
+
+        private ModularPanel build(ModularPanel parent, IPanelHandler handler, boolean client) {
+            var panel = dialog("line_presets", parent, 240, 212);
+            panel.child(label(() -> tr("gtnr.line.presets") + "  ·  " + tr("gtnr.line.plan", target + 1), 8, 7, 210));
+            panel.child(
+                ButtonWidget.panelCloseButton()
+                    .name("line_presets_close"));
+            for (LinePreset preset : LinePreset.values()) {
+                panel.child(
+                    new ButtonWidget<>().name("line_preset_" + preset.name())
+                        .pos(8, 25 + preset.ordinal() * 20)
+                        .size(83, 19)
+                        .background(
+                            new DynamicDrawable(
+                                () -> choice == preset ? GTGuiTextures.BUTTON_STANDARD_PRESSED
+                                    : GTGuiTextures.BUTTON_STANDARD))
+                        .overlay(
+                            IKey.dynamic(preset::displayName)
+                                .scale(0.85f))
+                        .tooltipBuilder(t -> {
+                            t.addLine(preset.displayName());
+                            String hint = processHint(preset);
+                            if (!hint.isEmpty()) t.addLine(hint);
+                        })
+                        .onMousePressed(mouse -> {
+                            if (mouse == 0 && choice != preset) selectPreset(preset);
+                            return true;
+                        }));
+            }
+            panel.child(
+                label(
+                    () -> draft == null ? ""
+                        : tr("gtnr.line.slot_summary", draft.steps.size(), formatNumber(draft.runs)),
+                    97,
+                    25,
+                    135));
+            // #tr gtnr.line.preset_parts
+            // # Required core and modules
+            // # zh_CN 所需核心与模块
+            panel.child(label(() -> draft == null ? "" : tr("gtnr.line.preset_parts"), 97, 38, 135));
+            panel.child(preview);
+            panel.child(paragraph(this::notice, 8, 166, 224, 19));
+            panel.child(button(() -> tr("gtnr.line.cancel"), 8, 186, 83, handler::closePanel));
+            // #tr gtnr.line.preset_import
+            // # Load into line %s
+            // # zh_CN 载入方案 %s 草稿
+            panel.child(
+                gatedButton(
+                    () -> tr("gtnr.line.preset_import", target + 1),
+                    97,
+                    186,
+                    135,
+                    this::canLoad,
+                    this::notice,
+                    () -> {
+                        feedback = 0;
+                        session.send(LOAD_PRESET, choice.ordinal());
+                        handler.closePanel();
+                    }).name("line_preset_load"));
+            if (client) selectPreset(LinePreset.NETHERITE);
+            return panel;
+        }
+
+        private boolean canLoad() {
+            return slot == target && revision == version
+                && !invalid
+                && !locked
+                && plan.steps.isEmpty()
+                && presetStatus(draft, hardware) == 0;
+        }
+
+        private static String processHint(LinePreset preset) {
+            // #tr gtnr.line.preset_water_hint
+            // # Fixed batches account for supplies and success rates. Keep the marked items in the inputs.
+            // # zh_CN 净化水按固定批次折算耗材和成功率，标注「常驻」的物品须留在输入端。
+            if (preset == LinePreset.PURIFIED_WATER) return tr("gtnr.line.preset_water_hint");
+            // #tr gtnr.line.preset_naquadah_hint
+            // # Keep a Neutron Activator and an IV Neutron Accelerator at the inputs.
+            // # zh_CN 硅岩线需要在输入端常驻中子活化器和 IV 中子加速器，各线程共用。
+            if (preset == LinePreset.NAQUADAH) return tr("gtnr.line.preset_naquadah_hint");
+            return "";
+        }
+
+        private String notice() {
+            if (target != slot || version != revision) return tr("gtnr.line.stale");
+            if (invalid) return tr("gtnr.line.invalid");
+            if (locked || !plan.steps.isEmpty()) return presetMessage(PRESET_OCCUPIED);
+            int status = presetStatus(draft, hardware);
+            if (status != 0) return presetMessage(status);
+            String hint = processHint(choice);
+            if (!hint.isEmpty()) return hint;
+            if (!draft.retained.isEmpty()) return tr("gtnr.line.retained") + " " + tr("gtnr.line.retained_hint");
+            // #tr gtnr.line.preset_missing
+            // # Load the draft now. Install the missing parts marked in gold before locking it.
+            // # zh_CN 可先载入草稿，锁定前请补齐金色标记的核心或模块。
+            // #tr gtnr.line.preset_ready
+            // # The draft stays editable and will not run until locked.
+            // # zh_CN 草稿可自由编辑，锁定后才开始生产。
+            return tr(hardware.accepts(draft) ? "gtnr.line.preset_ready" : "gtnr.line.preset_missing");
+        }
+
+        private void selectPreset(LinePreset preset) {
+            choice = preset;
+            draft = preset.plan();
+            preview.removeAll();
+            if (draft == null || !draft.executable()) {
+                preview.child(
+                    new ParentWidget<>().size(130, 44)
+                        .child(paragraph(() -> presetMessage(PRESET_UNAVAILABLE), 0, 0, 130, 44)));
+            } else {
+                addRequiredParts();
+                preview.child(
+                    new ParentWidget<>().size(130, 14)
+                        .child(
+                            label(
+                                () -> tr("gtnr.line.output") + " "
+                                    + draft.outputs.size()
+                                    + " · "
+                                    + tr("gtnr.line.input")
+                                    + " "
+                                    + draft.inputs.size()
+                                    + (draft.retained.isEmpty() ? ""
+                                        : " " + tr("gtnr.line.retained") + draft.retained.size()),
+                                0,
+                                1,
+                                130).tooltipBuilder(
+                                    t -> {
+                                        if (!draft.retained.isEmpty()) t.addLine(IKey.lang("gtnr.line.retained_hint"));
+                                    })));
+                var product = preset.product();
+                preview.child(materialRow(new Row(product, draft.outputs.get(product), "+ ", 10000), 130, () -> 1));
+                draft.outputs.forEach(
+                    (key, n) -> {
+                        if (!product.equals(key))
+                            preview.child(materialRow(new Row(key, n, "+ ", 10000), 130, () -> 1));
+                    });
+                preview.child(
+                    new ParentWidget<>().size(130, 14)
+                        .child(label(() -> tr("gtnr.line.input"), 0, 1, 130)));
+                draft.inputs
+                    .forEach((key, n) -> preview.child(materialRow(new Row(key, n, "− ", 10000), 130, () -> 1)));
+                draft.retained.forEach((key, n) -> preview.child(materialRow(Row.retained(key, n), 130, () -> 1)));
+            }
+            if (preview.isValid()) {
+                preview.scheduleResize();
+                preview.getScrollData()
+                    .scrollTo(preview.getScrollArea(), 0);
+            }
+        }
+
+        private void addRequiredParts() {
+            int core = draft.minimumCore, expansion = 0;
+            while (core < BlockLineModule.CORE_COUNT
+                && presetStatus(draft, new LineHardware(core, 0)) == PRESET_CAPACITY) core++;
+            if (core == BlockLineModule.CORE_COUNT) {
+                while (expansion < 2 && presetStatus(draft, LineHardware.withCapacity(expansion)) == PRESET_CAPACITY)
+                    expansion++;
+            }
+            List<Integer> parts = new ArrayList<>();
+            parts.add(core - 1);
+            for (int i = 0; i < LineRecipe.GROUPS.size(); i++) {
+                int level = draft.required(i);
+                if (level > 0) parts.add(BlockLineModule.moduleMeta(i, level));
+            }
+            if (expansion > 0) parts.add(BlockLineModule.moduleMeta(LineHardware.CAPACITY, expansion));
+            var row = new ParentWidget<>().size(130, 20 * ((parts.size() + 6) / 7));
+            for (int i = 0; i < parts.size(); i++) {
+                int meta = parts.get(i);
+                var stack = new ItemStack(BlockLoader.lineModule, 1, meta);
+                boolean installed = i == 0 ? hardware.core() >= core
+                    : hardware.level(BlockLineModule.moduleIndex(meta)) >= BlockLineModule.moduleLevel(meta);
+                row.child(
+                    icon(() -> stack, i % 7 * 18, i / 7 * 20)
+                        .background(installed ? GTGuiTextures.SLOT_ITEM_STANDARD : GTGuiTextures.SLOT_ITEM_GOLD)
+                        .tooltipBuilder(t -> t.addLine(stack.getDisplayName())));
+            }
+            preview.child(row);
+        }
+    }
+
     private ParentWidget<?> summary(IPanelHandler export) {
         var page = page("line_summary");
         // #tr gtnr.line.input
         // # Net inputs
         // # zh_CN 净输入
-        page.child(label(() -> tr("gtnr.line.input"), 0, 1, 114));
+        // #tr gtnr.line.retained
+        // # {\\DARK_AQUA}[Keep]{\\RESET}
+        // # zh_CN {\\DARK_AQUA}【常驻】{\\RESET}
+        // #tr gtnr.line.retained_hint
+        // # Keep these at the inputs. Threads share them. AE2 patterns exclude them.
+        // # zh_CN 必须留在输入端，多个线程共用，不消耗，也不写入 AE2 样板。
+        page.child(label(() -> tr("gtnr.line.input"), 0, 1, 114).setEnabledIf(w -> retained.isEmpty()));
+        page.child(inputTab(false));
+        page.child(inputTab(true));
         // #tr gtnr.line.output
         // # Net outputs
         // # zh_CN 净输出
@@ -858,7 +1106,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                 64,
                 this::canWritePattern,
                 this::encodeTooltip,
-                export::openPanel).name("line_encode_filters"));
+                () -> openForCurrentLine(export)).name("line_encode_filters"));
         // #tr gtnr.line.encode_quick
         // # Quick
         // # zh_CN 背包快写
@@ -901,6 +1149,27 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             session.send(RESET, 0);
         }).setEnabledIf(w -> invalid && !locked));
         return page;
+    }
+
+    private ButtonWidget<?> inputTab(boolean keep) {
+        return new ButtonWidget<>().pos(keep ? 54 : 0, 0)
+            .size(keep ? 59 : 53, 14)
+            .name(keep ? "line_retained" : "line_consumed")
+            .setEnabledIf(w -> !retained.isEmpty())
+            .background(
+                new DynamicDrawable(
+                    () -> showRetained == keep ? GTGuiTextures.BUTTON_STANDARD_PRESSED : GTGuiTextures.BUTTON_STANDARD))
+            .overlay(
+                IKey.dynamic(() -> keep ? tr("gtnr.line.retained") + " " + retained.size() : tr("gtnr.line.input"))
+                    .scale(0.8f))
+            .tooltipBuilder(t -> t.addLine(IKey.lang(keep ? "gtnr.line.retained_hint" : "gtnr.line.input")))
+            .onMousePressed(mouse -> {
+                if (mouse == 0 && showRetained != keep) {
+                    showRetained = keep;
+                    rebuildMaterialList(inputsList, keep ? retained : inputs, 109, () -> 1, true);
+                }
+                return true;
+            });
     }
 
     private boolean canEncode() {
@@ -1118,8 +1387,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // # From a recipe to an automated line
         // # zh_CN 从第一道工序到自动生产
         // #tr gtnr.line.wiki.start.plan
-        // # Choose a line. In Edit steps, click NEI + to add a recipe. Shift-click + to keep NEI open.
-        // # zh_CN 在运行页任选一套方案。打开工序编排，在 NEI 配方旁点 + 即可添加工序。按住 Shift 点 + 可连续添加。
+        // # Load a preset on an empty line in Edit steps. Use NEI + to add steps. Shift-click to stay in NEI.
+        // # zh_CN 选空白方案，在工序编排页点「产线预设」载入草稿。也可在 NEI 配方旁点 + 添加工序，按住 Shift 点 + 可连续添加。
         // #tr gtnr.line.wiki.start.lock
         // # Lock all four lines to run them together. Each gets 1, 4 or 16 threads, for 4, 16 or 64 total.
         // # zh_CN 在最终配方页核对净输入和净输出再锁定。四套方案可同时运行，各自有 1、4 或 16 个线程，整机合计 4、16 或 64 个。编号只决定当前编辑哪套。
@@ -1137,8 +1406,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // # Assemble the machine and connect power
         // # zh_CN 搭建机架与接入电源
         // #tr gtnr.line.wiki.build.frame
-        // # Follow the projector. Add one maintenance hatch, inputs, outputs and a wired energy hatch.
-        // # zh_CN 按投影搭建机架，装一个维护仓、至少一个输入端和一个输出端。物品走总线，流体走仓室。有线供电还要安装能源仓。
+        // # Center the controller in the second row of the long front wall. Fit hatches along both long walls.
+        // # zh_CN 控制器在厂房正面长边中央，离地一格。前后长边同层的坚固钢机械方块可换成仓室。装一个维护仓，接好输入、输出和供电。
         // #tr gtnr.line.wiki.build.core
         // # Center the core on the Modules tab. Install matching parts. Finish all batches before swapping.
         // # zh_CN 在模块页中心放核心。核心等级越高，可用槽越多。按工序细节的提示安装加工模块。等所有批次交付完毕再换模块。
@@ -1162,8 +1431,8 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // # Auto-balance finds integer ratios. Runs of 1, 1 and 3 use 5 parallels per batch on one thread.
         // # zh_CN 自动配平会求出中间产物的整数配比。例如并行 1、1、3 的三道工序，每批共占 5 并行。一个线程执行一批，各批独立计算。
         // #tr gtnr.line.wiki.steps.flow
-        // # Pool weighted outputs, round down and cancel matching inputs. Supply only net ingredients.
-        // # zh_CN 概率产物先按概率折算，同类合计后向下取整。全线统一抵消同种输入和产物，循环返料和不消耗的催化剂无需常驻，只需供应净输入。
+        // # Pool weighted outputs and round down. Leave marked items such as water treatment lenses at the inputs.
+        // # zh_CN 概率产物先按概率折算，同类合计向下取整后再抵消。净化水透镜等标注「常驻」的材料须留在输入端，各线程共用，不消耗。
         book.addPage(
             chapter(
                 "gtnr.line.wiki.steps.title",
@@ -1442,11 +1711,11 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             .getStackInSlot(module);
         if (module == ProductionLineController.CORE) {
             // #tr gtnr.line.core_slot
-            // # Production Line Core
-            // # zh_CN 产线封装核心
+            // # Production Matrix Core
+            // # zh_CN 产线矩阵核心
             // #tr gtnr.line.core_empty
             // # Core (empty)
-            // # zh_CN 产线核心（未安装）
+            // # zh_CN 矩阵核心（未安装）
             return installed == null ? tr("gtnr.line.core_empty") : installed.getDisplayName();
         }
         return installed != null ? installed.getDisplayName() : moduleIcon(module).getDisplayName();
@@ -1686,7 +1955,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         if (invalid) return tr("gtnr.line.invalid");
         // #tr gtnr.line.no_core
         // # Install a core on the modules tab.
-        // # zh_CN 请在模块页中心放入产线封装核心
+        // # zh_CN 请在模块页中心放入产线矩阵核心
         if (hardware.core() == 0) {
             // #tr gtnr.line.incomplete
             // # Incomplete structure. Check the core and hatches.
@@ -1728,6 +1997,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         // # Draft · confirm on the final recipe tab
         // # zh_CN 草稿 · 在最终配方页确认锁定
         if (locked && slotUsage[slot] > 0) return threadUsage(slot);
+        if (locked && !plan.retained.isEmpty()) return tr("gtnr.line.retained_hint");
         return tr(locked ? "gtnr.line.locked" : "gtnr.line.draft");
     }
 
@@ -1777,6 +2047,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             // # This line has steps that Box cannot represent.
             // # zh_CN 此方案含有无法转换为 Box 码的工序。
             case 11 -> tr("gtnr.line.box_unavailable");
+            case PRESET_UNAVAILABLE, PRESET_CAPACITY, PRESET_OCCUPIED, PRESET_LOADED -> presetMessage(feedback);
             default -> status();
         };
     }
@@ -1822,6 +2093,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
     }
 
     private void refresh(NBTTagCompound state) {
+        if (state.getInteger("revision") < revision) return;
         int oldSlot = slot;
         int oldSelected = selected;
         int previousSize = plan.steps.size();
@@ -1852,6 +2124,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         invalid = updated == null;
         plan = invalid ? LinePlan.EMPTY : updated;
         inputs.clear();
+        retained.clear();
         outputs.clear();
         products.clear();
         for (var step : plan.steps) {
@@ -1868,13 +2141,15 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
             }
             products.add(product == null ? new ItemStack(Items.book) : product);
         }
+        plan.retained.forEach((key, n) -> retained.add(Row.retained(key, n)));
+        if (oldSlot != slot || retained.isEmpty()) showRetained = false;
         plan.inputs.forEach((key, n) -> inputs.add(new Row(key, n, "", 10000)));
         plan.outputs.forEach((key, n) -> outputs.add(new Row(key, n, "", 10000)));
 
         boolean slotChanged = oldSlot != slot;
         boolean moved = !slotChanged && pendingSelect >= 0 && pendingSelect < plan.steps.size();
         boolean appended = !slotChanged && plan.steps.size() > previousSize;
-        if (slotChanged) {
+        if (slotChanged || incomingFeedback == PRESET_LOADED) {
             selected = 0;
             detailError = "";
         } else if (moved) {
@@ -1907,7 +2182,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
     }
 
     private void rebuildSummaryLists(boolean resetScroll) {
-        rebuildMaterialList(inputsList, inputs, 109, () -> 1, resetScroll);
+        rebuildMaterialList(inputsList, showRetained ? retained : inputs, 109, () -> 1, resetScroll);
         rebuildMaterialList(outputsList, outputs, 109, () -> 1, resetScroll);
     }
 
@@ -1939,7 +2214,10 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
     private static ParentWidget<?> materialRow(Row row, int width, IntSupplier scaleRuns) {
         var container = new ParentWidget<>().size(width, 19);
-        container.child(icon(() -> row.stack, 0, 0).tooltipBuilder(t -> t.addFromItem(row.stack)));
+        container.child(icon(() -> row.stack, 0, 0).tooltipBuilder(t -> {
+            t.addFromItem(row.stack);
+            if (row.retained) t.addLine(IKey.lang("gtnr.line.retained_hint"));
+        }));
         container.child(
             new Widget<>().pos(21, 1)
                 .size(width - 22, 16)
@@ -1948,7 +2226,10 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
                     drawEntry(ctx, l, t, w, row.name, row.amountText(mult));
                 })
                 .tooltipAutoUpdate(true)
-                .tooltipBuilder(t -> t.addLine(row.fullText(Math.max(1, scaleRuns.getAsInt())))));
+                .tooltipBuilder(t -> {
+                    t.addLine(row.fullText(Math.max(1, scaleRuns.getAsInt())));
+                    if (row.retained) t.addLine(IKey.lang("gtnr.line.retained_hint"));
+                }));
         return container;
     }
 
@@ -2141,8 +2422,18 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
         final long baseQuantity;
         final boolean fluid;
         final int chance;
+        final boolean retained;
 
         Row(LineMaterial key, long quantity, String prefix, int chance) {
+            this(key, quantity, prefix, chance, false);
+        }
+
+        static Row retained(LineMaterial key, long quantity) {
+            return new Row(key, quantity, tr("gtnr.line.retained") + " ", 10000, true);
+        }
+
+        private Row(LineMaterial key, long quantity, String prefix, int chance, boolean retained) {
+            this.retained = retained;
             this.stack = key.fluid() ? GTUtility.getFluidDisplayStack(key.fluidStack(), false, true) : key.itemStack();
             this.fluid = key.fluid();
             this.baseQuantity = quantity;
@@ -2379,7 +2670,7 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
         @Override
         public void readOnServer(int action, PacketBuffer buf) throws IOException {
-            if (action < SELECT || action > WRITE_PATTERN || buf.readableBytes() < 8) return;
+            if (action < SELECT || action > LOAD_PRESET || buf.readableBytes() < 8) return;
             int version = buf.readInt();
             int expectedSlot = buf.readInt();
             if (expectedSlot < 0 || expectedSlot >= ProductionLineController.SLOTS) return;
@@ -2415,6 +2706,17 @@ public final class ProductionLineGui extends RightTabbedMachineGui<ProductionLin
 
         private int apply(int action, String pool, String id, int index, int value) {
             LinePlan current = multiblock.plan(slot);
+            if (action == LOAD_PRESET) {
+                if (current == null || multiblock.locked(slot) || !current.steps.isEmpty()) return PRESET_OCCUPIED;
+                LinePreset[] presets = LinePreset.values();
+                if (value < 0 || value >= presets.length) return PRESET_UNAVAILABLE;
+                LinePlan draft = presets[value].plan();
+                int status = presetStatus(draft, multiblock.hardware());
+                if (status != 0) return status;
+                LinePlan verified = LinePlan.load(draft.save());
+                if (verified == null || !verified.executable()) return PRESET_UNAVAILABLE;
+                return multiblock.replace(slot, verified) ? PRESET_LOADED : PRESET_OCCUPIED;
+            }
             if (action == RESET) return multiblock.replace(slot, LinePlan.EMPTY) ? 0 : 1;
             if (current == null) return 1;
             if (action == LOCK) return multiblock.toggleLock(slot) ? 0 : 1;

@@ -181,14 +181,14 @@ public final class ItemBlockLineModule extends ItemBlock {
     @Override
     public String getUnlocalizedName(ItemStack stack) {
         // #tr tile.gtneverreset.line_module.0.name
-        // # Production Line Core I
-        // # zh_CN 产线封装核心 I
+        // # Production Matrix Core I
+        // # zh_CN 产线矩阵核心 I
         // #tr tile.gtneverreset.line_module.1.name
-        // # Production Line Core II
-        // # zh_CN 产线封装核心 II
+        // # Production Matrix Core II
+        // # zh_CN 产线矩阵核心 II
         // #tr tile.gtneverreset.line_module.2.name
-        // # Production Line Core III
-        // # zh_CN 产线封装核心 III
+        // # Production Matrix Core III
+        // # zh_CN 产线矩阵核心 III
         // #tr tile.gtneverreset.line_module.3.name
         // # Chemical Processing Line Module I
         // # zh_CN 产线化工模块 I

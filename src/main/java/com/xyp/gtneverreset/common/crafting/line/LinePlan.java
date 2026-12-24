@@ -30,8 +30,8 @@ public final class LinePlan {
     public final BigInteger energy;
     public final long peak;
     public final int minimumCore;
-    public final Map<LineMaterial, Long> inputs, outputs;
-    public final Map<Object, Long> requiredInputs;
+    public final Map<LineMaterial, Long> inputs, outputs, retained;
+    public final Map<Object, Long> requiredInputs, requiredStock;
     private final int[] moduleLevels = new int[LineRecipe.GROUPS.size()];
 
     private LinePlan(List<Step> steps) {
@@ -39,6 +39,7 @@ public final class LinePlan {
         int count = 0, core = 1;
         long time = 0, power = 0;
         Map<LineMaterial, Long> in = new LinkedHashMap<>(), out = new LinkedHashMap<>();
+        Map<LineMaterial, Long> fixtures = new LinkedHashMap<>();
         Map<LineMaterial, BigInteger> weighted = new LinkedHashMap<>();
         for (Step step : steps) {
             GTRecipe recipe = step.recipe.source();
@@ -48,6 +49,8 @@ public final class LinePlan {
             count = Math.addExact(count, step.runs);
             power = Math.addExact(power, recipe.mEUt);
             time += step.batchTicks();
+            step.recipe.retained()
+                .forEach((key, amount) -> fixtures.merge(key, amount, Math::max));
             step.visit((key, amount, chance) -> {
                 if (amount < 0) {
                     in.merge(key, -amount * step.runs, Math::addExact);
@@ -92,6 +95,24 @@ public final class LinePlan {
         inputs = Collections.unmodifiableMap(in);
         outputs = Collections.unmodifiableMap(out);
         requiredInputs = Collections.unmodifiableMap(needed);
+        retained = Collections.unmodifiableMap(fixtures);
+        if (fixtures.isEmpty()) requiredStock = requiredInputs;
+        else {
+            Map<Object, Long> stock = new LinkedHashMap<>(needed);
+            fixtures.forEach((key, amount) -> stock.merge(key.inputKey(), amount, Math::addExact));
+            requiredStock = Collections.unmodifiableMap(stock);
+        }
+    }
+
+    /** Compile already resolved recipe steps with the same global limits used for saved lines. */
+    public static LinePlan of(List<Step> steps) {
+        if (steps.size() > MAX_STEPS) return null;
+        int remaining = MAX_RUNS;
+        for (var step : steps) {
+            if (step == null || step.recipe == null || step.runs < 1 || step.runs > remaining) return null;
+            remaining -= step.runs;
+        }
+        return compile(steps);
     }
 
     static LinePlan compile(List<Step> steps) {

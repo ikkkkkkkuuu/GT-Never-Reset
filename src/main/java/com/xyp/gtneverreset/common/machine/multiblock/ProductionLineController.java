@@ -70,7 +70,7 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
     public static final int POWER = CORE + 1;
     private static final int CASING = 16;
     private static final String PIECE = "main";
-    private static final int X = 6, Y = 6, Z = 0;
+    private static final int X = 12, Y = 4, Z = 0;
 
     private final LinePlan[] plans = new LinePlan[SLOTS];
     private final NBTTagList[] unresolved = new NBTTagList[SLOTS];
@@ -380,8 +380,8 @@ public final class ProductionLineController extends GTNRMultiBlockBase<Productio
     @Override
     public String getTooltipMachineType() {
         // #tr gtnr.line.recipe_type
-        // # Production line encapsulation
-        // # zh_CN 产线封装
+        // # Integrated production
+        // # zh_CN 集成产线
         return StatCollector.translateToLocal("gtnr.line.recipe_type");
     }
 

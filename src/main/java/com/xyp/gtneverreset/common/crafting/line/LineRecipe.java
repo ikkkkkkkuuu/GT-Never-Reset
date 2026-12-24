@@ -26,6 +26,11 @@ import com.xyp.gtneverreset.api.mixinHelper.RecipeLookupVersion;
 import com.xyp.gtneverreset.mixins.late.gregtech.RecipeMapLookupAccessor;
 
 import goodgenerator.api.recipe.GoodGeneratorRecipeMaps;
+import goodgenerator.items.GGMaterial;
+import gregtech.api.GregTechAPI;
+import gregtech.api.enums.GTValues;
+import gregtech.api.enums.MetaTileEntityIDs;
+import gregtech.api.enums.VoltageIndex;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
@@ -76,6 +81,14 @@ public record LineRecipe(String map, String id, int module, int moduleLevel, int
         return LineWorkshop.generator(map);
     }
 
+    public Map<LineMaterial, Long> retained() {
+        if (GoodGeneratorRecipeMaps.neutronActivatorRecipes.unlocalizedName.equals(map)) {
+            var accelerator = new ItemStack(GregTechAPI.sBlockMachines, 1, MetaTileEntityIDs.NeutronAcceleratorIV.ID);
+            return Map.of(LineMaterial.of(machine()), 1L, LineMaterial.of(accelerator), 1L);
+        }
+        return LinePurification.retained(this);
+    }
+
     public static int moduleLevel(RecipeMap<?> pool) {
         var rule = pool == null ? null : LineMachines.of(pool.unlocalizedName);
         return rule == null ? 0 : rule.level;
@@ -113,6 +126,16 @@ public record LineRecipe(String map, String id, int module, int moduleLevel, int
             || map != null && moduleLevel(map) == 0) return false;
         if (recipe.getMetadataOrDefault(GTRecipeConstants.EXPLODE, false)
             || recipe.getMetadataOrDefault(GTRecipeConstants.ON_FIRE, false)) return false;
+        var unit = LinePurification.of(map);
+        if (map == GoodGeneratorRecipeMaps.neutronActivatorRecipes) {
+            // Only the naquadah solution stage has an equivalent accelerator setup in the matrix.
+            return recipe.mFluidInputs.length == 1 && recipe.mInputs.length == 0
+                && GGMaterial.naquadahAdamantiumSolution.getFluidOrGas(3000)
+                    .isFluidStackIdentical(recipe.mFluidInputs[0])
+                && recipe.mDuration > 0
+                && recipe.mSpecialValue == 2_300_200;
+        }
+        if (unit != null && !unit.accepts(recipe)) return false;
         boolean consumes = false;
         for (ItemStack stack : recipe.mInputs) {
             if (stack == null) continue;
@@ -198,6 +221,14 @@ public record LineRecipe(String map, String id, int module, int moduleLevel, int
     }
 
     static GTRecipe adjust(RecipeMap<?> pool, GTRecipe recipe) {
+        var unit = LinePurification.of(pool);
+        if (unit != null) return unit.batch(recipe);
+        if (pool == GoodGeneratorRecipeMaps.neutronActivatorRecipes) {
+            GTRecipe activated = recipe.copy();
+            // The native unit delegates power consumption to its accelerator (80% of rated voltage).
+            activated.mEUt = Math.toIntExact(GTValues.V[VoltageIndex.IV] * 8 / 10);
+            return activated;
+        }
         boolean component = pool == GoodGeneratorRecipeMaps.componentAssemblyLineRecipes;
         if (!component && pool != RecipeMaps.plasmaForgeRecipes
             && pool != RecipeMaps.quantumForceTransformerRecipes

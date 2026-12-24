@@ -22,6 +22,7 @@ import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.crafting.line.LineHardware;
 import com.xyp.gtneverreset.common.crafting.line.LinePlan;
+import com.xyp.gtneverreset.common.crafting.line.LinePreset;
 import com.xyp.gtneverreset.common.crafting.line.LineRecipe;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.ProductionLineGui;
 import com.xyp.gtneverreset.common.machine.multiblock.ProductionLineController;
@@ -50,7 +51,7 @@ public final class ProductionLineClientChecks {
     private LinePlan.Step plate;
     private Object listener;
     private boolean launched, done;
-    private volatile boolean opened, placed, worldShot, emptyCore, installedCore;
+    private volatile boolean opened, placed, frontShot, sideView, worldShot, emptyCore, installedCore;
     private volatile Throwable failure;
     private int menu, ticks, frames, stage, age;
     private volatile boolean balanced, locked, imported;
@@ -59,8 +60,11 @@ public final class ProductionLineClientChecks {
     private volatile boolean received;
     private volatile boolean boxImported, patternStarted, patternDelivered;
     private volatile boolean loadedFour, allAdvancing;
+    private volatile String presetCode;
+    private volatile boolean presetCleared;
     private static final String[] SHOTS = { "operation", "steps", "summary", "modules", "details", "frame", "empty",
-        "max-steps", "guide", "guide-rates", "guide-parts", "pattern", "four-lines" };
+        "max-steps", "guide", "guide-rates", "guide-parts", "pattern", "four-lines", "frame-side", "preset-platinum",
+        "preset-titanium", "preset-draft", "preset-water" };
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent e) {
@@ -84,7 +88,7 @@ public final class ProductionLineClientChecks {
                 p.capabilities.allowFlying = true;
                 p.capabilities.isFlying = true;
                 p.sendPlayerAbilities();
-                p.playerNetServerHandler.setPlayerLocation(-8.8, 99.5, -7.8, -34, 27);
+                p.playerNetServerHandler.setPlayerLocation(-7.5, 96, -13, -19, 18);
                 p.worldObj.setWorldTime(6000);
                 machine = ProductionLineChecks.place(p.worldObj, 0, 90, 0);
                 var tile = machine.getBaseMetaTileEntity();
@@ -113,6 +117,9 @@ public final class ProductionLineClientChecks {
                 machine.mInputBusses.get(0).mInventory[0] = p.inventory.mainInventory[0].copy();
                 tile.enableWorking();
                 placed = true;
+            } else if (frontShot && !sideView) {
+                p.playerNetServerHandler.setPlayerLocation(-16, 97, -8, -47, 24);
+                sideView = true;
             } else if (!opened && worldShot && ++age > 12) {
                 p.playerNetServerHandler.setPlayerLocation(.5, 91, -3.5, 0, 10);
                 if (!machine.mMachine) throw new AssertionError("Machine did not stay formed");
@@ -171,6 +178,20 @@ public final class ProductionLineClientChecks {
             balanced = machine.plan(0).runs == 5;
             locked = machine.locked(0);
             imported = machine.plan(1) != null && machine.plan(1).steps.size() == 1;
+            if (submittedCode == null && !presetCleared) {
+                LinePlan draft = machine.plan(2);
+                if (draft == null || machine.locked(2)) throw new AssertionError("Preset must be an editable draft");
+                if (presetCode == null && !draft.steps.isEmpty()) {
+                    LinePlan expected = LinePreset.TITANIUM.plan();
+                    if (expected == null || !expected.exportCode()
+                        .equals(draft.exportCode())) throw new AssertionError("Wrong preset on the server");
+                    presetCode = draft.exportCode();
+                } else if (presetCode != null && draft.steps.isEmpty()) {
+                    presetCleared = true;
+                } else if (presetCode != null && !presetCode.equals(draft.exportCode())) {
+                    throw new AssertionError("Preset overwrote a nonempty draft");
+                }
+            }
             if (submittedCode != null && !received && !machine.plan(2).steps.isEmpty()) {
                 LinePlan plan = machine.plan(2);
                 if (plan.runs != 99_900_000 || !plan.exportCode()
@@ -240,8 +261,12 @@ public final class ProductionLineClientChecks {
             var mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || mc.currentScreen != null) return;
             mc.gameSettings.hideGUI = true;
-            if (++frames > 160) {
+            if (!frontShot && ++frames > 160) {
                 capture(5);
+                frontShot = true;
+                frames = 0;
+            } else if (sideView && ++frames > 65) {
+                capture(13);
                 mc.gameSettings.hideGUI = false;
                 worldShot = true;
                 frames = 0;
@@ -342,30 +367,100 @@ public final class ProductionLineClientChecks {
                     if (editor().currentSlot() != 2) return;
                     press(panel, "line_tab_1");
                 }
-                case 20 -> {
+                case 20 -> press(panel, "line_open_presets");
+                case 21 -> {
+                    if (screen.getPanelManager()
+                        .getOpenPanelCount() < 2) return;
+                    var picker = screen.getPanelManager()
+                        .getTopMostPanel();
+                    for (LinePreset preset : LinePreset.values()) {
+                        var draft = preset.plan();
+                        if (find(picker, "line_preset_" + preset.name()) == null || draft == null
+                            || !draft.outputs.containsKey(preset.product()))
+                            throw new AssertionError("Missing preset " + preset);
+                    }
+                    press(picker, "line_preset_PURIFIED_WATER");
+                }
+                case 22 -> {
+                    capture(17);
+                    press(
+                        screen.getPanelManager()
+                            .getTopMostPanel(),
+                        "line_preset_PLATINUM");
+                }
+                case 23 -> {
+                    capture(14);
+                    press(
+                        screen.getPanelManager()
+                            .getTopMostPanel(),
+                        "line_preset_TITANIUM");
+                }
+                case 24 -> {
+                    capture(15);
+                    press(
+                        screen.getPanelManager()
+                            .getTopMostPanel(),
+                        "line_preset_load");
+                }
+                case 25 -> {
+                    if (presetCode == null || screen.getPanelManager()
+                        .getOpenPanelCount() != 1) return;
+                    LinePlan shown = (LinePlan) editorField("plan");
+                    if (shown.steps.isEmpty()) return;
+                    if (editor().currentSlot() != 2 || !editor().editing() || !presetCode.equals(shown.exportCode()))
+                        throw new AssertionError("Preset did not return as the active draft");
+                    capture(16);
+                    press(panel, "line_open_presets");
+                }
+                case 26 -> {
+                    if (screen.getPanelManager()
+                        .getOpenPanelCount() < 2) return;
+                    var picker = screen.getPanelManager()
+                        .getTopMostPanel();
+                    press(picker, "line_preset_PLATINUM");
+                    press(picker, "line_preset_load");
+                    press(picker, "line_presets_close");
+                }
+                case 27 -> {
+                    if (screen.getPanelManager()
+                        .getOpenPanelCount() != 1) return;
+                    if (!presetCode.equals(((LinePlan) editorField("plan")).exportCode()))
+                        throw new AssertionError("Preset changed an existing draft");
+                    press(panel, "line_clear_current");
+                }
+                case 28 -> {
+                    if (screen.getPanelManager()
+                        .getOpenPanelCount() < 2) return;
+                    press(
+                        screen.getPanelManager()
+                            .getTopMostPanel(),
+                        "line_clear_confirm");
+                }
+                case 29 -> {
+                    if (!presetCleared || !((LinePlan) editorField("plan")).steps.isEmpty()) return;
                     submittedCode = fullPlanCode();
                     paste(submittedCode);
                 }
-                case 21 -> {
+                case 30 -> {
                     if (!received || !editor().atStepLimit()) return;
                     capture(7);
                     press(panel, "line_tab_4");
                 }
-                case 22 -> {
+                case 31 -> {
                     capture(8);
                     press(panel, "line_chapter_3");
                 }
-                case 23 -> {
+                case 32 -> {
                     capture(9);
                     press(panel, "line_chapter_4");
                 }
-                case 24 -> press(panel, "line_guide_module_" + LineHardware.POWER);
-                case 25 -> {
+                case 33 -> press(panel, "line_guide_module_" + LineHardware.POWER);
+                case 34 -> {
                     capture(10);
                     press(panel, "line_tab_0");
                 }
-                case 26 -> press(panel, "line_select_3");
-                case 27 -> {
+                case 35 -> press(panel, "line_select_3");
+                case 36 -> {
                     if (editor().currentSlot() != 3) return;
                     String boxCode = ProductionLineChecks.example()
                         .rescale(0, 160)
@@ -373,16 +468,16 @@ public final class ProductionLineClientChecks {
                     if (boxCode.isEmpty() || boxCode.startsWith("GTNR1;")) throw new AssertionError("Missing Box code");
                     paste(boxCode);
                 }
-                case 28 -> {
+                case 37 -> {
                     if (!boxImported) return;
                     press(panel, "line_select_0");
                 }
-                case 29 -> {
+                case 38 -> {
                     if (editor().currentSlot() != 0 || !editor().isLocked()) return;
                     press(panel, "line_tab_2");
                 }
-                case 30 -> press(panel, "line_encode_filters");
-                case 31 -> {
+                case 39 -> press(panel, "line_encode_filters");
+                case 40 -> {
                     if (screen.getPanelManager()
                         .getOpenPanelCount() < 2) return;
                     var dialog = screen.getPanelManager()
@@ -392,26 +487,20 @@ public final class ProductionLineClientChecks {
                     ((TextFieldWidget) find(dialog, "line_fluid_filter")).getStringValue()
                         .setStringValue("1");
                 }
-                case 32 -> {
+                case 41 -> {
                     capture(11);
                     press(
                         screen.getPanelManager()
                             .getTopMostPanel(),
                         "line_pattern_write");
                 }
-                case 33 -> {
+                case 42 -> {
                     if (!patternDelivered) return;
                     press(panel, "line_tab_0");
                 }
-                case 34 -> {
+                case 43 -> {
                     if (!allAdvancing) return;
-                    var session = editor();
-                    var outer = session.getClass()
-                        .getDeclaredField("this$0");
-                    outer.setAccessible(true);
-                    var usage = ProductionLineGui.class.getDeclaredField("slotUsage");
-                    usage.setAccessible(true);
-                    if (!java.util.Arrays.equals((int[]) usage.get(outer.get(session)), new int[] { 16, 16, 16, 16 }))
+                    if (!java.util.Arrays.equals((int[]) editorField("slotUsage"), new int[] { 16, 16, 16, 16 }))
                         return;
                     capture(12);
                     finish(null);
@@ -422,6 +511,16 @@ public final class ProductionLineClientChecks {
         } catch (Throwable error) {
             finish(error);
         }
+    }
+
+    private static Object editorField(String name) throws ReflectiveOperationException {
+        var session = editor();
+        var outer = session.getClass()
+            .getDeclaredField("this$0");
+        outer.setAccessible(true);
+        var field = ProductionLineGui.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(outer.get(session));
     }
 
     private static void paste(String code) throws ReflectiveOperationException {

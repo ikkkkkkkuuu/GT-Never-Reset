@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.qa;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -15,7 +16,9 @@ import net.minecraftforge.oredict.OreDictionary;
 import net.minecraftforge.oredict.ShapedOreRecipe;
 
 import com.xyp.gtneverreset.common.crafting.line.LineHardware;
+import com.xyp.gtneverreset.common.crafting.line.LineMaterial;
 import com.xyp.gtneverreset.common.crafting.line.LinePlan;
+import com.xyp.gtneverreset.common.crafting.line.LinePurification;
 import com.xyp.gtneverreset.common.crafting.line.LineRecipe;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtnrlib.mod.ModList;
@@ -26,9 +29,11 @@ import bartworks.common.tileentities.multis.MTECircuitAssemblyLine;
 import goodgenerator.api.recipe.GoodGeneratorRecipeMaps;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
+import gregtech.api.enums.Materials;
 import gregtech.api.enums.MetaTileEntityIDs;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.recipe.metadata.PurificationPlantBaseChanceKey;
 import gregtech.api.util.AssemblyLineUtils;
 import gregtech.api.util.GTRecipe.RecipeAssemblyLine;
 import gregtech.api.util.GTUtility;
@@ -103,6 +108,7 @@ final class ProductionLineRecipeChecks {
         verifyMode(1, RecipeMaps.compressorRecipes);
         verifyMode(4, RecipeMaps.fermentingRecipes);
         verifyCircuitImprint();
+        verifyWaterUnits();
 
         var standard = net.minecraft.item.crafting.CraftingManager.getInstance()
             .getRecipeList()
@@ -139,6 +145,67 @@ final class ProductionLineRecipeChecks {
             new ItemStack[] { new ItemStack(Items.diamond) },
             rock.source().mFluidOutputs) != null) throw new AssertionError("unregistered output");
         System.out.println("production line checked " + accepted + " nonempty GT maps plus workshop recipes");
+    }
+
+    private static void verifyWaterUnits() {
+        var pools = List.of(
+            RecipeMaps.purificationClarifierRecipes,
+            RecipeMaps.purificationOzonationRecipes,
+            RecipeMaps.purificationFlocculationRecipes,
+            RecipeMaps.purificationPhAdjustmentRecipes,
+            RecipeMaps.purificationPlasmaHeatingRecipes,
+            RecipeMaps.purificationUVTreatmentRecipes,
+            RecipeMaps.purificationDegasifierRecipes,
+            RecipeMaps.purificationParticleExtractionRecipes);
+        var plan = LinePlan.EMPTY;
+        int[] cycles = { 10, 5, 1, 2, 1, 10, 10, 15 };
+        int[] parallel = { 10, 12, 43, 19, 34, 3, 2, 1 };
+        for (int i = 0; i < pools.size(); i++) {
+            var pool = pools.get(i);
+            var raw = pool.getAllRecipes()
+                .stream()
+                .filter(r -> !r.mFakeRecipe && r.mEnabled)
+                .max(
+                    Comparator
+                        .comparingDouble(r -> r.getMetadataOrDefault(PurificationPlantBaseChanceKey.INSTANCE, 0F)))
+                .orElseThrow();
+            for (var recipe : pool.getAllRecipes()) if (recipe.mFakeRecipe && LineRecipe.supported(pool, recipe))
+                throw new AssertionError("display-only water recipe");
+            var step = LineRecipe.resolve(pool.unlocalizedName, LineRecipe.key(raw));
+            check(step, "water unit " + (i + 1));
+            if (step.moduleLevel() != 2 || step.module() != 5
+                || step.source().mEUt != raw.mEUt * parallel[i]
+                || step.source().mDuration != raw.mDuration * cycles[i]
+                || raw.mFluidInputs[0].amount != 1000
+                || raw.mFluidOutputs[0].amount != 900) throw new AssertionError("water unit scaling " + (i + 1));
+            var tools = LinePurification.retained(step);
+            if (tools.size() != (i == 5 ? 9 : i == 7 ? 6 : 0) || tools.values()
+                .stream()
+                .mapToLong(Long::longValue)
+                .sum() != (i == 5 ? 9 : i == 7 ? 18 : 0))
+                throw new AssertionError("water unit reusable supplies " + (i + 1));
+            plan = plan.append(step);
+        }
+        if (plan == null || !plan.executable()
+            || plan.peak != 38_277_120L
+            || plan.inputs.getOrDefault(LineMaterial.of(Materials.Water.getFluid(1)), 0L) != 100_000L
+            || plan.inputs.getOrDefault(LineMaterial.of(Materials.Ozone.getGas(1)), 0L) != 5_120_000L
+            || plan.inputs.getOrDefault(LineMaterial.of(Materials.PolyAluminiumChloride.getFluid(1)), 0L) != 900_000L
+            || plan.inputs.getOrDefault(LineMaterial.of(Materials.SodiumHydroxide.getDust(1)), 0L) != 250L
+            || plan.inputs.getOrDefault(LineMaterial.of(Materials.HydrochloricAcid.getFluid(1)), 0L) != 2_500L
+            || plan.inputs.getOrDefault(LineMaterial.of(Materials.Helium.getPlasma(1)), 0L) != 400L
+            || plan.inputs.getOrDefault(LineMaterial.of(Materials.SuperCoolant.getFluid(1)), 0L) != 18_000L
+            || plan.inputs.getOrDefault(LineMaterial.of(Materials.Infinity.getMolten(1)), 0L) != 90_720L
+            || plan.outputs.getOrDefault(LineMaterial.of(Materials.Grade8PurifiedWater.getFluid(1)), 0L) != 13_500L
+            || plan.outputs.getOrDefault(LineMaterial.of(Materials.FlocculationWasteLiquid.getFluid(1)), 0L) != 900_000L
+            || plan.outputs.getOrDefault(LineMaterial.of(Materials.StableBaryonicMatter.getFluid(1)), 0L) != 37_500L
+            || plan.outputs.getOrDefault(LineMaterial.of(ItemList.Quark_Creation_Catalyst_Unaligned.get(1)), 0L) != 30L)
+            throw new AssertionError("water batch " + (plan == null ? "missing" : plan.inputs + " -> " + plan.outputs));
+        for (String code : List.of(plan.exportCode(), plan.exportBoxCode())) {
+            var restored = LinePlan.importCode(code, LineHardware.withCapacity(2));
+            if (restored == null || !restored.inputs.equals(plan.inputs) || !restored.outputs.equals(plan.outputs))
+                throw new AssertionError("water batch round trip " + (code.startsWith("GTNR1") ? "GTNR1" : "legacy"));
+        }
     }
 
     private static void verifyCircuitImprint() {

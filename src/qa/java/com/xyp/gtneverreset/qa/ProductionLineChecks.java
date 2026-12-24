@@ -13,6 +13,7 @@ import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTSizeTracker;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayerFactory;
@@ -56,7 +57,7 @@ public final class ProductionLineChecks {
         Path result = Path.of(System.getProperty("gtnr.bench.output"), "result.txt");
         try {
             World world = server.worldServerForDimension(0);
-            var controller = place(world, 0, 90, 0);
+            var controller = place(world, 0, 90, 0, true);
             var plan = example();
             require(plan.runs == 3, "initial count");
             require(plan.edit(0, -1) == null && plan.rescale(-1, 160) == null, "invalid edits");
@@ -99,7 +100,7 @@ public final class ProductionLineChecks {
             // Older controllers had the core at 13 and no power socket.
             tag.getCompoundTag("lineModules")
                 .setInteger("Size", 14);
-            var copy = (ProductionLineController) machine(world, 12, 90, 0, GTNRItemList.ProductionLine.get(1))
+            var copy = (ProductionLineController) machine(world, siteX(1), 90, 0, GTNRItemList.ProductionLine.get(1))
                 .getMetaTileEntity();
             copy.loadNBTData(tag);
             require(
@@ -146,7 +147,7 @@ public final class ProductionLineChecks {
             var failures = new ArrayList<Throwable>();
             for (Runnable check : new Runnable[] { ProductionLineRecipeChecks::run,
                 ProductionLineResearchChecks::verify, () -> verifyFourPlans(world, balanced),
-                () -> verifyPattern((WorldServer) world, balanced) }) {
+                () -> ProductionLinePresetChecks.run(world), () -> verifyPattern((WorldServer) world, balanced) }) {
                 try {
                     check.run();
                 } catch (AssertionError | RuntimeException | LinkageError error) {
@@ -447,7 +448,7 @@ public final class ProductionLineChecks {
     }
 
     private static void verifyPower(World world, LinePlan plan) {
-        var controller = place(world, 32, 90, 0);
+        var controller = place(world, siteX(2), 90, 0);
         var tile = (BaseMetaTileEntity) controller.getBaseMetaTileEntity();
         var sockets = controller.sockets();
         var laserModule = new ItemStack(BlockLoader.lineModule, 1, BlockLineModule.moduleMeta(LineHardware.POWER, 1));
@@ -637,7 +638,7 @@ public final class ProductionLineChecks {
                 .recipe());
         for (int core = 1; core <= 3; core++) {
             int perPlan = 1 << (2 * (core - 1));
-            var machine = place(world, 32 + 16 * core, 90, 0);
+            var machine = place(world, siteX(2 + core), 90, 0);
             var tile = (BaseMetaTileEntity) machine.getBaseMetaTileEntity();
             machine.sockets()
                 .setStackInSlot(ProductionLineController.CORE, new ItemStack(BlockLoader.lineModule, 1, core - 1));
@@ -702,7 +703,7 @@ public final class ProductionLineChecks {
                 "all threads advance on the same tick " + Arrays.toString(active));
             System.out.println("production line advancing batches per plan " + Arrays.toString(active));
         }
-        var missing = place(world, 96, 90, 0);
+        var missing = place(world, siteX(6), 90, 0);
         for (int i = 0; i < 4; i++) {
             require(missing.replace(i, i == 0 ? chemistry : step) && missing.toggleLock(i), "missing material setup");
         }
@@ -746,10 +747,10 @@ public final class ProductionLineChecks {
                 && ProductionLinePattern.encode(plan, "1,1", "", "") == null
                 && ProductionLinePattern.encode(plan, "0", "0", "") == null,
             "pattern output selection");
-        var machine = place(world, 112, 90, 0);
+        var machine = place(world, siteX(7), 90, 0);
         var tile = (BaseMetaTileEntity) machine.getBaseMetaTileEntity();
         var player = FakePlayerFactory.getMinecraft(world);
-        player.setPosition(112.5, 91, -1);
+        player.setPosition(tile.getXCoord() + .5, tile.getYCoord() + 1, tile.getZCoord() - 1);
         tile.setOwnerUuid(player.getUniqueID());
         tile.setOwnerName(player.getCommandSenderName());
         tile.updateEntity();
@@ -790,23 +791,78 @@ public final class ProductionLineChecks {
         }
     }
 
+    private static int siteX(int index) {
+        int width = MultiblockStructureLoader.load("production_line")[0][0].length();
+        return index * Math.max(40, width + 2);
+    }
+
     public static ProductionLineController place(World world, int x, int y, int z) {
+        return place(world, x, y, z, false);
+    }
+
+    private static ProductionLineController place(World world, int x, int y, int z, boolean checkSupport) {
+        return place(
+            world,
+            x,
+            y,
+            z,
+            checkSupport,
+            new ItemList[] { ItemList.Hatch_Input_Bus_IV, ItemList.Hatch_Output_Bus_IV, ItemList.Hatch_Energy_LuV,
+                ItemList.Hatch_Maintenance, ItemList.Hatch_Input_IV, ItemList.Hatch_Output_IV, ItemList.Hatch_Input_IV,
+                ItemList.Hatch_Input_IV, ItemList.Hatch_Input_IV });
+    }
+
+    static ProductionLineController placePreset(World world, int index) {
+        var hatches = new ItemList[20];
+        Arrays.fill(hatches, ItemList.Hatch_Input_MAX);
+        hatches[0] = hatches[1] = ItemList.Hatch_Input_Bus_IV;
+        hatches[2] = ItemList.Hatch_Maintenance;
+        hatches[3] = ItemList.Hatch_Output_Bus_IV;
+        hatches[4] = ItemList.Hatch_Output_IV;
+        hatches[5] = ItemList.Hatch_Energy_LuV;
+        return place(world, siteX(8 + index), 90, 0, false, hatches);
+    }
+
+    private static ProductionLineController place(World world, int x, int y, int z, boolean checkSupport,
+        ItemList[] hatches) {
+        var shape = MultiblockStructureLoader.load("production_line");
+        int width = shape[0][0].length(), height = shape.length, depth = shape[0].length;
+        ChunkCoordinates anchor = null;
+        for (int row = 0; row < height; row++) {
+            require(shape[row].length == depth, "inconsistent structure depth");
+            for (int slice = 0; slice < depth; slice++) {
+                String line = shape[row][slice];
+                require(line.length() == width, "inconsistent structure width");
+                int col = line.indexOf('~');
+                if (col < 0) continue;
+                require(anchor == null && col == line.lastIndexOf('~'), "multiple controller markers");
+                anchor = new ChunkCoordinates(col, row, slice);
+            }
+        }
+        require(anchor != null, "missing controller marker");
+        int east = x + anchor.posX, top = y + anchor.posY, north = z - anchor.posZ;
+        require(top < world.getHeight() && top - height + 1 >= 0, "structure outside world height");
         // Let neighboring chunks finish terrain decoration before the top of the test rig changes the height map.
-        for (int cx = ((x - 6) >> 4) - 1; cx <= ((x + 6) >> 4) + 1; cx++) {
-            for (int cz = (z >> 4) - 1; cz <= ((z + 12) >> 4) + 1; cz++) world.getChunkFromChunkCoords(cx, cz);
+        for (int cx = ((east - width + 1) >> 4) - 1; cx <= (east >> 4) + 1; cx++) {
+            for (int cz = (north >> 4) - 1; cz <= ((north + depth - 1) >> 4) + 1; cz++)
+                world.getChunkFromChunkCoords(cx, cz);
         }
         var tile = machine(world, x, y, z, GTNRItemList.ProductionLine.get(1));
         var controller = (ProductionLineController) tile.getMetaTileEntity();
-        var shape = MultiblockStructureLoader.load("production_line");
-        var hatches = new ItemList[] { ItemList.Hatch_Input_Bus_IV, ItemList.Hatch_Output_Bus_IV,
-            ItemList.Hatch_Energy_LuV, ItemList.Hatch_Maintenance, ItemList.Hatch_Input_IV, ItemList.Hatch_Output_IV,
-            ItemList.Hatch_Input_IV, ItemList.Hatch_Input_IV, ItemList.Hatch_Input_IV };
-        int n = 0;
-        for (int row = 0; row < shape.length; row++) for (int depth = 0; depth < shape[row].length; depth++)
-            for (int col = 0; col < shape[row][depth].length(); col++) {
-                char ch = shape[row][depth].charAt(col);
-                int a = x + 6 - col, b = y + 6 - row, c = z + depth;
+        int n = 0, farthest = 0;
+        ChunkCoordinates support = null;
+        for (int row = 0; row < height; row++)
+            for (int slice = 0; slice < depth; slice++) for (int col = 0; col < width; col++) {
+                char ch = shape[row][slice].charAt(col);
+                int a = east - col, b = top - row, c = north + slice;
                 if (ch == ' ' || ch == '~') continue;
+                if (checkSupport && "ABDTN".indexOf(ch) >= 0) {
+                    int distance = (a - x) * (a - x) + (c - z) * (c - z);
+                    if (distance > farthest) {
+                        farthest = distance;
+                        support = new ChunkCoordinates(a, b, c);
+                    }
+                }
                 if (ch == 'X' && n < hatches.length) {
                     machine(world, a, b, c, hatches[n++].get(1));
                 } else if (ch == 'I') world.setBlock(a, b, c, net.minecraft.init.Blocks.glass);
@@ -824,6 +880,7 @@ public final class ProductionLineChecks {
                         3);
                 } else world.setBlock(a, b, c, GregTechAPI.sBlockCasings2, ch == 'D' ? 13 : ch == 'B' ? 3 : 0, 3);
             }
+        require(n == hatches.length, "not enough hatch positions for production line checks");
         for (int i = 0; i <= 13; i++) controller.sockets()
             .setStackInSlot(i, new ItemStack(BlockLoader.lineModule, 1, i == 13 ? 2 : 3 + i));
         controller.fixAllIssues();
@@ -836,6 +893,19 @@ public final class ProductionLineChecks {
                 "formation " + errors.stream()
                     .map(StructureError::getDisplayString)
                     .toList());
+        }
+        if (checkSupport) {
+            require(support != null, "missing remote frame support");
+            int a = support.posX, b = support.posY, c = support.posZ;
+            var block = world.getBlock(a, b, c);
+            int meta = world.getBlockMetadata(a, b, c);
+            require(world.setBlockToAir(a, b, c), "could not remove frame support " + support);
+            try {
+                require(!controller.checkStructure(true, tile), "formed with missing frame support " + support);
+            } finally {
+                world.setBlock(a, b, c, block, meta, 3);
+            }
+            require(controller.checkStructure(true, tile), "failed to reform after restoring " + support);
         }
         return controller;
     }

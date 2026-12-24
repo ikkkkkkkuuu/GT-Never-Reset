@@ -114,8 +114,8 @@ public final class MultiblockLoader {
                 "gtneverreset.universal_joint_factory",
                 StatCollector.translateToLocal("gtnr.machine.universal_joint_factory.name")));
         // #tr gtnr.machine.production_line.name
-        // # Production Line Encapsulator
-        // # zh_CN 产线封装器
+        // # Integrated Production Matrix
+        // # zh_CN 集成产线矩阵
         register(
             GTNRItemList.ProductionLine,
             new ProductionLineController(
