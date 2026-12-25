@@ -44,11 +44,12 @@ import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
+import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PlatinumProcessingRecipes;
-import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
 import gregtech.api.casing.Casings;
@@ -102,6 +103,7 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
     private int refineryCoilTier = -1;
 
     private static IStructureDefinition<PlatinumProcessingPlantController> createStructure() {
+        int texture = MAIN_HULL.getTextureId();
         IStructureElement<PlatinumProcessingPlantController> trim = ofBlocksFlat(
             Map.of(
                 CHEMICAL_TRIM.getBlock(),
@@ -123,9 +125,18 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
                 'A',
                 buildHatchAdder(PlatinumProcessingPlantController.class)
                     .atLeast(InputBus, InputHatch, OutputBus, OutputHatch, Energy, Maintenance)
-                    .casingIndex(MAIN_HULL.getTextureId())
+                    .casingIndex(texture)
                     .hint(1)
-                    .buildAndChain(MAIN_HULL.asElement()))
+                    .buildAndChain(
+                        StructureTooltipHooks.describeAsHatch(
+                            buildHatchAdder(PlatinumProcessingPlantController.class)
+                                .hatchClass(ParameterModuleHatch.class)
+                                .adder(PlatinumProcessingPlantController::addParameterModuleToMachineList)
+                                .casingIndex(texture)
+                                .hint(1)
+                                .shouldReject(machine -> true),
+                            ParameterModuleHatch.NAME_KEY),
+                        MAIN_HULL.asElement()))
             .addElement('B', Casings.Firebricks.asElement())
             .addElement('C', trim)
             .addElement('D', STEEL.asElement())
@@ -403,11 +414,6 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
     @Override
     public boolean getDefaultInputSeparationMode() {
         return false;
-    }
-
-    @Override
-    public int getParameterModuleLimit(MachineModuleType type) {
-        return 0;
     }
 
     private int getFurnaceHeat() {
