@@ -75,6 +75,7 @@ public enum GTNRItemList implements IItemContainer {
     UniversalJointFactory,
     ProductionLine,
     IntegratedAssembler,
+    GtlPcbFactory,
     HadronCatalyticRefinery,
     ThreeRingCollider,
     HydrothermalLeachingComplex,

@@ -12,6 +12,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.BloodMeteorHarvester;
 import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicatorController;
+import com.xyp.gtneverreset.common.machine.multiblock.GtlPcbFactoryController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
 import com.xyp.gtneverreset.common.machine.multiblock.HydrothermalLeachingComplex;
@@ -134,6 +135,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.IntegratedAssembler.id,
                 "gtneverreset.integrated_assembler",
                 StatCollector.translateToLocal("gtnr.machine.integrated_assembler.name")));
+        // #tr gtnr.machine.gtl_pcb_factory.name
+        // # Large PCB Factory
+        // # zh_CN 大型 PCB 工厂
+        register(
+            GTNRItemList.GtlPcbFactory,
+            new GtlPcbFactoryController(
+                GTNRMachineID.GtlPcbFactory.id,
+                "gtneverreset.gtl_pcb_factory",
+                StatCollector.translateToLocal("gtnr.machine.gtl_pcb_factory.name")));
         // #tr gtnr.machine.hadron_catalytic_refinery.name
         // # Hadron Catalytic Refinery
         // # zh_CN 强子流态催化精炼塔

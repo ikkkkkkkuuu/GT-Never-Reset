@@ -59,6 +59,7 @@ public final class AssemblyLineRecipes {
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
+        registerGtlPcbFactory();
         registerHydrothermalLeachingComplex();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
@@ -821,6 +822,35 @@ public final class AssemblyLineRecipes {
             GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Ultimet, 32),
             MaterialsAlloy.LAFIUM.getPlate(16),
             GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Iridium, 8));
+    }
+
+    private static void registerGtlPcbFactory() {
+        research(
+            ItemList.Circuit_Board_Bio.get(1),
+            512_000,
+            128,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.GtlPcbFactory.get(1),
+            TierEU.RECIPE_UHV,
+            600,
+            new FluidStack[] { Materials.SolderingAlloy.getMolten(2592), Materials.BismuthBronze.getMolten(2582),
+                MaterialsAlloy.INDALLOY_140.getFluidStack(1440), Materials.NaquadahEnriched.getMolten(1296) },
+            ItemList.PCBFactory.get(1),
+            ItemList.PCBBioChamber.get(1),
+            ItemList.PCBCoolingTower.get(1),
+            GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.Neutronium, 4),
+            ItemList.Machine_UV_CircuitAssembler.get(4),
+            machine(MetaTileEntityIDs.ChemicalPlant_Controller, 4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UEV), 4 },
+            ItemList.Robot_Arm_UHV.get(4),
+            ItemList.Electric_Pump_UHV.get(4),
+            ItemList.Sensor_UHV.get(2),
+            ItemList.Emitter_UHV.get(2),
+            ItemList.Field_Generator_UHV.get(1),
+            Materials.Neutronium.getNanite(2),
+            Materials.Silver.getNanite(2),
+            MaterialsAlloy.LEAGRISIUM.getPlateDouble(16));
     }
 
     private static void registerHydrothermalLeachingComplex() {
