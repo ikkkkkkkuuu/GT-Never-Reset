@@ -32,11 +32,16 @@ public class ProjectorServer {
     }
 
     public static void craftMaterials(EntityPlayerMP player, NBTTagCompound draft) {
+        craftMaterials(player, draft, projectorAt(player, 0), false);
+    }
+
+    public static void craftMaterials(EntityPlayerMP player, NBTTagCompound draft, ItemStack projector,
+        boolean entire) {
         if (!ToolsConfig.enableMultiblockProjector) return;
         ProjectorPlan plan = readPlan(draft);
         if (!plan.hasMachine() || !ProjectorMachines.validFacings(plan.machine)
             .test(plan.facing)) return;
-        ProjectorMaterialCrafting.request(player, plan);
+        ProjectorMaterialCrafting.request(player, plan, projector, entire);
     }
 
     private static ProjectorPlan readPlan(NBTTagCompound tag) {

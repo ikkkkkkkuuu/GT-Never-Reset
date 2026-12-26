@@ -231,6 +231,91 @@ public class ClientConfig {
         }
     }
 
+    @Comment("投影仪收藏的机器")
+    @Config.DefaultIntList({})
+    // #tr gtneverreset.gui.config.client.projector_favorites
+    // # Favorite projector machines
+    // # zh_CN 投影仪收藏的机器
+    @Config.LangKey("gtneverreset.gui.config.client.projector_favorites")
+    public static int[] projectorFavorites = {};
+
+    @Comment("投影仪最近使用的机器")
+    @Config.DefaultIntList({})
+    // #tr gtneverreset.gui.config.client.projector_recent
+    // # Recently selected projector machines
+    // # zh_CN 投影仪最近使用的机器
+    @Config.LangKey("gtneverreset.gui.config.client.projector_recent")
+    public static int[] projectorRecent = {};
+
+    @Comment("准星跟随距离（格）")
+    @Config.DefaultInt(128)
+    @Config.RangeInt(min = 1, max = 128)
+    // #tr gtneverreset.gui.config.client.projector_reach
+    // # Follow distance (blocks)
+    // # zh_CN 准星跟随距离（格）
+    @Config.LangKey("gtneverreset.gui.config.client.projector_reach")
+    public static int projectorReach = 128;
+
+    @Comment("窗口缩放百分比")
+    @Config.DefaultInt(100)
+    @Config.RangeInt(min = 50, max = 150)
+    // #tr gtneverreset.gui.config.client.projector_scale
+    // # Window scale (percent)
+    // # zh_CN 窗口缩放百分比
+    @Config.LangKey("gtneverreset.gui.config.client.projector_scale")
+    public static int projectorScale = 100;
+
+    @Comment("悬浮面板缩放百分比")
+    @Config.DefaultInt(100)
+    @Config.RangeInt(min = 50, max = 150)
+    // #tr gtneverreset.gui.config.client.projector_hud_scale
+    // # HUD scale (percent)
+    // # zh_CN 悬浮面板缩放百分比
+    @Config.LangKey("gtneverreset.gui.config.client.projector_hud_scale")
+    public static int projectorHudScale = 100;
+
+    @Comment("悬浮面板横向位置")
+    @Config.DefaultInt(930)
+    @Config.RangeInt(min = 0, max = 1000)
+    // #tr gtneverreset.gui.config.client.projector_hud_x
+    // # HUD horizontal position
+    // # zh_CN 悬浮面板横向位置
+    @Config.LangKey("gtneverreset.gui.config.client.projector_hud_x")
+    public static int projectorHudX = 930;
+
+    @Comment("悬浮面板纵向位置")
+    @Config.DefaultInt(340)
+    @Config.RangeInt(min = 0, max = 1000)
+    // #tr gtneverreset.gui.config.client.projector_hud_y
+    // # HUD vertical position
+    // # zh_CN 悬浮面板纵向位置
+    @Config.LangKey("gtneverreset.gui.config.client.projector_hud_y")
+    public static int projectorHudY = 340;
+
+    @Comment("单击 Alt 切换面板操作")
+    @Config.DefaultBoolean(false)
+    // #tr gtneverreset.gui.config.client.projector_toggle_hud
+    // # Tap Alt to toggle HUD controls
+    // # zh_CN 单击 Alt 切换面板操作
+    @Config.LangKey("gtneverreset.gui.config.client.projector_toggle_hud")
+    public static boolean projectorToggleHud = false;
+
+    @Comment("标出结构错误")
+    @Config.DefaultBoolean(true)
+    // #tr gtneverreset.gui.config.client.projector_mark_errors
+    // # Highlight structure errors
+    // # zh_CN 标出结构错误
+    @Config.LangKey("gtneverreset.gui.config.client.projector_mark_errors")
+    public static boolean projectorMarkErrors = true;
+
+    @Comment("标出控制器")
+    @Config.DefaultBoolean(true)
+    // #tr gtneverreset.gui.config.client.projector_show_controller
+    // # Highlight controllers
+    // # zh_CN 标出控制器
+    @Config.LangKey("gtneverreset.gui.config.client.projector_show_controller")
+    public static boolean projectorShowController = true;
+
     @Config.Comment("投影仪预览里，相连的仓位合并描外轮廓，不再每格各画一个框")
     // #tr gtneverreset.gui.config.client.projector_merge_outlines
     // # Projector: Merge Adjacent Hatch Outlines

@@ -17,6 +17,7 @@ import com.github.bsideup.jabel.Desugar;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.projector.ProjectorBatchHatches;
 import com.xyp.gtneverreset.common.projector.ProjectorOrientation;
+import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtnrlib.client.fx.world.FxBlockMesh;
 import com.xyp.gtnrlib.client.fx.world.FxBlockView;
@@ -35,6 +36,24 @@ final class ProjectorModelMesh extends FxBlockMesh {
 
     private final FxBlockView machineView = new FxBlockView();
     private ProjectorBatchPreview array;
+    private final int capacity;
+
+    ProjectorModelMesh() {
+        this(FxBlockMesh.MAX_BLOCKS);
+    }
+
+    private ProjectorModelMesh(int capacity) {
+        this.capacity = capacity;
+    }
+
+    static ProjectorModelMesh forPreview() {
+        return new ProjectorModelMesh(ProjectorSimulation.MAX_BLOCKS);
+    }
+
+    @Override
+    protected int blockLimit() {
+        return capacity;
+    }
 
     boolean prepare(ProjectorStructure shape) {
         int[][] pos = shape.simulationPositions();

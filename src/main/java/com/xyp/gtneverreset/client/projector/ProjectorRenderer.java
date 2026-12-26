@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.client.projector;
 
 import java.nio.FloatBuffer;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,7 @@ import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.projector.ProjectorOrientation;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
+import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtnrlib.client.fx.world.FxBlockMesh;
 import com.xyp.gtnrlib.client.fx.world.FxCamera;
 import com.xyp.gtnrlib.client.fx.world.FxVoxelOutline;
@@ -38,7 +40,7 @@ public class ProjectorRenderer {
     private static final float GHOST_ALPHA = 0.45f;
     private static final long COMPILE_NANOS = 4_000_000L;
     private static final int CONSTANT_ALPHA = 0x8003, ONE_MINUS_CONSTANT_ALPHA = 0x8004;
-    private static final ProjectorModelMesh GHOSTS = new ProjectorModelMesh();
+    private static final ProjectorModelMesh GHOSTS = ProjectorModelMesh.forPreview();
     private static final FloatBuffer MATRIX = BufferUtils.createFloatBuffer(16);
     private static boolean[] missing = new boolean[0];
     private static int checkRevision = -1;
@@ -99,11 +101,14 @@ public class ProjectorRenderer {
                 GL11.glLineWidth(hidden ? 2f : 3f);
                 int alpha = hidden ? 90 : 255;
                 drawHazardBoxes(boxes, accent, alpha);
-                drawBox(0.1, 0.1, 0.1, 0.9, 0.9, 0.9, CYAN, alpha);
-                drawArrow(ProjectorClient.facing.getDirection(), CYAN, alpha);
+                if (ClientConfig.projectorShowController) {
+                    drawBox(0.1, 0.1, 0.1, 0.9, 0.9, 0.9, CYAN, alpha);
+                    drawArrow(ProjectorClient.facing.getDirection(), CYAN, alpha);
+                }
             }
             if (ProjectorClient.placed && plan.display != ProjectorPlan.Display.BOX) drawWrong(check, x, y, z);
             if (ProjectorClient.placed) drawFocus(check, x, y, z);
+            if (structure != null) markProblems(structure, ProjectorClient.facing, 0, n -> true);
             int[] point = ProjectorClient.markedFault();
             if (point != null) {
                 GL11.glDisable(GL11.GL_DEPTH_TEST);
@@ -121,6 +126,42 @@ public class ProjectorRenderer {
         } finally {
             GL11.glPopAttrib();
             GL11.glPopMatrix();
+        }
+    }
+
+    static void markProblems(ProjectorStructure shape, ExtendedFacing facing, int axis, IntPredicate included) {
+        if (!ClientConfig.projectorMarkErrors) return;
+        ProjectorBatchPreview.Formation checks = shape instanceof ProjectorBatchPreview batch ? batch.formation : null;
+        if (checks == null && shape.faults.isEmpty()) return;
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_LINE_BIT | GL11.GL_CURRENT_BIT);
+        try {
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glEnable(GL11.GL_LINE_STIPPLE);
+            GL11.glLineStipple(2, (short) 0x3333);
+            GL11.glLineWidth(2.5F);
+            int[] abc = new int[3], delta = new int[3], zero = new int[3];
+            Tessellator t = Tessellator.instance;
+            t.startDrawing(GL11.GL_LINES);
+            t.setColorRGBA_I(0xFF3737, 255);
+            int budget = ProjectorStructure.MAX_FAULTS * 4;
+            for (int i = 0; i < (checks == null ? 1 : checks.origins.length) && budget > 0; i++) {
+                int[] base = checks == null ? zero : checks.origins[i];
+                for (var problem : checks == null ? shape.faults : checks.results.get(i)) {
+                    if (!problem.precise()) continue;
+                    abc[0] = problem.a();
+                    abc[1] = problem.b();
+                    abc[2] = problem.c();
+                    facing.getWorldOffset(abc, delta);
+                    if (!included.test(base[axis] + delta[axis])) continue;
+                    int x = base[0] + delta[0], y = base[1] + delta[1], z = base[2] + delta[2];
+                    FxVoxelOutline.box(t, x - .04, y - .04, z - .04, x + 1.04, y + 1.04, z + 1.04);
+                    if (--budget == 0) break;
+                }
+            }
+            t.draw();
+        } finally {
+            GL11.glPopAttrib();
         }
     }
 

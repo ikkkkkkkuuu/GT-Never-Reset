@@ -78,7 +78,8 @@ gradle.projectsEvaluated {
             root.copy { from root.file('run/client/falsepattern'); include '*.jar'; into new File(workingDir,'falsepattern') }
             def cfg = new File(workingDir, 'config/GTNeverReset/item.cfg')
             cfg.parentFile.mkdirs()
-            cfg.text = 'tools {\n    B:enableMultiblockProjector=true\n}\n'
+            if (pinnedGrid) java.nio.file.Files.deleteIfExists(cfg.toPath())
+            else cfg.text = 'tools {\n    B:enableMultiblockProjector=true\n}\n'
             new File(workingDir, 'config').mkdirs()
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'

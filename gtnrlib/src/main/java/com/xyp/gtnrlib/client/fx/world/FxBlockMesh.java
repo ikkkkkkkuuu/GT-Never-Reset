@@ -89,16 +89,20 @@ public class FxBlockMesh {
 
     /**
      * Uses the blocks at the given positions of the source world. Nothing is rebuilt while the key stays the same;
-     * more than {@link #MAX_BLOCKS} blocks leave the mesh empty.
+     * more than {@link #blockLimit()} blocks leave the mesh empty.
      *
      * @return true when the mesh was rebuilt, so per-block filters must be applied again
      */
     public boolean prepare(Object key, World source, int[] xs, int[] ys, int[] zs) {
         if (!beginPreparation(key, source, xs, ys, zs, 0, 0, 0, 4)) return false;
-        if (xs.length <= MAX_BLOCKS) {
+        if (xs.length <= blockLimit()) {
             for (int cell = 0; cell < xs.length; cell++) addCell(cell);
         }
         return true;
+    }
+
+    protected int blockLimit() {
+        return MAX_BLOCKS;
     }
 
     // Keeps the block renderers in world coordinates while baking precise vertices around a local origin.
@@ -107,7 +111,7 @@ public class FxBlockMesh {
         if (key == this.key) return false;
         release();
         this.key = key;
-        if (xs.length > MAX_BLOCKS) return true;
+        if (xs.length > blockLimit()) return true;
         this.xs = xs;
         this.ys = ys;
         this.zs = zs;

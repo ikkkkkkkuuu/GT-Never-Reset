@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.config;
 
+import net.minecraft.launchwrapper.Launch;
+
 import com.gtnewhorizon.gtnhlib.config.Config;
 import com.gtnewhorizon.gtnhlib.config.Config.Comment;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultDouble;
@@ -32,11 +34,12 @@ public class ToolsConfig {
     public static double craftingDurabilityMultiplier = 10.0;
 
     @Config.RequiresMcRestart
-    @Config.DefaultBoolean(false)
-    @Config.Comment("Register the multiblock projector. Enable on both the client and server before starting the game.")
+    // GTNHLib takes the field initializer as the default when the key is missing.
+    @Config.Comment("Register the multiblock projector on both client and server. Defaults to on in development only.")
     // #tr gtneverreset.gui.config.general.tools.enableMultiblockProjector
     // # Register multiblock projector
     // # zh_CN 注册多方块投影仪
     @Config.LangKey("gtneverreset.gui.config.general.tools.enableMultiblockProjector")
-    public static boolean enableMultiblockProjector = false;
+    public static boolean enableMultiblockProjector = Launch.blackboard != null
+        && Boolean.TRUE.equals(Launch.blackboard.get("fml.deobfuscatedEnvironment"));
 }

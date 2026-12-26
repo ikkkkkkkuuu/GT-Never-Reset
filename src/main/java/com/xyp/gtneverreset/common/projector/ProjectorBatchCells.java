@@ -22,7 +22,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 public record ProjectorBatchCells(Long2IntLinkedOpenHashMap cells, long[] emptyCells, ProjectorBatchHatches hatches,
     boolean compatible) {
 
-    private static final int MAX_PREVIEW_CELLS = 250_000;
+    private static final int MAX_PREVIEW_CELLS = ProjectorSimulation.MAX_BLOCKS;
 
     static boolean fitsPreview(ProjectorStructure shape, ProjectorBatch batch) {
         return (long) batch.machines() * (shape.size + shape.emptyCells.length) <= MAX_PREVIEW_CELLS;

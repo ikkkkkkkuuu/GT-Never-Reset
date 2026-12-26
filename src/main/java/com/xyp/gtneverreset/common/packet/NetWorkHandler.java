@@ -186,6 +186,13 @@ public final class NetWorkHandler {
             Side.CLIENT);
         registerServerbound(ProjectorRemovalReadyPacket.class);
         registerServerbound(TerminalBookmarkPacket.class);
+        registerServerbound(ProjectorHiddenQueryPacket.class);
+        CHANNEL.registerMessage(
+            new PayloadHandler.Client<>(),
+            ProjectorHiddenUpdatePacket.class,
+            nextPacketId++,
+            Side.CLIENT);
+        registerServerbound(ProjectorSurveyPacket.class);
         FMLCommonHandler.instance()
             .bus()
             .register(INSTANCE);

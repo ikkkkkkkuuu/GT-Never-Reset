@@ -9,6 +9,7 @@ import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.structurelib.ChannelDescription;
+import com.xyp.gtneverreset.common.projector.ProjectorIndicators;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
@@ -64,12 +65,7 @@ public class ProjectorChannels {
     }
 
     public static TreeMap<Integer, ItemStack> tiers(String channel) {
-        TreeMap<Integer, ItemStack> tiers = new TreeMap<>();
-        if (!ChannelDescription.has(channel)) return tiers;
-        for (Map.Entry<ItemStack, Integer> entry : ChannelDescription.get(channel)
-            .getItems()
-            .entrySet()) tiers.putIfAbsent(entry.getValue(), entry.getKey());
-        return tiers;
+        return ProjectorIndicators.tiers(channel);
     }
 
     public static String channelOf(ItemStack stack, Collection<String> usable) {
@@ -81,11 +77,7 @@ public class ProjectorChannels {
     }
 
     public static Integer tierOf(ItemStack stack, String channel) {
-        for (Map.Entry<String, Integer> entry : ChannelDescription.iterate(stack)) {
-            if (entry.getKey()
-                .equals(channel)) return entry.getValue();
-        }
-        return null;
+        return ProjectorIndicators.tierOf(stack, channel);
     }
 
     public static TreeMap<Integer, ItemStack> tiers(String channel, ProjectorStructure structure) {
@@ -94,15 +86,7 @@ public class ProjectorChannels {
     }
 
     public static TreeMap<Integer, ItemStack> tiers(Choice choice) {
-        TreeMap<Integer, ItemStack> tiers = new TreeMap<>();
-        for (int i = 0; i < choice.blocks()
-            .size() && i < choice.tiers().length; i++) {
-            tiers.putIfAbsent(
-                choice.tiers()[i],
-                choice.blocks()
-                    .get(i));
-        }
-        return tiers.isEmpty() ? tiers(choice.channel()) : tiers;
+        return ProjectorIndicators.tiers(choice);
     }
 
     public static int max(String channel) {

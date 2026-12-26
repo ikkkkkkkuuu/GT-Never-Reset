@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.block.Block;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 
@@ -15,8 +16,11 @@ import com.gtnewhorizon.structurelib.alignment.constructable.ChannelDataAccessor
 import com.gtnewhorizon.structurelib.structure.AutoPlaceEnvironment;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.IStructureElement.BlocksToPlace;
+import com.gtnewhorizon.structurelib.structure.IStructureElementChain;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
 
+import bartworks.common.loaders.FluidLoader;
+import bartworks.common.tileentities.multis.MTEBioVat;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -70,6 +74,19 @@ public class ProjectorChoiceProbe {
         AutoPlaceEnvironment placement) {
         int x = ProjectorPlan.unpackA(position), y = ProjectorPlan.unpackB(position),
             z = ProjectorPlan.unpackC(position);
+        if (simulation.machine == null) {
+            Choice flowers = ProjectorControllers.flowers(simulation.settings.machine(), world.getBlock(x, y, z));
+            if (flowers != null) return flowers;
+        }
+        if (simulation.machine instanceof MTEBioVat && element instanceof IStructureElementChain<Object>chain) {
+            // The vat renders its contents with a temporary block. Both orderings of the air/display chain exist.
+            for (var part : chain.fallbacks()) {
+                for (var option : placeable(part, x, y, z, simulation.trigger, placement)) {
+                    if (Block.getBlockFromItem(option.getItem()) == FluidLoader.bioFluidBlock) return Choice
+                        .of(null, List.of(new ItemStack(FluidLoader.bioFluidBlock)), true, null, new int[0]);
+                }
+            }
+        }
         ItemStack base = null;
         if (basePosition != null) {
             int bx = ProjectorPlan.unpackA(basePosition), by = ProjectorPlan.unpackB(basePosition),
@@ -117,7 +134,7 @@ public class ProjectorChoiceProbe {
         if (simulation.machine instanceof MTEMultiBlockBase multiblock) multiblock.clearHatches();
         BlocksToPlace offered;
         try {
-            offered = element.getBlocksToPlace(simulation.machine, world, x, y, z, probe, placement);
+            offered = element.getBlocksToPlace(simulation.context(), world, x, y, z, probe, placement);
         } catch (RuntimeException e) {
             return blocks;
         }

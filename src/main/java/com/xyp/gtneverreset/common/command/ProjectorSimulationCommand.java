@@ -75,7 +75,7 @@ public class ProjectorSimulationCommand extends CommandBase {
         }
         int id = parseInt(sender, args[0]);
         if (!ProjectorMachines.isSupported(id)) {
-            sender.addChatMessage(new ChatComponentText("machine " + id + " has no survival build"));
+            sender.addChatMessage(new ChatComponentText("machine " + id + " has no supported projector definition"));
             return;
         }
         String line = describe(simulate(id, tier));
@@ -106,15 +106,16 @@ public class ProjectorSimulationCommand extends CommandBase {
         }
     }
 
+    private static String label(int id) {
+        var machine = ProjectorMachines.prototype(id);
+        return machine != null ? machine.getLocalName() : ProjectorPlan.blockKey(ProjectorMachines.stackOf(id));
+    }
+
     private static Row simulate(int id, int tier) {
         ProjectorPlan plan = new ProjectorPlan();
         plan.selectMachine(id);
         plan.hatchTier = tier;
-        return new Row(
-            id,
-            ProjectorMachines.prototype(id)
-                .getLocalName(),
-            ProjectorSimulation.run(plan.settings()));
+        return new Row(id, label(id), ProjectorSimulation.run(plan.settings()));
     }
 
     private static String runAll(int tier) {
@@ -153,12 +154,7 @@ public class ProjectorSimulationCommand extends CommandBase {
         for (int id : ProjectorMachines.supported()) {
             machines++;
             List<String> problems = tierProblems(id);
-            if (!problems.isEmpty()) rows.add(
-                id + "\t"
-                    + ProjectorMachines.prototype(id)
-                        .getLocalName()
-                    + "\t"
-                    + String.join("\t", problems));
+            if (!problems.isEmpty()) rows.add(id + "\t" + label(id) + "\t" + String.join("\t", problems));
         }
         String summary = String.format(
             Locale.ROOT,
@@ -170,7 +166,7 @@ public class ProjectorSimulationCommand extends CommandBase {
     }
 
     private static List<String> tierProblems(int machine) {
-        if (!ProjectorMachines.isSupported(machine)) return List.of("machine has no survival build");
+        if (!ProjectorMachines.isSupported(machine)) return List.of("machine has no supported projector definition");
         ProjectorPlan plan = new ProjectorPlan();
         plan.selectMachine(machine);
         ProjectorStructure base = ProjectorSimulation.run(plan.settings());

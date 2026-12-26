@@ -31,6 +31,7 @@ final class ProjectorMaterialPlan {
             incomplete = true;
             return true;
         }
+        if (!site.inspect(player.worldObj, deadline)) return false;
         while (next < site.size()) {
             if (System.nanoTime() >= deadline) return false;
             if (!site.select(next++, cell) || !cell.requiresBlock() || cell.fluid != null) continue;

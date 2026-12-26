@@ -17,10 +17,13 @@ import net.minecraftforge.fluids.FluidStack;
 import com.dreammaster.item.NHItemList;
 import com.gtnewhorizon.cropsnh.api.CropsNHItemList;
 import com.gtnewhorizon.cropsnh.init.CropsNHFluids;
+import com.gtnewhorizon.structurelib.StructureLibAPI;
+import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
 import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.item.items.ItemLineResearch.Part;
 import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
+import com.xyp.gtneverreset.config.ToolsConfig;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.loader.MaterialLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -29,6 +32,7 @@ import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.AEApi;
 import cpw.mods.fml.common.Optional;
+import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
@@ -53,6 +57,22 @@ public final class AssemblerRecipes {
 
     public static void register() {
         registerLightHunterCasings();
+        if (ToolsConfig.enableMultiblockProjector) {
+            ItemStack terminal = GameRegistry.findItemStack(GTNeverReset.MODID, "multiblock_projector", 1);
+            GTRecipeBuilder.builder()
+                .itemInputs(
+                    new ItemStack(StructureLibAPI.getDefaultHologramItem()),
+                    ItemList.Sensor_LV.get(1),
+                    ItemList.Emitter_LV.get(1),
+                    GTOreDictUnificator.get(OrePrefixes.plate, Materials.Steel, 4),
+                    GTOreDictUnificator.get(OrePrefixes.screw, Materials.Steel, 4),
+                    GTOreDictUnificator.get(OrePrefixes.circuit, Materials.LV, 2))
+                .fluidInputs(Materials.SolderingAlloy.getMolten(144))
+                .itemOutputs(terminal)
+                .duration(10 * SECONDS)
+                .eut(RECIPE_LV)
+                .addTo(assemblerRecipes);
+        }
 
         Materials nitrobenzeneNitrogen = MaterialLoader.nitrobenzeneNitrogen();
         GTRecipeBuilder.builder()
