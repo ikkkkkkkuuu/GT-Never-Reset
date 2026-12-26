@@ -32,6 +32,33 @@ public class ProjectorPlan {
         ANCHORED
     }
 
+    public enum Grid {
+
+        FREE,
+        FACE,
+        MIDDLE,
+        CROSSING;
+
+        public int apply(int origin, int low, int high) {
+            if (this == FREE) return origin;
+            if (this == FACE) {
+                int first = shiftToGrid(origin + low);
+                int last = shiftToGrid(origin + high + 1);
+                return origin + (Math.abs(first) <= Math.abs(last) ? first : last);
+            }
+            int center = origin + Math.floorDiv(low + high + 1, 2);
+            return origin + shiftToGrid(center - (this == MIDDLE ? 8 : 0));
+        }
+
+        private static int shiftToGrid(int value) {
+            return 8 - Math.floorMod(value + 8, 16);
+        }
+
+        public Grid next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
+    }
+
     public enum Display {
         BOX,
         DIFFERENCE,
@@ -56,7 +83,8 @@ public class ProjectorPlan {
     public State state = State.IDLE;
     public int dimension, x, y, z;
     public boolean groundSnap = true, centerPivot;
-    public int verticalOffset;
+    public int verticalOffset, eastOffset, southOffset;
+    public final Grid[] grid = { Grid.FREE, Grid.FREE, Grid.FREE };
     public Display display = Display.DIFFERENCE;
     public StructureDeploymentStyle buildStyle = StructureDeploymentStyle.SUMMON;
     private Settings settings;
@@ -242,6 +270,11 @@ public class ProjectorPlan {
         tag.setBoolean("Ground", groundSnap);
         tag.setBoolean("Center", centerPivot);
         tag.setInteger("Offset", verticalOffset);
+        if (eastOffset != 0) tag.setInteger("OffsetEast", eastOffset);
+        if (southOffset != 0) tag.setInteger("OffsetSouth", southOffset);
+        for (int i = 0; i < grid.length; i++) {
+            if (grid[i] != Grid.FREE) tag.setString("Grid" + i, grid[i].name());
+        }
         tag.setString("Display", display.name());
         if (buildStyle != StructureDeploymentStyle.SUMMON) tag.setString("BuildStyle", buildStyle.name());
         return tag;
@@ -311,6 +344,9 @@ public class ProjectorPlan {
         groundSnap = !tag.hasKey("Ground") || tag.getBoolean("Ground");
         centerPivot = tag.getBoolean("Center");
         verticalOffset = clamp(tag.getInteger("Offset"), -MAX_OFFSET, MAX_OFFSET);
+        eastOffset = clamp(tag.getInteger("OffsetEast"), -MAX_OFFSET, MAX_OFFSET);
+        southOffset = clamp(tag.getInteger("OffsetSouth"), -MAX_OFFSET, MAX_OFFSET);
+        for (int i = 0; i < grid.length; i++) grid[i] = parse(Grid.class, tag.getString("Grid" + i), Grid.FREE);
         display = parse(Display.class, tag.getString("Display"), Display.DIFFERENCE);
         buildStyle = parse(
             StructureDeploymentStyle.class,

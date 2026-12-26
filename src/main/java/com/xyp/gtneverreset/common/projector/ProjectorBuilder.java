@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -37,7 +38,6 @@ import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.GTMod;
-import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -58,12 +58,16 @@ public final class ProjectorBuilder {
     private final Deque<Build> active = new ArrayDeque<>();
     private final Map<UUID, Build> jobs = new HashMap<>();
     private final Map<UUID, Long> requests = new HashMap<>();
-    private long nextDeploymentId, serverTick;
+    private long nextDeploymentId, serverTick, tickStart;
     private Build preparing;
 
     private ProjectorBuilder() {}
 
     public static void request(EntityPlayerMP player, int location, boolean batch) {
+        request(player, location, batch, null);
+    }
+
+    static void request(EntityPlayerMP player, int location, boolean batch, ProjectorMaterialCrafting.Batch delivery) {
         if (!ToolsConfig.enableMultiblockProjector || !ProjectorConfig.buildEnabled
             || player.isDead
             || !player.capabilities.allowEdit) return;
@@ -71,8 +75,8 @@ public final class ProjectorBuilder {
         UUID owner = player.getUniqueID();
         Long previous = builder.requests.get(owner);
         if (builder.building(player) || ProjectorBuildActions.INSTANCE.busy(player)
-            || ProjectorMaterialCrafting.awaitingBuild(player)
-            || previous != null && builder.serverTick - previous < REQUEST_COOLDOWN_TICKS) {
+            || delivery == null && (ProjectorMaterialCrafting.awaitingBuild(player)
+                || previous != null && builder.serverTick - previous < REQUEST_COOLDOWN_TICKS)) {
             // #tr gtneverreset.projector.build.busy
             // # A generation request is already active or was just submitted.
             // # zh_CN 已有生成任务或刚提交过请求，请稍后再试。
@@ -88,7 +92,7 @@ public final class ProjectorBuilder {
                 .test(plan.facing)
             || batch && plan.batch.machines() < 2) return;
 
-        var build = new Build(player, plan, batch);
+        var build = new Build(player, plan, batch, projector, delivery);
         builder.requests.put(owner, builder.serverTick);
         builder.jobs.put(owner, build);
         builder.pending.addLast(build);
@@ -124,11 +128,16 @@ public final class ProjectorBuilder {
         requests.clear();
         preparing = null;
         ProjectorBuildActions.INSTANCE.clear();
+        ProjectorStructureCapture.clear();
+        ProjectorLighting.flush();
     }
 
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+        if (event.phase == TickEvent.Phase.START) {
+            tickStart = System.nanoTime();
+            return;
+        }
         serverTick++;
         if (serverTick % REQUEST_COOLDOWN_TICKS == 0) requests.values()
             .removeIf(tick -> serverTick - tick >= REQUEST_COOLDOWN_TICKS);
@@ -138,7 +147,14 @@ public final class ProjectorBuilder {
         }
         ProjectorBuildActions actions = ProjectorBuildActions.INSTANCE;
         long budget = ProjectorConfig.buildBudgetMillis * 1_000_000L;
+        if (ProjectorConfig.adaptiveBuildBudget && tickStart != 0)
+            budget = Math.min(budget, Math.max(250_000L, 46_000_000L - (System.nanoTime() - tickStart)));
         long deadline = System.nanoTime() + budget;
+        ProjectorStructureCapture.poll();
+        if (ProjectorLighting.hasWork()) {
+            ProjectorLighting.tick(active.isEmpty() && !actions.hasJobs() ? deadline : deadline - budget * 2 / 3);
+            budget = Math.max(0, deadline - System.nanoTime());
+        }
         long actionBudget = actions.hasJobs() ? budget / (active.size() + 1) : 0;
         long buildDeadline = deadline - actionBudget;
         for (int remaining = active.size(); remaining > 0 && System.nanoTime() < buildDeadline; remaining--) {
@@ -181,6 +197,8 @@ public final class ProjectorBuilder {
         private final ProjectorSimulation simulation;
         private final ProjectorBuildMaterials materials;
         private final Cell cell = new Cell();
+        private final ProjectorFluids.Pools pools = new ProjectorFluids.Pools();
+        private final ProjectorPlacementUpdates.MachineChanges changed = new ProjectorPlacementUpdates.MachineChanges();
         private final IntArrayList turns = new IntArrayList(), clears = new IntArrayList();
         private final IntArrayList retry = new IntArrayList(), controllers = new IntArrayList(),
             fluids = new IntArrayList();
@@ -190,6 +208,7 @@ public final class ProjectorBuilder {
         private ProjectorBuildSite site;
         private ProjectorSiteChunks chunks;
         private LongArrayList candidates = new LongArrayList();
+        private CompletableFuture<long[]> sorting;
         private long[] order;
         private int scanned, turned, checkedClears, next, retried, controllersPlaced, fluidsPlaced, placed, cleared,
             oriented, denied;
@@ -204,12 +223,14 @@ public final class ProjectorBuilder {
         private ProjectorDeploymentPacket deploymentImpact;
         private List<EntityPlayerMP> spectators;
 
-        private Build(EntityPlayerMP player, ProjectorPlan plan, boolean batch) {
+        private Build(EntityPlayerMP player, ProjectorPlan plan, boolean batch, ItemStack projector,
+            ProjectorMaterialCrafting.Batch delivery) {
             this.player = player;
             this.world = (WorldServer) player.worldObj;
             this.plan = plan;
             this.batch = batch;
-            materials = player.capabilities.isCreativeMode ? null : new ProjectorBuildMaterials(player);
+            materials = player.capabilities.isCreativeMode ? null
+                : new ProjectorBuildMaterials(player, projector, delivery);
             simulation = new ProjectorSimulation(
                 batch ? plan.batchSettings() : plan.settings(),
                 SIMULATION_ROUND_CELLS);
@@ -232,8 +253,12 @@ public final class ProjectorBuilder {
             var updateManager = GTMod.proxy.getRunnableUpdateManager();
             boolean machineUpdates = updateManager.isCurrentThreadEnabled();
             updateManager.setCurrentThreadEnabled(false);
+            int initial = placed + cleared + oriented;
+            ProjectorLighting.begin(world);
             try {
                 while (System.nanoTime() < deadline) {
+                    if (ProjectorConfig.placeLimit > 0
+                        && placed + cleared + oriented - initial >= ProjectorConfig.placeLimit) return false;
                     if (turned < turns.size()) {
                         if (site.select(turns.getInt(turned++), cell)) attemptTurn();
                     } else if (checkedClears < clears.size()) {
@@ -252,9 +277,11 @@ public final class ProjectorBuilder {
                     } else if (controllersPlaced < controllers.size()) {
                         if (site.select(controllers.getInt(controllersPlaced++), cell)) attempt(cell.index, false);
                     } else if (fluidsPlaced < fluids.size()) {
+                        if (!pools.check(world, deadline)) return false;
                         if (site.select(fluids.getInt(fluidsPlaced++), cell)) attempt(cell.index, false);
                     } else {
                         if (updates != null && updates.hasPendingRelease()) return false;
+                        if (!changed.dispatch(world, deadline)) return false;
                         completed = true;
                         return true;
                     }
@@ -262,6 +289,7 @@ public final class ProjectorBuilder {
                 }
             } finally {
                 updateManager.setCurrentThreadEnabled(machineUpdates);
+                ProjectorLighting.end();
             }
             return false;
         }
@@ -296,12 +324,15 @@ public final class ProjectorBuilder {
                     player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.build.range"));
                     return true;
                 }
-                chunks = new ProjectorSiteChunks(world, site.bounds());
+                chunks = new ProjectorSiteChunks(world, site);
             }
             if (!loaded) {
+                int range = ProjectorConfig.buildRange;
+                if (range > 0 && site.distanceSq(player) > (double) range * range) return stopped();
                 loaded = chunks.step(deadline);
                 if (!loaded) return false;
             }
+            if (!site.inspect(world, deadline)) return false;
             while (scanned < site.size() && System.nanoTime() < deadline) {
                 if (site.select(scanned++, cell)) scan();
             }
@@ -310,10 +341,24 @@ public final class ProjectorBuilder {
                 player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.gui.batch_no_fit"));
                 return true;
             }
-            if (materials != null && !materials.reserve()) return true;
-            order = candidates.toLongArray();
-            Arrays.sort(order);
-            candidates = null;
+            if (sorting == null) {
+                long[] keys = candidates.toLongArray();
+                candidates = null;
+                if (keys.length < 32768) {
+                    Arrays.sort(keys);
+                    order = keys;
+                } else {
+                    sorting = CompletableFuture.supplyAsync(() -> {
+                        Arrays.sort(keys);
+                        return keys;
+                    });
+                    return false;
+                }
+            } else {
+                if (!sorting.isDone()) return false;
+                order = sorting.join();
+            }
+            if (materials != null && !materials.reserve(plan, batch)) return true;
             record = ProjectorBuildLedger.begin(player, plan);
             started = true;
             if (order.length > 0 && plan.buildStyle != StructureDeploymentStyle.NONE)
@@ -352,14 +397,15 @@ public final class ProjectorBuilder {
                         materials.require(cell.x, cell.y, cell.z, cell.item);
                     }
                     int[] area = site.bounds();
-                    int width = area[3] - area[0] + 1;
-                    int depth = area[5] - area[2] + 1;
-                    long position = ((long) (cell.y - area[1]) * depth + cell.z - area[2]) * width + cell.x - area[0];
+                    if (cell.fluid != null) pools.plan(cell);
+                    int dx = cell.x - area[0], dz = cell.z - area[2];
+                    int height = ProjectorFluids.rises(cell.fluid) ? area[4] - cell.y : cell.y - area[1];
+                    // Keep each layer stable for small jobs. Group large ones in 16x16 tiles within the layer.
+                    int column = site.size() < 32768 ? dz << 10 | dx
+                        : (dz >> 4) << 14 | (dx >> 4) << 8 | (dz & 15) << 4 | dx & 15;
                     long layer = ProjectorPlacementOrder.of(cell.block, cell.controller)
                         .ordinal();
-                    candidates.add(
-                        (layer << (ProjectorBuildSite.POSITION_BITS + CELL_INDEX_BITS)) | (position << CELL_INDEX_BITS)
-                            | cell.index);
+                    candidates.add((((layer << 8 | height) << 20 | column) << CELL_INDEX_BITS) | cell.index);
                     bounds[0] = Math.min(bounds[0], cell.x);
                     bounds[1] = Math.min(bounds[1], cell.y);
                     bounds[2] = Math.min(bounds[2], cell.z);
@@ -383,6 +429,7 @@ public final class ProjectorBuilder {
                 return;
             }
             count(outcome);
+            if (cell.fluid != null && outcome != Outcome.PLACED && outcome != Outcome.EXISTING) pools.failed(cell);
             if (outcome == Outcome.PLACED) denied = 0;
             else if (outcome == Outcome.DENIED) denied++;
         }
@@ -392,11 +439,12 @@ public final class ProjectorBuilder {
             if (state == State.MATCHED) return Outcome.EXISTING;
             if (state == State.UNLOADED) return Outcome.UNLOADED;
             if (state == State.TURN) return turn() ? Outcome.EXISTING : Outcome.DENIED;
+            if (cell.fluid != null && !pools.accepts(world, cell)) return Outcome.OBSTRUCTED;
             if (!ProjectorBlockRemoval.canEdit(player, cell.x, cell.y, cell.z, cell.placementItem()))
                 return Outcome.DENIED;
             if (materials != null && !player.capabilities.isCreativeMode
                 && cell.fluid == null
-                && !materials.canPlace(cell.x, cell.y, cell.z, cell.item)) return Outcome.FAILED;
+                && !materials.canPlace(cell.x, cell.y, cell.z, cell.item)) return Outcome.SHORTAGE;
             if (updates != null) updates.hold(deployment.bandAt(cell.x, cell.z, bands), cell.x, cell.y, cell.z);
             if (ProjectorBlockRemoval.protectedTile(world.getTileEntity(cell.x, cell.y, cell.z)))
                 return Outcome.OCCUPIED;
@@ -449,7 +497,8 @@ public final class ProjectorBuilder {
                         : ForgeEventFactory.onPlayerMultiBlockPlace(player, changes, ForgeDirection.UP)
                             .isCanceled();
                 if (cancelled) return Outcome.DENIED;
-                if (cell.fluid != null && !matchesPlacedBlock()) return Outcome.OBSTRUCTED;
+                if (cell.fluid != null && (!matchesPlacedBlock() || !pools.accepts(world, cell)))
+                    return Outcome.OBSTRUCTED;
                 accepted = true;
                 if (materials != null && !player.capabilities.isCreativeMode && cell.fluid == null)
                     materials.placed(cell.x, cell.y, cell.z, cell.item);
@@ -458,6 +507,7 @@ public final class ProjectorBuilder {
                 if (clearObstacle) cleared++;
                 drops.forEach(this::give);
                 for (BlockSnapshot change : changes) {
+                    changed.touch(change.x, change.y, change.z);
                     Block current = world.getBlock(change.x, change.y, change.z);
                     int meta = world.getBlockMetadata(change.x, change.y, change.z);
                     boolean fluid = ProjectorFluids.fluidOf(current) != null;
@@ -516,7 +566,8 @@ public final class ProjectorBuilder {
                 cell.meta,
                 cell.fluid == null ? 3 : 2)) return false;
             if (!matchesPlacedBlock()) return false;
-            if (cell.machine == 0) return true;
+            if (cell.machine == 0) return !cell.controller
+                || ProjectorMachines.orient(world.getTileEntity(cell.x, cell.y, cell.z), cell.facing);
             TileEntity entity = world.getTileEntity(cell.x, cell.y, cell.z);
             if (!(entity instanceof IGregTechTileEntity tile) || tile.getMetaTileID() != cell.machine) return false;
             if (cell.controller) {
@@ -546,9 +597,13 @@ public final class ProjectorBuilder {
 
         private boolean turn() {
             if (site.state(world, cell) != State.TURN
-                || !ProjectorBlockRemoval.canEdit(player, cell.x, cell.y, cell.z, cell.item)
-                || !(world.getTileEntity(cell.x, cell.y, cell.z) instanceof IGregTechTileEntity tile)) return false;
-            face(tile);
+                || !ProjectorBlockRemoval.mayModify(player, cell.x, cell.y, cell.z, cell.item)
+                || site.state(world, cell) != State.TURN) return false;
+            TileEntity controller = world.getTileEntity(cell.x, cell.y, cell.z);
+            if (controller instanceof IGregTechTileEntity tile) face(tile);
+            else if (!ProjectorMachines.orient(controller, cell.facing)) return false;
+            if (site.needsTurn(world, cell)) return false;
+            changed.touch(cell.x, cell.y, cell.z);
             oriented++;
             return true;
         }
@@ -574,7 +629,10 @@ public final class ProjectorBuilder {
 
         private ProjectorBlockRemoval.Result removeObstacle() {
             var result = ProjectorBlockRemoval.remove(player, cell.x, cell.y, cell.z, true, null, this::give);
-            if (result == ProjectorBlockRemoval.Result.REMOVED) cleared++;
+            if (result == ProjectorBlockRemoval.Result.REMOVED) {
+                changed.touch(cell.x, cell.y, cell.z);
+                cleared++;
+            }
             return result;
         }
 
@@ -680,11 +738,12 @@ public final class ProjectorBuilder {
                 if (updates != null) updates.finish();
                 if (record != null) record.finish();
                 sendDeploymentUpdate(completed ? Phase.COMPLETE : Phase.CANCEL);
-                if (placed + cleared + oriented > 0) updateMachines();
+                changed.dispatch(world, Long.MAX_VALUE);
                 if (completed) {
                     // #tr gtneverreset.projector.build.done
-                    // # Placed %s, cleared %s, turned %s, correct %s. Kept %s, denied %s, unloaded %s, failed %s.
-                    // # zh_CN 放置 %s，清理 %s，转向 %s，已有 %s。保留障碍 %s，拒绝 %s，未加载 %s，失败 %s。
+                    // # Placed %s, cleared %s, turned %s, correct %s. Kept %s, denied %s, unloaded %s, failed %s,
+                    // lacking materials %s.
+                    // # zh_CN 放置 %s，清理 %s，转向 %s，已有 %s。保留障碍 %s，拒绝 %s，未加载 %s，失败 %s，缺料 %s。
                     player.addChatMessage(
                         new ChatComponentTranslation(
                             "gtneverreset.projector.build.done",
@@ -695,7 +754,8 @@ public final class ProjectorBuilder {
                             outcomes[Outcome.OCCUPIED.ordinal()],
                             outcomes[Outcome.DENIED.ordinal()],
                             outcomes[Outcome.UNLOADED.ordinal()],
-                            outcomes[Outcome.FAILED.ordinal()] + outcomes[Outcome.OBSTRUCTED.ordinal()]));
+                            outcomes[Outcome.FAILED.ordinal()] + outcomes[Outcome.OBSTRUCTED.ordinal()],
+                            outcomes[Outcome.SHORTAGE.ordinal()]));
                 }
             } finally {
                 if (chunks != null) chunks.close();
@@ -707,14 +767,6 @@ public final class ProjectorBuilder {
                     // # zh_CN 未用材料已保留，背包有空位时会自动退还。
                     player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.build.refund_pending"));
                 }
-            }
-        }
-
-        private void updateMachines() {
-            for (int copy = 0; copy < site.copies(); copy++) {
-                var origin = site.placement(copy);
-                int x = plan.x + origin.x(), y = plan.y + origin.y(), z = plan.z + origin.z();
-                if (world.blockExists(x, y, z)) GregTechAPI.causeMachineUpdate(world, x, y, z);
             }
         }
 
@@ -738,6 +790,7 @@ public final class ProjectorBuilder {
         DENIED,
         UNLOADED,
         FAILED,
+        SHORTAGE,
         OBSTRUCTED
     }
 }

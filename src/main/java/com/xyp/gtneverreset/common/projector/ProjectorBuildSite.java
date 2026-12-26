@@ -11,18 +11,21 @@ import net.minecraft.world.chunk.EmptyChunk;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
 
+import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
+import com.gtnewhorizon.structurelib.alignment.IAlignment;
+import com.gtnewhorizon.structurelib.alignment.IAlignmentProvider;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.projector.ProjectorBatch.Layout;
 import com.xyp.gtneverreset.common.projector.ProjectorBatch.Layout.Placement;
+import com.xyp.gtneverreset.config.ProjectorConfig;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 final class ProjectorBuildSite {
 
     static final int MAX_CELLS = 4_000_000;
-    // A single sparse tower needs more space than the number of blocks we allow a job to visit.
-    static final int POSITION_BITS = 24;
     private static final int WORLD_LIMIT = 30_000_000;
 
     private final ProjectorPlan plan;
@@ -36,6 +39,8 @@ final class ProjectorBuildSite {
     private Placement[] placements;
     private int[] bounds;
     private boolean ready;
+    private int inspected;
+    private final LongOpenHashSet inactive = new LongOpenHashSet();
 
     ProjectorBuildSite(ProjectorPlan plan, ProjectorStructure shape, boolean batch) {
         this.plan = plan;
@@ -60,9 +65,10 @@ final class ProjectorBuildSite {
         for (int copy = 0; copy < copies; copy++) placements[copy] = layout.placement(copy);
         bounds = layout.worldBounds();
         long volume = ((long) bounds[3] - bounds[0] + 1) * (bounds[4] - bounds[1] + 1) * (bounds[5] - bounds[2] + 1);
-        long volumeLimit = copies == 1 && ProjectorSimulation.isRoadOfHeaven(shape.settings) ? (1L << POSITION_BITS) - 1
-            : MAX_CELLS;
-        if (volume > volumeLimit || outsideWorld(bounds[0], bounds[3], plan.x)
+        if (volume > (1L << 27) || bounds[3] - bounds[0] >= 1024
+            || bounds[4] - bounds[1] >= 256
+            || bounds[5] - bounds[2] >= 1024
+            || outsideWorld(bounds[0], bounds[3], plan.x)
             || outsideWorld(bounds[2], bounds[5], plan.z)) {
             bounds = null;
             return true;
@@ -81,7 +87,28 @@ final class ProjectorBuildSite {
     }
 
     private boolean batchTooLarge() {
-        return copies > ProjectorBatch.MAX_COPIES || (long) copies * perCopy > MAX_CELLS;
+        return copies > ProjectorBatch.MAX_COPIES
+            || (long) copies * perCopy > Math.min(MAX_CELLS, ProjectorConfig.maxBuildCells);
+    }
+
+    boolean inspect(World world, long deadline) {
+        while (inspected < copies) {
+            if (System.nanoTime() >= deadline) return false;
+            Placement origin = placements[inspected++];
+            inactive.addAll(
+                ProjectorStructureCapture
+                    .inactive(world, plan.x + origin.x(), plan.y + origin.y(), plan.z + origin.z(), plan.machine));
+        }
+        return true;
+    }
+
+    boolean projectedSolid(ExtendedFacing facing, int x, int y, int z, long candidate) {
+        worldOffset[0] = CoordinatePacker.unpackX(candidate) - x;
+        worldOffset[1] = CoordinatePacker.unpackY(candidate) - y;
+        worldOffset[2] = CoordinatePacker.unpackZ(candidate) - z;
+        facing.getOffsetABC(worldOffset, structureOffset);
+        int local = shape.indexOf(structureOffset[0], structureOffset[1], structureOffset[2]);
+        return local >= 0 && local != controller && shape.machines[local] == 0 && shape.blocks[local] != Blocks.air;
     }
 
     boolean valid() {
@@ -103,6 +130,16 @@ final class ProjectorBuildSite {
 
     int[] bounds() {
         return bounds;
+    }
+
+    void copyBounds(int copy, int[] result) {
+        layout.copyWorldBounds(copy, result);
+        result[0] += plan.x;
+        result[1] += plan.y;
+        result[2] += plan.z;
+        result[3] += plan.x;
+        result[4] += plan.y;
+        result[5] += plan.z;
     }
 
     int copies() {
@@ -196,6 +233,10 @@ final class ProjectorBuildSite {
         if (!loaded(world, cell.x, cell.y, cell.z)) return State.UNLOADED;
         Block actual = world.getBlock(cell.x, cell.y, cell.z);
         boolean air = actual == residualHeat || actual.isAir(world, cell.x, cell.y, cell.z);
+        if (cell.machine == 0 && !cell.controller
+            && !inactive.isEmpty()
+            && inactive.contains(CoordinatePacker.pack(cell.x, cell.y, cell.z))
+            && (air || !ProjectorBlockRemoval.breakable(world, actual, cell.x, cell.y, cell.z))) return State.MATCHED;
         boolean replaceable = air || actual.isReplaceable(world, cell.x, cell.y, cell.z);
         if (cell.local >= shape.size) return air ? State.MATCHED : State.OBSTACLE;
         if (cell.block == Blocks.air && (replaceable || shape.choiceAt(cell.local) == null)) return State.MATCHED;
@@ -249,26 +290,38 @@ final class ProjectorBuildSite {
     }
 
     boolean needsTurn(World world, Cell cell) {
-        return cell.controller && cell.machine > 0
-            && world.getTileEntity(cell.x, cell.y, cell.z) instanceof IGregTechTileEntity tile
-            && tile.getMetaTileID() == cell.machine
-            && tile.getFrontFacing() != cell.facing.getDirection();
+        if (!cell.controller) return false;
+        TileEntity tile = world.getTileEntity(cell.x, cell.y, cell.z);
+        if (tile instanceof IGregTechTileEntity gt && gt.getMetaTileID() == cell.machine) return gt.getFrontFacing()
+            != cell.facing.getDirection()
+            || gt.getMetaTileEntity() instanceof IAlignment alignment && alignment.getExtendedFacing() != cell.facing;
+        return tile != null && plan.machine >= ProjectorControllers.EXTERNAL
+            && ProjectorMachines.controllerAt(tile) == plan.machine
+            && (tile instanceof IAlignment || tile instanceof IAlignmentProvider)
+            && ProjectorMachines.directionOf(tile) != cell.facing;
     }
 
     boolean holdsStructure(World world, Cell cell) {
         if (cell.local >= shape.size || !loaded(world, cell.x, cell.y, cell.z)) return false;
         Block actual = world.getBlock(cell.x, cell.y, cell.z);
         if (actual.isAir(world, cell.x, cell.y, cell.z)) return false;
+        if (ProjectorFluids.vatDisplay(actual, world, cell.x, cell.y, cell.z) && matches(world, cell, actual, true))
+            return true;
         if (cell.block == Blocks.air && (actual.isReplaceable(world, cell.x, cell.y, cell.z)
             || shape.choiceAt(cell.local) == null && shape.slotAt(cell.local) == null)) return false;
         return matches(world, cell, actual, true);
     }
 
     private boolean matches(World world, Cell cell, Block actual, boolean allowChannelTiers) {
+        if (ProjectorBlockRemoval
+            .converted(world, cell.x, cell.y, cell.z, plan.machine, cell.block, actual, allowChannelTiers)) return true;
         int meta = world.getBlockMetadata(cell.x, cell.y, cell.z);
         if (cell.machine == 0) {
             if (ProjectorFluids.sameBlock(actual, cell.block) && (meta == cell.meta || cell.wildcard)) return true;
             ProjectorStructure.Choice choice = shape.choiceAt(cell.local);
+            if (choice != null && choice.air()
+                && ProjectorFluids.vatDisplay(actual, world, cell.x, cell.y, cell.z)
+                && choice.accepts(Item.getItemFromBlock(actual), 0)) return true;
             if (choice != null && (allowChannelTiers || choice.channel() == null)
                 && choice.accepts(
                     Item.getItemFromBlock(actual),

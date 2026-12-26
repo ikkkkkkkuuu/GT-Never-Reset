@@ -89,16 +89,25 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
 
     @SideOnly(Side.CLIENT)
     public void craft(ProjectorPlan plan) {
-        if (isValid()) syncToServer(CRAFT, buf -> buf.writeNBTTagCompoundToBuffer(plan.writeToNBT()));
+        craft(plan, false);
+    }
+
+    @SideOnly(Side.CLIENT)
+    public void craft(ProjectorPlan plan, boolean entire) {
+        if (isValid()) syncToServer(CRAFT, buf -> {
+            buf.writeNBTTagCompoundToBuffer(plan.writeToNBT());
+            buf.writeBoolean(entire);
+        });
     }
 
     @Override
     public void readOnServer(int id, PacketBuffer buf) throws IOException {
         if (id == CRAFT) {
             NBTTagCompound draft = buf.readNBTTagCompoundFromBuffer();
+            boolean entire = buf.isReadable() && buf.readBoolean();
             if (draft != null) ServerThreadUtil.addScheduledTask(() -> {
                 EntityPlayerMP player = projectorUser();
-                if (player != null) ProjectorServer.craftMaterials(player, draft);
+                if (player != null) ProjectorServer.craftMaterials(player, draft, data.getUsedItemStack(), entire);
             });
             return;
         }
@@ -120,10 +129,11 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
             if (lastQueryTick == tick) return;
             lastQueryTick = tick;
             int[] available = new int[length];
+            ItemStack projector = data.getUsedItemStack();
             for (int i = 0; i < length; i++)
-                available[i] = ProjectorBuildMaterials.available(player, items[i], Integer.MAX_VALUE);
+                available[i] = ProjectorBuildMaterials.available(player, projector, items[i], Integer.MAX_VALUE);
             int[] orders = new int[length];
-            boolean[] hasPattern = ProjectorMaterialCrafting.craftable(player, items, orders);
+            boolean[] hasPattern = ProjectorMaterialCrafting.craftable(player, items, orders, projector);
             syncToClient(STOCK, reply -> {
                 reply.writeInt(request);
                 reply.writeByte(length);

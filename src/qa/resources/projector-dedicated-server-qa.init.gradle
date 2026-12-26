@@ -15,6 +15,15 @@ gradle.projectsEvaluated {
         fixtureClass = 'ProjectorHatchFacingChecks'
         fixtureDirectory = 'projector-hatch-facing-qa'
     }
+    if (root.providers.gradleProperty('projectorSimulationChecks').isPresent()) {
+        fixtureClass = 'ProjectorSimulationChecks'
+        fixtureDirectory = 'projector-simulation-qa'
+    }
+    def registration = root.providers.gradleProperty('projectorDisabledChecks').isPresent()
+    if (registration) {
+        fixtureClass = 'ProjectorHatchFacingChecks'
+        fixtureDirectory = 'projector-disabled-qa'
+    }
     if (root.providers.gradleProperty('vaultStorageChecks').isPresent()) {
         fixtureClass = 'VaultStorageServerChecks'
         fixtureDirectory = 'vault-storage-server-qa'
@@ -32,8 +41,10 @@ gradle.projectsEvaluated {
         fixtureClass = 'WandLogoutServerChecks'
         fixtureDirectory = 'wand-logout-server-qa'
     }
+    def refundPhase = registration ? root.findProperty('projectorRefundPhase') : null
     def output = root.layout.buildDirectory.dir(fixtureDirectory).get().asFile
-    def fixture = root.tasks.register('compileProjectorDedicatedServerQA', JavaCompile) {
+    // Gradle clears the previous output of a task when the selected fixture changes.
+    def fixture = root.tasks.register("compileDedicated${fixtureClass}", JavaCompile) {
         dependsOn root.tasks.named('classes')
         source root.file("src/qa/java/com/xyp/gtneverreset/qa/${fixtureClass}.java")
         classpath = root.sourceSets.test.compileClasspath
@@ -53,19 +64,30 @@ gradle.projectsEvaluated {
             classpath += microscopeMod
         }
         systemProperty 'gtnr.projector.server.result', new File(output, 'result.txt').absolutePath
+        systemProperty 'gtnr.projector.disabledQa', registration
+        if (refundPhase) systemProperty 'gtnr.projector.refundPhase', refundPhase
         args 'nogui'
         timeout = java.time.Duration.ofMinutes(5)
         notCompatibleWithConfigurationCache('isolated dedicated-server regression')
         doFirst {
             output.mkdirs()
-            workingDir = java.nio.file.Files.createTempDirectory(output.toPath(), 'run-').toFile()
+            def restartDir = new File(output, 'restart-dir.txt')
+            if (refundPhase == 'restore') {
+                def last = restartDir.getText('UTF-8').trim()
+                if (!(last ==~ /run-[0-9]+/)) throw new GradleException('Missing projector restart fixture')
+                workingDir = new File(output, last)
+                if (!new File(workingDir, 'world/level.dat').isFile()) throw new GradleException('Missing saved QA world')
+            } else {
+                workingDir = java.nio.file.Files.createTempDirectory(output.toPath(), 'run-').toFile()
+                if (refundPhase == 'save') restartDir.setText(workingDir.name,'UTF-8')
+            }
             java.nio.file.Files.deleteIfExists(new File(output, 'result.txt').toPath())
             new File(workingDir, 'eula.txt').setText('eula=true\n', 'UTF-8')
             new File(workingDir, 'server.properties').setText(
-                'server-ip=127.0.0.1\nserver-port=0\nlevel-type=FLAT\nview-distance=2\nspawn-protection=0\n', 'UTF-8')
+                'server-ip=127.0.0.1\nserver-port=0\nlevel-seed=-7919338747494444342\nlevel-type=FLAT\nview-distance=2\nspawn-protection=0\n', 'UTF-8')
             def config = new File(workingDir, 'config/GTNeverReset/item.cfg')
             config.parentFile.mkdirs()
-            config.setText('tools {\n    B:enableMultiblockProjector=true\n}\n', 'UTF-8')
+            config.setText("tools {\n    B:enableMultiblockProjector=${!registration}\n}\n", 'UTF-8')
         }
         doLast {
             def result = new File(output, 'result.txt')

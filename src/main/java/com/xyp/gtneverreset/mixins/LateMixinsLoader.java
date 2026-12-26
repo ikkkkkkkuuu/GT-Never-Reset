@@ -140,6 +140,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         }
         if (loadedMods.contains(ModList.ModIds.STRUCTURE_LIB)) {
             mixins.add("structurelib.ProjectorFluidSimulationMixin");
+            mixins.add("structurelib.ProjectorTraversalMixin");
             mixins.add("structurelib.TooltipLazyStructureElementMixin");
         }
         if (loadedMods.contains(ModList.ModIds.APPLIED_ENERGISTICS_2)) {

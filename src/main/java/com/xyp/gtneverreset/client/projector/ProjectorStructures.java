@@ -66,7 +66,17 @@ public class ProjectorStructures {
             running = new ProjectorSimulation(next, ProjectorSimulation.CLIENT_BUDGET);
         }
         if (running.step(STEP_NANOS)) {
-            CACHE.put(running.settings, running.result());
+            var result = running.result();
+            int remaining = ProjectorSimulation.MAX_BLOCKS - result.size;
+            for (ProjectorStructure previous : CACHE.values()) remaining -= previous.size;
+            var oldest = CACHE.values()
+                .iterator();
+            while (remaining < 0 && oldest.hasNext()) {
+                remaining += oldest.next().size;
+                oldest.remove();
+            }
+            CACHE.put(running.settings, result);
+            lastFound = null;
             lastAsked = null;
             running = null;
         }

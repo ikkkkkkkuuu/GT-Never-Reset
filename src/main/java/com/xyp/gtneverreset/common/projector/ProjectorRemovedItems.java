@@ -10,12 +10,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.Constants;
 
-import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
-
 import appeng.api.config.SecurityPermissions;
-import appeng.api.storage.data.IAEItemStack;
-import appeng.util.Platform;
-import appeng.util.item.AEItemStack;
 
 final class ProjectorRemovedItems {
 
@@ -75,14 +70,11 @@ final class ProjectorRemovedItems {
             if (stack == null) continue;
             for (ProjectorWirelessAccess.Link network : networks) {
                 if (amount <= 0) break;
-                int rest = insert(network, stack, amount);
+                int rest = network.insert(stack, amount);
                 if (rest != amount) {
                     amount = rest;
                     entry.setInteger("Amount", amount);
-                    WirelessCardInventory.sync(
-                        player,
-                        network.host()
-                            .getItemStack());
+                    network.sync(player);
                 }
             }
             if (amount > 0) {
@@ -100,14 +92,4 @@ final class ProjectorRemovedItems {
         return blocked;
     }
 
-    private static int insert(ProjectorWirelessAccess.Link network, ItemStack item, int count) {
-        var host = network.host();
-        var storage = host.getItemInventory();
-        if (storage == null) return count;
-        IAEItemStack request = AEItemStack.create(item);
-        if (request == null) return count;
-        request.setStackSize(count);
-        IAEItemStack rest = Platform.poweredInsert(host, storage, request, network.source());
-        return rest == null ? 0 : (int) Math.max(0, Math.min(count, rest.getStackSize()));
-    }
 }

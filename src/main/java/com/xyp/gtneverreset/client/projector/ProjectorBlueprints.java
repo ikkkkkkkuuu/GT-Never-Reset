@@ -132,9 +132,10 @@ final class ProjectorBlueprints {
     }
 
     private String type(ProjectorPlan design) {
-        return ProjectorMachines.prototype(design.machine)
-            .getClass()
+        var prototype = ProjectorMachines.prototype(design.machine);
+        if (prototype != null) return prototype.getClass()
             .getName();
+        return ProjectorPlan.blockKey(ProjectorMachines.stackOf(design.machine));
     }
 
     private void save(ProjectorPlan current) {

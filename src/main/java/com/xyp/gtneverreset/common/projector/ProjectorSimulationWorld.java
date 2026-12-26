@@ -45,6 +45,11 @@ public class ProjectorSimulationWorld extends World {
 
     public int placed;
     public boolean outOfHeight;
+    int controllerHeight = ProjectorSimulation.CONTROLLER_Y;
+    int lowest = 255, highest;
+    public ProjectorTraversal traversal;
+    boolean hitCapacity;
+
     public final LongOpenHashSet positions = new LongOpenHashSet();
     private boolean changed;
     private boolean probingFluid;
@@ -83,10 +88,16 @@ public class ProjectorSimulationWorld extends World {
         }
     }
 
+    private void noteHeight(int y) {
+        lowest = Math.min(lowest, y);
+        highest = Math.max(highest, y);
+        outOfHeight = true;
+    }
+
     @Override
     public boolean blockExists(int x, int y, int z) {
         if (y >= 0 && y < 256) return true;
-        outOfHeight = true;
+        noteHeight(y);
         return false;
     }
 
@@ -96,10 +107,18 @@ public class ProjectorSimulationWorld extends World {
             && (ProjectorPlan.pack(x, y, z) != fluidProbePosition || ProjectorFluids.fluidOf(block) == null))
             return false;
         if (y < 0 || y >= 256) {
-            outOfHeight = true;
+            noteHeight(y);
             return false;
         }
+        if (block != Blocks.air) {
+            lowest = Math.min(lowest, y);
+            highest = Math.max(highest, y);
+        }
         boolean wasAir = getBlock(x, y, z) == Blocks.air;
+        if (wasAir && block != Blocks.air && placed >= ProjectorSimulation.MAX_BLOCKS) {
+            hitCapacity = true;
+            return false;
+        }
         boolean result = super.setBlock(x, y, z, block, meta, flags);
         if (result) {
             changed = true;

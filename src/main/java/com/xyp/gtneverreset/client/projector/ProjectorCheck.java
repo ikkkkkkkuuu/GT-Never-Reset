@@ -16,8 +16,13 @@ import net.minecraft.world.chunk.EmptyChunk;
 
 import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.gtnewhorizon.gtnhlib.util.map.ItemStackMap;
+import com.gtnewhorizon.structurelib.alignment.IAlignment;
+import com.gtnewhorizon.structurelib.alignment.IAlignmentProvider;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
+import com.xyp.gtneverreset.common.packet.NetWorkHandler;
+import com.xyp.gtneverreset.common.packet.ProjectorHiddenQueryPacket;
 import com.xyp.gtneverreset.common.projector.ProjectorBlockRemoval;
+import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
@@ -55,6 +60,9 @@ public class ProjectorCheck {
     private final Long2ObjectOpenHashMap<IntArrayList> byChunk = new Long2ObjectOpenHashMap<>();
     private final LongOpenHashSet dirty = new LongOpenHashSet();
     private final IntArrayList machineCells = new IntArrayList();
+    private final Long2ObjectOpenHashMap<ControllerScan> controllers = new Long2ObjectOpenHashMap<>();
+    private final BitSet inactive = new BitSet();
+    private int serial, frame, nextQuery;
     private int cursor, ticks;
 
     public ProjectorCheck() {
@@ -80,6 +88,9 @@ public class ProjectorCheck {
         needed.clear();
         chargeable.clear();
         machineCells.clear();
+        controllers.clear();
+        inactive.clear();
+        frame = nextQuery = 0;
         correct = missing = wrong = unloaded = kept = 0;
         scanned = false;
     }
@@ -90,6 +101,8 @@ public class ProjectorCheck {
             || x != originX
             || y != originY
             || z != originZ) rebuild(current, target, targetFacing, x, y, z);
+        if (this == ProjectorClient.CHECK && ProjectorClient.plan != null && ProjectorClient.plan.isPlaced())
+            pollControllers();
         if (!dirty.isEmpty()) {
             LongIterator iterator = dirty.iterator();
             while (iterator.hasNext()) {
@@ -178,7 +191,14 @@ public class ProjectorCheck {
     }
 
     public void blockChanged(World changed, int x, int y, int z) {
-        if (changed == world && structure != null) dirty.add(CoordinatePacker.pack(x, y, z));
+        if (changed != world || structure == null) return;
+        long position = CoordinatePacker.pack(x, y, z);
+        dirty.add(position);
+        ControllerScan controller = controllers.get(position);
+        if (controller != null) controller.next = frame;
+        else if (byPosition.containsKey(position) && world.isAirBlock(x, y, z)) {
+            for (var scan : controllers.values()) scan.next = Math.min(scan.next, frame + RECHECK_TICKS);
+        }
     }
 
     public void chunkReceived(int chunkX, int chunkZ) {
@@ -219,6 +239,9 @@ public class ProjectorCheck {
             worldY[cell] = y + offset[1];
             worldZ[cell] = z + offset[2];
             byPosition.put(CoordinatePacker.pack(worldX[cell], worldY[cell], worldZ[cell]), cell);
+            if (cell < target.size && target.machines[cell] == target.settings.machine() && target.machines[cell] > 0)
+                controllers
+                    .put(CoordinatePacker.pack(worldX[cell], worldY[cell], worldZ[cell]), new ControllerScan(cell));
             byChunk
                 .computeIfAbsent(
                     ChunkCoordIntPair.chunkXZ2Int(worldX[cell] >> 4, worldZ[cell] >> 4),
@@ -249,6 +272,68 @@ public class ProjectorCheck {
         revision++;
     }
 
+    private void pollControllers() {
+        if (++frame < nextQuery) return;
+        for (var entry : controllers.long2ObjectEntrySet()) {
+            var scan = entry.getValue();
+            if (scan.next > frame) continue;
+            scan.next = frame + RECHECK_TICKS;
+            long origin = entry.getLongKey();
+            int i = scan.cell;
+            if (!(world.getTileEntity(worldX[i], worldY[i], worldZ[i]) instanceof IGregTechTileEntity tile)
+                || tile.getMetaTileID() != structure.settings.machine()) {
+                scan.token = ++serial;
+                if (!scan.active.isEmpty()) {
+                    scan.pending.clear();
+                    applyInactive(scan);
+                }
+                continue;
+            }
+            scan.pending.clear();
+            scan.token = ++serial;
+            nextQuery = frame + 5;
+            scan.next = frame + 100;
+            NetWorkHandler.sendToServer(new ProjectorHiddenQueryPacket(ProjectorClient.location, scan.token, origin));
+            return;
+        }
+    }
+
+    public void receiveInactive(World current, int token, long origin, long[] cells, boolean last) {
+        ControllerScan scan = controllers.get(origin);
+        if (scan == null || scan.token != token || world != current) return;
+        for (long position : cells) {
+            int cell = byPosition.get(position);
+            if (cell >= 0 && cell < structure.size
+                && structure.machines[cell] == 0
+                && structure.blocks[cell] != Blocks.air) scan.pending.set(cell);
+        }
+        if (last) {
+            scan.next = frame + FULL_SCAN_TICKS;
+            applyInactive(scan);
+        }
+    }
+
+    private void applyInactive(ControllerScan scan) {
+        scan.active = scan.pending;
+        scan.pending = new BitSet();
+        BitSet previous = (BitSet) inactive.clone();
+        inactive.clear();
+        for (ControllerScan other : controllers.values()) inactive.or(other.active);
+        previous.xor(inactive);
+        for (int i = previous.nextSetBit(0); i >= 0; i = previous.nextSetBit(i + 1)) evaluate(i);
+    }
+
+    private static final class ControllerScan {
+
+        private final int cell;
+        private BitSet active = new BitSet(), pending = new BitSet();
+        private int token, next;
+
+        private ControllerScan(int cell) {
+            this.cell = cell;
+        }
+    }
+
     private void count(byte state, int delta) {
         switch (state) {
             case CORRECT -> correct += delta;
@@ -271,6 +356,7 @@ public class ProjectorCheck {
         Block block = chunk.getBlock(x & 15, y, z & 15);
         boolean air = block.isAir(world, x, y, z);
         if (cell >= structure.size) return air ? CORRECT : obstacle(x, y, z);
+        if (inactive.get(cell) && (air || block.getBlockHardness(world, x, y, z) < 0)) return CORRECT;
         int meta = chunk.getBlockMetadata(x & 15, y, z & 15);
         boolean free = air || block.isReplaceable(world, x, y, z);
         if (structure.blocks[cell] == Blocks.air) {
@@ -289,7 +375,7 @@ public class ProjectorCheck {
 
     private boolean controllerNeedsTurn(int cell, int x, int y, int z) {
         int expected = structure.machines[cell];
-        if (expected <= 0 || expected != structure.settings.machine()) return false;
+        if (expected > 0 && expected != structure.settings.machine()) return false;
         ProjectorStructure template = structure;
         ExtendedFacing expectedFacing = facing;
         int original = cell;
@@ -298,15 +384,21 @@ public class ProjectorCheck {
             original = array.originals[cell];
             expectedFacing = array.copyPoses[cell];
         }
-        return template.a[original] == 0 && template.b[original] == 0
-            && template.c[original] == 0
-            && world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile
-            && tile.getMetaTileID() == expected
-            && tile.getFrontFacing() != expectedFacing.getDirection();
+        if (template.a[original] != 0 || template.b[original] != 0 || template.c[original] != 0) return false;
+        var controller = world.getTileEntity(x, y, z);
+        if (controller instanceof IGregTechTileEntity tile && tile.getMetaTileID() == expected)
+            return tile.getFrontFacing() != expectedFacing.getDirection()
+                || tile.getMetaTileEntity() instanceof IAlignment alignment
+                    && alignment.getExtendedFacing() != expectedFacing;
+        return expected == 0 && (controller instanceof IAlignment || controller instanceof IAlignmentProvider)
+            && ProjectorMachines.controllerAt(controller) == structure.settings.machine()
+            && ProjectorMachines.directionOf(controller) != expectedFacing;
     }
 
     private boolean matches(int cell, Block block, int meta, int x, int y, int z) {
         int expected = structure.machines[cell];
+        if (ProjectorBlockRemoval
+            .converted(world, x, y, z, structure.settings.machine(), structure.blocks[cell], block, false)) return true;
         if (structure instanceof ProjectorBatchPreview array && array.editAt(cell) != null) {
             return block == structure.blocks[cell] && meta == structure.metas[cell]
                 && (expected == 0 || world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile

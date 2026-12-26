@@ -8,10 +8,12 @@ import java.util.function.Predicate;
 
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
 
 import com.github.bsideup.jabel.Desugar;
 import com.gtnewhorizon.structurelib.alignment.IAlignment;
-import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
+import com.gtnewhorizon.structurelib.alignment.IAlignmentProvider;
+import com.gtnewhorizon.structurelib.alignment.constructable.IConstructable;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Flip;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Rotation;
@@ -21,6 +23,7 @@ import goodgenerator.blocks.tileEntity.AntimatterOutputHatch;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.HatchElement;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEHatchDataAccess;
 import gregtech.api.metatileentity.implementations.MTEHatchDynamo;
@@ -184,7 +187,8 @@ public class ProjectorMachines {
     }
 
     public static boolean isSupported(int id) {
-        return prototype(id) instanceof ISurvivalConstructable;
+        if (id >= ProjectorControllers.EXTERNAL) return ProjectorControllers.known(id);
+        return prototype(id) instanceof IConstructable;
     }
 
     public static synchronized int[] supported() {
@@ -193,6 +197,7 @@ public class ProjectorMachines {
             for (int id = 1; id < GregTechAPI.METATILEENTITIES.length; id++) {
                 if (isSupported(id)) ids.add(id);
             }
+            ProjectorControllers.append(ids);
             supported = ids.toIntArray();
         }
         return supported;
@@ -321,6 +326,7 @@ public class ProjectorMachines {
     }
 
     public static ItemStack stackOf(int id) {
+        if (id >= ProjectorControllers.EXTERNAL) return ProjectorControllers.stack(id);
         return prototype(id) == null ? null : new ItemStack(GregTechAPI.sBlockMachines, 1, id);
     }
 
@@ -330,11 +336,45 @@ public class ProjectorMachines {
     }
 
     public static int supportedIdOf(ItemStack stack) {
+        if (stack == null) return 0;
         int id = idOf(stack);
+        if (id == 0) return ProjectorControllers.match(stack);
         return isSupported(id) ? id : 0;
     }
 
+    public static int controllerAt(TileEntity tile) {
+        if (tile == null || tile.isInvalid()) return 0;
+        if (tile instanceof IGregTechTileEntity gt) return isSupported(gt.getMetaTileID()) ? gt.getMetaTileID() : 0;
+        return ProjectorControllers.match(tile);
+    }
+
+    private static IAlignment alignment(TileEntity tile) {
+        if (tile instanceof IAlignmentProvider provider) return provider.getAlignment();
+        return tile instanceof IAlignment direct ? direct : null;
+    }
+
+    public static boolean orient(TileEntity tile, ExtendedFacing facing) {
+        IAlignment target = alignment(tile);
+        if (target == null) return true;
+        if (!target.isNewExtendedFacingValid(facing)) return false;
+        target.setExtendedFacing(facing);
+        return target.getExtendedFacing() == facing;
+    }
+
+    public static ExtendedFacing directionOf(TileEntity tile) {
+        if (tile instanceof IGregTechTileEntity machine) {
+            if (machine.getMetaTileEntity() instanceof IAlignment pose) return pose.getExtendedFacing();
+            return ExtendedFacing.of(machine.getFrontFacing());
+        }
+        IAlignment pose = alignment(tile);
+        return pose == null ? ExtendedFacing.DEFAULT : pose.getExtendedFacing();
+    }
+
     public static Predicate<ExtendedFacing> validFacings(int id) {
+        if (id >= ProjectorControllers.EXTERNAL)
+            return facing -> ProjectorControllers.known(id) && facing.getRotation() == Rotation.NORMAL
+                && facing.getFlip() == Flip.NONE
+                && facing.getDirection().offsetY == 0;
         IMetaTileEntity prototype = prototype(id);
         if (prototype instanceof IAlignment alignment) return alignment::isNewExtendedFacingValid;
         return facing -> facing.getRotation() == Rotation.NORMAL && facing.getFlip() == Flip.NONE

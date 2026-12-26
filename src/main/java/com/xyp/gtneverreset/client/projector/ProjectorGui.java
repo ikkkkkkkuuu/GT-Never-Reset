@@ -22,6 +22,8 @@ import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import org.lwjgl.input.Keyboard;
+
 import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
@@ -120,13 +122,15 @@ public class ProjectorGui extends ModularPanel {
 
     public final ProjectorPlan working;
     public final ProjectorHatchPage hatches;
-    public final Variant variant;
-    public final int muted, wellWidth;
+    public Variant variant;
+    public int muted;
+    public final int wellWidth;
     public boolean configChanged;
     private final int location;
     private final ProjectorPlan stored;
-    private final String themeId = ScreenThemeConfig.projector.themeId;
-    private final int goodColor, badColor;
+    private String themeId = ScreenThemeConfig.projector.themeId;
+    private int goodColor, badColor;
+    private boolean themeChanged;
     private final ProjectorBatchPreview.Cache previewCache = new ProjectorBatchPreview.Cache();
     private final ProjectorPreviewWidget preview;
     private final ProjectorEngineeringTab engineering;
@@ -160,6 +164,7 @@ public class ProjectorGui extends ModularPanel {
             : index == player.inventory.currentItem ? 0 : index + 1;
         stored = ProjectorPlan.read(data.getUsedItemStack());
         working = stored.copy();
+        ProjectorClient.HISTORY.observe(location, working);
         machines = new ProjectorMachineTab(this);
         machines.refreshCarried(player);
         if (!working.hasMachine() && machines.firstCarried() > 0) selectMachine(machines.firstCarried());
@@ -194,7 +199,24 @@ public class ProjectorGui extends ModularPanel {
         child(toolbar());
     }
 
-    public ModularScreen screen() {
+    @Override
+    public float getScale() {
+        float scale = ClientConfig.projectorScale / 100f;
+        if (isValid()) {
+            var screen = getScreen().getScreenArea();
+            if (screen.width > 0 && screen.height > 0)
+                scale = Math.min(scale, Math.min(screen.width / (float) WIDTH, screen.height / (float) HEIGHT));
+        }
+        return super.getScale() * scale;
+    }
+
+    void changeTheme() {
+        themeChanged = true;
+        var available = com.xyp.gtnrlib.gui.theme.ScreenTheme.values();
+        ScreenThemeConfig.projector = available[(ScreenThemeConfig.projector.ordinal() + 1) % available.length];
+    }
+
+    private void styleMenus() {
         int channelMenus = ProjectorParameterTab.CHANNEL_MENUS;
         String[] menus = new String[channelMenus + 5];
         for (int i = 0; i < channelMenus; i++) menus[i] = MENU + "channel_" + i;
@@ -213,6 +235,10 @@ public class ProjectorGui extends ModularPanel {
         // # zh_CN 方块
         menus[channelMenus + 4] = MENU + "block";
         AE2Theme.useMenuTheme(themeId, GTNeverReset.MODID, NAME, menus);
+    }
+
+    public ModularScreen screen() {
+        styleMenus();
         return new ModularScreen(GTNeverReset.MODID, this) {
 
             @Override
@@ -313,12 +339,23 @@ public class ProjectorGui extends ModularPanel {
         pages.child(onPage(engineering.build(), ENGINEERING));
         return column().size(RIGHT_WIDTH, BODY_HEIGHT)
             .childPadding(4)
-            .child(
-                IKey.dynamic(() -> StatCollector.translateToLocal(LANG + TAB_NAMES[page]))
-                    .asWidget()
-                    .alignment(Alignment.CenterLeft)
-                    .widthRel(1f)
-                    .height(LINE))
+            .child(IKey.dynamic(() -> {
+                String warning = page == HATCHES ? hatches.missing() : "";
+                if (!warning.isEmpty()) return EnumChatFormatting.RED + ProjectorWidgets.trim(warning, RIGHT_WIDTH);
+                return StatCollector.translateToLocal(LANG + TAB_NAMES[page]);
+            })
+                .asWidget()
+                .tooltipAutoUpdate(true)
+                .tooltipBuilder(tooltip -> {
+                    if (page == HATCHES && !hatches.missing()
+                        .isEmpty()) {
+                        for (String detail : hatches.missing()
+                            .split(" · ")) tooltip.addLine(detail);
+                    }
+                })
+                .alignment(Alignment.CenterLeft)
+                .widthRel(1f)
+                .height(LINE))
             .child(pages)
             .child(
                 Flow.row()
@@ -339,6 +376,7 @@ public class ProjectorGui extends ModularPanel {
 
     private void buildTabs() {
         PageTabs tabs = new PageTabs(() -> page, index -> {
+            if (page == MATERIALS && index != page) preview.focusMaterial(null);
             page = index;
             confirmation = null;
             if (page == BATCH || page == GENERATION) {
@@ -847,24 +885,53 @@ public class ProjectorGui extends ModularPanel {
     @Override
     public void onUpdate() {
         super.onUpdate();
+        if (themeId != ScreenThemeConfig.projector.themeId) {
+            themeId = ScreenThemeConfig.projector.themeId;
+            getScreen().useTheme(themeId);
+            themeOverride(themeId);
+            styleMenus();
+            variant = AE2Theme.variant(themeId);
+            muted = variant == null ? PLAIN_MUTED : variant.colors.muted();
+            goodColor = variant == null ? IconRowList.GOOD : variant.colors.good();
+            badColor = variant == null ? IconRowList.BAD : variant.colors.bad();
+        }
         if (++ticks % REFRESH_TICKS == 0) machines.refreshCarried(Minecraft.getMinecraft().thePlayer);
         ProjectorStructure shape = previewStructure();
         if (shape instanceof ProjectorBatchPreview array && array.compatible && !array.outlineOnly)
             array.formation.update(array.template);
         materialTab.update(page == MATERIALS ? shape : null, ticks);
         engineering.update(shape);
+        ProjectorClient.HISTORY.observe(location, working);
+    }
+
+    @Override
+    public boolean onKeyPressed(char character, int key) {
+        if (getContext().isFocused() || !ProjectorPlacementHistory.shortcut(key))
+            return super.onKeyPressed(character, key);
+        if (ProjectorClient.HISTORY.move(location, working, key == Keyboard.KEY_Y)) {
+            confirmation = null;
+            clearSelection();
+            if (page == GENERATION || page == BATCH) page = working.batchProjection ? BATCH : GENERATION;
+        }
+        return true;
     }
 
     private void closed() {
+        ProjectorClient.HISTORY.dragging(false);
         lastPage = page;
         lastLayerMachine = working.machine;
         lastAxis = preview.axis();
         lastLayer = preview.layer();
         preview.release();
         previewCache.clear();
+        if (themeChanged) ConfigRegistry.save(ScreenThemeConfig.class);
         if (configChanged || hatches.configChanged()) ConfigRegistry.save(ClientConfig.class);
         if (working.isPlaced() && working.machine != stored.machine) working.state = ProjectorPlan.State.FOLLOW;
         sendWorking();
+    }
+
+    ProjectorPreviewWidget materialPreview() {
+        return preview;
     }
 
     ProjectorStructure previewStructure() {
@@ -895,6 +962,7 @@ public class ProjectorGui extends ModularPanel {
         if (id == working.machine) return;
         if (working.isPlaced()) working.state = ProjectorPlan.State.FOLLOW;
         working.selectMachine(id);
+        machines.remember(id);
         working.facing = ProjectorClient.initialFacing(id);
         clearSelection();
         machines.showMachine();
@@ -1175,8 +1243,8 @@ public class ProjectorGui extends ModularPanel {
             // # Taller than the world (y 0–255), only part is shown
             // # zh_CN 结构高过世界（y 0–255），只显示一部分
             // #tr gtneverreset.projector.gui.limit.size
-            // # Over 250,000 blocks, only part is shown
-            // # zh_CN 超过 25 万格，只显示一部分
+            // # Preview limit reached. Only part of the structure is shown
+            // # zh_CN 超出预览上限，只显示一部分
             // #tr gtneverreset.projector.gui.limit.rounds
             // # The structure took too many building rounds, only part is shown
             // # zh_CN 推算轮数超过上限，只显示一部分

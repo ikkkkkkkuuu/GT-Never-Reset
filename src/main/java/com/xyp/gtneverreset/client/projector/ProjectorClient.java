@@ -41,6 +41,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorServer;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
+import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.config.ProjectorConfig;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
 
@@ -57,6 +58,7 @@ public class ProjectorClient {
     public static final int REACH = ProjectorPlan.REACH, SEGMENT = 64, FLOAT_WARNING = 3, COMPLETE_TICKS = 40,
         HUD_TICKS = 10, BLOCK_PREVIEW_LIMIT = 20_000;
     private static final int CLICK_GAP = 6, MAX_IN_FLIGHT = 16, SPOT_TICKS = 40;
+    static final ProjectorPlacementHistory HISTORY = new ProjectorPlacementHistory();
     private static final ArrayDeque<NBTTagCompound> inFlight = new ArrayDeque<>();
 
     public static int location = Integer.MIN_VALUE;
@@ -137,10 +139,15 @@ public class ProjectorClient {
         ProjectorPlan draft = screen != null && screen.getMainPanel() instanceof ProjectorGui gui
             ? gui.draftFor(location)
             : null;
+        if (screen == null) HISTORY.observe(location, plan);
         ProjectorPlan displayed = draft != null && draft.machine == plan.machine ? draft : plan;
         structure = ProjectorStructures.get(displayed.settings());
-        updatePlacement(mc, displayed);
+        facing = displayed.isPlaced() ? displayed.facing : rotateWithView(displayed, quadrant(mc.thePlayer));
         projection = arrayCache.get(structure, displayed, facing);
+        updatePlacement(mc, displayed);
+        if (projection instanceof ProjectorBatchPreview batch && !batch.outlineOnly
+            && batch.compatible
+            && ClientConfig.projectorMarkErrors) batch.formation.update(batch.template);
         if (projection != null && visible) {
             int[] bounds = projection.worldBounds(facing);
             tooLow = y + bounds[1] < 0;
@@ -166,6 +173,7 @@ public class ProjectorClient {
     }
 
     private static void reset() {
+        HISTORY.reset();
         unpinControls();
         location = Integer.MIN_VALUE;
         plan = null;
@@ -255,6 +263,7 @@ public class ProjectorClient {
         ItemStack stack = player == null || slot == Integer.MIN_VALUE ? null
             : ProjectorServer.projectorAt(player, slot);
         if (stack == null) return;
+        HISTORY.observe(slot, next);
         next.write(stack);
         if (slot == location) {
             plan = next;
@@ -264,6 +273,13 @@ public class ProjectorClient {
             if (inFlight.size() > MAX_IN_FLIGHT) inFlight.removeFirst();
         }
         NetWorkHandler.sendToServer(new ProjectorPlanPacket(slot, next.writeToNBT()));
+    }
+
+    static boolean stepPlacement(int key) {
+        if (!ProjectorPlacementHistory.shortcut(key) || plan == null || !plan.hasMachine()) return false;
+        ProjectorPlan changed = plan.copy();
+        if (HISTORY.move(location, changed, key == org.lwjgl.input.Keyboard.KEY_Y)) send(changed);
+        return true;
     }
 
     static boolean canPinControls(int slot) {
@@ -472,6 +488,7 @@ public class ProjectorClient {
         if (repeated) return;
         findActive(player);
         if (location != 0 || plan == null) return;
+        if (sneaking && ProjectorSurvey.readTarget(player)) return;
         act(player, sneaking);
     }
 
@@ -546,21 +563,18 @@ public class ProjectorClient {
     }
 
     private static void updatePlacement(Minecraft mc, ProjectorPlan plan) {
-        EntityPlayer player = mc.thePlayer;
         tooHigh = tooLow = unloadedGround = false;
         floating = 0;
         placed = plan.isPlaced();
         if (placed) {
             followed = false;
-            facing = plan.facing;
             x = plan.x;
             y = plan.y;
             z = plan.z;
             visible = true;
             return;
         }
-        facing = rotateWithView(plan, quadrant(player));
-        Target target = targetAtCrosshair(mc, plan, structure, facing);
+        Target target = targetAtCrosshair(mc, plan, structure, facing, projection);
         if (target == null) {
             visible = followed;
             return;
@@ -579,7 +593,7 @@ public class ProjectorClient {
         Minecraft mc = Minecraft.getMinecraft();
         if (useAnchor && draft.isPlaced()) return draft.dimension == mc.thePlayer.dimension;
         ExtendedFacing targetFacing = rotateWithView(draft, quadrant(mc.thePlayer));
-        Target target = targetAtCrosshair(mc, draft, shape, targetFacing);
+        Target target = targetAtCrosshair(mc, draft, shape, targetFacing, null);
         if (target == null || target.tooHigh || target.tooLow || target.unloaded) return false;
         draft.facing = targetFacing;
         draft.dimension = mc.thePlayer.dimension;
@@ -596,24 +610,51 @@ public class ProjectorClient {
     }
 
     private static Target targetAtCrosshair(Minecraft mc, ProjectorPlan plan, ProjectorStructure structure,
-        ExtendedFacing facing) {
-        MovingObjectPosition hit = trace(mc.theWorld, mc.thePlayer);
-        if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) {
-            return null;
+        ExtendedFacing facing, ProjectorStructure displayed) {
+        int distance = ClientConfig.projectorReach;
+        MovingObjectPosition hit = trace(mc.theWorld, mc.thePlayer, distance);
+        boolean surface = hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
+        if (!surface) {
+            Vec3 start = eye(mc.thePlayer), look = mc.thePlayer.getLook(1f);
+            Vec3 end = start.addVector(distance * look.xCoord, distance * look.yCoord, distance * look.zCoord);
+            hit = new MovingObjectPosition(
+                (int) Math.floor(end.xCoord),
+                (int) Math.floor(end.yCoord),
+                (int) Math.floor(end.zCoord),
+                ForgeDirection.UNKNOWN.ordinal(),
+                end);
         }
         int[] bounds = structure == null ? new int[6] : structure.worldBounds(facing);
         int pivotX = plan.centerPivot ? Math.floorDiv(bounds[0] + bounds[3], 2) : 0;
         int pivotZ = plan.centerPivot ? Math.floorDiv(bounds[2] + bounds[5], 2) : 0;
-        if (plan.groundSnap)
-            return snap(mc.theWorld, hit.blockX - pivotX, hit.blockZ - pivotZ, hit.blockY, bounds, plan.verticalOffset);
-        ForgeDirection side = ForgeDirection.getOrientation(hit.sideHit);
-        int x = hit.blockX + side.offsetX - pivotX;
-        int z = hit.blockZ + side.offsetZ - pivotZ;
-        int y = hit.blockY + side.offsetY + plan.verticalOffset;
-        return new Target(x, y, z, y + bounds[4] >= mc.theWorld.getHeight(), y + bounds[1] < 0, 0, false);
+        int[] grid = bounds;
+        if (plan.isBatch() && structure != null
+            && (plan.grid[0] != ProjectorPlan.Grid.FREE || plan.grid[1] != ProjectorPlan.Grid.FREE
+                || plan.grid[2] != ProjectorPlan.Grid.FREE)) {
+            grid = displayed == null
+                ? new com.xyp.gtneverreset.common.projector.ProjectorBatch.Layout(plan.batch, structure, facing)
+                    .worldBounds()
+                : displayed.worldBounds(facing);
+        }
+        boolean ground = surface && plan.groundSnap;
+        ForgeDirection side = ground ? ForgeDirection.UNKNOWN : ForgeDirection.getOrientation(hit.sideHit);
+        int x = plan.grid[0].apply(hit.blockX + side.offsetX + plan.eastOffset - pivotX, grid[0], grid[3]);
+        int z = plan.grid[2].apply(hit.blockZ + side.offsetZ + plan.southOffset - pivotZ, grid[2], grid[5]);
+        if (ground) return snap(mc.theWorld, x, z, hit.blockY, bounds, plan, grid);
+        int y = plan.grid[1].apply(hit.blockY + side.offsetY + plan.verticalOffset, grid[1], grid[4]);
+        return new Target(
+            x,
+            y,
+            z,
+            y + bounds[4] >= mc.theWorld.getHeight(),
+            y + bounds[1] < 0,
+            0,
+            !mc.theWorld.getChunkProvider()
+                .chunkExists(x >> 4, z >> 4));
     }
 
-    private static Target snap(World world, int column, int row, int hitY, int[] bounds, int verticalOffset) {
+    private static Target snap(World world, int column, int row, int hitY, int[] bounds, ProjectorPlan plan,
+        int[] grid) {
         boolean unloaded = false;
         GROUND.fit((bounds[3] - bounds[0] + 1) * (bounds[5] - bounds[2] + 1));
         int highest = Integer.MIN_VALUE, lowest = Integer.MAX_VALUE;
@@ -629,7 +670,9 @@ public class ProjectorClient {
             }
         }
         if (highest == Integer.MIN_VALUE) highest = lowest = hitY;
-        int y = highest + 1 - bounds[1] + Math.max(0, verticalOffset);
+        int floor = highest + 1 - bounds[1];
+        int y = plan.grid[1].apply(floor + Math.max(0, plan.verticalOffset), grid[1], grid[4]);
+        if (y < floor) y += 16;
         return new Target(
             column,
             y,
@@ -650,11 +693,15 @@ public class ProjectorClient {
     }
 
     public static MovingObjectPosition trace(World world, EntityPlayer player) {
+        return trace(world, player, REACH);
+    }
+
+    private static MovingObjectPosition trace(World world, EntityPlayer player, int distance) {
         Vec3 start = eye(player);
         Vec3 look = player.getLook(1.0f);
-        for (int from = 0; from < REACH; from += SEGMENT) {
+        for (int from = 0; from < distance; from += SEGMENT) {
             Vec3 segmentStart = start.addVector(look.xCoord * from, look.yCoord * from, look.zCoord * from);
-            int to = Math.min(REACH, from + SEGMENT);
+            int to = Math.min(distance, from + SEGMENT);
             Vec3 segmentEnd = start.addVector(look.xCoord * to, look.yCoord * to, look.zCoord * to);
             MovingObjectPosition hit = world.func_147447_a(segmentStart, segmentEnd, false, true, false);
             if (hit != null) return hit;
@@ -754,6 +801,21 @@ public class ProjectorClient {
                 LANG + "joined",
                 text,
                 StatCollector.translateToLocalFormatted(LANG + "kept_count", CHECK.kept));
+        }
+        if (placed && ProjectorInput.overEditableCell()) {
+            int code = Minecraft.getMinecraft().gameSettings.keyBindPickBlock.getKeyCode();
+            // #tr gtneverreset.projector.middle_button
+            // # Middle click
+            // # zh_CN 中键
+            String key = code == -98 ? StatCollector.translateToLocal(LANG + "middle_button")
+                : net.minecraft.client.settings.GameSettings.getKeyDisplayString(code);
+            // #tr gtneverreset.projector.change_block
+            // # %s · change block
+            // # zh_CN %s · 更换方块
+            text = StatCollector.translateToLocalFormatted(
+                LANG + "joined",
+                text,
+                StatCollector.translateToLocalFormatted(LANG + "change_block", key));
         }
         ProjectorInput.show(text, HUD_TICKS + 5, false);
     }

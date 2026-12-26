@@ -12,7 +12,10 @@ import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.NetHandlerPlayServer;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
@@ -27,7 +30,9 @@ import net.minecraftforge.event.world.BlockEvent;
 
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.projector.ProjectorBuilder;
+import com.xyp.gtneverreset.common.projector.ProjectorControllerSurvey;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
+import com.xyp.gtneverreset.common.projector.ProjectorMaterialCrafting;
 import com.xyp.gtneverreset.common.projector.ProjectorOrientation;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
@@ -42,6 +47,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.enums.ItemList;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.recipe.RecipeMaps;
 
 @Mod(
     modid = "gtnrprojectorhatchfacingqa",
@@ -69,6 +75,7 @@ public final class ProjectorHatchFacingChecks {
     private IGregTechTileEntity existing;
     private Block supplementBlock;
     private int supplementMeta;
+    private ProjectorMaterialCrafting.Orders disabledOrders;
 
     @Mod.EventHandler
     public void ready(FMLServerStartedEvent event) throws Exception {
@@ -87,6 +94,16 @@ public final class ProjectorHatchFacingChecks {
                 @Override
                 public void sendPacket(Packet packet) {}
             };
+            if (Boolean.getBoolean("gtnr.projector.disabledQa")) {
+                require(
+                    GameRegistry.findItem("gtneverreset", "multiblock_projector") == null,
+                    "disabled projector registered");
+                phase = Phase.DISABLED;
+                FMLCommonHandler.instance()
+                    .bus()
+                    .register(this);
+                return;
+            }
             player.theItemInWorldManager.setGameType(GameType.CREATIVE);
             player.capabilities.allowEdit = true;
 
@@ -102,6 +119,7 @@ public final class ProjectorHatchFacingChecks {
             plan.buildStyle = StructureDeploymentStyle.NONE;
             hatchId = ProjectorMachines.idOf(ItemList.Hatch_Energy_MV.get(1));
             require(hatchId > 0 && ProjectorMachines.isHatch(hatchId), "test energy hatch unavailable");
+            verifyCatalog();
             site = configureSite();
             for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
                 ChunkCoordinates adjacent = adjacent(site.hatch, side);
@@ -143,10 +161,33 @@ public final class ProjectorHatchFacingChecks {
     public void tick(TickEvent.ServerTickEvent event) throws Exception {
         if (event.phase != TickEvent.Phase.END || phase == null) return;
         try {
+            if (phase == Phase.DISABLED) {
+                verifyDisabled(event);
+                return;
+            }
             long elapsed = world.getTotalWorldTime() - requestedAt;
             require(elapsed < 480, "projector did not finish hatch test phase " + phase);
             ChunkCoordinates position = site.hatch;
             var current = world.getTileEntity(position.posX, position.posY, position.posZ);
+            if (phase == Phase.READING) {
+                var read = ProjectorPlan.read(player.getHeldItem());
+                if (!read.isPlaced()) return;
+                var expected = new java.util.TreeMap<Long, Integer>();
+                var design = ProjectorSimulation.run(plan.settings());
+                for (int i = 0; i < design.size; i++) {
+                    if (ProjectorMachines.isHatch(design.machines[i]))
+                        expected.put(ProjectorPlan.pack(design.a[i], design.b[i], design.c[i]), design.machines[i]);
+                }
+                require(
+                    read.x == plan.x && read.y == plan.y
+                        && read.z == plan.z
+                        && read.machine == plan.machine
+                        && read.facing == plan.facing
+                        && read.overrides.equals(expected),
+                    "survey mismatch: got " + read.writeToNBT() + " expected " + expected + " at " + plan.writeToNBT());
+                finish(null);
+                return;
+            }
             if (phase == Phase.BUILDING) {
                 if (!(world.getTileEntity(plan.x, plan.y, plan.z) instanceof IGregTechTileEntity controller)) return;
                 require(controller.getFrontFacing() == plan.facing.getDirection(), "rotated controller changed facing");
@@ -177,11 +218,43 @@ public final class ProjectorHatchFacingChecks {
                     "supplement built the wrong casing metadata");
                 require(current == existing, "supplement replaced an existing hatch");
                 require(existing.getFrontFacing() == site.preferred, "supplement reoriented an existing hatch");
-                finish(null);
+                player.setPosition(plan.x + 0.5, plan.y, plan.z - 3);
+                new ProjectorPlan().write(player.getHeldItem());
+                player.setSneaking(true);
+                phase = Phase.READING;
+                requestedAt = world.getTotalWorldTime();
+                ProjectorControllerSurvey.INSTANCE.start(player, plan.x, plan.y, plan.z);
             }
         } catch (Throwable failure) {
             finish(failure);
         }
+    }
+
+    private static void verifyCatalog() {
+        var item = GameRegistry.findItem("gtneverreset", "multiblock_projector");
+        require(
+            item != null && RecipeMaps.assemblerRecipes.getAllRecipes()
+                .stream()
+                .anyMatch(
+                    r -> r.mOutputs.length > 0 && r.mOutputs[0] != null
+                        && r.mOutputs[0].getItem() == item
+                        && r.mDuration == 200
+                        && r.mEUt <= 32),
+            "missing LV recipe");
+        int external = 0;
+        for (int id : ProjectorMachines.supported()) {
+            if (ProjectorMachines.prototype(id) != null) continue;
+            var stack = ProjectorMachines.stackOf(id);
+            require(ProjectorMachines.supportedIdOf(stack) == id, "external controller could not round-trip");
+            ProjectorPlan design = new ProjectorPlan();
+            design.selectMachine(id);
+            var shape = ProjectorSimulation.run(design.settings());
+            System.out.println("Projector external " + stack + " cells=" + shape.size + " failure=" + shape.failure);
+            if (shape.failure.isEmpty() && shape.size > 1) external++;
+        }
+        System.out
+            .println("Projector catalog " + ProjectorMachines.supported().length + ", usable external " + external);
+        require(external > 0, "no StructureLib extension recognized");
     }
 
     private HatchSite configureSite() {
@@ -247,6 +320,124 @@ public final class ProjectorHatchFacingChecks {
         throw new AssertionError("no rotated hatch slot with a blocked template face and a later neighbor");
     }
 
+    private void verifyDisabled(TickEvent.ServerTickEvent event) throws Exception {
+        String name = "GTNR_ProjectorMaterialOrders";
+        if (disabledOrders == null && "restore".equals(System.getProperty("gtnr.projector.refundPhase"))) {
+            disabledOrders = (ProjectorMaterialCrafting.Orders) world.mapStorage
+                .loadData(ProjectorMaterialCrafting.Orders.class, name);
+            require(disabledOrders != null, "missing orders after server restart");
+            return;
+        }
+        if (disabledOrders == null) {
+            require(
+                world.mapStorage.loadData(ProjectorMaterialCrafting.Orders.class, name) == null,
+                "disabled projector created empty orders");
+            disabledOrders = new ProjectorMaterialCrafting.Orders(name);
+            var saved = new NBTTagCompound();
+            var requests = new NBTTagList();
+            var order = new NBTTagCompound();
+            order.setLong(
+                "OwnerMost",
+                player.getUniqueID()
+                    .getMostSignificantBits());
+            order.setLong(
+                "OwnerLeast",
+                player.getUniqueID()
+                    .getLeastSignificantBits());
+            order.setBoolean("Build", true);
+            order.setBoolean("Ready", true);
+            order.setString("ProjectorWorkOrder", "disabled-test");
+            order.setString("Binding", "-9223372036854775808");
+            order.setInteger("Remaining", 36000);
+            var lines = new NBTTagList();
+            var stock = new ItemStack(Items.redstone).writeToNBT(new NBTTagCompound());
+            stock.setInteger("Collected", 70);
+            stock.setInteger("Demand", 100);
+            lines.appendTag(stock);
+            order.setTag("Lines", lines);
+            requests.appendTag(order);
+            saved.setTag("Requests", requests);
+            verifyOrderIsolation(saved, name);
+            disabledOrders.readFromNBT(saved);
+            world.mapStorage.setData(name, disabledOrders);
+            if ("save".equals(System.getProperty("gtnr.projector.refundPhase"))) {
+                disabledOrders.markDirty();
+                world.mapStorage.saveAllData();
+                finish(null);
+                return;
+            }
+            ProjectorMaterialCrafting.INSTANCE.clear();
+            return;
+        }
+        // The registered handler must have cancelled the offline order before the owner returns.
+        var saved = new NBTTagCompound();
+        disabledOrders.writeToNBT(saved);
+        require(
+            saved.getTagList("Requests", 10)
+                .getCompoundTagAt(0)
+                .getBoolean("Refund"),
+            "disabled order was not cancelled");
+        for (int i = 0; i < player.inventory.mainInventory.length; i++)
+            player.inventory.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        var online = server.getConfigurationManager().playerEntityList;
+        online.add(player);
+        try {
+            ProjectorMaterialCrafting.INSTANCE.onServerTick(event);
+            disabledOrders.writeToNBT(saved);
+            require(
+                saved.getTagList("Requests", 10)
+                    .getCompoundTagAt(0)
+                    .getTagList("Lines", 10)
+                    .getCompoundTagAt(0)
+                    .getInteger("Collected") == 70,
+                "full inventory lost the refund");
+            player.inventory.setInventorySlotContents(0, null);
+            player.inventory.setInventorySlotContents(1, null);
+            for (int i = 0; i < 42; i++) ProjectorMaterialCrafting.INSTANCE.onServerTick(event);
+            disabledOrders.writeToNBT(saved);
+            require(
+                saved.getTagList("Requests", 10)
+                    .tagCount() == 0,
+                "fully refunded order still active");
+            int returned = 0;
+            for (ItemStack stack : player.inventory.mainInventory)
+                if (stack != null && stack.getItem() == Items.redstone) returned += stack.stackSize;
+            require(returned == 70, "unexpected disabled refund " + returned);
+            System.out.println("[projector-disabled-qa] offline cancellation, full inventory, 70 items returned once");
+        } finally {
+            online.remove(player);
+        }
+        finish(null);
+    }
+
+    private static void verifyOrderIsolation(NBTTagCompound source, String name) {
+        var input = (NBTTagCompound) source.copy();
+        NBTTagList requests = input.getTagList("Requests", 10);
+        var bad = new NBTTagCompound();
+        bad.setString("Unidentified", "keep");
+        requests.appendTag(bad);
+        var lines = requests.getCompoundTagAt(0)
+            .getTagList("Lines", 10);
+        var unknown = new NBTTagCompound();
+        unknown.setInteger("Collected", 19);
+        lines.appendTag(unknown);
+        var ledger = new ProjectorMaterialCrafting.Orders(name);
+        ledger.readFromNBT(input);
+        var saved = new NBTTagCompound();
+        ledger.writeToNBT(saved);
+        require(
+            saved.getTagList("Unresolved", 10)
+                .tagCount() == 2,
+            "unreadable records not preserved");
+        var order = saved.getTagList("Requests", 10)
+            .getCompoundTagAt(0);
+        require(
+            order.getBoolean("Refund") && order.getTagList("Lines", 10)
+                .getCompoundTagAt(0)
+                .getInteger("Collected") == 70,
+            "malformed record prevented refund of valid items");
+    }
+
     private void request(Phase next) {
         requestedAt = world.getTotalWorldTime();
         phase = next;
@@ -288,8 +479,10 @@ public final class ProjectorHatchFacingChecks {
     }
 
     private enum Phase {
+        DISABLED,
         BUILDING,
-        SUPPLEMENTING
+        SUPPLEMENTING,
+        READING
     }
 
     private static final class HatchSite {

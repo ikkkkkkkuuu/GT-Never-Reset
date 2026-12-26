@@ -11,9 +11,12 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.WorldEvent;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.layout.IViewportStack;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.factory.ClientGUI;
 import com.cleanroommc.modularui.screen.GuiScreenWrapper;
 import com.cleanroommc.modularui.screen.ModularPanel;
@@ -31,6 +34,8 @@ import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorOrientation;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
+import com.xyp.gtneverreset.config.ClientConfig;
+import com.xyp.gtneverreset.config.ConfigRegistry;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
 import com.xyp.gtnrlib.gui.theme.AE2Theme;
 import com.xyp.gtnrlib.gui.theme.AE2Theme.Icon;
@@ -156,6 +161,22 @@ public final class ProjectorPinnedHud {
         private int lastX, lastY, lastZ;
         private boolean cancelOpening;
 
+        @Override
+        public boolean onKeyPressed(char typedChar, int keyCode) {
+            if (ClientConfig.projectorToggleHud && keyCode == Keyboard.KEY_LMENU) {
+                close();
+                return true;
+            }
+            if (!getContext().isFocused() && ProjectorClient.stepPlacement(keyCode)) return true;
+            return super.onKeyPressed(typedChar, keyCode);
+        }
+
+        @Override
+        public void onClose() {
+            if (((PinnedPanel) getMainPanel()).moved) ConfigRegistry.save(ClientConfig.class);
+            super.onClose();
+        }
+
         private PinnedScreen(boolean editable) {
             super(GTNeverReset.MODID, new PinnedPanel(editable));
             this.editable = editable;
@@ -224,15 +245,24 @@ public final class ProjectorPinnedHud {
         private ExtendedFacing lastFacing;
         private String dimensions = "-";
 
+        private boolean moved;
+
         private PinnedPanel(boolean editable) {
             super(NAME);
-            size(WIDTH, HEIGHT).rightRel(0.06F)
-                .topRel(0.38F, 0, 0.5F);
+            size(WIDTH, HEIGHT).pos(0, 0);
             background(AE2PanelPainter.panelBackground(this, BODY_EDGE, 0)).disableThemeBackground(true)
                 .disableHoverBackground();
 
             child(label(this::machineName, BODY_X, 8, MACHINE_WIDTH, Alignment.CenterLeft, true));
             child(label(PinnedPanel::stateLabel, BODY_X + MACHINE_WIDTH, 8, 42, Alignment.CenterRight, true));
+            if (editable) child(
+                new TitleDrag().pos(BODY_X, 3)
+                    .size(BODY_WIDTH, 17)
+                    .name(CONTROL + "move")
+                    // #tr gtneverreset.projector.pinned.move
+                    // # Drag to reposition this panel
+                    // # zh_CN 拖动标题调整面板位置
+                    .addTooltipLine(IKey.lang(LANG + "move")));
             // #tr gtneverreset.projector.pinned.position
             // # Position
             // # zh_CN 位置
@@ -294,13 +324,70 @@ public final class ProjectorPinnedHud {
             // # zh_CN 松开左 Alt 返回
             child(
                 label(
-                    () -> tr(editable ? "release_hint" : "edit_hint"),
+                    // #tr gtneverreset.projector.pinned.toggle_hint
+                    // # Left Alt to toggle editing
+                    // # zh_CN 点按左 Alt 切换编辑
+                    () -> tr(ClientConfig.projectorToggleHud ? "toggle_hint" : editable ? "release_hint" : "edit_hint"),
                     BODY_X,
                     169,
                     BODY_WIDTH,
                     Alignment.Center,
                     false));
             child(toolbar().pos(0, 0));
+        }
+
+        private float hudZoom() {
+            var screen = getScreen().getScreenArea();
+            return Math.min(
+                ClientConfig.projectorHudScale / 100f,
+                Math.min(screen.width / (float) WIDTH, screen.height / (float) HEIGHT));
+        }
+
+        @Override
+        public void transform(IViewportStack stack) {
+            super.transform(stack);
+            var screen = getScreen().getScreenArea();
+            float zoom = hudZoom();
+            float x = (screen.width - WIDTH * zoom) * ClientConfig.projectorHudX / 1000f;
+            float y = (screen.height - HEIGHT * zoom) * ClientConfig.projectorHudY / 1000f;
+            stack.translate(Math.round(x), Math.round(y));
+            stack.scale(zoom, zoom);
+        }
+
+        private final class TitleDrag extends Widget<TitleDrag> implements Interactable {
+
+            private int startX, startY, fromX, fromY;
+
+            @Override
+            public Result onMousePressed(int mouseButton) {
+                if (mouseButton != 0) return Result.IGNORE;
+                startX = getContext().getAbsMouseX();
+                startY = getContext().getAbsMouseY();
+                fromX = ClientConfig.projectorHudX;
+                fromY = ClientConfig.projectorHudY;
+                return Result.SUCCESS;
+            }
+
+            @Override
+            public void onMouseDrag(int mouseButton, long elapsed) {
+                if (mouseButton != 0) return;
+                var screen = getScreen().getScreenArea();
+                float zoom = hudZoom();
+                ClientConfig.projectorHudX = shift(
+                    fromX,
+                    getContext().getAbsMouseX() - startX,
+                    screen.width - WIDTH * zoom);
+                ClientConfig.projectorHudY = shift(
+                    fromY,
+                    getContext().getAbsMouseY() - startY,
+                    screen.height - HEIGHT * zoom);
+                moved = true;
+            }
+
+            private int shift(int start, int delta, float room) {
+                if (room < 1) return start;
+                return Math.min(1000, Math.max(0, start + Math.round(1000 * delta / room)));
+            }
         }
 
         @Override

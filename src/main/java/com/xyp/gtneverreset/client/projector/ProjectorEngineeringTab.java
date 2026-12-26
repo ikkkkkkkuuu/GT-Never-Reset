@@ -23,6 +23,8 @@ import com.github.bsideup.jabel.Desugar;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Fault;
+import com.xyp.gtneverreset.config.ClientConfig;
+import com.xyp.gtneverreset.config.ScreenThemeConfig;
 import com.xyp.gtnrlib.client.fx.world.FxVoxelOutline;
 import com.xyp.gtnrlib.gui.widget.AE2Button;
 import com.xyp.gtnrlib.gui.widget.IconRowList;
@@ -64,7 +66,10 @@ final class ProjectorEngineeringTab {
         // #tr gtneverreset.projector.gui.library
         // # Plans
         // # zh_CN 蓝图
-        String[] names = { "diagnosis", "site", "library" };
+        // #tr gtneverreset.projector.gui.preferences
+        // # Display
+        // # zh_CN 设置
+        String[] names = { "diagnosis", "site", "library", "preferences" };
         for (int i = 0; i < names.length; i++) {
             int tab = i;
             tabs.child(new AE2Button(() -> tr(names[tab]), () -> {
@@ -148,6 +153,7 @@ final class ProjectorEngineeringTab {
     }
 
     private List<Row> rows() {
+        if (section == 3) return settings();
         if (section == 2) return blueprints.rows(gui);
         var rows = new ArrayList<Row>();
         if (inspected == null) {
@@ -232,7 +238,116 @@ final class ProjectorEngineeringTab {
             && Minecraft.getMinecraft().thePlayer.dimension == plan.dimension;
     }
 
+    private List<Row> settings() {
+        var rows = new ArrayList<Row>();
+        // #tr gtneverreset.projector.gui.theme
+        // # Theme
+        // # zh_CN 主题
+        // #tr gtneverreset.projector.gui.plain
+        // # Default
+        // # zh_CN 默认
+        // #tr gtneverreset.projector.gui.light
+        // # Light
+        // # zh_CN 亮色
+        // #tr gtneverreset.projector.gui.dark
+        // # Dark
+        // # zh_CN 暗色
+        // #tr gtneverreset.projector.gui.purple
+        // # Purple
+        // # zh_CN 深紫
+        String label = switch (ScreenThemeConfig.projector) {
+            case DEFAULT -> "plain";
+            case AE2_LIGHT -> "light";
+            case AE2_DARK -> "dark";
+            case AE2_DARK_PURPLE -> "purple";
+        };
+        rows.add(Row.item(null, tr("theme"), tr(label), false, gui::changeTheme));
+        rows.add(Row.number(setting("scale"), ClientConfig.projectorScale, 50, 150, 100, value -> {
+            ClientConfig.projectorScale = (int) value;
+            gui.configChanged = true;
+        }));
+        rows.add(Row.number(setting("hud_scale"), ClientConfig.projectorHudScale, 50, 150, 100, value -> {
+            ClientConfig.projectorHudScale = (int) value;
+            gui.configChanged = true;
+        }));
+        rows.add(
+            Row.number(
+                setting("reach"),
+                ClientConfig.projectorReach,
+                1,
+                ProjectorPlan.REACH,
+                ProjectorPlan.REACH,
+                value -> {
+                    ClientConfig.projectorReach = (int) value;
+                    gui.configChanged = true;
+                }));
+        rows.add(Row.toggle(setting("toggle_hud"), ClientConfig.projectorToggleHud, () -> {
+            ClientConfig.projectorToggleHud = !ClientConfig.projectorToggleHud;
+            gui.configChanged = true;
+        }));
+        rows.add(Row.toggle(setting("mark_errors"), ClientConfig.projectorMarkErrors, () -> {
+            ClientConfig.projectorMarkErrors = !ClientConfig.projectorMarkErrors;
+            gui.configChanged = true;
+        }));
+        rows.add(Row.toggle(setting("show_controller"), ClientConfig.projectorShowController, () -> {
+            ClientConfig.projectorShowController = !ClientConfig.projectorShowController;
+            gui.configChanged = true;
+        }));
+        // #tr gtneverreset.projector.gui.reset_hud
+        // # Reset HUD position
+        // # zh_CN 重置悬浮面板位置
+        rows.add(Row.item(null, tr("reset_hud"), "", false, () -> {
+            ClientConfig.projectorHudX = 930;
+            ClientConfig.projectorHudY = 340;
+            gui.configChanged = true;
+        }));
+        // #tr gtneverreset.projector.gui.history_hint
+        // # Ctrl+Z / Y · undo / redo placement
+        // # zh_CN Ctrl+Z / Y · 撤回 / 重做摆放
+        rows.add(Row.header(tr("history_hint")));
+        return rows;
+    }
+
+    private static String setting(String name) {
+        return StatCollector.translateToLocal("gtneverreset.gui.config.client.projector_" + name);
+    }
+
+    boolean siteActive() {
+        return active() && section == 1 && inspected != null && plan.state != ProjectorPlan.State.ANCHORED;
+    }
+
     private void siteRows(List<Row> rows) {
+        // #tr gtneverreset.projector.gui.drag_axis
+        // # Drag X, Y or Z in the preview
+        // # zh_CN 横拖预览中的 X、Y、Z 移动
+        rows.add(Row.header(tr("drag_axis")));
+        // #tr gtneverreset.projector.gui.grid_FREE
+        // # Free
+        // # zh_CN 自由
+        // #tr gtneverreset.projector.gui.grid_FACE
+        // # Align edge
+        // # zh_CN 对齐边界
+        // #tr gtneverreset.projector.gui.grid_MIDDLE
+        // # Center within chunk
+        // # zh_CN 区块内居中
+        // #tr gtneverreset.projector.gui.grid_CROSSING
+        // # Center across boundary
+        // # zh_CN 跨区块居中
+        for (int axis = 0; axis < 3; axis++) {
+            int id = axis;
+            rows.add(
+                Row.item(
+                    null,
+                    "XYZ".substring(axis, axis + 1) + "  " + position(axis),
+                    tr("grid_" + plan.grid[axis].name()),
+                    false,
+                    () -> {
+                        plan.grid[id] = plan.grid[id].next();
+                        if (locked()) move(id, position(id));
+                    })
+                    .withAvailable(siteActive())
+                    .withKey("grid_" + id));
+        }
         if (!locked()) {
             // #tr gtneverreset.projector.gui.site_lock
             // # Lock the projection here first
@@ -266,7 +381,8 @@ final class ProjectorEngineeringTab {
                 plan.x += dx;
                 plan.z += dz;
             })
-                .withAvailable(dx != 0 || dz != 0));
+                .withAvailable(dx != 0 || dz != 0)
+                .withKey(options[i]));
         }
         // #tr gtneverreset.projector.gui.site_undo
         // # Undo alignment
@@ -277,7 +393,33 @@ final class ProjectorEngineeringTab {
             plan.z = undo[1];
             undo = null;
         })
-            .withAvailable(undo != null && undo[2] == plan.dimension && undo[3] == plan.machine));
+            .withAvailable(undo != null && undo[2] == plan.dimension && undo[3] == plan.machine)
+            .withKey("site_undo"));
+    }
+
+    int position(int axis) {
+        return switch (axis) {
+            case 0 -> locked() ? plan.x : plan.eastOffset;
+            case 1 -> locked() ? plan.y : plan.verticalOffset;
+            default -> locked() ? plan.z : plan.southOffset;
+        };
+    }
+
+    void move(int axis, int proposed) {
+        if (!siteActive()) return;
+        if (locked()) {
+            int[] bounds = inspected.worldBounds(plan.facing);
+            int target = plan.grid[axis].apply(proposed, bounds[axis], bounds[axis + 3]);
+            target = Math.max(-30_000_000, Math.min(30_000_000, target));
+            if (axis == 0) plan.x = target;
+            else if (axis == 1) plan.y = Math.max(0, Math.min(255, target));
+            else plan.z = target;
+        } else {
+            int offset = Math.max(-ProjectorPlan.MAX_OFFSET, Math.min(ProjectorPlan.MAX_OFFSET, proposed));
+            if (axis == 0) plan.eastOffset = offset;
+            else if (axis == 1) plan.verticalOffset = plan.groundSnap ? Math.max(0, offset) : offset;
+            else plan.southOffset = offset;
+        }
     }
 
     private static int spans(int min, int max) {
@@ -303,6 +445,9 @@ final class ProjectorEngineeringTab {
         t.startDrawing(GL11.GL_LINES);
         for (int i = 0; i < issues.size(); i++) {
             Issue issue = issues.get(i);
+            if (issue.precise && i != selected
+                && ClientConfig.projectorMarkErrors
+                && !issue.message.equals(tr("front_conflict"))) continue;
             int[] p = point(issue);
             if (!included.test(p[axis])) continue;
             t.setColorRGBA_I(i == selected ? 0xFFE75F : issue.precise ? 0xFF5544 : 0xFF963F, 255);
