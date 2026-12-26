@@ -2610,6 +2610,7 @@ gtnr.hatch.super_mirror.name=超级样板输入镜像 (ME)
 gtnr.hatch.circuit_mirror.name=电路样板输入镜像 (ME)
 gtnr.hatch.cross_recipe_mirror.name=超级跨配方类型样板输入镜像 (ME)
 gtnr.hatch.vault_port.name=保险库接口
+gtnr.machine.road_of_heaven.name=通天之路
 gtnr.machine.large_fragment_world_collector.name=大型碎片世界采集器
 gtnr.machine.arcane_star_chart.name=奥术星图
 gtnr.machine.large_ore_processor.name=大型矿石处理机

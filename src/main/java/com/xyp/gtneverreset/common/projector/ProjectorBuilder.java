@@ -357,8 +357,9 @@ public final class ProjectorBuilder {
                     long position = ((long) (cell.y - area[1]) * depth + cell.z - area[2]) * width + cell.x - area[0];
                     long layer = ProjectorPlacementOrder.of(cell.block, cell.controller)
                         .ordinal();
-                    // Both the site volume and the number of visited cells fit in CELL_INDEX_BITS.
-                    candidates.add((layer << (2 * CELL_INDEX_BITS)) | (position << CELL_INDEX_BITS) | cell.index);
+                    candidates.add(
+                        (layer << (ProjectorBuildSite.POSITION_BITS + CELL_INDEX_BITS)) | (position << CELL_INDEX_BITS)
+                            | cell.index);
                     bounds[0] = Math.min(bounds[0], cell.x);
                     bounds[1] = Math.min(bounds[1], cell.y);
                     bounds[2] = Math.min(bounds[2], cell.z);

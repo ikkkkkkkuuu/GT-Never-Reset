@@ -21,6 +21,8 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 final class ProjectorBuildSite {
 
     static final int MAX_CELLS = 4_000_000;
+    // A single sparse tower needs more space than the number of blocks we allow a job to visit.
+    static final int POSITION_BITS = 24;
     private static final int WORLD_LIMIT = 30_000_000;
 
     private final ProjectorPlan plan;
@@ -58,7 +60,9 @@ final class ProjectorBuildSite {
         for (int copy = 0; copy < copies; copy++) placements[copy] = layout.placement(copy);
         bounds = layout.worldBounds();
         long volume = ((long) bounds[3] - bounds[0] + 1) * (bounds[4] - bounds[1] + 1) * (bounds[5] - bounds[2] + 1);
-        if (volume > MAX_CELLS || outsideWorld(bounds[0], bounds[3], plan.x)
+        long volumeLimit = copies == 1 && ProjectorSimulation.isRoadOfHeaven(shape.settings) ? (1L << POSITION_BITS) - 1
+            : MAX_CELLS;
+        if (volume > volumeLimit || outsideWorld(bounds[0], bounds[3], plan.x)
             || outsideWorld(bounds[2], bounds[5], plan.z)) {
             bounds = null;
             return true;

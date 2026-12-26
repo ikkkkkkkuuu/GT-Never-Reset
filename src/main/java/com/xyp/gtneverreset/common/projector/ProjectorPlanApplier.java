@@ -94,7 +94,7 @@ public class ProjectorPlanApplier {
             new int[] { ProjectorPlan.unpackA(cell), ProjectorPlan.unpackB(cell), ProjectorPlan.unpackC(cell) },
             out);
         out[0] += ProjectorSimulation.CONTROLLER_X;
-        out[1] += ProjectorSimulation.CONTROLLER_Y;
+        out[1] += simulation.controllerY;
         out[2] += ProjectorSimulation.CONTROLLER_Z;
     }
 

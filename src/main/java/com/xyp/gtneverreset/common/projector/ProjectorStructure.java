@@ -185,7 +185,7 @@ public class ProjectorStructure {
         this.rounds = rounds;
         this.world = world;
         originX = ProjectorSimulation.CONTROLLER_X;
-        originY = ProjectorSimulation.CONTROLLER_Y;
+        originY = ProjectorSimulation.controllerY(settings);
         originZ = ProjectorSimulation.CONTROLLER_Z;
         minA = bounds[0];
         minB = bounds[1];

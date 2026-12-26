@@ -38,6 +38,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.HatchSlot;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
 import com.xyp.gtneverreset.common.wireless.WirelessControllerContext;
+import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import gregtech.GTMod;
@@ -67,7 +68,19 @@ public class ProjectorSimulation {
         DONE
     }
 
+    // The tower spans 183 blocks above its controller and contains 394,458 occupied cells.
+    static boolean isRoadOfHeaven(ProjectorPlan.Settings settings) {
+        return settings.machine() == GTNRMachineID.RoadOfHeaven.id;
+    }
+
+    static int controllerY(ProjectorPlan.Settings settings) {
+        return isRoadOfHeaven(settings) ? 64 : CONTROLLER_Y;
+    }
+
     public final ProjectorPlan.Settings settings;
+    final int controllerY;
+    IStructureElement<Object> elevatorModuleSlot;
+    private final int blockLimit;
     public ExtendedFacing canonical = ExtendedFacing.DEFAULT;
     public ProjectorSimulationWorld world;
     public final List<HatchSlot> hatchSlots = new ArrayList<>();
@@ -101,6 +114,8 @@ public class ProjectorSimulation {
 
     public ProjectorSimulation(ProjectorPlan.Settings settings, int elementBudget) {
         this.settings = settings;
+        controllerY = controllerY(settings);
+        blockLimit = isRoadOfHeaven(settings) ? 400_000 : MAX_BLOCKS;
         this.elementBudget = elementBudget;
     }
 
@@ -157,8 +172,8 @@ public class ProjectorSimulation {
         actor = new Actor(world);
         canonical = ProjectorOrientation.canonical(ProjectorMachines.validFacings(settings.machine()));
         ItemStack controller = ProjectorMachines.stackOf(settings.machine());
-        if (controller != null) place(controller, CONTROLLER_X, CONTROLLER_Y, CONTROLLER_Z);
-        TileEntity tile = world.getTileEntity(CONTROLLER_X, CONTROLLER_Y, CONTROLLER_Z);
+        if (controller != null) place(controller, CONTROLLER_X, controllerY, CONTROLLER_Z);
+        TileEntity tile = world.getTileEntity(CONTROLLER_X, controllerY, CONTROLLER_Z);
         if (!(tile instanceof IGregTechTileEntity controllerTile)
             || !(controllerTile.getMetaTileEntity() instanceof ISurvivalConstructable)) {
             // #tr gtneverreset.projector.failure.no_controller
@@ -203,7 +218,7 @@ public class ProjectorSimulation {
         stableRounds = world.placed == placedBefore ? stableRounds + 1 : 0;
         boolean building = world.consumeChanged() && stableRounds < STABLE_ROUNDS;
         if (world.outOfHeight) limit = "height";
-        else if (world.placed >= MAX_BLOCKS) limit = "size";
+        else if (world.placed >= blockLimit) limit = "size";
         else if (building && rounds >= MAX_ROUNDS) limit = "rounds";
         if (!building || !limit.isEmpty()) stage = Stage.FINISH;
     }
@@ -306,7 +321,7 @@ public class ProjectorSimulation {
 
     public void relative(int x, int y, int z, int[] out) {
         offset[0] = x - CONTROLLER_X;
-        offset[1] = y - CONTROLLER_Y;
+        offset[1] = y - controllerY;
         offset[2] = z - CONTROLLER_Z;
         canonical.getOffsetABC(offset, out);
     }
@@ -341,6 +356,14 @@ public class ProjectorSimulation {
     }
 
     ForgeDirection outward(int x, int y, int z) {
+        if (elevatorModuleSlot != null && elements.get(ProjectorPlan.pack(x, y, z)) == elevatorModuleSlot) {
+            // Each socket faces away from the second column of its 1 x 5 x 2 module.
+            var casing = elements.get(ProjectorPlan.pack(x, y - 1, z));
+            for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+                if (side.offsetY == 0 && casing != null
+                    && elements.get(ProjectorPlan.pack(x - side.offsetX, y, z - side.offsetZ)) == casing) return side;
+            }
+        }
         ForgeDirection vertical = ForgeDirection.UNKNOWN;
         for (ForgeDirection direction : ForgeDirection.VALID_DIRECTIONS) {
             int nx = x + direction.offsetX, ny = y + direction.offsetY, nz = z + direction.offsetZ;

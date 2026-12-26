@@ -77,11 +77,19 @@ gradle.projectsEvaluated {
             }
             java.nio.file.Files.deleteIfExists(new File(output, 'result.txt').toPath())
             new File(workingDir, 'eula.txt').setText('eula=true\n', 'UTF-8')
-            // Late village roads place gravel on the topmost block, including the collider's distant track.
-            def collider = root.findProperty('benchFixture')?.toString()?.endsWith('ThreeRingColliderServerChecks.java')
+            // Village roads can place gravel on distant blocks of large multiblocks.
+            def fixturePath = root.findProperty('benchFixture')?.toString()
+            def roadOfHeaven = fixturePath?.endsWith('RoadOfHeavenServerChecks.java')
+            def noVillages = roadOfHeaven || fixturePath?.endsWith('ThreeRingColliderServerChecks.java')
+            if (roadOfHeaven) {
+                // The projector registers its StructureLib visit listener only when enabled at startup.
+                def config = new File(workingDir, 'config/GTNeverReset/item.cfg')
+                config.parentFile.mkdirs()
+                config.setText('tools {\n    B:enableMultiblockProjector=true\n}\n', 'UTF-8')
+            }
             new File(workingDir, 'server.properties').setText(
                 'server-ip=127.0.0.1\nserver-port=0\nlevel-type=FLAT\nlevel-seed=20261123\nview-distance=2\n' +
-                (collider ? 'generate-structures=false\n' : ''), 'UTF-8')
+                (noVillages ? 'generate-structures=false\n' : ''), 'UTF-8')
         }
         doLast {
             def result = new File(output, 'result.txt')
