@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.qa;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
@@ -11,6 +12,8 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.WorldSettings;
@@ -23,8 +26,10 @@ import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.PagedWidget;
+import com.gtnewhorizon.gtnhlib.teams.TeamManager;
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
 import com.xyp.gtneverreset.common.packet.UniversalWandNetwork;
+import com.xyp.gtneverreset.common.wand.UniversalWandAccelerationHandler;
 import com.xyp.gtneverreset.common.wand.UniversalWandMiningHandler;
 import com.xyp.gtneverreset.config.ScreenThemeConfig;
 import com.xyp.gtneverreset.config.UniversalWandConfig;
@@ -50,6 +55,7 @@ import gregtech.api.metatileentity.implementations.MTECable;
 public final class UniversalWandChecks {
 
     private final ScreenTheme[] themes = ScreenTheme.values();
+    private final UUID offlineTeammate = UUID.randomUUID();
     private boolean launched, waiting, finished;
     private int ticks, theme, frames;
     private volatile int stage;
@@ -161,7 +167,12 @@ public final class UniversalWandChecks {
                 .getOpenPanels();
             if (stage == 1 && !syncPassed || stage == 2 && !collectionPassed
                 || stage == 5 && !enginePassed
-                || stage == 6 && panels.size() < 2) return;
+                || stage >= 6 && panels.size() != (stage == 7 ? 3 : 2)) return;
+            var top = screen.getPanelManager()
+                .getTopMostPanel();
+            if (stage == 6 && !find(top, "history_clear_1").areAncestorsEnabled()
+                || stage == 8 && find(top, "history_clear_1").areAncestorsEnabled()
+                || stage == 9 && find(top, "history_clear_0").areAncestorsEnabled()) return;
             var pages = (PagedWidget<?>) panel.getChildren()
                 .stream()
                 .filter(w -> w instanceof PagedWidget)
@@ -181,7 +192,7 @@ public final class UniversalWandChecks {
             if (tabs.getChildren()
                 .size() != 5 || !bounds.contains(panel.getArea()))
                 throw new AssertionError("Wand panel out of bounds or missing tabs " + panel.getArea());
-            if (stage == 6 && panels.stream()
+            if (stage >= 6 && panels.stream()
                 .anyMatch(open -> !bounds.contains(open.getArea())))
                 throw new AssertionError("Wand dialog outside the viewport");
             if (find(panel, "shears") != null || find(panel, "hoe") != null)
@@ -234,6 +245,14 @@ public final class UniversalWandChecks {
             } else if (stage == 5) {
                 click(panel, "history");
             } else if (stage == 6) {
+                click(top, "history_clear_mine");
+            } else if (stage == 7) {
+                click(top, "history_confirm_clear");
+            } else if (stage == 8) {
+                if (click(top, "history_clear_mine") != Interactable.Result.STOP)
+                    throw new AssertionError("Clear Mine was available with only a teammate's target");
+                click(top, "history_clear_0");
+            } else if (stage == 9) {
                 mc.thePlayer.closeScreen();
                 waiting = false;
                 if (++theme == themes.length) finish(null);
@@ -284,12 +303,44 @@ public final class UniversalWandChecks {
                 && (ItemUniversalWand.getEnchantMode(held) == ItemUniversalWand.EnchantMode.FORTUNE) == selectFortune;
         } else if (stage == 2) {
             collectionPassed = ItemUniversalWand.isAePriority(held) && ItemUniversalWand.isInventoryCollection(held);
-        } else if (stage == 5) {
-            enginePassed = !ItemUniversalWand.isAePriority(held) && !ItemUniversalWand.isInventoryCollection(held)
+        } else if (stage == 5 && !enginePassed) {
+            if (!ItemUniversalWand.isAePriority(held) && !ItemUniversalWand.isInventoryCollection(held)
                 && ItemUniversalWand.isAccelerationGtMode(held) == selectGt
                 && ItemUniversalWand.getAoeSize(held) == expectedAoe
-                && ItemUniversalWand.getAccelerationRate(held) == expectedRate;
+                && ItemUniversalWand.getAccelerationRate(held) == expectedRate) {
+                loadTeamHistory(player);
+                enginePassed = true;
+            }
         }
+    }
+
+    private void loadTeamHistory(EntityPlayerMP player) {
+        UUID viewer = player.getUniqueID();
+        TeamManager.getTeamByPlayer(viewer)
+            .addMember(offlineTeammate);
+        NBTTagList tasks = new NBTTagList();
+        for (UUID owner : new UUID[] { viewer, offlineTeammate }) {
+            boolean own = owner.equals(viewer);
+            NBTTagCompound task = new NBTTagCompound();
+            task.setLong("ownerMost", owner.getMostSignificantBits());
+            task.setLong("ownerLeast", owner.getLeastSignificantBits());
+            task.setInteger("x", own ? 8 : 16);
+            task.setInteger("y", 100);
+            task.setInteger("z", 32);
+            task.setInteger("mode", own ? 1 : 2);
+            task.setInteger("rate", own ? 16 : 64);
+            task.setBoolean("gtMode", !own);
+            task.setString("displayKey", own ? "tile.furnace.name" : "tile.chest.name");
+            task.setString("displayName", own ? "Furnace" : "Chest");
+            tasks.appendTag(task);
+        }
+        NBTTagCompound root = new NBTTagCompound();
+        root.setInteger("schema", 1);
+        root.setTag("tasks", tasks);
+        var saved = new UniversalWandAccelerationHandler.SavedTasks();
+        saved.readFromNBT(root);
+        UniversalWandAccelerationHandler.clearAll();
+        player.worldObj.mapStorage.setData(saved.mapName, saved);
     }
 
     private static void checkInstantMining(EntityPlayerMP player, ItemStack original) {

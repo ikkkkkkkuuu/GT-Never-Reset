@@ -680,8 +680,8 @@ public final class UniversalWandGui {
         // # Time acceleration
         // # zh_CN 时间加速
         // #tr gtnr.gui.universal_wand.time_acceleration.tooltip
-        // # While enabled, sneak-right-click the target to apply the selected acceleration settings
-        // # zh_CN 开启后手持工具 Shift+右键目标，应用当前加速配置
+        // # Sneak-right-click to apply your settings to a target, including one accelerated by an NH teammate.
+        // # zh_CN 开启后手持工具 Shift+右键目标，应用当前设置。也可调整同一 NH 队伍成员设置的加速。
         page.child(toggleRow("time_acceleration", enabled));
         // #tr gtnr.gui.universal_wand.acceleration_engine
         // # Engine
@@ -797,12 +797,19 @@ public final class UniversalWandGui {
         panel.child(
             themedText(() -> tr("acceleration_history"), false).pos(10, 8)
                 .size(HISTORY_W - 32, 12));
-        // #tr gtnr.gui.universal_wand.history_subtitle
-        // # My Acceleration > Permanent
-        // # zh_CN 我的加速 > 永久加速
-        panel.child(
-            themedText(() -> tr("history_subtitle"), true).pos(10, 22)
-                .size(HISTORY_W - 24, 10));
+        panel.child(themedText(() -> {
+            String[] header = historyHeader(history);
+            if (header.length < 3) return "";
+            int own = ownHistoryCount(header);
+            return StatCollector.translateToLocalFormatted(
+                // #tr gtnr.gui.universal_wand.history_subtitle
+                // # Mine (%s) · NH teammates (%s)
+                // # zh_CN 我的 %s 项 · NH 队友 %s 项
+                "gtnr.gui.universal_wand.history_subtitle",
+                own,
+                Integer.parseInt(header[2]) - own);
+        }, true).pos(10, 22)
+            .size(HISTORY_W - 24, 10));
         panel.child(
             new Divider().pos(10, 35)
                 .size(HISTORY_W - 20, Divider.HEIGHT));
@@ -875,7 +882,8 @@ public final class UniversalWandGui {
                     Integer.parseInt(values[1]),
                     Integer.parseInt(values[2]),
                     Integer.parseInt(values[3]));
-            }).right(4)
+            }).name("history_clear_" + row)
+                .right(4)
                 .top(4)
                 .size(52, 18));
             if (i < UniversalWandAccelerationHandler.HISTORY_PAGE_SIZE - 1) {
@@ -938,14 +946,14 @@ public final class UniversalWandGui {
                 () -> UniversalWandNetwork.requestAccelerationManagement(4, 0, 0, 0, 0)).pos(130, barY)
                     .size(48, 20));
         // #tr gtnr.gui.universal_wand.history_clear_all
-        // # Clear All
-        // # zh_CN 清空全部
+        // # Clear Mine
+        // # zh_CN 清空我的
         // #tr gtnr.gui.universal_wand.history_clear_all.tooltip
-        // # Remove all permanent acceleration targets (asks for confirmation)
-        // # zh_CN 清理所有永久加速目标（点击后会二次确认）
+        // # Remove only your permanent targets. Clear teammates' targets individually.
+        // # zh_CN 只清理自己创建的永久加速。队友的加速可逐条清理。
         panel.child(
-            new AE2Button(() -> tr("history_clear_all"), confirmClearAll::openPanel)
-                .available(() -> !historyEntry(history, 0).isEmpty())
+            new AE2Button(() -> tr("history_clear_all"), confirmClearAll::openPanel).name("history_clear_mine")
+                .available(() -> ownHistoryCount(historyHeader(history)) > 0)
                 .addTooltipLine(IKey.lang("gtnr.gui.universal_wand.history_clear_all.tooltip"))
                 .pos(182, barY)
                 .size(70, 20));
@@ -962,8 +970,8 @@ public final class UniversalWandGui {
         ModularPanel dialog = new Dialog<>("gtneverreset_wand_confirm_clear_all").size(CONFIRM_W, CONFIRM_H);
         dialog.child(CloseButton.panelCorner());
         // #tr gtnr.gui.universal_wand.confirm_clear_all.title
-        // # Confirm Clear All
-        // # zh_CN 确认清空全部
+        // # Clear My Targets
+        // # zh_CN 清空我的永久加速
         dialog.child(
             themedText(() -> tr("confirm_clear_all.title"), false).pos(10, 8)
                 .size(CONFIRM_W - 28, 12));
@@ -971,8 +979,8 @@ public final class UniversalWandGui {
             new Divider().pos(10, 23)
                 .size(CONFIRM_W - 20, Divider.HEIGHT));
         // #tr gtnr.gui.universal_wand.confirm_clear_all.body
-        // # Remove every permanent acceleration target? This cannot be undone.
-        // # zh_CN 确定要清理全部永久加速目标吗？此操作无法撤销。
+        // # Remove all your permanent targets? This cannot be undone.
+        // # zh_CN 确定要清空你创建的永久加速吗？此操作无法撤销。
         dialog.child(
             themedText(() -> tr("confirm_clear_all.body"), false).pos(10, 31)
                 .size(CONFIRM_W - 20, 28));
@@ -982,7 +990,8 @@ public final class UniversalWandGui {
         dialog.child(new AE2Button(() -> tr("confirm_clear_all.confirm"), () -> {
             UniversalWandNetwork.requestAccelerationManagement(3, 0, 0, 0, 0);
             dialog.closeIfOpen();
-        }).pos(10, 64)
+        }).name("history_confirm_clear")
+            .pos(10, 64)
             .size(100, 20));
         // #tr gtnr.gui.universal_wand.confirm_clear_all.cancel
         // # Cancel
@@ -1115,6 +1124,11 @@ public final class UniversalWandGui {
         return header.length >= 2 && !header[1].isEmpty() ? Integer.parseInt(header[1]) : 1;
     }
 
+    private static int ownHistoryCount(String[] header) {
+        if (header.length < 3) return 0;
+        return Integer.parseInt(header.length >= 4 ? header[3] : header[2]);
+    }
+
     private static String historyName(String[] values) {
         String key = new String(
             Base64.getDecoder()
@@ -1124,11 +1138,17 @@ public final class UniversalWandGui {
             Base64.getDecoder()
                 .decode(values[7]),
             StandardCharsets.UTF_8);
-        return !key.isEmpty() && StatCollector.canTranslate(key) ? StatCollector.translateToLocal(key)
+        String label = !key.isEmpty() && StatCollector.canTranslate(key) ? StatCollector.translateToLocal(key)
             // #tr gtnr.gui.universal_wand.history_unknown
             // # Unknown block (unloaded)
             // # zh_CN 未知方块（未加载）
             : name.isEmpty() ? tr("history_unknown") : name;
+        // #tr gtnr.gui.universal_wand.history_teammate
+        // # [Teammate] %s
+        // # zh_CN [队友] %s
+        return values.length == 10
+            ? StatCollector.translateToLocalFormatted("gtnr.gui.universal_wand.history_teammate", label)
+            : label;
     }
 
     private static String historyEntry(StringSyncValue history, int row) {
@@ -1136,7 +1156,8 @@ public final class UniversalWandGui {
             .split(";");
         if (entries.length <= row + 1) return "";
         String entry = entries[row + 1];
-        return entry.split(",", -1).length == 9 ? entry : "";
+        String[] values = entry.split(",", -1);
+        return values.length == 9 || values.length == 10 && "team".equals(values[9]) ? entry : "";
     }
 
     private static boolean controlAllowed(String key) {
