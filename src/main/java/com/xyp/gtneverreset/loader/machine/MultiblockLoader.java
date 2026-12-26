@@ -15,6 +15,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicat
 import com.xyp.gtneverreset.common.machine.multiblock.GtlPcbFactoryController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
+import com.xyp.gtneverreset.common.machine.multiblock.HydrothermalLeachingComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeCropBreeder;
@@ -161,6 +162,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.ThreeRingCollider.id,
                 "gtneverreset.three_ring_collider",
                 StatCollector.translateToLocal("gtnr.machine.three_ring_collider.name")));
+        // #tr gtnr.machine.hydrothermal_leaching_complex.name
+        // # Hydrothermal Leaching Complex
+        // # zh_CN 热压浸解联合体
+        register(
+            GTNRItemList.HydrothermalLeachingComplex,
+            new HydrothermalLeachingComplex(
+                GTNRMachineID.HydrothermalLeachingComplex.id,
+                "gtneverreset.hydrothermal_leaching_complex",
+                StatCollector.translateToLocal("gtnr.machine.hydrothermal_leaching_complex.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂
