@@ -47,7 +47,8 @@ public enum GTNRMachineID {
     ProductionLine(29441),
     // 29442 留给巨型燃气轮机。
     IntegratedAssembler(29443),
-    // 预留：29444–29499（56 个）。
+    ThreeRingCollider(29444),
+    // 预留：29445–29499（55 个）。
     // endregion
 
     // region 舱室

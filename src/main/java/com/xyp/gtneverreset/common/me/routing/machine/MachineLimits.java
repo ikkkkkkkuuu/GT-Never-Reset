@@ -9,6 +9,7 @@ import net.minecraft.util.IChatComponent;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
+import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
 
 import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -51,6 +52,10 @@ public final class MachineLimits {
             if (mte instanceof IntegratedAssembler assembler) {
                 CheckRecipeResult tier = assembler.checkPrecisionTier(map, recipe);
                 if (!tier.wasSuccessful()) return Reason.machine(tier);
+            }
+            if (mte instanceof ThreeRingCollider collider && map != null) {
+                CheckRecipeResult required = collider.checkRingRequirements(map, recipe);
+                if (!required.wasSuccessful()) return Reason.machine(required);
             }
             Reason r = check(mte, recipe.mEUt, recipe);
             if (r != null) return r;

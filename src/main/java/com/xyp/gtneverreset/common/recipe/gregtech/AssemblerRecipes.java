@@ -112,6 +112,7 @@ public final class AssemblerRecipes {
         registerUniversalJointFactoryRecipe();
         registerProductionLine();
         registerHadronCatalyticRefineryRecipe();
+        registerThreeRingColliderRecipe();
         registerPetrochemicalPlantRecipe();
         registerWoodChemicalPlantRecipe();
         registerPlatinumProcessingPlantRecipe();
@@ -640,6 +641,22 @@ public final class AssemblerRecipes {
             .itemOutputs(GTNRItemList.HadronCatalyticRefinery.get(1))
             .duration(60 * SECONDS)
             .eut(TierEU.RECIPE_IV)
+            .addTo(assemblerRecipes);
+    }
+
+    private static void registerThreeRingColliderRecipe() {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                ItemList.Hull_ZPM.get(3),
+                ItemList.Field_Generator_LuV.get(3),
+                ItemList.Emitter_ZPM.get(6),
+                ItemList.Sensor_ZPM.get(6),
+                new Object[] { OrePrefixes.circuit.get(Materials.ZPM), 8 },
+                GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.NaquadahAlloy, 12))
+            .fluidInputs(MaterialsAlloy.INDALLOY_140.getFluidStack(2304))
+            .itemOutputs(GTNRItemList.ThreeRingCollider.get(1))
+            .duration(120 * SECONDS)
+            .eut(TierEU.RECIPE_ZPM)
             .addTo(assemblerRecipes);
     }
 

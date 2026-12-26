@@ -117,7 +117,13 @@ public final class MachineLocator {
             available = current == null ? List.of() : List.of(current);
         }
         if (available.isEmpty() && current != null) available = List.of(current);
-        if (crossRecipe != null && machine instanceof MTEMultiBlockBase controller) {
+        if (crossRecipe != null && crossRecipe.explicitMap() == null
+            && machine instanceof CrossRecipeMultiblockBase<?>threaded
+            && threaded.searchesAllRecipeMaps()) {
+            var lock = threaded.isRecipeLockingEnabled() ? threaded.getSingleRecipeCheck() : null;
+            if (lock == null) modes.add(available, null);
+            else modes.addPattern(available, crossRecipe.producedBy(lock.getRecipe()) ? lock.getRecipeMap() : null);
+        } else if (crossRecipe != null && machine instanceof MTEMultiBlockBase controller) {
             modes.addPattern(available, patternMap(controller, current, crossRecipe));
         } else {
             if (available.isEmpty()) return;

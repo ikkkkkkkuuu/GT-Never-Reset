@@ -41,9 +41,15 @@ public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockB
 
     @Override
     public RecipeMap<?> getRecipeMap() {
+        // A machine with no mode selector must accept inputs from every map in ordinary buses/hatches.
+        if (searchesAllRecipeMaps()) return processingRecipeMap;
         return processingRecipeMap == null
             ? getAvailableRecipeMaps().get(Math.floorMod(machineMode, getAvailableRecipeMaps().size()))
             : processingRecipeMap;
+    }
+
+    public boolean searchesAllRecipeMaps() {
+        return false;
     }
 
     void setProcessingRecipeMap(RecipeMap<?> map) {
@@ -106,11 +112,14 @@ public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockB
 
     @Override
     public int nextMachineMode() {
+        if (searchesAllRecipeMaps()) return getMachineMode();
         return (getMachineMode() + 1) % getAvailableRecipeMaps().size();
     }
 
     @Override
     public void setMachineMode(int index) {
+        // A stale mode update must not clear the recipe lock on an automatic controller.
+        if (searchesAllRecipeMaps()) return;
         if (index >= 0 && index < getAvailableRecipeMaps().size()) super.setMachineMode(index);
     }
 
