@@ -15,6 +15,7 @@ import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructa
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Flip;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Rotation;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaGasTurbineController;
 
 import goodgenerator.blocks.tileEntity.AntimatterForge;
 import goodgenerator.blocks.tileEntity.AntimatterOutputHatch;
@@ -83,7 +84,7 @@ public class ProjectorMachines {
         owner(MTEHatchExtrusion.class, MTEIndustrialExtruder.class),
         owner(MTEHatchPatternProvider.class, MTELargeMolecularAssembler.class),
         owner(MTEHatchChiselBus.class, MTEIndustrialChisel.class, MTEIndustrialChiselLegacy.class),
-        owner(MTEHatchTurbineProvider.class, MTELargerTurbineBaseLegacy.class),
+        owner(MTEHatchTurbineProvider.class, MTELargerTurbineBaseLegacy.class, MegaGasTurbineController.class),
         owner(AntimatterOutputHatch.class, AntimatterForge.class),
         owner(MTEHatchElectrode.class, MTEIndustrialArcFurnace.class),
         owner(MTEHatchLensHousing.class, MTEPurificationUnitUVTreatment.class) };

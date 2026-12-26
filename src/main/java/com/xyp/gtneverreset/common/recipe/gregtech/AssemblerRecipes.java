@@ -107,6 +107,7 @@ public final class AssemblerRecipes {
         registerModuleHatchRecipes();
         registerLargeFurnaceRecipes();
         registerLifeGeneratorRecipe();
+        registerMegaGasTurbineRecipe();
         if (GTNRItemList.Sunwell.hasBeenSet()) registerSunwellRecipe();
         if (GTNRItemList.BloodMeteorHarvester.hasBeenSet()) registerBloodMeteorHarvesterRecipe();
         registerUniversalJointFactoryRecipe();
@@ -469,6 +470,22 @@ public final class AssemblerRecipes {
             .duration(400)
             .eut(30)
             .addTo(RecipeMaps.assemblerRecipes);
+    }
+
+    private static void registerMegaGasTurbineRecipe() {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                ItemList.GasTurbine.get(8),
+                new Object[] { OrePrefixes.circuit.get(Materials.LuV), 16 },
+                ItemList.Electric_Pump_EV.get(8),
+                ItemList.Electric_Piston_EV.get(32),
+                GTOreDictUnificator.get(OrePrefixes.turbineBlade, Materials.Neodymium, 8),
+                GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.SterlingSilver, 8),
+                GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.StainlessSteel, 32))
+            .itemOutputs(GTNRItemList.MegaGasTurbine.get(1))
+            .duration(60 * SECONDS)
+            .eut(TierEU.RECIPE_IV)
+            .addTo(assemblerRecipes);
     }
 
     private static void registerSunwellRecipe() {

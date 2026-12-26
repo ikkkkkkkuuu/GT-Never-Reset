@@ -117,8 +117,10 @@ public final class StructureTooltipReader {
                     hatchLines(data.hatches(), data.rules())) : null;
                 Section section = toSection(data, details, independent || variant == first);
                 if (!independent && variant != first) {
-                    List<HatchLine> hatches = hatchLines(fullData.hatches(), fullData.rules());
-                    if (hatches.equals(hatchLines(largestData.hatches(), largestData.rules()))) hatches = List.of();
+                    List<HatchLine> previousHatches = hatchLines(largestData.hatches(), largestData.rules());
+                    List<HatchLine> hatches = hatchLines(fullData.hatches(), fullData.rules()).stream()
+                        .filter(hatch -> !previousHatches.contains(hatch))
+                        .toList();
                     section = new Section(
                         section.blocks(),
                         section.materialTiers(),
@@ -333,7 +335,7 @@ public final class StructureTooltipReader {
                 List<StructureError> errors = new ArrayList<>();
                 source.collectTooltipStructureRequirements(errors, variant.stackSize());
                 if (!errors.isEmpty()) throw new IllegalStateException("Unrecorded structure count requirements");
-            }
+            } else source.collectTooltipUpgradeRequirements(variant.stackSize());
             Map<MaterialKey, BlockGroup> blocks = new LinkedHashMap<>();
             Map<String, HatchGroup> hatches = new LinkedHashMap<>();
             readGroups(probe, shown, channels, source, blocks, hatches);
@@ -357,9 +359,9 @@ public final class StructureTooltipReader {
                 else casingRequirements.addAll(lines);
             }
             applyCasingMinimum(data.blocks(), inferred);
-            if (data.source()
-                .usesSharedCasingForAllHatches()) applyHatchLimitsToCasing(data);
         }
+        if (data.source()
+            .usesSharedCasingForAllHatches()) applyHatchLimitsToCasing(data);
         data.blocks()
             .sort(
                 Comparator.comparingInt(BlockGroup::total)
@@ -589,25 +591,26 @@ public final class StructureTooltipReader {
         if (replaceable.size() != 1 || data.hatches()
             .isEmpty()) return;
         BlockGroup casing = replaceable.get(0);
+        Set<String> replaceableKeys = new HashSet<>();
         for (HatchGroup hatch : data.hatches()
             .values()) {
+            if (hatch.replacementPositions.isEmpty()) continue;
             if (!hatch.dedicated.isEmpty() || hatch.replacementPositions.size() != casing.replaceable) return;
+            replaceableKeys.addAll(hatch.keys);
         }
 
         Set<String> covered = new HashSet<>();
         int minimumHatches = 0;
         int maximumHatches = 0;
         for (HatchRule rule : data.rules()) {
+            if (Collections.disjoint(replaceableKeys, rule.keys())) continue;
             if (rule.perLayer() != 0 || rule.max() > casing.replaceable - maximumHatches
                 || !Collections.disjoint(covered, rule.keys())) return;
             covered.addAll(rule.keys());
             minimumHatches += rule.min();
             maximumHatches += rule.max();
         }
-        if (!covered.equals(
-            data.hatches()
-                .keySet()))
-            return;
+        if (covered.isEmpty() || !covered.equals(replaceableKeys)) return;
 
         int minimumCasings = Math.max(casing.minimum, casing.total() - maximumHatches);
         if (minimumCasings > casing.total() - minimumHatches) return;
