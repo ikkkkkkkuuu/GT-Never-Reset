@@ -121,11 +121,15 @@ public final class OreProcessingRecipes {
                 }
                 break;
             case PURIFIED:
+                // Sifting salt yields crystals but skips the borax from centrifuging and grinding.
+                ItemData association = GTOreDictUnificator.getAssociation(input);
+                Materials material = association == null ? null : association.mMaterial.mMaterial;
+                boolean preferThermal = material == Materials.Salt || material == Materials.RockSalt;
                 batch = firstAvailable(
                     input,
                     stage,
-                    RecipeMaps.sifterRecipes,
-                    RecipeMaps.thermalCentrifugeRecipes,
+                    preferThermal ? RecipeMaps.thermalCentrifugeRecipes : RecipeMaps.sifterRecipes,
+                    preferThermal ? RecipeMaps.sifterRecipes : RecipeMaps.thermalCentrifugeRecipes,
                     RecipeMaps.maceratorRecipes);
                 break;
             case CENTRIFUGED:

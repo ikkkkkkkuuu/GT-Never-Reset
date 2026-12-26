@@ -52,6 +52,8 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
+import gregtech.api.enums.Materials;
+import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.VoidingMode;
 import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
@@ -67,7 +69,9 @@ import gregtech.api.recipe.lookup.GTItemStackLookupIngredient;
 import gregtech.api.recipe.lookup.GTOreDictLookupIngredient;
 import gregtech.api.recipe.lookup.GTRecipeLookup;
 import gregtech.api.recipe.lookup.GTRecipeLookupIngredient;
+import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTUtility;
 import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 
 @Mod(
@@ -92,6 +96,7 @@ public final class RecipeCandidateCacheChecks {
         try {
             checkLookup();
             checkLiveInputs();
+            checkOreProcessingRoutes();
             checkOrePowerRetry();
             checkFillPowerAccounting();
             checkForeignStockingBusPreflight();
@@ -165,6 +170,33 @@ public final class RecipeCandidateCacheChecks {
                 if (matched != (i % 3 == 0)) throw new AssertionError("live quantity/NBT validation");
             }
         }
+    }
+
+    private static void checkOreProcessingRoutes() {
+        ItemStack borax = Materials.Borax.getDust(1);
+        for (Materials salt : List.of(Materials.Salt, Materials.RockSalt)) {
+            checkOreOutput(OrePrefixes.crushedPurified, salt, borax, 1000, 1111);
+            checkOreOutput(OrePrefixes.ore, salt, borax, 1000, 1000, 1000, 1000, 1111, 1111, 1111, 1111);
+        }
+        checkOreOutput(OrePrefixes.crushedPurified, Materials.Diamond, Materials.Diamond.getGems(1), 4500);
+        checkOreOutput(OrePrefixes.crushedPurified, Materials.Spodumene, Materials.Spodumene.getGems(1), 2500);
+    }
+
+    private static void checkOreOutput(OrePrefixes prefix, Materials material, ItemStack output, Integer... chances) {
+        ItemStack input = GTOreDictUnificator.get(prefix, material, 1);
+        GTRecipe recipe = GTNRRecipeMaps.ORE_PROCESSING_RECIPES.findRecipeQuery()
+            .items(input)
+            .find();
+        if (recipe == null) throw new AssertionError("missing ore processing recipe for " + prefix + material.mName);
+        List<Integer> actual = new ArrayList<>();
+        for (int i = 0; i < recipe.mOutputs.length; i++) {
+            ItemStack stack = recipe.mOutputs[i];
+            if (GTUtility.areStacksEqual(stack, output) && stack.stackSize == output.stackSize)
+                actual.add(recipe.getOutputChance(i));
+        }
+        actual.sort(Integer::compareTo);
+        if (!actual.equals(Arrays.asList(chances)))
+            throw new AssertionError(prefix + material.mName + " produced " + output + " with chances " + actual);
     }
 
     private static void checkOrePowerRetry() {
