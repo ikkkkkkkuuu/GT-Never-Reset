@@ -15,6 +15,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicat
 import com.xyp.gtneverreset.common.machine.multiblock.GtlPcbFactoryController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
+import com.xyp.gtneverreset.common.machine.multiblock.HydrothermalLeachingComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeCropBreeder;
@@ -31,6 +32,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantCon
 import com.xyp.gtneverreset.common.machine.multiblock.PrimitiveMobFarmController;
 import com.xyp.gtneverreset.common.machine.multiblock.ProductionLineController;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
+import com.xyp.gtneverreset.common.machine.multiblock.RoadOfHeaven;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
 import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
@@ -56,6 +58,17 @@ public final class MultiblockLoader {
                 "gtneverreset.light_hunter_station",
                 StatCollector.translateToLocal("gtnr.machine.light_hunter.name")));
         registerSatellites();
+        if (ModList.GTNHIntergalactic.isModLoaded() && ModList.GalacticraftCore.isModLoaded()) {
+            // #tr gtnr.machine.road_of_heaven.name
+            // # Road of Heaven
+            // # zh_CN 通天之路
+            register(
+                GTNRItemList.RoadOfHeaven,
+                new RoadOfHeaven(
+                    GTNRMachineID.RoadOfHeaven.id,
+                    "gtneverreset.road_of_heaven",
+                    StatCollector.translateToLocal("gtnr.machine.road_of_heaven.name")));
+        }
         register(
             GTNRItemList.PrimitiveMobFarm,
             new PrimitiveMobFarmController(
@@ -161,6 +174,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.ThreeRingCollider.id,
                 "gtneverreset.three_ring_collider",
                 StatCollector.translateToLocal("gtnr.machine.three_ring_collider.name")));
+        // #tr gtnr.machine.hydrothermal_leaching_complex.name
+        // # Hydrothermal Leaching Complex
+        // # zh_CN 热压浸解联合体
+        register(
+            GTNRItemList.HydrothermalLeachingComplex,
+            new HydrothermalLeachingComplex(
+                GTNRMachineID.HydrothermalLeachingComplex.id,
+                "gtneverreset.hydrothermal_leaching_complex",
+                StatCollector.translateToLocal("gtnr.machine.hydrothermal_leaching_complex.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂

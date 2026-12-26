@@ -49,7 +49,9 @@ public enum GTNRMachineID {
     IntegratedAssembler(29443),
     ThreeRingCollider(29444),
     GtlPcbFactory(29445),
-    // 预留：29446–29499（54 个）。
+    HydrothermalLeachingComplex(29446),
+    RoadOfHeaven(29447),
+    // 预留：29448–29499（52 个）。
     // endregion
 
     // region 舱室

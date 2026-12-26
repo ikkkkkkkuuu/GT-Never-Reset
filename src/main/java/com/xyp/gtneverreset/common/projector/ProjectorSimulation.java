@@ -40,6 +40,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.HatchSlot;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
 import com.xyp.gtneverreset.common.wireless.WirelessControllerContext;
+import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import gregtech.GTMod;
@@ -71,6 +72,7 @@ public class ProjectorSimulation {
     }
 
     public final ProjectorPlan.Settings settings;
+    IStructureElement<Object> elevatorModuleSlot;
     public ExtendedFacing canonical = ExtendedFacing.DEFAULT;
     public ProjectorSimulationWorld world;
     public final List<HatchSlot> hatchSlots = new ArrayList<>();
@@ -102,13 +104,15 @@ public class ProjectorSimulation {
     private IGregTechTileEntity base;
     private TileEntity anchor;
     private IConstructable recipe;
-    private int height = CONTROLLER_Y, heightAttempts;
+    private int height, heightAttempts;
     private ProjectorPlanApplier collector;
     private ISurvivalBuildEnvironment environment;
     private ProjectorStructure result;
 
     public ProjectorSimulation(ProjectorPlan.Settings settings, int elementBudget) {
         this.settings = settings;
+        // Start the tower low enough for its 183 blocks above the controller on the first pass.
+        height = settings.machine() == GTNRMachineID.RoadOfHeaven.id ? 64 : CONTROLLER_Y;
         this.elementBudget = elementBudget;
     }
 
@@ -396,6 +400,14 @@ public class ProjectorSimulation {
     }
 
     ForgeDirection outward(int x, int y, int z) {
+        if (elevatorModuleSlot != null && elements.get(ProjectorPlan.pack(x, y, z)) == elevatorModuleSlot) {
+            // Each socket faces away from the second column of its 1 x 5 x 2 module.
+            var casing = elements.get(ProjectorPlan.pack(x, y - 1, z));
+            for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+                if (side.offsetY == 0 && casing != null
+                    && elements.get(ProjectorPlan.pack(x - side.offsetX, y, z - side.offsetZ)) == casing) return side;
+            }
+        }
         ForgeDirection vertical = ForgeDirection.UNKNOWN;
         for (ForgeDirection direction : ForgeDirection.VALID_DIRECTIONS) {
             int nx = x + direction.offsetX, ny = y + direction.offsetY, nz = z + direction.offsetZ;

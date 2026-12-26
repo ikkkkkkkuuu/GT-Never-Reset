@@ -55,11 +55,13 @@ public final class AssemblyLineRecipes {
         registerLightHunterStation();
         registerSatelliteFactories();
         registerSatelliteUpgrades();
+        if (GTNRItemList.RoadOfHeaven.hasBeenSet()) registerRoadOfHeaven();
         registerArcaneStarChart();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
         registerGtlPcbFactory();
+        registerHydrothermalLeachingComplex();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -725,6 +727,39 @@ public final class AssemblyLineRecipes {
         return fluid("molten.ethylcyanoacrylatesuperglue", amount);
     }
 
+    private static void registerRoadOfHeaven() {
+        int computationPerTick = 1_152;
+        research(
+            ItemList.SpaceElevatorController.get(1),
+            computationPerTick * 4_000,
+            computationPerTick * 20,
+            (int) TierEU.UV,
+            1,
+            GTNRItemList.RoadOfHeaven.get(1),
+            TierEU.RECIPE_UXV,
+            1_700,
+            new FluidStack[] { Materials.Infinity.getMolten(8_320),
+                MaterialsElements.STANDALONE.CHRONOMATIC_GLASS.getFluidStack(4_288),
+                MaterialsElements.STANDALONE.ASTRAL_TITANIUM.getFluidStack(8_320),
+                Materials.SpaceTime.getMolten(8_320) },
+            new Object[] { OrePrefixes.circuit.get(Materials.UXV), 64 },
+            ItemList.SpaceElevatorController.get(64),
+            ItemList.ZPM4.get(16),
+            ItemList.Tool_DataOrb.get(16),
+            ItemList.Sensor_UXV.get(8),
+            ItemList.Electric_Motor_UXV.get(8),
+            ItemList.Field_Generator_UXV.get(8),
+            optional(Mods.DraconicEvolution, "draconicCore", 0, 8, ItemList.Gravistar.get(8)),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Infinity, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.CosmicNeutronium, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Neutronium, 64),
+            WerkstoffLoader.Ruridit.get(OrePrefixes.stickLong, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.DraconiumAwakened, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Tritanium, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.CosmicNeutronium, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Infinity, 32));
+    }
+
     private static void registerArcaneStarChart() {
         GTValues.RA.stdBuilder()
             .metadata(RESEARCH_ITEM, ItemList.Field_Generator_UHV.get(1))
@@ -850,6 +885,31 @@ public final class AssemblyLineRecipes {
             Materials.Neutronium.getNanite(2),
             Materials.Silver.getNanite(2),
             MaterialsAlloy.LEAGRISIUM.getPlateDouble(16));
+    }
+
+    private static void registerHydrothermalLeachingComplex() {
+        GTValues.RA.stdBuilder()
+            .metadata(RESEARCH_ITEM, GTUtility.copyAmount(1, LanthItemList.DIGESTER))
+            .metadata(SCANNING, new Scanning(1200, TierEU.RECIPE_UHV))
+            .itemInputs(
+                GTUtility.copyAmount(4, LanthItemList.DIGESTER),
+                GTUtility.copyAmount(4, LanthItemList.DISSOLUTION_TANK),
+                ItemList.Hull_UEV.get(8),
+                ItemList.Electric_Pump_UEV.get(32),
+                ItemList.Electric_Motor_UEV.get(16),
+                ItemList.Robot_Arm_UEV.get(16),
+                ItemList.Sensor_UEV.get(16),
+                ItemList.Field_Generator_UEV.get(8),
+                ItemList.Casing_Advanced_Iridium.get(64),
+                ItemList.Casing_Pipe_Polytetrafluoroethylene.get(64),
+                ItemList.Casing_Gearbox_TungstenSteel.get(32),
+                Materials.Osmium.getPlates(64),
+                new Object[] { OrePrefixes.circuit.get(Materials.UEV), 16 })
+            .fluidInputs(Materials.SolderingAlloy.getMolten(36_864), Materials.Polytetrafluoroethylene.getMolten(9_216))
+            .itemOutputs(GTNRItemList.HydrothermalLeachingComplex.get(1))
+            .duration(7_200)
+            .eut(TierEU.RECIPE_UEV)
+            .addTo(GTRecipeConstants.AssemblyLine);
     }
 
     private static void registerCrossRecipeElementReplicator() {

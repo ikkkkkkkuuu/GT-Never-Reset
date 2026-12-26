@@ -51,6 +51,7 @@ public enum GTNRItemList implements IItemContainer {
     FluxPoint,
 
     LightHunterSpaceStation,
+    RoadOfHeaven,
     MetalFormingSatelliteMkI,
     MetalFormingSatelliteMkII,
     MetalFormingSatelliteMkIII,
@@ -78,6 +79,7 @@ public enum GTNRItemList implements IItemContainer {
     GtlPcbFactory,
     HadronCatalyticRefinery,
     ThreeRingCollider,
+    HydrothermalLeachingComplex,
     QuantumComputer,
     AssemblerMatrix,
     SingularityDataHub,

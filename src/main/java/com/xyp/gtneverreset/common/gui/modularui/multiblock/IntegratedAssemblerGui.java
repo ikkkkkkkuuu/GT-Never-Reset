@@ -20,7 +20,9 @@ public class IntegratedAssemblerGui extends CrossRecipeMultiblockGui<IntegratedA
         machineModeIcons.clear();
         withMachineModeIcons(
             GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_PACKAGER,
-            GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_RESEARCH);
+            GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_RESEARCH,
+            GTGuiTextures.OVERLAY_SLOT_CIRCUIT,
+            GTGuiTextures.OVERLAY_BUTTON_ASSEMBLER_MODE);
     }
 
     @Override
