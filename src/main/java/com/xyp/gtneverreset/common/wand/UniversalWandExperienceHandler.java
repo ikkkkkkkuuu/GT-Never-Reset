@@ -36,7 +36,7 @@ public final class UniversalWandExperienceHandler {
             || player.worldObj != victim.worldObj
             || !ItemUniversalWand.isHeldBy(player)) return;
         ItemStack wand = player.getHeldItem();
-        if (ItemUniversalWand.isInventoryCollection(wand) || ItemUniversalWand.isAePriority(wand))
+        if (ItemUniversalWand.isInventoryCollection(wand))
             deaths.put(victim, new DeathRecord(player.getUniqueID(), victim.worldObj.getTotalWorldTime()));
     }
 

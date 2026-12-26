@@ -185,15 +185,14 @@ public final class ItemUniversalWand extends Item
     @Override
     public boolean onItemUseFirst(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
         float hitX, float hitY, float hitZ) {
-        if (player.isSneaking() && isTimeAccelerationEnabled(stack)) {
-            if (world.isRemote) return false;
-            if (player instanceof EntityPlayerMP mp) UniversalWandAccelerationHandler.use(mp, x, y, z);
+        // A true client result prevents 1.7.10 from sending the block-use packet.
+        if (world.isRemote || !player.isSneaking()) return false;
+        if (world.getTileEntity(x, y, z) instanceof IWirelessAccessPoint) {
+            if (player instanceof EntityPlayerMP mp) UniversalWandStorage.toggleBinding(mp, x, y, z);
             return true;
         }
-        if (player.isSneaking() && world.getTileEntity(x, y, z) instanceof IWirelessAccessPoint) {
-            // A true client result prevents 1.7.10 from sending the block-use packet.
-            if (world.isRemote) return false;
-            if (player instanceof EntityPlayerMP mp) UniversalWandStorage.toggleBinding(mp, x, y, z);
+        if (isTimeAccelerationEnabled(stack)) {
+            if (player instanceof EntityPlayerMP mp) UniversalWandAccelerationHandler.use(mp, x, y, z);
             return true;
         }
         return false;
@@ -691,18 +690,16 @@ public final class ItemUniversalWand extends Item
     }
 
     public static boolean setAePriority(EntityPlayer player, ItemStack expected, boolean enabled) {
-        if (!setBooleanSetting(player, expected, NBT_AE_PRIORITY, enabled)) return false;
-        if (enabled) setBooleanSetting(player, expected, NBT_INVENTORY_COLLECTION, true);
-        return true;
+        if (enabled && !isInventoryCollection(expected)) return false;
+        return setBooleanSetting(player, expected, NBT_AE_PRIORITY, enabled);
     }
 
     public static boolean setInventoryCollection(EntityPlayer player, ItemStack expected, boolean enabled) {
-        if (!enabled && isAePriority(expected)) setBooleanSetting(player, expected, NBT_AE_PRIORITY, false);
         return setBooleanSetting(player, expected, NBT_INVENTORY_COLLECTION, enabled);
     }
 
     public static NBTTagCompound getAeBinding(ItemStack stack) {
-        return (NBTTagCompound) getSettings(stack).getCompoundTag(NBT_AE_BINDING)
+        return (NBTTagCompound) readProtectionSettings(stack).getCompoundTag(NBT_AE_BINDING)
             .copy();
     }
 
@@ -828,6 +825,7 @@ public final class ItemUniversalWand extends Item
         NBTTagCompound settings = getSettings(expectedStack);
         settings.setInteger(NBT_SCHEMA, SETTINGS_SCHEMA);
         settings.setBoolean(key, enabled);
+        if (NBT_INVENTORY_COLLECTION.equals(key) && !enabled) settings.removeTag(NBT_AE_PRIORITY);
         root.setTag(NBT_SETTINGS, settings);
         expectedStack.setTagCompound(root);
         player.inventory.markDirty();
@@ -886,6 +884,7 @@ public final class ItemUniversalWand extends Item
         NBTTagCompound settings = readProtectionSettings(stack);
         settings = (NBTTagCompound) settings.copy();
         UniversalWandFeature.restrict(settings);
+        if (!settings.getBoolean(NBT_INVENTORY_COLLECTION)) settings.removeTag(NBT_AE_PRIORITY);
         return settings;
     }
 
