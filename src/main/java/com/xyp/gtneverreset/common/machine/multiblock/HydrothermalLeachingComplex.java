@@ -20,6 +20,8 @@ import static gtnhlanth.api.recipe.LanthanidesRecipeMaps.digesterRecipes;
 import static gtnhlanth.api.recipe.LanthanidesRecipeMaps.dissolutionTankRecipes;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import javax.annotation.Nonnull;
 
@@ -244,6 +246,15 @@ public final class HydrothermalLeachingComplex extends CrossRecipeMultiblockBase
     @Override
     public String getTooltipPath() {
         return "hydrothermal-leaching-complex";
+    }
+
+    @Override
+    public Map<String, Object> getTooltipVars() {
+        return Map.of(
+            "coilName",
+            HeatingCoilLevel.UEV.getName(),
+            "coilHeat",
+            String.format(Locale.ROOT, "%,d", HeatingCoilLevel.UEV.getHeat()));
     }
 
     @Override
