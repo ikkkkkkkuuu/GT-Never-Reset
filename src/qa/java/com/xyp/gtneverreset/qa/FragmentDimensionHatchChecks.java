@@ -80,6 +80,7 @@ public final class FragmentDimensionHatchChecks {
     private static final int Y = 82;
     private static final int STARTUP_TICKS = 140;
     private static final int TRIAL_TICKS = 30;
+    private static final int ORE_RECIPE_TICKS = 200;
     private static final int GAS_SUPPLY = 16_000;
     private static final int[] GAS_MULTIPLIERS = { 4, 8, 16, 64 };
     private static final int OUTPUT_COLUMNS = 5;
@@ -157,6 +158,7 @@ public final class FragmentDimensionHatchChecks {
             int observationTicks = switch (stage) {
                 case 0 -> STARTUP_TICKS;
                 case 8 -> ticksAfterRemovingMarker;
+                case 11 -> ORE_RECIPE_TICKS + TRIAL_TICKS;
                 default -> TRIAL_TICKS;
             };
             if (++trialTime < observationTicks) return;
@@ -309,6 +311,7 @@ public final class FragmentDimensionHatchChecks {
                     prepareHatchAtCasing(player);
                 }
                 case 11 -> {
+                    verifySmallCollectorOutput();
                     require(
                         smallCollector.onRightclick(smallCollector.getBaseMetaTileEntity(), player),
                         "the native singleblock collector opens its GUI");
@@ -832,14 +835,28 @@ public final class FragmentDimensionHatchChecks {
         require(
             smallCollector.fill(new FluidStack(VoidMinerUtility.NOBLE_GASSES[0].getFluid(), GAS_SUPPLY), true) == 0,
             "the singleblock collector rejects noble gas");
+        require(smallCollector.maxEUInput() == 8 && tile.getStoredEU() == 0, "the ULV collector starts empty");
         require(
-            smallCollector.checkRecipe() == 2,
-            "the singleblock collector starts the weighted Moon meteoric iron recipe with its marker and circuit");
-        int meteoricIronAmount = Arrays.stream(smallCollector.mOutputItems)
+            smallCollector.inventoryHandler
+                .insertItem(smallCollector.rechargerSlotStartIndex(), new ItemStack(Items.redstone, 2), false) == null,
+            "the battery slot accepts two redstone dust");
+        tile.enableWorking();
+    }
+
+    private void verifySmallCollectorOutput() {
+        var tile = smallCollector.getBaseMetaTileEntity();
+        require(
+            tile.getStackInSlot(smallCollector.rechargerSlotStartIndex()) == null,
+            "both redstone dust are consumed");
+        require(tile.getStoredEU() == 0, "the collector spends all 1600 EU on one ore recipe");
+        int meteoricIronAmount = IntStream.range(0, MAX_OUTPUTS)
+            .mapToObj(i -> tile.getStackInSlot(smallCollector.getOutputSlot() + i))
             .filter(stack -> stack != null && moonMeteoricIron.isItemEqual(stack))
             .mapToInt(stack -> stack.stackSize)
             .sum();
-        require(meteoricIronAmount == 3, "the singleblock collector queues all 3 Moon meteoric iron items");
+        require(
+            meteoricIronAmount == 3,
+            "redstone alone powers the collector to output all 3 Moon meteoric iron items");
     }
 
     private void setTrial(ItemStack marker, ItemStack tool) {
@@ -1011,7 +1028,7 @@ public final class FragmentDimensionHatchChecks {
             require(
                 recipe.mInputs.length == 2 && recipe.mInputs[0].stackSize == 0
                     && recipe.mEUt == 8
-                    && recipe.mDuration == 200,
+                    && recipe.mDuration == ORE_RECIPE_TICKS,
                 marker + " ore group uses a reusable marker and circuit at 8 EU/t for 200 ticks",
                 false);
             for (int slot = 0; slot < recipe.mOutputs.length; slot++) {
