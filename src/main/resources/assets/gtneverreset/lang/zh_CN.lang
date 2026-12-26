@@ -1642,7 +1642,6 @@ gtnr.tooltip.packaged.blood_altar=§b血祭坛§r：往空血祭坛自动投料�
 gtnr.tooltip.packaged.blood_altar_step=每张处理样板只写§e单步配方§r（同种材料可一次填最多 1 组），成品留在坛内待回收
 gtnr.tooltip.packaged.blood_altar_limit=不支持给气血宝珠充能，也不能用一张样板跳多步连续转化
 gtnr.tooltip.packaged.basic_core=§6基础合成材料§r：用于合成各类机器专用的封包核心，单独装入供应器无法工作
-gtnr.tooltip.packaged.owner_required=§7注意：放置供应器的玩家须在目标维度在线，且拥有目标方块的交互权限§r
 item.gtneverreset.stock_io_interface.name=库存 IO 接口 (ME)
 item.gtneverreset.universal_wand.name=&{mt;t=12}无 用 之 杖  &{gl;t=12;r=decode}&l&o&m · 并 非 无 用&r
 gtnr.item.universal_wand.lore_1=跨越无数次元，昔日荣光已逝。

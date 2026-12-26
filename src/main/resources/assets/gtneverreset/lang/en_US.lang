@@ -1642,7 +1642,6 @@ gtnr.tooltip.packaged.blood_altar=§bBlood Altar§r: feeds an empty altar & coll
 gtnr.tooltip.packaged.blood_altar_step=Encode §eone recipe step§r per pattern (up to 1 stack); output stays till done
 gtnr.tooltip.packaged.blood_altar_limit=Does not charge Blood Orbs or chain multiple Blood Altar tiers in one pattern
 gtnr.tooltip.packaged.basic_core=§6Base Component§r: crafts machine-specific Packaged Cores; inert alone
-gtnr.tooltip.packaged.owner_required=§7Note: placer must be online in the target's dimension with block permission§r
 item.gtneverreset.stock_io_interface.name=ME Stock IO Interface
 item.gtneverreset.universal_wand.name=&{mt;t=12}Useless Wand  &{gl;t=12;r=decode}&l&o&m · Not So Useless&r
 gtnr.item.universal_wand.lore_1=Across countless dimensions, its former glory has faded.
