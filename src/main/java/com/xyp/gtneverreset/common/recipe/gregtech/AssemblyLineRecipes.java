@@ -61,6 +61,7 @@ public final class AssemblyLineRecipes {
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
         registerGtlPcbFactory();
+        registerHydrothermalLeachingComplex();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -884,6 +885,31 @@ public final class AssemblyLineRecipes {
             Materials.Neutronium.getNanite(2),
             Materials.Silver.getNanite(2),
             MaterialsAlloy.LEAGRISIUM.getPlateDouble(16));
+    }
+
+    private static void registerHydrothermalLeachingComplex() {
+        GTValues.RA.stdBuilder()
+            .metadata(RESEARCH_ITEM, GTUtility.copyAmount(1, LanthItemList.DIGESTER))
+            .metadata(SCANNING, new Scanning(1200, TierEU.RECIPE_UHV))
+            .itemInputs(
+                GTUtility.copyAmount(4, LanthItemList.DIGESTER),
+                GTUtility.copyAmount(4, LanthItemList.DISSOLUTION_TANK),
+                ItemList.Hull_UEV.get(8),
+                ItemList.Electric_Pump_UEV.get(32),
+                ItemList.Electric_Motor_UEV.get(16),
+                ItemList.Robot_Arm_UEV.get(16),
+                ItemList.Sensor_UEV.get(16),
+                ItemList.Field_Generator_UEV.get(8),
+                ItemList.Casing_Advanced_Iridium.get(64),
+                ItemList.Casing_Pipe_Polytetrafluoroethylene.get(64),
+                ItemList.Casing_Gearbox_TungstenSteel.get(32),
+                Materials.Osmium.getPlates(64),
+                new Object[] { OrePrefixes.circuit.get(Materials.UEV), 16 })
+            .fluidInputs(Materials.SolderingAlloy.getMolten(36_864), Materials.Polytetrafluoroethylene.getMolten(9_216))
+            .itemOutputs(GTNRItemList.HydrothermalLeachingComplex.get(1))
+            .duration(7_200)
+            .eut(TierEU.RECIPE_UEV)
+            .addTo(GTRecipeConstants.AssemblyLine);
     }
 
     private static void registerCrossRecipeElementReplicator() {

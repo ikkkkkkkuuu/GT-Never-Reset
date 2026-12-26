@@ -89,8 +89,8 @@ final class IntegratedAssemblerProcessingLogic extends CrossRecipeProcessingLogi
     @Override
     @Nonnull
     protected CheckRecipeResult validateRecipe(@Nonnull GTRecipe recipe) {
-        CheckRecipeResult tier = assembler.checkPrecisionTier(assembler.getRecipeMap(), recipe);
-        return tier.wasSuccessful() ? super.validateRecipe(recipe) : tier;
+        CheckRecipeResult requirements = assembler.checkAssemblyRequirements(assembler.getRecipeMap(), recipe);
+        return requirements.wasSuccessful() ? super.validateRecipe(recipe) : requirements;
     }
 
     private GTRecipe match(RecipeAssemblyLine line, List<Stock> items) {
