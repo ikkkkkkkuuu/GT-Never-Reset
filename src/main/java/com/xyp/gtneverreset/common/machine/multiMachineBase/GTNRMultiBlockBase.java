@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
 import javax.annotation.Nonnull;
@@ -408,7 +409,10 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
                 }
             }
         }
-        if (completed) setLastWorkingTick(getTotalRuntimeInTicks());
+        if (completed) {
+            setLastWorkingTick(getTotalRuntimeInTicks());
+            onRecipeSlotsFreed();
+        }
         if (!waitingForShare && !paused
             && tile.isAllowedToWork()
             && (completed || tick % RECIPE_CHECK_INTERVAL == 0
@@ -468,6 +472,9 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
 
     /** Called once when processing reaches its final tick, even if outputs are still waiting for space. */
     protected void onRecipeThreadFinished() {}
+
+    /** Called after delivery, before new inputs can claim the released slots. */
+    protected void onRecipeSlotsFreed() {}
 
     protected boolean flushRecipeThreadOutputs(RecipeThreadTask task) {
         return task.getOutputs()
@@ -608,6 +615,31 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         int total = getTotalRecipeThreads();
         while (firstFreeThreadHint < total && threadTasks.containsKey(firstFreeThreadHint)) firstFreeThreadHint++;
         return firstFreeThreadHint < total ? firstFreeThreadHint : -1;
+    }
+
+    /** Park jobs from unavailable stations past the active slots, keeping their paid inputs and progress. */
+    protected final boolean arrangeRecipeThreads(IntPredicate stationAvailable) {
+        if (threadTasks.isEmpty()) return false;
+        int capacity = getTotalRecipeThreads();
+        List<RecipeThreadTask> tasks = new ArrayList<>(threadTasks.values());
+        threadTasks.clear();
+        int active = 0;
+        int parked = Math.max(capacity, tasks.size());
+        boolean moved = false;
+        for (RecipeThreadTask task : tasks) {
+            int slot = task.isFinished() || stationAvailable.test(task.getStation()) ? active++ : parked++;
+            if (slot != task.getThread()) {
+                task = task.atSlot(slot);
+                moved = true;
+            }
+            threadTasks.put(slot, task);
+        }
+        firstFreeThreadHint = 0;
+        if (moved) {
+            cancelThreadFill();
+            markDirty();
+        }
+        return active > capacity;
     }
 
     protected final long usedThreadPower() {

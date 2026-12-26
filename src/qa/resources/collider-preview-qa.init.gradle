@@ -1,0 +1,66 @@
+// gradlew.bat -I src/qa/resources/collider-preview-qa.init.gradle :runClient25 --no-configuration-cache
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def output = root.file('build/collider-preview-qa')
+    def marker = 'gtnr.collider.preview.qa'
+    def sourceFile = root.file('src/qa/java/com/xyp/gtneverreset/qa/ColliderPreviewChecks.java')
+    def fixture = root.tasks.register('compileColliderPreviewQA', JavaCompile) {
+        dependsOn root.tasks.named('classes')
+        source sourceFile
+        classpath = root.sourceSets.test.compileClasspath + root.project(':gtnrlib').sourceSets.main.output
+        destinationDirectory.set(new File(output, 'classes'))
+        javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-proc:none']
+    }
+    root.tasks.named('runClient25', JavaExec).configure {
+        dependsOn fixture
+        classpath += root.files(new File(output, 'classes'))
+        workingDir new File(output, 'run')
+        systemProperty marker, 'true'
+        systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
+        systemProperty 'sun.net.client.defaultReadTimeout', '15000'
+        args '--width', '1800', '--height', '1120'
+        timeout = java.time.Duration.ofMinutes(7)
+        notCompatibleWithConfigurationCache('Isolated collider preview')
+        doFirst {
+            if (!System.getProperty('os.name').startsWith('Windows')) {
+                throw new GradleException('The background window guard requires Windows')
+            }
+            workingDir.mkdirs()
+            root.copy {
+                from root.file('run/client/falsepattern')
+                include '*.jar'
+                into new File(workingDir, 'falsepattern')
+            }
+            new File(workingDir, 'config/GTNeverReset').mkdirs()
+            new File(workingDir, 'config/GTNeverReset/item.cfg').text = 'tools {\n    B:enableMultiblockProjector=true\n}\n'
+            new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
+            new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+            new File(workingDir, 'options.txt').setText(
+                'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nrenderDistance:4\nclouds:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
+                'UTF-8')
+            ['result.txt', 'projection.txt', 'screenshots/collider-overview.png', 'screenshots/collider-top.png',
+             'screenshots/collider-controller.png',
+             'screenshots/gtnr.recipe.collider.acceleration.png', 'screenshots/gtnr.recipe.collider.target.png',
+             'screenshots/gtnr.recipe.collider.beam.png', 'screenshots/gtnr.recipe.collider.condensate.png'].each {
+                java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
+            }
+            def ready = new File(output, 'window-helper.ready')
+            java.nio.file.Files.deleteIfExists(ready.toPath())
+            def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+                '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
+                '-Workspace', root.projectDir.absolutePath, '-Marker', '-Dgtnr.collider.preview.qa=true',
+                '-ReadyFile', 'build/collider-preview-qa/window-helper.ready')
+                .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
+            for (int i = 0; i < 100 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
+            if (!ready.exists() || !helper.isAlive()) throw new GradleException('Background window guard did not start')
+        }
+        doLast {
+            def result = new File(workingDir, 'result.txt')
+            if (!result.isFile() || result.text.trim() != 'PASS') {
+                throw new GradleException('Collider preview failed. See build/collider-preview-qa/run.')
+            }
+        }
+    }
+}

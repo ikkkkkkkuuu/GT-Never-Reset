@@ -77,8 +77,11 @@ gradle.projectsEvaluated {
             }
             java.nio.file.Files.deleteIfExists(new File(output, 'result.txt').toPath())
             new File(workingDir, 'eula.txt').setText('eula=true\n', 'UTF-8')
+            // Late village roads place gravel on the topmost block, including the collider's distant track.
+            def collider = root.findProperty('benchFixture')?.toString()?.endsWith('ThreeRingColliderServerChecks.java')
             new File(workingDir, 'server.properties').setText(
-                'server-ip=127.0.0.1\nserver-port=0\nlevel-type=FLAT\nlevel-seed=20261123\nview-distance=2\n', 'UTF-8')
+                'server-ip=127.0.0.1\nserver-port=0\nlevel-type=FLAT\nlevel-seed=20261123\nview-distance=2\n' +
+                (collider ? 'generate-structures=false\n' : ''), 'UTF-8')
         }
         doLast {
             def result = new File(output, 'result.txt')

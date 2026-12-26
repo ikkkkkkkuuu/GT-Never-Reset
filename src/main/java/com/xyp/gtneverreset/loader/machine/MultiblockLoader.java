@@ -32,6 +32,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.ProductionLineController;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
+import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -141,6 +142,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.HadronCatalyticRefinery.id,
                 "gtneverreset.hadron_catalytic_refinery",
                 StatCollector.translateToLocal("gtnr.machine.hadron_catalytic_refinery.name")));
+        // #tr gtnr.machine.three_ring_collider.name
+        // # Three-Ring Large Hadron Collider
+        // # zh_CN 三环大型强子对撞机
+        register(
+            GTNRItemList.ThreeRingCollider,
+            new ThreeRingCollider(
+                GTNRMachineID.ThreeRingCollider.id,
+                "gtneverreset.three_ring_collider",
+                StatCollector.translateToLocal("gtnr.machine.three_ring_collider.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂

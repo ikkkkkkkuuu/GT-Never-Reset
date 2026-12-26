@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import com.xyp.gtneverreset.api.mixinHelper.PatternRecipeProcessingAccess;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultiblockBase;
 
 import gregtech.api.interfaces.tileentity.IVoidable;
 import gregtech.api.logic.ProcessingLogic;
@@ -42,6 +43,12 @@ public final class PatternRecipeRouting {
     public static Selection select(IVoidable machine, RecipeMap<?> requested) {
         if (!(machine instanceof MTEMultiBlockBase controller) || requested == null) return null;
         if (controller.getRecipeMap() == requested) return new Selection(controller);
+        if (controller instanceof CrossRecipeMultiblockBase<?>threaded && threaded.searchesAllRecipeMaps()) {
+            var lock = controller.isRecipeLockingEnabled() ? controller.getSingleRecipeCheck() : null;
+            if (lock != null && lock.getRecipeMap() != requested) return null;
+            return threaded.getAvailableRecipeMaps()
+                .contains(requested) ? new Selection(controller) : null;
+        }
         if (!controller.supportsMachineModeSwitch() || controller.isRecipeLockingEnabled()) return null;
         Selection selection = new Selection(controller);
         boolean selected = false;

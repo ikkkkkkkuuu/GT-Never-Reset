@@ -8,6 +8,8 @@ public class CrossRecipeMultiblockGui<T extends CrossRecipeMultiblockBase<?>> ex
 
     public CrossRecipeMultiblockGui(T multiblock) {
         super(multiblock);
+        // GT displays a mode button whenever at least one icon is registered.
+        if (multiblock.searchesAllRecipeMaps()) return;
         for (int mode = 0; mode < multiblock.getAvailableRecipeMaps()
             .size(); mode++) {
             withMachineModeIcons(GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_DEFAULT);
