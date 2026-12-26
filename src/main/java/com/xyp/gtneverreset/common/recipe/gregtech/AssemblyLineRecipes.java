@@ -55,6 +55,7 @@ public final class AssemblyLineRecipes {
         registerLightHunterStation();
         registerSatelliteFactories();
         registerSatelliteUpgrades();
+        if (GTNRItemList.RoadOfHeaven.hasBeenSet()) registerRoadOfHeaven();
         registerArcaneStarChart();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
@@ -724,6 +725,39 @@ public final class AssemblyLineRecipes {
 
     private static FluidStack superGlue(int amount) {
         return fluid("molten.ethylcyanoacrylatesuperglue", amount);
+    }
+
+    private static void registerRoadOfHeaven() {
+        int computationPerTick = 1_152;
+        research(
+            ItemList.SpaceElevatorController.get(1),
+            computationPerTick * 4_000,
+            computationPerTick * 20,
+            (int) TierEU.UV,
+            1,
+            GTNRItemList.RoadOfHeaven.get(1),
+            TierEU.RECIPE_UXV,
+            1_700,
+            new FluidStack[] { Materials.Infinity.getMolten(8_320),
+                MaterialsElements.STANDALONE.CHRONOMATIC_GLASS.getFluidStack(4_288),
+                MaterialsElements.STANDALONE.ASTRAL_TITANIUM.getFluidStack(8_320),
+                Materials.SpaceTime.getMolten(8_320) },
+            new Object[] { OrePrefixes.circuit.get(Materials.UXV), 64 },
+            ItemList.SpaceElevatorController.get(64),
+            ItemList.ZPM4.get(16),
+            ItemList.Tool_DataOrb.get(16),
+            ItemList.Sensor_UXV.get(8),
+            ItemList.Electric_Motor_UXV.get(8),
+            ItemList.Field_Generator_UXV.get(8),
+            optional(Mods.DraconicEvolution, "draconicCore", 0, 8, ItemList.Gravistar.get(8)),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Infinity, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.CosmicNeutronium, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Neutronium, 64),
+            WerkstoffLoader.Ruridit.get(OrePrefixes.stickLong, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.DraconiumAwakened, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Tritanium, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.CosmicNeutronium, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Infinity, 32));
     }
 
     private static void registerArcaneStarChart() {

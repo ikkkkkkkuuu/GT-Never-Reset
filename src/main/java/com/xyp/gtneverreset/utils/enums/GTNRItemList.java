@@ -51,6 +51,7 @@ public enum GTNRItemList implements IItemContainer {
     FluxPoint,
 
     LightHunterSpaceStation,
+    RoadOfHeaven,
     MetalFormingSatelliteMkI,
     MetalFormingSatelliteMkII,
     MetalFormingSatelliteMkIII,

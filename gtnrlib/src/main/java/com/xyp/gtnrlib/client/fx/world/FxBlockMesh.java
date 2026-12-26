@@ -34,7 +34,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 @SideOnly(Side.CLIENT)
 public class FxBlockMesh {
 
-    public static final int MAX_BLOCKS = 250_000;
+    public static final int MAX_BLOCKS = 400_000;
     private static final int BLOCKS_PER_LIST = 1024;
 
     public static class Section {
