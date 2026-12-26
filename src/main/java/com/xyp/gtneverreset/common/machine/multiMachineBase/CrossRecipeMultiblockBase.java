@@ -1,5 +1,8 @@
 package com.xyp.gtneverreset.common.machine.multiMachineBase;
 
+import static gregtech.api.util.GTRecipeConstants.CLEANROOM;
+import static gregtech.api.util.GTRecipeConstants.LOW_GRAVITY;
+
 import java.util.List;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -9,7 +12,14 @@ import com.xyp.gtneverreset.common.gui.modularui.multiblock.CrossRecipeMultibloc
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 
+import gregtech.GTMod;
+import gregtech.api.interfaces.ICleanroom;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.recipe.RecipeMap;
+import gregtech.api.recipe.check.CheckRecipeResult;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.SimpleCheckRecipeResult;
+import gregtech.api.util.GTRecipe;
 import gregtech.api.util.MultiblockTooltipBuilder;
 
 public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockBase<T>> extends GTNRMultiBlockBase<T> {
@@ -46,6 +56,25 @@ public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockB
         return processingRecipeMap == null
             ? getAvailableRecipeMaps().get(Math.floorMod(machineMode, getAvailableRecipeMaps().size()))
             : processingRecipeMap;
+    }
+
+    protected final CheckRecipeResult checkAssemblyEnvironment(GTRecipe recipe) {
+        if (recipe.mSpecialValue == -200 || recipe.mSpecialValue == -300
+            || recipe.getMetadataOrDefault(CLEANROOM, false)) {
+            ICleanroom room = cleanroomReference.getCleanroom();
+            if (room == null || !room.isValidCleanroom() || room.getCleanness() <= 0)
+                return SimpleCheckRecipeResult.ofFailure("cleanroom");
+        }
+        if (GTMod.proxy.mLowGravProcessing
+            && (recipe.mSpecialValue == -100 || recipe.mSpecialValue == -300
+                || recipe.getMetadataOrDefault(LOW_GRAVITY, false))
+            && !MTEBasicMachine.isValidForLowGravity(recipe, getBaseMetaTileEntity().getWorld().provider.dimensionId)) {
+            // #tr GT5U.gui.text.recipe_result.gtnr_light_hunter_low_gravity
+            // # Requires a low-gravity environment
+            // # zh_CN 需要低重力环境
+            return SimpleCheckRecipeResult.ofFailure("gtnr_light_hunter_low_gravity");
+        }
+        return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
     public boolean searchesAllRecipeMaps() {
