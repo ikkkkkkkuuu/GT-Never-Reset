@@ -50,8 +50,8 @@ public final class MachineLimits {
                     .contains(map))
                 continue;
             if (mte instanceof IntegratedAssembler assembler) {
-                CheckRecipeResult tier = assembler.checkPrecisionTier(map, recipe);
-                if (!tier.wasSuccessful()) return Reason.machine(tier);
+                CheckRecipeResult requirements = assembler.checkAssemblyRequirements(map, recipe);
+                if (!requirements.wasSuccessful()) return Reason.machine(requirements);
             }
             if (mte instanceof ThreeRingCollider collider && map != null) {
                 CheckRecipeResult required = collider.checkRingRequirements(map, recipe);

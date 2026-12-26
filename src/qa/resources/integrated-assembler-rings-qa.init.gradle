@@ -1,0 +1,63 @@
+// gradlew.bat -I src/qa/resources/integrated-assembler-rings-qa.init.gradle :runClient25 --no-configuration-cache
+// -PringsFalsePatternDir=<cache directory> can supply the FalsePattern dependency jars for a fresh worktree.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def output = root.file('build/integrated-assembler-rings-qa')
+    def marker = 'gtnr.assembler.rings.qa'
+    def cacheDir = root.file(root.findProperty('ringsFalsePatternDir') ?: 'run/client/falsepattern')
+    def fixture = root.tasks.register('compileIntegratedAssemblerRingQA', JavaCompile) {
+        dependsOn root.tasks.named('classes')
+        source root.file('src/qa/java/com/xyp/gtneverreset/qa/IntegratedAssemblerRingChecks.java')
+        classpath = root.sourceSets.test.compileClasspath + root.project(':gtnrlib').sourceSets.main.output
+        destinationDirectory.set(new File(output, 'classes'))
+        javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-proc:none']
+    }
+    root.tasks.named('runClient25', JavaExec).configure {
+        dependsOn fixture
+        classpath += root.files(new File(output, 'classes'))
+        workingDir new File(output, 'run')
+        systemProperty marker, 'true'
+        systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
+        systemProperty 'sun.net.client.defaultReadTimeout', '15000'
+        args '--width', '1920', '--height', '1000'
+        timeout = java.time.Duration.ofMinutes(8)
+        notCompatibleWithConfigurationCache('Isolated structure animation verification')
+        doFirst {
+            if (!System.getProperty('os.name').startsWith('Windows')) {
+                throw new GradleException('The background window guard requires Windows')
+            }
+            workingDir.mkdirs()
+            root.copy {
+                from cacheDir
+                include '*.jar'
+                into new File(workingDir, 'falsepattern')
+            }
+            new File(workingDir, 'config').mkdirs()
+            new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
+            new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+            new File(workingDir, 'options.txt').setText(
+                'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nrenderDistance:16\nclouds:false\n'
+                    + 'gamma:1.0\nbobView:false\nshowInventoryAchievementHint:false\n'
+                    + 'soundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
+                'UTF-8')
+            ['result.txt', 'report.txt'].each { java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath()) }
+            def ready = new File(output, 'window-helper.ready')
+            java.nio.file.Files.deleteIfExists(ready.toPath())
+            def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+                '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
+                '-Workspace', root.projectDir.absolutePath, '-Marker', '-Dgtnr.assembler.rings.qa=true',
+                '-ReadyFile', 'build/integrated-assembler-rings-qa/window-helper.ready')
+                .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
+            for (int i = 0; i < 100 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
+            if (!ready.exists() || !helper.isAlive()) throw new GradleException('Background window guard did not start')
+        }
+        doLast {
+            def result = new File(workingDir, 'result.txt')
+            if (!result.isFile() || result.text.trim() != 'PASS') {
+                throw new GradleException('Assembler ring QA failed. See build/integrated-assembler-rings-qa/run.')
+            }
+        }
+    }
+}
