@@ -209,7 +209,11 @@ public final class UniversalWandChecks {
                 click(panel, "radius_32");
             } else if (stage == 1) {
                 collectionPassed = false;
-                click(panel, "ae_priority");
+                if (click(panel, "ae_priority") != Interactable.Result.STOP)
+                    throw new AssertionError("AE priority was available before item collection");
+                click(panel, "collect_items");
+                if (click(panel, "ae_priority") != Interactable.Result.SUCCESS)
+                    throw new AssertionError("AE priority was unavailable after enabling item collection");
                 click(panel, "crop_harvest");
             } else if (stage == 2) {
                 click(panel, "quick_collect_items");
@@ -242,11 +246,11 @@ public final class UniversalWandChecks {
         }
     }
 
-    private static void click(IWidget panel, String name) {
+    private static Interactable.Result click(IWidget panel, String name) {
         IWidget widget = find(panel, name);
         if (!(widget instanceof Interactable control) || !widget.areAncestorsEnabled() || !widget.isEnabled())
             throw new AssertionError("Missing or hidden control " + name);
-        control.onMousePressed(0);
+        return control.onMousePressed(0);
     }
 
     @SubscribeEvent

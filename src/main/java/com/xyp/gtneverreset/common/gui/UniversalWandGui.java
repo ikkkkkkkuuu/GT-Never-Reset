@@ -117,10 +117,17 @@ public final class UniversalWandGui {
             value -> ItemUniversalWand.setMaxMiningCount(player, expected, value)).allowC2S();
         BooleanSyncValue ae = new BooleanSyncValue(
             () -> ItemUniversalWand.isAePriority(expected),
-            value -> ItemUniversalWand.setAePriority(player, expected, value)).allowC2S();
+            value -> { if (!player.worldObj.isRemote) ItemUniversalWand.setAePriority(player, expected, value); })
+                .allowC2S();
+        BooleanSyncValue aeBound = new BooleanSyncValue(
+            () -> !ItemUniversalWand.getAeBinding(expected)
+                .hasNoTags());
         BooleanSyncValue inventory = new BooleanSyncValue(
             () -> ItemUniversalWand.isInventoryCollection(expected),
-            value -> ItemUniversalWand.setInventoryCollection(player, expected, value)).allowC2S();
+            value -> {
+                if (!player.worldObj.isRemote) ItemUniversalWand.setInventoryCollection(player, expected, value);
+                else if (!value) ae.setBoolValue(false, false, false);
+            }).allowC2S();
         BooleanSyncValue backfill = new BooleanSyncValue(
             () -> ItemUniversalWand.isOreBackfillEnabled(expected),
             value -> ItemUniversalWand.setOreBackfillEnabled(player, expected, value)).allowC2S();
@@ -178,6 +185,7 @@ public final class UniversalWandGui {
         syncManager.syncValue("wand_max_mining_count", 0, max);
         syncManager.syncValue("wand_collect_items", 0, inventory);
         syncManager.syncValue("wand_ae_priority", 0, ae);
+        syncManager.syncValue("wand_ae_bound", 0, aeBound);
         syncManager.syncValue("wand_ore_backfill", 0, backfill);
         syncManager.syncValue("wand_crop_harvest", 0, crops);
         syncManager.syncValue("wand_crop_sticks", 0, cropSticks);
@@ -238,6 +246,7 @@ public final class UniversalWandGui {
                 fortune,
                 inventory,
                 ae,
+                aeBound,
                 protection,
                 crops,
                 aoeSize,
@@ -334,8 +343,8 @@ public final class UniversalWandGui {
     }
 
     private static Flow buildOverview(ItemStack stack, BooleanSyncValue fortune, BooleanSyncValue inventory,
-        BooleanSyncValue ae, BooleanSyncValue protection, BooleanSyncValue crops, IntSyncValue aoeSize,
-        BooleanSyncValue acceleration, IntSyncValue rate) {
+        BooleanSyncValue ae, BooleanSyncValue aeBound, BooleanSyncValue protection, BooleanSyncValue crops,
+        IntSyncValue aoeSize, BooleanSyncValue acceleration, IntSyncValue rate) {
         Flow overview = Flow.column()
             .crossAxisAlignment(Alignment.CrossAxis.CENTER)
             .left(LEFT + PAD)
@@ -365,16 +374,20 @@ public final class UniversalWandGui {
         // #tr gtnr.gui.universal_wand.drops_ae
         // # AE first
         // # zh_CN 掉落优先入 AE
+        // #tr gtnr.gui.universal_wand.drops_unbound
+        // # Inventory (no link)
+        // # zh_CN AE 未绑定，入背包
         // #tr gtnr.gui.universal_wand.drops_inventory
         // # To inventory
         // # zh_CN 掉落入背包
         // #tr gtnr.gui.universal_wand.drops_ground
         // # Drop on ground
         // # zh_CN 掉落在地面
-        overview.child(
-            statusLine(
-                () -> tr(
-                    ae.getBoolValue() ? "drops_ae" : inventory.getBoolValue() ? "drops_inventory" : "drops_ground")));
+        overview.child(statusLine(() -> {
+            if (!inventory.getBoolValue()) return tr("drops_ground");
+            if (!ae.getBoolValue()) return tr("drops_inventory");
+            return tr(aeBound.getBoolValue() ? "drops_ae" : "drops_unbound");
+        }));
         // #tr gtnr.gui.universal_wand.farming_paused
         // # Farming paused
         // # zh_CN 收菜已暂停
@@ -518,19 +531,20 @@ public final class UniversalWandGui {
         // # Item collection
         // # zh_CN 物品收集
         // #tr gtnr.gui.universal_wand.collect_items.tooltip
-        // # Collect harvest and kill drops into your inventory; drop any overflow.
-        // # zh_CN 采集与击杀掉落优先收入背包，满时掉落。
+        // # Collect harvest and kill drops. Turning this off also turns off AE priority.
+        // # zh_CN 自动拾取采集和击杀产生的掉落物。关闭此项会同时关闭 AE 优先存入。
         page.child(toggleRow("collect_items", inventory));
         // #tr gtnr.gui.universal_wand.ae_priority
         // # Store drops in AE first
         // # zh_CN AE 优先存入
         // #tr gtnr.gui.universal_wand.ae_priority.tooltip
-        // # Store drops in bound AE first, then your inventory. Enables item collection.
-        // # zh_CN 掉落优先存入已绑定 AE，剩余收入背包；开启时自动启用物品收集。
-        page.child(toggleRow("ae_priority", ae));
+        // # Requires item collection. Send drops to the bound ME network first. Only leftovers go to your inventory.
+        // # zh_CN 需要先开启物品收集。掉落优先存入绑定的 ME 网络，装不下的部分才进背包。
+        page.child(
+            toggleRow("ae_priority", ae).available(() -> inventory.getBoolValue() && controlAllowed("ae_priority")));
         // #tr gtnr.gui.universal_wand.collection_hint
-        // # AE priority turns on item collection. Turning collection off also turns AE priority off.
-        // # zh_CN 启用AE优先会自动开启物品收集。关闭物品收集也会关闭AE优先。
+        // # Sneak-right-click an ME Wireless Access Point to bind or unbind. Enable item collection before AE priority.
+        // # zh_CN 潜行右键 ME 无线访问点可绑定或解绑。 先开启物品收集，再开启 AE 优先存入。
         page.child(hint("collection_hint"));
         // #tr gtnr.gui.universal_wand.section.farming
         // # Automatic Farming

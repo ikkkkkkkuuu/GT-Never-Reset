@@ -33,14 +33,13 @@ public final class UniversalWandStorage {
         final NBTTagCompound binding;
 
         public Destination(ItemStack wand) {
-            aePriority = ItemUniversalWand.isAePriority(wand);
-            // AE priority sends any remainder to the player's inventory before dropping it.
-            inventory = ItemUniversalWand.isInventoryCollection(wand) || aePriority;
-            binding = ItemUniversalWand.getAeBinding(wand);
+            inventory = ItemUniversalWand.isInventoryCollection(wand);
+            aePriority = inventory && ItemUniversalWand.isAePriority(wand);
+            binding = aePriority ? ItemUniversalWand.getAeBinding(wand) : null;
         }
 
         boolean collects() {
-            return aePriority || inventory;
+            return inventory;
         }
     }
 
