@@ -268,8 +268,8 @@ public final class GtlPcbFactoryController extends GTNRMultiBlockBase<GtlPcbFact
             GOLD_DURATION_DISCOUNT * 100,
             "transcendentDiscount",
             (int) (TRANSCENDENT_DURATION_DISCOUNT * 100),
-            "transcendentPower",
-            (int) (TRANSCENDENT_EU_FACTOR * 100));
+            "transcendentPowerDiscount",
+            (int) Math.round((1 - TRANSCENDENT_EU_FACTOR) * 100));
     }
 
     @Override
