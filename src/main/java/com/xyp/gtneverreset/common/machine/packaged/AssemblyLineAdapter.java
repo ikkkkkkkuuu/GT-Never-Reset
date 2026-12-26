@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.common.machine.packaged;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
@@ -80,7 +81,7 @@ public final class AssemblyLineAdapter implements PackagedCoreRegistry.Adapter {
     @Override
     public boolean interrupt(TileEntityPackagedProvider provider, TileEntity target, ItemStack expected) {
         MTEMultiBlockBase line = machine(target);
-        if (line == null || !accessible(provider, line)) return false;
+        if (line == null || !accessible(provider, provider.getCraftingPlayer(), line)) return false;
         line.stopMachine(ShutDownReasonRegistry.NONE);
         line.markDirty();
         return true;
@@ -90,13 +91,14 @@ public final class AssemblyLineAdapter implements PackagedCoreRegistry.Adapter {
     public ItemStack dispatch(TileEntityPackagedProvider provider, PackagedTarget target,
         ICraftingPatternDetails pattern, InventoryCrafting ingredients) {
         MTEMultiBlockBase line = machine(target.resolve(provider.getWorldObj()));
+        var owner = provider.getCraftingPlayer();
         boolean continuing = provider.busy(target);
         if (!provider.canQueue(target, this, pattern.getPattern())) return null;
         if (line == null || !line.mMachine
             || !continuing && line.mMaxProgresstime > 0
             || !line.getBaseMetaTileEntity()
                 .isAllowedToWork()
-            || !accessible(provider, line)) return null;
+            || !accessible(provider, owner, line)) return null;
         var outputs = pattern.getCondensedOutputs();
         if (outputs == null || outputs.length != 1 || outputs[0] == null) return null;
         ItemStack expected = outputs[0].getItemStack();
@@ -105,14 +107,14 @@ public final class AssemblyLineAdapter implements PackagedCoreRegistry.Adapter {
         // A new lane must be empty; an owned lane may hold earlier batches of this exact pattern.
         if (line.mOutputBusses.size() != 1) return null;
         var output = line.mOutputBusses.get(0);
-        if (output.getClass() != MTEHatchOutputBus.class || !accessible(provider, output)
+        if (output.getClass() != MTEHatchOutputBus.class || !accessible(provider, owner, output)
             || !continuing && !empty(output)) return null;
         for (var bus : line.mInputBusses) {
-            if (bus.getClass() != MTEHatchInputBus.class || !accessible(provider, bus) || !continuing && !empty(bus))
-                return null;
+            if (bus.getClass() != MTEHatchInputBus.class || !accessible(provider, owner, bus)
+                || !continuing && !empty(bus)) return null;
         }
         for (var hatch : line.mInputHatches) {
-            if (hatch.getClass() != MTEHatchInput.class || !accessible(provider, hatch)
+            if (hatch.getClass() != MTEHatchInput.class || !accessible(provider, owner, hatch)
                 || !empty(hatch)
                 || !continuing && hatch.getFluid() != null) return null;
         }
@@ -124,7 +126,7 @@ public final class AssemblyLineAdapter implements PackagedCoreRegistry.Adapter {
             : line instanceof AssemblyLineDataAccess access ? access.gtnr$getDataAccessHatches() : null;
         if (dataHatches != null) {
             for (var hatch : dataHatches) {
-                if (!accessible(provider, hatch)) return null;
+                if (!accessible(provider, owner, hatch)) return null;
                 recipes.addAll(hatch.getAssemblyLineRecipes());
             }
         }
@@ -174,16 +176,12 @@ public final class AssemblyLineAdapter implements PackagedCoreRegistry.Adapter {
         return null;
     }
 
-    /** Rejects stale structure references without loading a missing chunk. */
-    private static boolean accessible(TileEntityPackagedProvider provider, MetaTileEntity meta) {
+    /** Rejects stale or protected structure parts without loading a missing chunk. */
+    static boolean accessible(TileEntityPackagedProvider provider, EntityPlayer owner, MetaTileEntity meta) {
         var base = meta.getBaseMetaTileEntity();
-        var owner = provider.getCraftingPlayer();
         var world = provider.getWorldObj();
-        return base != null && owner != null
-            && owner.worldObj == world
-            && base.getWorld() == world
-            && world.getChunkProvider()
-                .chunkExists(base.getXCoord() >> 4, base.getZCoord() >> 4)
+        return base != null && base.getWorld() == world
+            && provider.canEdit(owner, base.getXCoord(), base.getYCoord(), base.getZCoord())
             && world.getTileEntity(base.getXCoord(), base.getYCoord(), base.getZCoord()) == base
             && base.getMetaTileEntity() == meta;
     }

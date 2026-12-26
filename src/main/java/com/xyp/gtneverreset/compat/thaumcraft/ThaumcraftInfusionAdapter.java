@@ -44,7 +44,7 @@ public final class ThaumcraftInfusionAdapter implements PackagedCoreRegistry.Ada
         World world = matrix.getWorldObj();
         EntityPlayer owner = provider.getCraftingPlayer();
         provider.setAltarStatus(AltarStatus.Owner);
-        if (owner == null || owner.worldObj != world) return null;
+        if (world != provider.getWorldObj() || !provider.canEdit(owner, target.x, target.y, target.z)) return null;
         // TC4 scans +/-12 during craftingStart. Require these chunks before invoking its world lookups.
         provider.setAltarStatus(AltarStatus.Unloaded);
         for (int cx = (target.x - 12) >> 4; cx <= (target.x + 12) >> 4; cx++) {
@@ -60,8 +60,14 @@ public final class ThaumcraftInfusionAdapter implements PackagedCoreRegistry.Ada
         // Revalidate immediately before transfer: automation can add pedestals without a Forge placement event.
         // Reusing a stale topology here could let TC select a different recipe. Provider backoff bounds scans.
         List<TilePedestal> pedestals = findPedestals(world, target);
+        provider.setAltarStatus(AltarStatus.Owner);
+        if (!provider.canEdit(owner, center.xCoord, center.yCoord, center.zCoord)) return null;
         for (TilePedestal pedestal : pedestals) {
-            if (pedestal.getStackInSlot(0) != null) return null;
+            if (!provider.canEdit(owner, pedestal.xCoord, pedestal.yCoord, pedestal.zCoord)) return null;
+            if (pedestal.getStackInSlot(0) != null) {
+                provider.setAltarStatus(AltarStatus.Occupied);
+                return null;
+            }
         }
         provider.setAltarStatus(AltarStatus.Recipe);
         ArrayList<ItemStack> units = new ArrayList<>();

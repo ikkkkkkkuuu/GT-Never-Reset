@@ -59,7 +59,8 @@ public final class ArcaneWorkbenchAdapter implements PackagedCoreRegistry.Adapte
         if (!(target.resolve(provider.getWorldObj()) instanceof TileArcaneWorkbench workbench)) return null;
         EntityPlayer owner = provider.getCraftingPlayer();
         provider.setAltarStatus(AltarStatus.ArcaneOwner);
-        if (owner == null || owner.worldObj != workbench.getWorldObj()) return null;
+        if (workbench.getWorldObj() != provider.getWorldObj() || !provider.canEdit(owner, target.x, target.y, target.z))
+            return null;
         provider.setAltarStatus(AltarStatus.ArcaneOccupied);
         if (workbench.eventHandler != null) return null;
         for (int i = 0; i < 10; i++) if (workbench.getStackInSlot(i) != null) return null;

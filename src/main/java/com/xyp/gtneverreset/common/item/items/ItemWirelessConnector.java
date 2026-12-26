@@ -68,7 +68,7 @@ public final class ItemWirelessConnector extends Item {
         World world = player.worldObj;
         ItemStack held = player.getHeldItem();
         if (world.getTileEntity(x, y, z) instanceof TileEntityOverloadedProvider provider) {
-            if (player.isSneaking()) return;
+            if (player.isSneaking() || !provider.canConfigure(player)) return;
             if (!held.hasTagCompound()) held.setTagCompound(new NBTTagCompound());
             NBTTagCompound selected = new PackagedTarget(world.provider.dimensionId, x, y, z, face).write();
             selected.setString("HostType", "overloaded_provider");
@@ -78,7 +78,7 @@ public final class ItemWirelessConnector extends Item {
             return;
         }
         if (world.getTileEntity(x, y, z) instanceof TileEntityPackagedProvider provider) {
-            if (player.isSneaking()) return;
+            if (player.isSneaking() || !provider.canConfigure(player)) return;
             if (!held.hasTagCompound()) held.setTagCompound(new NBTTagCompound());
             NBTTagCompound selected = new PackagedTarget(world.provider.dimensionId, x, y, z, face).write();
             selected.setString("HostType", "provider");
@@ -93,6 +93,7 @@ public final class ItemWirelessConnector extends Item {
         if (!player.isSneaking()) return;
         PackagedTarget selected = selection(held);
         if (selected != null && selected.resolve(world) instanceof TileEntityOverloadedProvider provider) {
+            if (!provider.canConfigure(player)) return;
             boolean bound = provider.bind(new PackagedTarget(world.provider.dimensionId, x, y, z, face));
             player.addChatMessage(
                 new ChatComponentTranslation(
@@ -102,7 +103,8 @@ public final class ItemWirelessConnector extends Item {
                     z));
             return;
         }
-        if (selected == null || !(selected.resolve(world) instanceof TileEntityPackagedProvider provider)) {
+        if (selected == null || !(selected.resolve(world) instanceof TileEntityPackagedProvider provider)
+            || !provider.canConfigure(player)) {
             // #tr gtnr.chat.packaged.no_selection
             // # Select an available provider in this dimension first.
             // # zh_CN 请先选择本维度已加载的供应器。

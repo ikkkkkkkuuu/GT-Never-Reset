@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.inventory.InventoryCrafting;
@@ -113,11 +112,6 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
         proxy.setFlags(GridFlags.REQUIRE_CHANNEL);
         proxy.setIdlePowerUsage(4 + lanes.size());
         return proxy;
-    }
-
-    /** Any nearby player may configure the provider; the AE network retains its own security identity. */
-    public boolean canConfigure(EntityPlayer player) {
-        return player != null && (worldObj == null || worldObj.isRemote || player.worldObj == worldObj);
     }
 
     public List<Lane> connections() {
@@ -1024,14 +1018,6 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
     @Override
     public int getInventoryStackLimit() {
         return 64;
-    }
-
-    @Override
-    public boolean isUseableByPlayer(EntityPlayer player) {
-        return player != null && worldObj != null
-            && worldObj.getTileEntity(xCoord, yCoord, zCoord) == this
-            && (worldObj.isRemote || player.worldObj == worldObj)
-            && player.getDistanceSq(xCoord + .5, yCoord + .5, zCoord + .5) <= 64;
     }
 
     @Override

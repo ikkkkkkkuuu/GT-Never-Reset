@@ -20,8 +20,8 @@ public enum AltarStatus {
     // # zh_CN 注魔祭坛：请先用法杖激活符文矩阵
     Inactive("gtnr.gui.packaged.altar_inactive"),
     // #tr gtnr.gui.packaged.altar_owner
-    // # Blocked: check provider and target availability
-    // # zh_CN 目标受限：请检查供应器和目标状态
+    // # Blocked: check the placer and target permissions, including fake player access
+    // # zh_CN 目标受限：请检查供应器放置者和目标交互权限，离线时需允许假人操作
     Owner("gtnr.gui.packaged.altar_owner"),
     // #tr gtnr.gui.packaged.altar_unloaded
     // # Unloaded: keep target and structure chunks loaded
@@ -48,8 +48,8 @@ public enum AltarStatus {
     // # zh_CN 血祭坛：配方不匹配，请检查祭坛等级、单步原料和样板产物
     BloodRecipe("gtnr.gui.packaged.blood_recipe"),
     // #tr gtnr.gui.packaged.arcane_owner
-    // # Arcane Workbench: check provider and target availability
-    // # zh_CN 奥术工作台：请检查供应器和目标状态
+    // # Arcane Workbench: check the placer and target permissions, including fake player access
+    // # zh_CN 奥术工作台：请检查供应器放置者和目标交互权限，离线时需允许假人操作
     ArcaneOwner("gtnr.gui.packaged.arcane_owner"),
     // #tr gtnr.gui.packaged.arcane_occupied
     // # Arcane Workbench: clear the 3x3 grid and close its GUI
@@ -80,8 +80,8 @@ public enum AltarStatus {
     // # zh_CN 奥术工作台：合成完成，成品等待送入 ME 网络
     ArcaneReady("gtnr.gui.packaged.arcane_ready"),
     // #tr gtnr.gui.packaged.crucible_owner
-    // # Crucible: check provider and target availability
-    // # zh_CN 炼金坩埚：请检查供应器和目标状态
+    // # Crucible: check the placer and target permissions, including fake player access
+    // # zh_CN 炼金坩埚：请检查供应器放置者和目标交互权限，离线时需允许假人操作
     CrucibleOwner("gtnr.gui.packaged.crucible_owner"),
     // #tr gtnr.gui.packaged.crucible_heat
     // # Crucible: needs heat (heat > 150, or place a heat source under a dry crucible)

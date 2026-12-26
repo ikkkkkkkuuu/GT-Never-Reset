@@ -55,6 +55,7 @@ public final class PetalApothecaryAdapter implements PackagedCoreRegistry.Adapte
         if (!(target.resolve(world) instanceof TileAltar altar) || !accepts(altar)) return null;
 
         provider.setAltarStatus(AltarStatus.Owner);
+        if (!provider.canEdit(provider.getCraftingPlayer(), target.x, target.y, target.z)) return null;
 
         provider.setAltarStatus(AltarStatus.PetalApothecaryOccupied);
         if (!altar.isEmpty() || altar.hasLava()) return null;
