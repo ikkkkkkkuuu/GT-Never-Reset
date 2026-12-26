@@ -174,10 +174,10 @@ public final class AssemblyLineAdapter implements PackagedCoreRegistry.Adapter {
         return null;
     }
 
-    /** Rejects stale structure references and checks protection without loading a missing chunk. */
+    /** Rejects stale structure references without loading a missing chunk. */
     private static boolean accessible(TileEntityPackagedProvider provider, MetaTileEntity meta) {
         var base = meta.getBaseMetaTileEntity();
-        var owner = provider.getOwnerPlayer();
+        var owner = provider.getCraftingPlayer();
         var world = provider.getWorldObj();
         return base != null && owner != null
             && owner.worldObj == world
@@ -185,8 +185,7 @@ public final class AssemblyLineAdapter implements PackagedCoreRegistry.Adapter {
             && world.getChunkProvider()
                 .chunkExists(base.getXCoord() >> 4, base.getZCoord() >> 4)
             && world.getTileEntity(base.getXCoord(), base.getYCoord(), base.getZCoord()) == base
-            && base.getMetaTileEntity() == meta
-            && world.canMineBlock(owner, base.getXCoord(), base.getYCoord(), base.getZCoord());
+            && base.getMetaTileEntity() == meta;
     }
 
     private static boolean empty(IInventory inventory) {

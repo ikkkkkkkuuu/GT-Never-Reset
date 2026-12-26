@@ -63,7 +63,7 @@ public final class BlockOverloadedProvider extends Block {
         if (player.getHeldItem() != null && player.getHeldItem()
             .getItem() instanceof ItemWirelessConnector) return false;
         if (world.getTileEntity(x, y, z) instanceof TileEntityOverloadedProvider tile
-            && (world.isRemote || tile.canConfigure(player))) {
+            && (world.isRemote || player.worldObj == world)) {
             if (!world.isRemote) TileEntityGuiFactory.INSTANCE.open(player, x, y, z);
             return true;
         }

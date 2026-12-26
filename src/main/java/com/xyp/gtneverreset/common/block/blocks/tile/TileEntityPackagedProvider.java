@@ -182,10 +182,9 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         return proxy;
     }
 
-    /** Configuration is owner-controlled; the client never decides authorization. */
+    /** Every player may configure a provider; the client never decides authorization. */
     public boolean canConfigure(EntityPlayer player) {
-        return player != null
-            && (worldObj != null && worldObj.isRemote || ownerName.equals(player.getCommandSenderName()));
+        return player != null && (worldObj == null || worldObj.isRemote || player.worldObj == worldObj);
     }
 
     public boolean bind(PackagedTarget target) {
@@ -833,7 +832,8 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
     @Override
     public boolean isUseableByPlayer(EntityPlayer player) {
         return worldObj != null && worldObj.getTileEntity(xCoord, yCoord, zCoord) == this
-            && canConfigure(player)
+            && player != null
+            && player.worldObj == worldObj
             && player.getDistanceSq(xCoord + .5, yCoord + .5, zCoord + .5) <= 64;
     }
 

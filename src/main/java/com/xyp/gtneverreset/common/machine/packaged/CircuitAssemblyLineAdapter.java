@@ -146,12 +146,10 @@ public final class CircuitAssemblyLineAdapter implements PackagedCoreRegistry.Ad
     }
 
     private static boolean accessible(TileEntityPackagedProvider provider, MetaTileEntity meta) {
-        var owner = provider.getOwnerPlayer();
+        var owner = provider.getCraftingPlayer();
         var world = provider.getWorldObj();
         var base = meta.getBaseMetaTileEntity();
-        return owner != null && owner.worldObj == world
-            && loaded(world, meta)
-            && world.canMineBlock(owner, base.getXCoord(), base.getYCoord(), base.getZCoord());
+        return owner != null && owner.worldObj == world && loaded(world, meta);
     }
 
     private static boolean empty(IInventory inventory) {

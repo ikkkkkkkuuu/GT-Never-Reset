@@ -1,12 +1,18 @@
 package com.xyp.gtneverreset.common.block.blocks.tile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.EnumSet;
+import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ForgeDirection;
+
+import com.mojang.authlib.GameProfile;
 
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGridNode;
@@ -176,5 +182,14 @@ public abstract class TileEntityAENetworkBase extends TileEntity implements IGri
     public EntityPlayer getOwnerPlayer() {
         if (worldObj == null || ownerName == null || ownerName.isEmpty()) return null;
         return worldObj.getPlayerEntityByName(ownerName);
+    }
+
+    public EntityPlayer getCraftingPlayer() {
+        EntityPlayer owner = getOwnerPlayer();
+        if (owner != null) return owner;
+        if (!(worldObj instanceof WorldServer)) return null;
+        String name = ownerName == null || ownerName.isEmpty() ? "GTNeverReset" : ownerName;
+        UUID id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+        return FakePlayerFactory.get((WorldServer) worldObj, new GameProfile(id, name));
     }
 }

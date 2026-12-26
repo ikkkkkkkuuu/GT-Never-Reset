@@ -56,10 +56,9 @@ public final class ThaumcraftCrucibleAdapter implements PackagedCoreRegistry.Ada
         provider.setAltarStatus(AltarStatus.Unloaded);
         if (provider.getWorldObj() == null || provider.getWorldObj().isRemote
             || !(target.resolve(provider.getWorldObj()) instanceof TileCrucible crucible)) return null;
-        var owner = provider.getOwnerPlayer();
+        var owner = provider.getCraftingPlayer();
         provider.setAltarStatus(AltarStatus.CrucibleOwner);
-        if (owner == null || owner.worldObj != crucible.getWorldObj()
-            || !owner.worldObj.canMineBlock(owner, target.x, target.y, target.z)) return null;
+        if (owner == null || owner.worldObj != crucible.getWorldObj()) return null;
         provider.setAltarStatus(AltarStatus.CrucibleHeat);
         if (!isHeated(crucible)) return null;
         provider.setAltarStatus(AltarStatus.CrucibleRecipe);

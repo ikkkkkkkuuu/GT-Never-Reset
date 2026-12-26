@@ -38,8 +38,8 @@ public final class ItemBlockPackagedProvider extends ItemBlock {
                 "gtnr.tooltip.packaged.provider.usage",
                 TileEntityPackagedProvider.MAX_TARGETS));
         // #tr gtnr.tooltip.packaged.provider.power
-        // # Idle power: 10 AE/t + 1 AE/t per target; only the placer can configure and bind it
-        // # zh_CN 待机耗电 10 AE/t，每绑 1 台目标 +1 AE/t；仅放置者本人可配置与绑定
+        // # Idle power: 10 AE/t + 1 AE/t per target
+        // # zh_CN 待机耗电 10 AE/t，每绑定 1 台目标 +1 AE/t
         lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.provider.power"));
     }
 }

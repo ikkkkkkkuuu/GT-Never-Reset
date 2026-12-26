@@ -25,7 +25,7 @@ import thaumcraft.common.tiles.TilePedestal;
  * Real TC4 infusion: plans into empty pedestals and starts the normal matrix. TC4 controls consumption timing;
  * the selected source supplies each requested unit either from the altar surroundings or the Provider's AE network.
  * Only ordinary ItemStack-output infusion recipes are accepted; enchantments and dynamic NBT recipes are not
- * advertised as supported. The placing player's research is checked by TC4's recipe matcher.
+ * advertised as supported. The provider's saved player identity is checked by TC4's recipe matcher.
  */
 public final class ThaumcraftInfusionAdapter implements PackagedCoreRegistry.Adapter {
 
@@ -42,10 +42,9 @@ public final class ThaumcraftInfusionAdapter implements PackagedCoreRegistry.Ada
         provider.setAltarStatus(matrix.crafting ? AltarStatus.Running : AltarStatus.Inactive);
         if (!matrix.active || matrix.crafting) return null;
         World world = matrix.getWorldObj();
-        EntityPlayer owner = provider.getOwnerPlayer();
+        EntityPlayer owner = provider.getCraftingPlayer();
         provider.setAltarStatus(AltarStatus.Owner);
-        if (owner == null || owner.worldObj != world || !world.canMineBlock(owner, target.x, target.y, target.z))
-            return null;
+        if (owner == null || owner.worldObj != world) return null;
         // TC4 scans +/-12 during craftingStart. Require these chunks before invoking its world lookups.
         provider.setAltarStatus(AltarStatus.Unloaded);
         for (int cx = (target.x - 12) >> 4; cx <= (target.x + 12) >> 4; cx++) {
@@ -62,10 +61,8 @@ public final class ThaumcraftInfusionAdapter implements PackagedCoreRegistry.Ada
         // Reusing a stale topology here could let TC select a different recipe. Provider backoff bounds scans.
         List<TilePedestal> pedestals = findPedestals(world, target);
         for (TilePedestal pedestal : pedestals) {
-            if (pedestal.getStackInSlot(0) != null
-                || !world.canMineBlock(owner, pedestal.xCoord, pedestal.yCoord, pedestal.zCoord)) return null;
+            if (pedestal.getStackInSlot(0) != null) return null;
         }
-        if (!world.canMineBlock(owner, center.xCoord, center.yCoord, center.zCoord)) return null;
         provider.setAltarStatus(AltarStatus.Recipe);
         ArrayList<ItemStack> units = new ArrayList<>();
         for (int slot = 0; slot < ingredients.getSizeInventory(); slot++) {
