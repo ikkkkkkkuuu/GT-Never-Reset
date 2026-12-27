@@ -105,13 +105,14 @@ public final class ThreeRingCollider extends CrossRecipeMultiblockBase<ThreeRing
             .addElement('M', Casings.ElectronPermeableNeutroniumCoatedGlass.asElement())
             .addElement('N', Casings.ShieldedAcceleratorCasing.asElement())
             .addElement('O', ofBlock(Blocks.glowstone, 0))
-            .addElement('P', Casings.AdvancedIridiumPlatedMachineCasing.asElement())
-            .addElement('Q', Casings.FusionMachineCasingMKII.asElement())
+            .addElement('P', Casings.ElectromagneticallyIsolatedCasing.asElement())
+            .addElement('Q', Casings.PeaceEnforcementCasing.asElement())
             .addElement('R', Casings.UEVSolenoidSuperconductorCoil.asElement())
-            .addElement('S', Casings.PBIPipeCasing.asElement())
+            .addElement('S', Casings.CoherencePreservingPlasmaConduit.asElement())
             .addElement('T', Casings.ElectronPermeableNeutroniumCoatedGlass.asElement())
-            .addElement('U', Casings.EuropiumReinforcedRadiationProofMachineCasing.asElement())
+            .addElement('U', Casings.ConflictInducementCasing.asElement())
             .addElement('V', ofBlock(Blocks.glowstone, 0))
+            .addElement('W', Casings.FineStructureConstantManipulator.asElement())
             .build();
     }
 

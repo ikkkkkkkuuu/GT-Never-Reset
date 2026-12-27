@@ -15,6 +15,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -49,6 +50,7 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
+import gregtech.api.casing.Casings;
 import gregtech.api.enums.CondensateType;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
@@ -77,6 +79,18 @@ import tectech.recipe.TecTechRecipeMaps;
 public final class ThreeRingColliderServerChecks {
 
     private static final int Y = 128;
+    private static final Map<Character, Casings> MAIN_RING_CASINGS = Map.of(
+        'P',
+        Casings.ElectromagneticallyIsolatedCasing,
+        'Q',
+        Casings.PeaceEnforcementCasing,
+        'S',
+        Casings.CoherencePreservingPlasmaConduit,
+        'U',
+        Casings.ConflictInducementCasing,
+        'W',
+        Casings.FineStructureConstantManipulator);
+    private final EnumMap<Casings, ChunkCoordinates> casingSamples = new EnumMap<>(Casings.class);
     private final Set<ChunkCoordIntPair> chunks = new LinkedHashSet<>();
     private final List<ChunkCoordinates> ports = new ArrayList<>();
     private final EnumMap<RingPiece, ChunkCoordinates> samples = new EnumMap<>(RingPiece.class);
@@ -242,6 +256,66 @@ public final class ThreeRingColliderServerChecks {
             .orElseThrow(() -> new AssertionError("missing recipe for " + product));
     }
 
+    private void verifyCasingRoutes() {
+        // Only recipes available before ring 3 are allowed to bootstrap the new casing set.
+        var ready = new ArrayList<ItemStack>();
+        for (var part : List.of(ItemList.PeaceEnforcementCasing, ItemList.ConflictInducementCasing)) {
+            var recipe = outputRecipe(RecipeMaps.formingPressRecipes, part.get(1));
+            verifyCasingInputs(ready, recipe.mInputs, recipe.mFluidInputs);
+            ready.add(recipe.mOutputs[0]);
+        }
+        for (var unit : List.of(ItemList.StableBaryonContainmentUnit, ItemList.StableMesonContainmentUnit)) {
+            var beam = outputRecipe(colliderBeamRecipes, unit.get(1));
+            require(
+                machine.checkRingRequirements(colliderBeamRecipes, beam)
+                    .wasSuccessful(),
+                "ring 2 cannot supply " + unit);
+            verifyCasingInputs(ready, beam.mInputs, beam.mFluidInputs);
+        }
+        verifyAssembly(ready, ItemList.BlockQuarkContainmentCasing, ItemList.StableBaryonContainmentUnit);
+        verifyAssembly(ready, ItemList.BlockQuarkPipe, ItemList.StableMesonContainmentUnit);
+        verifyAssembly(ready, ItemList.ElectromagneticallyIsolatedCasing, ItemList.BlockQuarkContainmentCasing);
+        verifyAssembly(ready, ItemList.CoherencePreservingPlasmaConduit, ItemList.PeaceEnforcementCasing);
+        verifyAssembly(ready, ItemList.FineStructureConstantManipulator, ItemList.ConflictInducementCasing);
+        report.append(
+            "ring 2 supplies research samples, five BEC parts available through forming press and assembly line\n");
+    }
+
+    private static void verifyAssembly(List<ItemStack> ready, ItemList product, ItemList sample) {
+        var output = product.get(1);
+        var research = TecTechRecipeMaps.researchableALRecipeList.stream()
+            .filter(
+                r -> output.isItemEqual(r.mOutput) && sample.get(1)
+                    .isItemEqual(r.mResearchItem))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("missing research for " + product));
+        var line = GTRecipe.RecipeAssemblyLine.sAssemblylineRecipes.stream()
+            .filter(r -> output.isItemEqual(r.mOutput) && r.getPersistentHash() == research.getPersistentHash())
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("missing assembly line for " + product));
+        verifyCasingInputs(ready, line.mInputs, line.mFluidInputs);
+        ready.add(output);
+    }
+
+    private static void verifyCasingInputs(List<ItemStack> ready, ItemStack[] items, FluidStack[] fluids) {
+        for (var input : items) {
+            require(!unavailable(input), "missing casing ingredient " + input);
+            if (ready.stream()
+                .anyMatch(input::isItemEqual)) continue;
+            require(
+                input.getItem() != Item.getItemFromBlock(GregTechAPI.sBlockCasingsBEC)
+                    && colliderCondensateRecipes.getAllRecipes()
+                        .stream()
+                        .noneMatch(
+                            r -> Arrays.stream(r.mOutputs)
+                                .anyMatch(input::isItemEqual)),
+                "unresolved BEC prerequisite " + input);
+        }
+        for (var fluid : fluids) require(
+            fluid != null && fluid.getFluid() != null && CondensateType.getCondensateType(fluid.getFluid()) == null,
+            "casing needs condensate or missing fluid");
+    }
+
     private void indexStructure(RingPiece piece) {
         var shape = MultiblockStructureLoader.load(
             "three_ring_collider_" + piece.name()
@@ -253,6 +327,10 @@ public final class ThreeRingColliderServerChecks {
                     char block = row.charAt(x);
                     if (block == ' ') continue;
                     int a = piece.horizontal - x, b = Y + piece.vertical - y, c = z - piece.depth;
+                    if (piece == RingPiece.LARGE && MAIN_RING_CASINGS.containsKey(block)) {
+                        casingSamples
+                            .computeIfAbsent(MAIN_RING_CASINGS.get(block), key -> new ChunkCoordinates(a, b, c));
+                    }
                     chunks.add(new ChunkCoordIntPair(a >> 4, c >> 4));
                     if (block == 'H') ports.add(new ChunkCoordinates(a, b, c));
                     if (piece == RingPiece.ENTRY) continue;
@@ -329,11 +407,18 @@ public final class ThreeRingColliderServerChecks {
             }
             case BEAM -> {
                 if (!formed(2)) return;
+                verifyCasingRoutes();
                 loadTopQuark();
                 startBatch(ItemList.Quark_Creation_Catalyst_Top.get(1));
             }
             case CONDENSATE -> {
                 if (!formed(3)) return;
+                require(casingSamples.size() == MAIN_RING_CASINGS.size(), "missing main ring casing type");
+                casingSamples.forEach(
+                    (part, pos) -> require(
+                        world.getBlock(pos.posX, pos.posY, pos.posZ) == part.getBlock()
+                            && world.getBlockMetadata(pos.posX, pos.posY, pos.posZ) == part.getBlockMeta(),
+                        "wrong block for " + part));
                 GTRecipe bec = outputRecipe(colliderCondensateRecipes, ItemList.MetaMaterial_Waveguide1.get(1));
                 for (int i = 0; i < bec.mInputs.length; i++) input.setInventorySlotContents(i, bec.mInputs[i].copy());
                 require(bec.mFluidInputs.length == 1, "waveguide fluid count");

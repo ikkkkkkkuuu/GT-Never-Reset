@@ -9,6 +9,8 @@
 整机 {white:{var:middleThreads} 条线程}，每条最多 {white:{var:middleParallel} 并行}，速度 {green:{var:middleSpeed} 倍}
 {light_purple:第三环}  解锁 BEC 装配，直接输入普通流体，无需制备凝聚态
 整机 {white:{var:outerThreads} 条线程}，每条最多 {white:{var:outerParallel} 并行}，速度 {green:{var:outerSpeed} 倍}
+首次建第三环，用{white:模压机}做和平执行和冲突诱导机械方块
+其余三种 BEC 部件在{white:研究站}完成研究后用{white:装配线}制作
 外环损坏时，内环照常工作。需要外环的配方会暂停，修好后继续
 {hr}
 {light_purple:{bold:纳米蜂怎么放？}}

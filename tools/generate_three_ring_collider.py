@@ -1,6 +1,6 @@
 """Build the three GTNR collider rings and their common control room. Requires Python 3.10+."""
 
-from math import atan2, hypot, tau
+from math import atan2, cos, hypot, sin, tau
 from pathlib import Path
 from struct import pack
 
@@ -104,7 +104,15 @@ def pieces():
     transfer(medium, (161, 66), 152, along_x=False)
     yield "medium", "IJKLMNO", (39, 66), (127, 150), medium
 
-    large = ring(127, 127, 123, 32)
+    center, radius, supports = 127, 123, 32
+    large = ring(center, center, radius, supports)
+    # Replace the top and bottom centre of each main ring support with a manipulator.
+    for i in range(supports):
+        angle = tau * i / supports
+        x, z = center + round(radius * cos(angle)), center + round(radius * sin(angle))
+        for y in (0, HEIGHT - 1):
+            assert large[x, y, z] == "A"
+            large[x, y, z] = "W"
     transfer(large, (43, 152), 217, along_x=False)
     yield "large", "PQRSTUV", (0, 0), (255, 255), large
 
@@ -137,7 +145,8 @@ def main():
         for (x, y, z), symbol in cells.items():
             assert left <= x < left + width and front <= z < front + depth and 0 <= y < HEIGHT
             rows[(z - front) * HEIGHT + y][x - left] = ord(symbol.translate(palette))
-        assert set(cells.values()) == set("ABCDEFGH~" if name == "entry" else "ABCDEFG")
+        extra = {"entry": "H~", "large": "W"}.get(name, "")
+        assert set(cells.values()) == set("ABCDEFG" + extra)
         (OUTPUT / f"three_ring_collider_{name}.mbs").write_bytes(encode(rows))
         x, y, z = CONTROLLER
         print(f"{name:6}  {width} x {HEIGHT} x {depth}  offset {(x - left, y, z - front)}  {len(cells):,} cells")
