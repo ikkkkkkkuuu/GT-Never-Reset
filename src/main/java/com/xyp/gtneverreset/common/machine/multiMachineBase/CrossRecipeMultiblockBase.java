@@ -5,6 +5,8 @@ import static gregtech.api.util.GTRecipeConstants.LOW_GRAVITY;
 
 import java.util.List;
 
+import javax.annotation.Nonnull;
+
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
 
@@ -21,6 +23,7 @@ import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.api.util.OverclockCalculator;
 
 public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockBase<T>> extends GTNRMultiBlockBase<T> {
 
@@ -157,4 +160,21 @@ public abstract class CrossRecipeMultiblockBase<T extends CrossRecipeMultiblockB
         return getRecipeMap().unlocalizedName;
     }
 
+    protected static class FactoryProcessingLogic extends CrossRecipeProcessingLogic {
+
+        public FactoryProcessingLogic(CrossRecipeMultiblockBase<?> controller) {
+            super(controller);
+        }
+
+        @Override
+        @Nonnull
+        protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
+            // GT truncates duration to whole ticks. Once it reaches one tick, further OCs only draw power.
+            double duration = Math.max(1D, recipe.mDuration * speedBoost);
+            int usefulOverclocks = 0;
+            for (double ticks = duration; ticks >= 2; ticks /= overClockTimeReduction) usefulOverclocks++;
+            return super.createOverclockCalculator(recipe).setMaxOverclocks(usefulOverclocks)
+                .setDurationUnderOneTickSupplier(() -> duration);
+        }
+    }
 }

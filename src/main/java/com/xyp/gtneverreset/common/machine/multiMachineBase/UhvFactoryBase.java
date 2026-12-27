@@ -13,8 +13,6 @@ import static gregtech.api.util.GTStructureUtility.ofHatchAdder;
 
 import java.util.List;
 
-import javax.annotation.Nonnull;
-
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnewhorizon.structurelib.alignment.IAlignmentLimits;
@@ -31,9 +29,7 @@ import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.tileentity.ICasingTextureProvider;
 import gregtech.api.structure.error.StructureError;
-import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
-import gregtech.api.util.OverclockCalculator;
 
 public abstract class UhvFactoryBase<T extends UhvFactoryBase<T>> extends CrossRecipeMultiblockBase<T>
     implements ISurvivalConstructable, ICasingTextureProvider {
@@ -129,23 +125,5 @@ public abstract class UhvFactoryBase<T extends UhvFactoryBase<T>> extends CrossR
 
     protected final int voltageUpgrades() {
         return Math.max(0, Math.min(VoltageIndex.MAX, GTUtility.getTier(getMaxInputVoltage())) - VoltageIndex.UHV);
-    }
-
-    protected static class FactoryProcessingLogic extends CrossRecipeProcessingLogic {
-
-        protected FactoryProcessingLogic(UhvFactoryBase<?> controller) {
-            super(controller);
-        }
-
-        @Override
-        @Nonnull
-        protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
-            // GT truncates duration to whole ticks. Once it reaches one tick, further OCs only draw power.
-            double duration = Math.max(1D, recipe.mDuration * speedBoost);
-            int usefulOverclocks = 0;
-            for (double ticks = duration; ticks >= 2; ticks /= overClockTimeReduction) usefulOverclocks++;
-            return super.createOverclockCalculator(recipe).setMaxOverclocks(usefulOverclocks)
-                .setDurationUnderOneTickSupplier(() -> duration);
-        }
     }
 }

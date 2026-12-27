@@ -289,6 +289,18 @@ public class FxRotatingStructure {
             world.markBlockRangeForRenderUpdate(minX, minY, minZ, maxX, maxY, maxZ);
         }
 
+        /** Vertical travel about the mesh origin, so a cylinder can extend from a fixed upper end. */
+        void drawVertical(double x, double y, double z, double travel, double scale) {
+            GL11.glPushMatrix();
+            try {
+                GL11.glTranslated(cx - x, cy - y + travel, cz - z);
+                if (scale != 1) GL11.glScaled(1, scale, 1);
+                mesh.draw();
+            } finally {
+                GL11.glPopMatrix();
+            }
+        }
+
         void draw(double x, double y, double z, float angle) {
             draw(x, y, z, angle, 0, 0, 1);
         }

@@ -76,6 +76,7 @@ public enum GTNRItemList implements IItemContainer {
     LargeFurnace,
     SuperBlastSmelter,
     MegaDistillery,
+    MegaPresser,
     MegaElectricBlastFurnace,
     UniversalJointFactory,
     ProductionLine,
