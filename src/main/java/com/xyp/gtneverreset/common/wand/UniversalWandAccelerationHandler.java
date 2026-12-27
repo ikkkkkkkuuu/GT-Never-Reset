@@ -1,16 +1,18 @@
 package com.xyp.gtneverreset.common.wand;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import net.minecraft.block.Block;
@@ -32,6 +34,8 @@ import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import com.gtnewhorizon.gtnhlib.teams.Team;
+import com.gtnewhorizon.gtnhlib.teams.TeamManager;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
@@ -59,24 +63,36 @@ public final class UniversalWandAccelerationHandler {
 
     public static final int HISTORY_PAGE_SIZE = 5;
 
-    public static String history(UUID owner, int page) {
+    private static Set<UUID> manageableOwners(UUID playerId) {
+        Team team = TeamManager.getTeamByPlayer(playerId);
+        return team == null ? Collections.singleton(playerId) : team.getMembers();
+    }
+
+    public static String history(UUID viewer, int page) {
         ensureSavedTasks();
-        List<Map.Entry<TargetKey, Task>> entries = TASKS.entrySet()
-            .stream()
-            .filter(entry -> entry.getValue().mode != 0 && entry.getValue().owner.equals(owner))
-            .sorted(
-                Comparator.comparingInt((Map.Entry<TargetKey, Task> entry) -> entry.getKey().dimension)
-                    .thenComparingInt(entry -> entry.getKey().x)
-                    .thenComparingInt(entry -> entry.getKey().y)
-                    .thenComparingInt(entry -> entry.getKey().z))
-            .collect(Collectors.toList());
+        Set<UUID> owners = manageableOwners(viewer);
+        List<Map.Entry<TargetKey, Task>> entries = new ArrayList<>();
+        int ownCount = 0;
+        for (Map.Entry<TargetKey, Task> entry : TASKS.entrySet()) {
+            Task task = entry.getValue();
+            if (task.mode == 0 || !owners.contains(task.owner)) continue;
+            entries.add(entry);
+            if (task.owner.equals(viewer)) ownCount++;
+        }
+        entries.sort(
+            Comparator.comparingInt((Map.Entry<TargetKey, Task> entry) -> entry.getKey().dimension)
+                .thenComparingInt(entry -> entry.getKey().x)
+                .thenComparingInt(entry -> entry.getKey().y)
+                .thenComparingInt(entry -> entry.getKey().z));
         int pages = Math.max(1, (entries.size() + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE);
         int current = Math.max(0, Math.min(page, pages - 1));
         StringBuilder result = new StringBuilder().append(current)
             .append(',')
             .append(pages)
             .append(',')
-            .append(entries.size());
+            .append(entries.size())
+            .append(',')
+            .append(ownCount);
         for (int i = current * HISTORY_PAGE_SIZE; i
             < Math.min(entries.size(), (current + 1) * HISTORY_PAGE_SIZE); i++) {
             TargetKey key = entries.get(i)
@@ -102,6 +118,7 @@ public final class UniversalWandAccelerationHandler {
                 .append(encode(task.displayName))
                 .append(',')
                 .append(task.gtMode ? 1 : 0);
+            if (!task.owner.equals(viewer)) result.append(",team");
         }
         return result.toString();
     }
@@ -122,20 +139,17 @@ public final class UniversalWandAccelerationHandler {
                 int rate = rates[Math.floorMod(index + (action == 1 ? 1 : -1), rates.length)];
                 if (ItemUniversalWand.setAccelerationRate(player, stack, rate))
                     UniversalWandNetwork.syncAccelerationNotice(player, rate);
+            } else if (action == 2) {
+                TargetKey key = new TargetKey(dimension, x, y, z);
+                Task task = TASKS.get(key);
+                if (task != null && task.mode != 0 && manageableOwners(player.getUniqueID()).contains(task.owner))
+                    remove(key, task);
+            } else if (action == 3) {
+                cancelOwned(player.getUniqueID(), true);
             } else if (action == 4) {
+                Set<UUID> owners = manageableOwners(player.getUniqueID());
                 TASKS.forEach(
-                    (key, task) -> {
-                        if (task.mode != 0 && task.owner.equals(player.getUniqueID())) captureName(key, task);
-                    });
-            } else if (action == 2 || action == 3) {
-                TASKS.entrySet()
-                    .stream()
-                    .filter(
-                        entry -> entry.getValue().mode != 0 && entry.getValue().owner.equals(player.getUniqueID())
-                            && (action == 3 || entry.getKey()
-                                .equals(new TargetKey(dimension, x, y, z))))
-                    .collect(Collectors.toList())
-                    .forEach(entry -> remove(entry.getKey(), entry.getValue()));
+                    (key, task) -> { if (task.mode != 0 && owners.contains(task.owner)) captureName(key, task); });
             }
         });
     }
@@ -159,9 +173,7 @@ public final class UniversalWandAccelerationHandler {
             || interaction.useItem == Event.Result.DENY) return;
         TargetKey key = new TargetKey(player.dimension, x, y, z);
         Task task = TASKS.get(key);
-        if (task != null && !task.owner.equals(player.getUniqueID())) {
-            return;
-        }
+        if (task != null && !manageableOwners(player.getUniqueID()).contains(task.owner)) return;
         int rate = ItemUniversalWand.getAccelerationRate(player.getHeldItem());
         if (rate == 0) {
             if (task != null) {
@@ -369,18 +381,12 @@ public final class UniversalWandAccelerationHandler {
 
     public static void cancel(UUID owner) {
         ensureSavedTasks();
-        TASKS.entrySet()
-            .removeIf(entry -> {
-                Task task = entry.getValue();
-                if (!task.owner.equals(owner)) return false;
-                task.remaining = 0;
-                if (saved != null) {
-                    saved.tasks.remove(entry.getKey());
-                    saved.markDirty();
-                }
-                sync(entry.getKey(), task);
-                return true;
-            });
+        cancelOwned(owner, false);
+    }
+
+    private static void cancelOwned(UUID owner, boolean permanentOnly) {
+        TASKS.forEach(
+            (key, task) -> { if (task.owner.equals(owner) && (!permanentOnly || task.mode != 0)) remove(key, task); });
     }
 
     public static void clearAll() {

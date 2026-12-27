@@ -24,6 +24,10 @@ public enum GTNRLibMixins implements IMixins {
         .addClientMixins("animation.StructureDeploymentCameraMixin")
         .setPhase(Phase.EARLY)),
 
+    STRUCTURE_ROTATION(
+        new MixinBuilder("Rotate selected world blocks").addClientMixins("animation.RotatingStructureMixin")
+            .setPhase(Phase.EARLY)),
+
     KEY_INPUT(new MixinBuilder("Key binding input access").addClientMixins("input.KeyBindingAccessor")
         .setPhase(Phase.EARLY)),
 

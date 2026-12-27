@@ -11,6 +11,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 
@@ -27,16 +28,19 @@ import com.xyp.gtneverreset.common.gui.ProjectorMaterialSync;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 
+import appeng.api.features.INetworkEncodable;
 import baubles.api.BaubleType;
 import baubles.api.expanded.BaubleExpandedSlots;
 import baubles.api.expanded.IBaubleExpanded;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-public class MultiblockProjector extends Item implements IBaubleExpanded, IGuiHolder<PlayerInventoryGuiData> {
+public class MultiblockProjector extends Item
+    implements IBaubleExpanded, IGuiHolder<PlayerInventoryGuiData>, INetworkEncodable {
 
     public static final String LANG = "item.gtneverreset.multiblock_projector.";
     public static final int GUI_WIDTH = 480, GUI_HEIGHT = 300;
+    private static final String ME_KEY = "ProjectorME";
 
     public MultiblockProjector() {
         setMaxStackSize(1);
@@ -46,6 +50,25 @@ public class MultiblockProjector extends Item implements IBaubleExpanded, IGuiHo
         setUnlocalizedName("gtneverreset.multiblock_projector");
         setTextureName("gtneverreset:multiblock_projector");
         setCreativeTab(GTNRCreativeTabs.ITEMS);
+    }
+
+    @Override
+    public String getEncryptionKey(ItemStack stack) {
+        return stack.hasTagCompound() && stack.getTagCompound()
+            .hasKey(ME_KEY) ? stack.getTagCompound()
+                .getString(ME_KEY) : null;
+    }
+
+    @Override
+    public void setEncryptionKey(ItemStack stack, String key, String name) {
+        if (key == null || key.isEmpty()) {
+            if (stack.hasTagCompound()) stack.getTagCompound()
+                .removeTag(ME_KEY);
+            return;
+        }
+        if (!stack.hasTagCompound()) stack.setTagCompound(new NBTTagCompound());
+        stack.getTagCompound()
+            .setString(ME_KEY, key);
     }
 
     @Override
@@ -148,12 +171,19 @@ public class MultiblockProjector extends Item implements IBaubleExpanded, IGuiHo
             // # zh_CN 还没有选择机器
             tooltip.add(GRAY + StatCollector.translateToLocal(LANG + "no_machine"));
         }
+        // #tr item.gtneverreset.multiblock_projector.bound
+        // # Linked to ME network. Uses network power and security permissions.
+        // # zh_CN 已绑定 ME 网络，使用网络供电并遵循安全权限。
+        // #tr item.gtneverreset.multiblock_projector.bind
+        // # Uses carried wireless terminals. Link at an ME Security Terminal to select a network.
+        // # zh_CN 默认使用随身无线终端，可在 ME 安全终端绑定指定网络。
+        tooltip.add(GRAY + StatCollector.translateToLocal(LANG + (getEncryptionKey(stack) == null ? "bind" : "bound")));
         // #tr item.gtneverreset.multiblock_projector.bauble_hint
         // # Fits the universal bauble slot; when worn, lock it with the "Projector: lock / follow" key
         // # zh_CN 可以放进饰品栏的万能槽；戴着时用“投影仪：锁定 / 跟随”键锁定
         tooltip.add(GRAY + StatCollector.translateToLocal(LANG + "bauble_hint"));
         if (GuiScreen.isShiftKeyDown()) {
-            for (int line = 0; line < 7; line++)
+            for (int line = 0; line < 9; line++)
                 // #tr item.gtneverreset.multiblock_projector.tooltip.0
                 // # Right-click: open the projector and pick a machine
                 // # zh_CN 右键：打开投影仪界面，选择机器
@@ -173,8 +203,14 @@ public class MultiblockProjector extends Item implements IBaubleExpanded, IGuiHo
                 // # Alt+mouse wheel or Alt+Up/Down moves it up or down
                 // # zh_CN Alt+滚轮或 Alt+↑↓：上下移动
                 // #tr item.gtneverreset.multiblock_projector.tooltip.6
-                // # The projection closes by itself once every block is in place
-                // # zh_CN 方块全部搭齐后投影自动收起
+                // # Sneak and right-click a controller to scan and align. Repeat to unlock.
+                // # zh_CN 潜行右键控制器可读取并对齐，再次操作可解锁
+                // #tr item.gtneverreset.multiblock_projector.tooltip.7
+                // # Ctrl+Z and Ctrl+Y undo and redo placement changes.
+                // # zh_CN Ctrl+Z 撤回摆放操作，Ctrl+Y 重做
+                // #tr item.gtneverreset.multiblock_projector.tooltip.8
+                // # Right-click a machine in the list to bookmark it. Click a material to locate it in the preview.
+                // # zh_CN 在列表里右键收藏机器，点击材料可在预览中定位
                 tooltip.add(GRAY + StatCollector.translateToLocal(LANG + "tooltip." + line));
         } else {
             // #tr item.gtneverreset.multiblock_projector.more_hint

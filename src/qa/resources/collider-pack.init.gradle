@@ -1,0 +1,36 @@
+// Optional for either collider fixture. Add -I src/qa/resources/collider-pack.init.gradle
+// and -PcolliderPackRoot=<GTNH 2.9.3 folder containing mods/ and config/> to include late BEC recipes.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    if (!root.hasProperty('colliderPackRoot') || !root.configurations.findByName('runtimeOnlyNonPublishable')) return
+    def instance = root.file(root.property('colliderPackRoot'))
+    def manifest = root.extensions.getByName('elytraModpackVersion')
+    ['OpenComputers', 'Eternal-Singularity', 'Universal-Singularities', 'amunra'].each { mod ->
+        root.dependencies.add('runtimeOnlyNonPublishable', manifest.gtnhdev(mod) as String)
+    }
+    ['AdvancedSolarPanel-1.7.10-3.5.1.jar', 'supersolarpanel-1.1.5.jar', 'GraviSuite-1.7.10-2.0.3.jar'].each { name ->
+        def jar = new File(instance, "mods/${name}")
+        if (!jar.isFile()) throw new GradleException("Missing collider QA input ${jar}")
+        root.dependencies.add('runtimeOnlyNonPublishable', root.dependencies.rfg.deobf(root.files(jar)))
+    }
+    ['runServer25', 'runClient25'].each { name ->
+        root.tasks.named(name, JavaExec).configure { task ->
+            doFirst {
+                def run = task.workingDir.canonicalFile
+                def build = root.layout.buildDirectory.get().asFile.canonicalFile
+                if (!run.toPath().startsWith(build.toPath()) || run.name != 'run') {
+                    throw new GradleException("Expected an isolated QA run directory, got ${run}")
+                }
+                root.copy {
+                    from new File(instance, 'config')
+                    include 'eternalsingularity.cfg', 'UniversalSingularities.cfg'
+                    into new File(run, 'config')
+                }
+                def eternal = new File(run, 'config/eternalsingularity.cfg')
+                if (!eternal.isFile() || !eternal.getText('UTF-8').contains('B:useCompoundSingularities=true')) {
+                    throw new GradleException('The GTNH compound singularity configuration is required for this test')
+                }
+            }
+        }
+    }
+}

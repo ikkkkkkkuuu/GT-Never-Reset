@@ -1,9 +1,21 @@
 # Integrated Assembler
 
-GTNR adapted the [GTOCore Integrated Assembler pattern](https://github.com/GregTech-Odyssey/GTOCore/blob/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a/src/main/resources/pattern/integrated_assembler.mbs) by the GregTech Odyssey contributors on 2026-12-24. The source revision is `3121e23241e7f6ccd2e6a8dbd5655962de63ed9a`. The pattern is distributed under LGPL v3. This directory contains the upstream LGPL and the GPL v3 text it incorporates.
+The GregTech Odyssey contributors publish [GTOCore](https://github.com/GregTech-Odyssey/GTOCore/tree/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a) under LGPL v3. GTNR used revision `3121e23241e7f6ccd2e6a8dbd5655962de63ed9a` for the structures and recipe below. This directory contains the upstream LGPL and the GPL v3 text it incorporates.
 
-The [machine definition](https://github.com/GregTech-Odyssey/GTOCore/blob/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a/src/main/java/com/gtocore/common/data/machines/MultiBlockA.java#L2007-L2042) defines the block symbols. GTNR uses GTNH blocks and processes unordered assembly line inputs. The [controller recipe](https://github.com/GregTech-Odyssey/GTOCore/blob/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a/src/main/java/com/gtocore/data/recipe/classified/AssemblyLine.java#L3727-L3752) provided the reference for its crafting requirements.
+## Current structure
 
-GTNR converted the source axes FRONT, UP and RIGHT into MBS1 rows for StructureLib's `transpose`. The conversion `target[y][z][x] = aisles[47 - x][12 - y][18 - z]` preserves all 48 × 13 × 19 positions, including the 7,152 spaces. The controller sits at offset `(8, 10, 0)`. The 55 replaceable `B` positions are grouped on the front and back faces.
+On 2026-12-26 GTNR adapted the [Nyarlathotep's Tentacle pattern](https://github.com/GregTech-Odyssey/GTOCore/blob/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a/src/main/resources/pattern/nyarlathoteps_tentacle.mbs) and its [block definitions](https://github.com/GregTech-Odyssey/GTOCore/blob/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a/src/main/java/com/gtocore/common/data/machines/MultiBlockD.java#L420-L467) to GTNH blocks. The workshop retains its unordered assembly line and precise assembler modes.
 
-The converted file `assets/gtneverreset/multiblock/integrated_assembler.mbs` has SHA-256 `9c6e0841ea0148a8348a369295f0061ac17a96ae315643013223967eda11a06c`.
+The source axes are LEFT, UP and FRONT. GTNR stores the rows as `target[y][z][x] = aisles[48 - z][47 - y][x]` for StructureLib's `transpose`. The 165 × 48 × 49 structure retains all 29,045 occupied positions and 359,035 spaces. Offsets start at zero.
+
+- The controller at `(82, 23, 0)` changes from `a` to `~`. The 62 `A` positions accept workshop hatches.
+- The upstream file has 34 `~` positions at the ends. Its block definitions assign a restraint device to `+`, which does not occur in the file, and do not assign a block to `~`. GTNR uses `b` for restraint devices at those positions.
+- GTNR replaces 12 `[` positions with tiered electronic unit casings (`c`). They sit two and three blocks from `(82, 23, 24)` along all six cardinal directions.
+
+The converted file `assets/gtneverreset/multiblock/integrated_assembler.mbs` has SHA-256 `4fdb8bf835b01a27f9de23bdf88ef1fe544130e93e061869a6b98c073b22b7c8`.
+
+## Original workshop and controller recipe
+
+On 2026-12-24 GTNR adapted the [Integrated Assembler pattern](https://github.com/GregTech-Odyssey/GTOCore/blob/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a/src/main/resources/pattern/integrated_assembler.mbs) and its [block definitions](https://github.com/GregTech-Odyssey/GTOCore/blob/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a/src/main/java/com/gtocore/common/data/machines/MultiBlockA.java#L2007-L2042). The [controller recipe](https://github.com/GregTech-Odyssey/GTOCore/blob/3121e23241e7f6ccd2e6a8dbd5655962de63ed9a/src/main/java/com/gtocore/data/recipe/classified/AssemblyLine.java#L3727-L3752) provided the reference for GTNR's crafting requirements.
+
+The original 48 × 13 × 19 conversion used `target[y][z][x] = aisles[47 - x][12 - y][18 - z]` and a controller offset of `(8, 10, 0)`. Its SHA-256 is `9c6e0841ea0148a8348a369295f0061ac17a96ae315643013223967eda11a06c`.

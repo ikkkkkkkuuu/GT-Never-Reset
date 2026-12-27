@@ -24,8 +24,10 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import org.lwjgl.input.Keyboard;
 
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
+import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widget.WidgetTree;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
@@ -37,6 +39,8 @@ import com.xyp.gtneverreset.common.projector.ProjectorBatchCells;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
+import com.xyp.gtneverreset.config.ClientConfig;
+import com.xyp.gtneverreset.config.ScreenThemeConfig;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
 import com.xyp.gtnrlib.client.input.KeyBuffer;
 import com.xyp.gtnrlib.gui.widget.AE2Button;
@@ -69,6 +73,9 @@ public class ProjectorPinnedGridChecks {
         SEED_BATCH_GRID,
         ENGINEERING,
         GRID,
+        DISPLAY,
+        MATERIAL_FOCUS,
+        RETURN_ENGINEERING,
         BLUEPRINTS,
         CHECK_TOOLBAR,
         PAINT_EDITOR,
@@ -216,7 +223,7 @@ public class ProjectorPinnedGridChecks {
                     captureAfterTick = ticks + 15;
                     stage = Stage.ENGINEERING;
                 }
-                case ENGINEERING, GRID, BLUEPRINTS -> {}
+                case ENGINEERING, GRID, DISPLAY, MATERIAL_FOCUS, RETURN_ENGINEERING, BLUEPRINTS -> {}
                 case CHECK_TOOLBAR -> {
                     var gui = fullGui();
                     require(gui != null, "Projector GUI closed while visiting tabs");
@@ -241,6 +248,7 @@ public class ProjectorPinnedGridChecks {
                     var editor = pinnedEditor();
                     if (editor == null) return;
                     require(!mc.currentScreen.doesGuiPauseGame(), "Pinned editor pauses the game");
+                    checkHudDrag(editor);
                     setNumber(editor, PINNED + "position_x", x + 1);
                     setNumber(editor, PINNED + "copies_x", 3);
                     setNumber(editor, PINNED + "copies_z", -2);
@@ -413,6 +421,29 @@ public class ProjectorPinnedGridChecks {
                 requireAction(gui, "slice_axis").onMousePressed(0);
                 ProjectorPreviewWidget preview = preview(gui);
                 checkSlices(gui, preview);
+                checkHistory(gui);
+                checkAxisDrag(gui, preview);
+                checkPreferences(gui);
+                captureAfterTick = ticks + 8;
+                stage = Stage.DISPLAY;
+            } else if (stage == Stage.DISPLAY && ticks >= captureAfterTick) {
+                var gui = fullGui();
+                require(gui.getScale() < 0.91f, "Projector window ignored its own scale");
+                screenshot(mc, "projector-settings.png");
+                resetPreferences(gui);
+                selectPage(gui, ProjectorGui.MATERIALS);
+                checkMaterial(gui, false);
+                captureAfterTick = ticks + 12;
+                stage = Stage.MATERIAL_FOCUS;
+            } else if (stage == Stage.MATERIAL_FOCUS && ticks >= captureAfterTick) {
+                var gui = fullGui();
+                screenshot(mc, "projector-highlight.png");
+                checkMaterial(gui, true);
+                selectPage(gui, ProjectorGui.ENGINEERING);
+                captureAfterTick = ticks + 3;
+                stage = Stage.RETURN_ENGINEERING;
+            } else if (stage == Stage.RETURN_ENGINEERING && ticks >= captureAfterTick) {
+                var gui = fullGui();
                 requireAction(gui, "engineering_library").onMousePressed(0);
                 captureAfterTick = ticks + 6;
                 stage = Stage.BLUEPRINTS;
@@ -556,18 +587,214 @@ public class ProjectorPinnedGridChecks {
         }
         var plan = gui.working;
         int x = plan.x, z = plan.z;
-        var rows = engineeringRows(gui);
-        for (int i = 3; i <= 5; i++) {
-            if (!rows.get(i)
-                .available()) continue;
-            rows.get(i)
-                .click()
+        for (var name : new String[] { "place_compact", "place_edge", "place_center" }) {
+            var row = setting(gui, name);
+            if (!row.available()) continue;
+            row.click()
                 .run();
             require(x != plan.x || z != plan.z, "alignment ignored");
-            engineeringRows(gui).get(6)
-                .click()
+            setting(gui, "site_undo").click()
                 .run();
             require(x == plan.x && z == plan.z, "alignment was not reverted");
+        }
+        var saved = plan.writeToNBT();
+        for (int axis = 0; axis < 3; axis++) {
+            for (int step = 0; step <= axis; step++) setting(gui, "grid_" + axis).click()
+                .run();
+        }
+        plan.eastOffset = -15;
+        plan.southOffset = 31;
+        ProjectorPlan copy = plan.copy();
+        require(
+            copy.grid[0] == ProjectorPlan.Grid.FACE && copy.grid[1] == ProjectorPlan.Grid.MIDDLE
+                && copy.grid[2] == ProjectorPlan.Grid.CROSSING
+                && copy.eastOffset == -15
+                && copy.southOffset == 31,
+            "Independent grid axes did not survive the plan round trip");
+        plan.readFromNBT(saved);
+        for (int pivot = -33; pivot <= 33; pivot++) for (int span = 1; span < 66; span++) {
+            int low = -5, high = low + span - 1;
+            int a = ProjectorPlan.Grid.FACE.apply(pivot, low, high);
+            require(((a + low) & 15) == 0 || ((a + high + 1) & 15) == 0, "nearest edge");
+            int b = ProjectorPlan.Grid.MIDDLE.apply(pivot, low, high);
+            int c = ProjectorPlan.Grid.CROSSING.apply(pivot, low, high);
+            int center = low + span / 2;
+            require(((b + center) & 15) == 8 && ((c + center) & 15) == 0, "center snap");
+            require(Math.abs(b - pivot) <= 8 && Math.abs(c - pivot) <= 8, "excessive snap");
+        }
+    }
+
+    private static Row setting(ProjectorGui gui, String name) throws Exception {
+        return engineeringRows(gui).stream()
+            .filter(row -> name.equals(row.key()))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    private static void checkHistory(ProjectorGui gui) throws Exception {
+        var field = ProjectorClient.class.getDeclaredField("HISTORY");
+        field.setAccessible(true);
+        var state = field.get(null);
+        var observe = state.getClass()
+            .getDeclaredMethod("observe", int.class, ProjectorPlan.class);
+        var move = state.getClass()
+            .getDeclaredMethod("move", int.class, ProjectorPlan.class, boolean.class);
+        observe.setAccessible(true);
+        move.setAccessible(true);
+        var target = gui.working.copy();
+        int initial = target.x;
+        for (int i = 0; i <= 104; i++) {
+            target.x = initial + i;
+            observe.invoke(state, 0, target);
+        }
+        target.hatchTier = 4;
+        for (int i = 0; i < 100; i++) require((boolean) move.invoke(state, 0, target, false), "undo underflow");
+        require(
+            target.x == initial + 4 && target.hatchTier == 4 && !(boolean) move.invoke(state, 0, target, false),
+            "Undo retained more than 100 steps or rewound the design");
+        require((boolean) move.invoke(state, 0, target, true) && target.x == initial + 5, "redo failed");
+        observe.invoke(state, 0, gui.working);
+        require(!(boolean) move.invoke(state, 0, gui.working, true), "new edit kept the old redo branch");
+    }
+
+    private static void checkAxisDrag(ProjectorGui gui, ProjectorPreviewWidget preview) {
+        int old = gui.working.y;
+        var context = gui.getContext();
+        context.removeFocus();
+        int previousX = context.getAbsMouseX(), previousY = context.getAbsMouseY();
+        context.pushMatrix();
+        try {
+            int localX = preview.getArea().width / 2, localY = preview.getArea().height - 11;
+            int x = context.transformX(localX, localY), y = context.transformY(localX, localY);
+            context.updateState(x, y, 0);
+            preview.onMousePressed(0);
+            context.updateState(x + 16, y, 0);
+            preview.onMouseDrag(0, 60);
+            preview.onMouseRelease(0);
+        } finally {
+            context.updateState(previousX, previousY, 0);
+            context.popMatrix();
+        }
+        int moved = gui.working.y;
+        require(moved > old, "Y drag did not move the projection");
+        KeyBuffer.set(Keyboard.KEY_LCONTROL, true);
+        try {
+            gui.onKeyPressed('z', Keyboard.KEY_Z);
+            require(gui.working.y == old, "Ctrl+Z did not undo drag");
+            gui.onKeyPressed('y', Keyboard.KEY_Y);
+            require(gui.working.y == moved, "Ctrl+Y did not restore drag");
+            gui.onKeyPressed('z', Keyboard.KEY_Z);
+            require(gui.working.y == old, "Ctrl+Z did not restore site");
+        } finally {
+            KeyBuffer.set(Keyboard.KEY_LCONTROL, false);
+        }
+    }
+
+    private static void checkHudDrag(ModularPanel panel) {
+        var widget = WidgetTree.findFirstWithName(panel, PINNED + "move", Widget.class);
+        require(widget instanceof Interactable, "Missing HUD title drag region");
+        var title = (Interactable) widget;
+        var context = panel.getContext();
+        int previousX = context.getAbsMouseX(), previousY = context.getAbsMouseY();
+        int startX = ClientConfig.projectorHudX, startY = ClientConfig.projectorHudY;
+        int previousZoom = ClientConfig.projectorHudScale;
+        try {
+            ClientConfig.projectorHudScale = 85;
+            context.updateState(120, 100, 0);
+            title.onMousePressed(0);
+            context.updateState(80, 130, 0);
+            title.onMouseDrag(0, 60);
+            title.onMouseRelease(0);
+            require(
+                ClientConfig.projectorHudX < startX && ClientConfig.projectorHudY > startY,
+                "Dragging the HUD title did not change both anchors");
+        } finally {
+            context.updateState(previousX, previousY, 0);
+            ClientConfig.projectorHudX = startX;
+            ClientConfig.projectorHudY = startY;
+            ClientConfig.projectorHudScale = previousZoom;
+        }
+    }
+
+    private int previousScale;
+    private com.xyp.gtnrlib.gui.theme.ScreenTheme previousTheme;
+
+    @SuppressWarnings("unchecked")
+    private void checkPreferences(ProjectorGui gui) throws Exception {
+        Object machines = part(gui, "machines");
+        var method = machines.getClass()
+            .getDeclaredMethod("machineRows");
+        method.setAccessible(true);
+        var list = (List<Row>) method.invoke(machines);
+        Row chosen = list.stream()
+            .filter(row -> row.selected() && row.secondary() != null)
+            .findFirst()
+            .orElseThrow();
+        int oldSize = ClientConfig.projectorFavorites.length;
+        chosen.secondary()
+            .run();
+        require(Math.abs(ClientConfig.projectorFavorites.length - oldSize) == 1, "favorite not toggled");
+        chosen.secondary()
+            .run();
+        require(ClientConfig.projectorFavorites.length == oldSize, "favorite not reverted");
+        int[] previous = ClientConfig.projectorRecent;
+        var remember = machines.getClass()
+            .getDeclaredMethod("remember", int.class);
+        remember.setAccessible(true);
+        for (int i = 1; i < 8; i++) remember.invoke(machines, i);
+        require(java.util.Arrays.equals(ClientConfig.projectorRecent, new int[] { 7, 6, 5, 4, 3 }), "recent order");
+        ClientConfig.projectorRecent = previous;
+        requireAction(gui, "engineering_preferences").onMousePressed(0);
+        previousScale = ClientConfig.projectorScale;
+        previousTheme = ScreenThemeConfig.projector;
+        var rows = engineeringRows(gui);
+        rows.get(1)
+            .number()
+            .set()
+            .accept(85);
+        rows.get(0)
+            .click()
+            .run();
+        require(
+            ClientConfig.projectorScale == 85 && ScreenThemeConfig.projector != previousTheme,
+            "scale or theme control failed");
+    }
+
+    private void resetPreferences(ProjectorGui gui) throws Exception {
+        engineeringRows(gui).get(1)
+            .number()
+            .set()
+            .accept(previousScale);
+        for (int i = 0; ScreenThemeConfig.projector != previousTheme && i < 4; i++) engineeringRows(gui).get(0)
+            .click()
+            .run();
+        require(ScreenThemeConfig.projector == previousTheme, "theme did not cycle back");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void checkMaterial(ProjectorGui gui, boolean clearing) throws Exception {
+        Object tab = part(gui, "materialTab");
+        var method = tab.getClass()
+            .getDeclaredMethod("materialRows");
+        method.setAccessible(true);
+        var rows = (List<Row>) method.invoke(tab);
+        var row = rows.stream()
+            .filter(entry -> entry.icon() != null && entry.click() != null)
+            .findFirst()
+            .orElseThrow();
+        require(row.selected() == clearing, "unexpected material selection");
+        row.click()
+            .run();
+        var shown = ProjectorPreviewWidget.class.getDeclaredMethod("visible", int.class);
+        var field = ProjectorPreviewWidget.class.getDeclaredField("structure");
+        shown.setAccessible(true);
+        field.setAccessible(true);
+        var preview = preview(gui);
+        var shape = (ProjectorStructure) field.get(preview);
+        for (int i = 0; i < shape.size; i++) {
+            boolean match = shape.items[i] != null && row.icon()
+                .isItemEqual(shape.items[i]) && ItemStack.areItemStackTagsEqual(row.icon(), shape.items[i]);
+            require((boolean) shown.invoke(preview, i) == (clearing || match), "wrong material preview mask");
         }
     }
 

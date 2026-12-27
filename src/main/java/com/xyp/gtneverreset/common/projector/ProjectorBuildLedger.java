@@ -32,8 +32,8 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 public final class ProjectorBuildLedger extends WorldSavedData {
 
     private static final String NAME = "GTNR_ProjectorBuilds";
-    private static final int MAX_BUILDS_PER_PLAYER = 8;
-    private static final int MAX_CELLS_PER_PLAYER = 4_000_000;
+    private static final int MAX_SITES = 16, MAX_HISTORY = 16;
+    private static final int MAX_CELLS_PER_PLAYER = 2 * ProjectorBuildSite.MAX_CELLS;
     private final Map<UUID, Deque<Build>> histories = new HashMap<>();
 
     public ProjectorBuildLedger(String name) {
@@ -110,7 +110,7 @@ public final class ProjectorBuildLedger extends WorldSavedData {
     private void add(Build build) {
         Deque<Build> builds = histories.computeIfAbsent(build.owner, owner -> new ArrayDeque<>());
         builds.addLast(build);
-        if (builds.size() > MAX_BUILDS_PER_PLAYER) builds.removeFirst();
+        if (builds.size() > MAX_HISTORY) trim(builds);
     }
 
     private void finish(Build build) {
@@ -123,9 +123,19 @@ public final class ProjectorBuildLedger extends WorldSavedData {
     }
 
     private static void trim(Deque<Build> builds) {
+        Map<Site, Integer> visits = new HashMap<>();
         long cells = 0;
-        for (Build build : builds) cells += build.positions.size();
-        while (builds.size() > 1 && cells > MAX_CELLS_PER_PLAYER) cells -= builds.removeFirst().positions.size();
+        for (var it = builds.descendingIterator(); it.hasNext();) {
+            Build record = it.next();
+            int count = visits.getOrDefault(record.site, 0);
+            if (count == MAX_HISTORY || count == 0 && visits.size() == MAX_SITES
+                || cells + record.positions.size() > MAX_CELLS_PER_PLAYER) {
+                it.remove();
+                continue;
+            }
+            cells += record.positions.size();
+            visits.put(record.site, count + 1);
+        }
     }
 
     static final class Build {
@@ -192,7 +202,7 @@ public final class ProjectorBuildLedger extends WorldSavedData {
             NBTTagList states = entry.getTagList("Palette", Constants.NBT.TAG_COMPOUND);
             for (int i = 0; i < states.tagCount(); i++) palette.add(BlockState.read(states.getCompoundTagAt(i)));
             int[] cells = entry.getIntArray("Cells");
-            if (cells.length % 3 != 0 || cells.length / 3 > MAX_CELLS_PER_PLAYER) return;
+            if (cells.length % 3 != 0 || cells.length / 3 > ProjectorBuildSite.MAX_CELLS) return;
             for (int i = 0; i < cells.length; i += 3) {
                 int state = cells[i + 2];
                 if (state >= 0 && state < palette.size() && palette.get(state).block != Blocks.air) {
@@ -228,6 +238,7 @@ public final class ProjectorBuildLedger extends WorldSavedData {
         }
 
         boolean matches(World world, int x, int y, int z) {
+            if (ProjectorBlockRemoval.converted(world, x, y, z, 0, block, world.getBlock(x, y, z), true)) return true;
             if (!matchesBlock(world.getBlock(x, y, z), world.getBlockMetadata(x, y, z))) return false;
             int actual = world.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile ? tile.getMetaTileID() : 0;
             return actual == machine;

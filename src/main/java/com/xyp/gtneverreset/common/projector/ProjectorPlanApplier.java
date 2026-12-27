@@ -23,6 +23,12 @@ public class ProjectorPlanApplier {
 
     private final ProjectorSimulation simulation;
     private final ProjectorSimulationWorld world;
+    private final int[] relative = new int[3];
+    private final ItemStackMap<Tally> totals = new ItemStackMap<>(true);
+    private long[] cells;
+    private int cursor;
+    private ProjectorStructure structure;
+
     private final Map<IStructureElement<Object>, Boolean> anyMeta = new IdentityHashMap<>();
 
     public ProjectorPlanApplier(ProjectorSimulation simulation) {
@@ -94,7 +100,7 @@ public class ProjectorPlanApplier {
             new int[] { ProjectorPlan.unpackA(cell), ProjectorPlan.unpackB(cell), ProjectorPlan.unpackC(cell) },
             out);
         out[0] += ProjectorSimulation.CONTROLLER_X;
-        out[1] += ProjectorSimulation.CONTROLLER_Y;
+        out[1] += world.controllerHeight;
         out[2] += ProjectorSimulation.CONTROLLER_Z;
     }
 
@@ -107,10 +113,18 @@ public class ProjectorPlanApplier {
         return chosen != null ? chosen : slot.casing();
     }
 
+    public ProjectorStructure result() {
+        return structure;
+    }
+
     public ProjectorStructure collect() {
+        while (!advance(Long.MAX_VALUE)) {}
+        return structure;
+    }
+
+    private void prepare() {
         world.dropRemovedTileEntities();
-        int[] relative = new int[3];
-        long[] cells = cells(relative);
+        cells = cells(relative);
         int[] bounds = simulation.bounds;
         bounds[0] = bounds[1] = bounds[2] = Integer.MAX_VALUE;
         bounds[3] = bounds[4] = bounds[5] = Integer.MIN_VALUE;
@@ -126,9 +140,14 @@ public class ProjectorPlanApplier {
             }
         }
         if (cells.length == 0) Arrays.fill(bounds, 0);
-        ItemStackMap<Tally> totals = new ItemStackMap<>(true);
-        ProjectorStructure structure = new ProjectorStructure(simulation, cells.length);
-        for (int i = 0; i < cells.length; i++) {
+        structure = new ProjectorStructure(simulation, cells.length);
+    }
+
+    boolean advance(long deadline) {
+        if (structure == null) prepare();
+        while (cursor < cells.length) {
+            if ((cursor & 511) == 0 && System.nanoTime() >= deadline) return false;
+            int i = cursor++;
             int x = ProjectorPlan.unpackA(cells[i]), y = ProjectorPlan.unpackB(cells[i]),
                 z = ProjectorPlan.unpackC(cells[i]);
             simulation.relative(x, y, z, relative);
@@ -140,6 +159,18 @@ public class ProjectorPlanApplier {
             if (slot != null && slot >= 0) structure.hatchFront[i] = (byte) simulation.outward(x, y, z)
                 .ordinal();
             Integer choice = element == null ? null : simulation.choiceOfElement.get(element);
+            if (choice != null && ProjectorFluids.vatDisplay(block, world, x, y, z)) {
+                Choice options = simulation.choices.get(choice);
+                String requested = simulation.settings.cellChoices()
+                    .getOrDefault(
+                        ProjectorPlan.pack(relative[0], relative[1], relative[2]),
+                        simulation.settings.choices()
+                            .get(options.key()));
+                if (options.air() && requested == null) {
+                    block = Blocks.air;
+                    meta = 0;
+                }
+            }
             boolean fluid = ProjectorFluids.fluidOf(block) != null;
             ItemStack item = id > 0 ? ProjectorMachines.stackOf(id)
                 : fluid || block == Blocks.air ? null : simulation.itemOf(block, meta, x, y, z);
@@ -168,7 +199,8 @@ public class ProjectorPlanApplier {
         for (Tally tally : totals.values()) simulation.materials.add(new Material(tally.stack, tally.count));
         simulation.materials.sort((first, second) -> Integer.compare(second.count(), first.count()));
         structure.materials = simulation.materials;
-        return structure;
+        cells = null;
+        return true;
     }
 
     private long[] cells(int[] relative) {

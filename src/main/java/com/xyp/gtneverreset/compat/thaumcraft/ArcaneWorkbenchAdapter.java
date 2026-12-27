@@ -29,9 +29,9 @@ import thaumcraft.common.tiles.TileMagicWorkbench;
 
 /**
  * Synchronous TC4 arcane crafting at a bound, empty workbench. The saved grid is only a layout: every dispatch
- * rechecks the owner's research, supplied ingredients, actual native result and wand payment on the server.
+ * rechecks the saved provider identity's research, supplied ingredients, actual native result and wand payment.
  * Results and container items are committed to the persistent provider buffer in the same tick as the wand.
- * No preview result is treated as an already-crafted item, and no offline player is impersonated.
+ * No preview result is treated as an already-crafted item; an offline provider identity uses a server fake player.
  */
 public final class ArcaneWorkbenchAdapter implements PackagedCoreRegistry.Adapter {
 
@@ -57,10 +57,10 @@ public final class ArcaneWorkbenchAdapter implements PackagedCoreRegistry.Adapte
         provider.setArcaneMissingUnits(0);
         provider.setAltarStatus(AltarStatus.Unloaded);
         if (!(target.resolve(provider.getWorldObj()) instanceof TileArcaneWorkbench workbench)) return null;
-        EntityPlayer owner = provider.getOwnerPlayer();
+        EntityPlayer owner = provider.getCraftingPlayer();
         provider.setAltarStatus(AltarStatus.ArcaneOwner);
-        if (owner == null || owner.worldObj != workbench.getWorldObj()
-            || !owner.worldObj.canMineBlock(owner, target.x, target.y, target.z)) return null;
+        if (workbench.getWorldObj() != provider.getWorldObj() || !provider.canEdit(owner, target.x, target.y, target.z))
+            return null;
         provider.setAltarStatus(AltarStatus.ArcaneOccupied);
         if (workbench.eventHandler != null) return null;
         for (int i = 0; i < 10; i++) if (workbench.getStackInSlot(i) != null) return null;

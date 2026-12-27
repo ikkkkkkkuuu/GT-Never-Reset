@@ -7,6 +7,7 @@
 // Add -Dgtnr.quick.terminal.render.mode=14 to check pin synchronization while a real crafting CPU is busy.
 // Add -Dgtnr.quick.terminal.render.mode=15 to verify replacing and undoing wireless pattern uploads.
 // Add -Dgtnr.quick.terminal.render.mode=16 to verify NEI bookmark chain pulls from a live ME drive.
+// Add -Dgtnr.quick.terminal.render.mode=17 to verify hotkey opening, search focus and inventory-key closing.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.16-dev.jar to check upload buttons, circuit routing and undo.
 // Combine with -PpatternProgrammableHatchesTest=true and its dev jar in build/proghatches-qa/dependencies.
@@ -38,7 +39,8 @@ gradle.projectsEvaluated {
         : renderMode == '13' ? 'quick-terminal-furnace-provider-qa'
         : renderMode == '14' ? 'quick-terminal-pin-sync-qa'
         : renderMode == '15' ? 'quick-terminal-pattern-replacement-qa'
-        : renderMode == '16' ? 'quick-terminal-bookmark-qa' : 'quick-terminal-render-qa'
+        : renderMode == '16' ? 'quick-terminal-bookmark-qa'
+        : renderMode == '17' ? 'quick-terminal-search-focus-qa' : 'quick-terminal-render-qa'
     def marker = neoEcoJar != null ? 'gtnr.quick.terminal.neoeco.qa'
         : sorting ? 'gtnr.quick.terminal.sorting.qa' : 'gtnr.quick.terminal.render.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
@@ -81,7 +83,7 @@ gradle.projectsEvaluated {
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
-            def guarded = neoEcoJar != null || renderMode in ['11', '13', '14', '15', '16']
+            def guarded = neoEcoJar != null || renderMode in ['11', '13', '14', '15', '16', '17']
             if (guarded) {
                 def config = new File(workingDir, 'config')
                 config.mkdirs()
@@ -123,7 +125,7 @@ gradle.projectsEvaluated {
             new File(workingDir, 'options.txt').setText(
                 "lang:zh_CN\nguiScale:${guiScale}\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n"
                     + (renderMode == '11' ? 'resourcePacks:["qa-dark-ae2-buttons"]\n' : '')
-                    + (renderMode in ['11', '13', '14', '15', '16'] ? 'showInventoryAchievementHint:false\n' : ''),
+                    + (renderMode in ['11', '13', '14', '15', '16', '17'] ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
             if (System.getProperty('os.name').startsWith('Windows') && guarded) {
                 def ready = new File(output, 'window-helper.ready')

@@ -61,6 +61,16 @@ public final class RecipeThreadTask {
         return thread;
     }
 
+    public RecipeThreadTask atSlot(int slot) {
+        RecipeThreadTask moved = new RecipeThreadTask(slot, eut, duration, parallels, outputs, progress, station);
+        moved.overclock = overclock;
+        moved.fullDurationAtCurrentRate = fullDurationAtCurrentRate;
+        moved.launchEUt = launchEUt;
+        moved.launchDuration = launchDuration;
+        moved.waitingForPower = waitingForPower;
+        return moved;
+    }
+
     public int getStation() {
         return station;
     }

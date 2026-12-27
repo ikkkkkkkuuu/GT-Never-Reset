@@ -55,10 +55,22 @@ public final class AssemblyLineRecipes {
         registerLightHunterStation();
         registerSatelliteFactories();
         registerSatelliteUpgrades();
+        if (GTNRItemList.RoadOfHeaven.hasBeenSet()) registerRoadOfHeaven();
         registerArcaneStarChart();
+        registerSuperBlastSmelter();
+        registerMegaDistillery();
+        registerMegaPresser();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
+        registerGtlPcbFactory();
+        registerMegaCanner();
+        registerHydrothermalLeachingComplex();
+        registerMineralLiberationFlotationComplex();
+        registerHolySeparator();
+        registerMicrobialDominator();
+        registerFieldExtruderFactory();
+        registerSuperconductingElectromagnetism();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -724,6 +736,39 @@ public final class AssemblyLineRecipes {
         return fluid("molten.ethylcyanoacrylatesuperglue", amount);
     }
 
+    private static void registerRoadOfHeaven() {
+        int computationPerTick = 1_152;
+        research(
+            ItemList.SpaceElevatorController.get(1),
+            computationPerTick * 4_000,
+            computationPerTick * 20,
+            (int) TierEU.UV,
+            1,
+            GTNRItemList.RoadOfHeaven.get(1),
+            TierEU.RECIPE_UXV,
+            1_700,
+            new FluidStack[] { Materials.Infinity.getMolten(8_320),
+                MaterialsElements.STANDALONE.CHRONOMATIC_GLASS.getFluidStack(4_288),
+                MaterialsElements.STANDALONE.ASTRAL_TITANIUM.getFluidStack(8_320),
+                Materials.SpaceTime.getMolten(8_320) },
+            new Object[] { OrePrefixes.circuit.get(Materials.UXV), 64 },
+            ItemList.SpaceElevatorController.get(64),
+            ItemList.ZPM4.get(16),
+            ItemList.Tool_DataOrb.get(16),
+            ItemList.Sensor_UXV.get(8),
+            ItemList.Electric_Motor_UXV.get(8),
+            ItemList.Field_Generator_UXV.get(8),
+            optional(Mods.DraconicEvolution, "draconicCore", 0, 8, ItemList.Gravistar.get(8)),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Infinity, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.CosmicNeutronium, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Neutronium, 64),
+            WerkstoffLoader.Ruridit.get(OrePrefixes.stickLong, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.DraconiumAwakened, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Tritanium, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.CosmicNeutronium, 32),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Infinity, 32));
+    }
+
     private static void registerArcaneStarChart() {
         GTValues.RA.stdBuilder()
             .metadata(RESEARCH_ITEM, ItemList.Field_Generator_UHV.get(1))
@@ -743,6 +788,88 @@ public final class AssemblyLineRecipes {
             .duration(20 * 60 * 4)
             .eut(TierEU.RECIPE_UEV)
             .addTo(GTRecipeConstants.AssemblyLine);
+    }
+
+    private static void registerSuperBlastSmelter() {
+        research(
+            ItemList.Machine_Multi_Furnace.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.SuperBlastSmelter.get(1),
+            TierEU.RECIPE_UHV,
+            1_200,
+            new FluidStack[] { Materials.Cobalt.getMolten(5_760), Materials.Niobium.getMolten(5_760),
+                MaterialsElements.getInstance().POLONIUM.getFluidStack(5_760),
+                MaterialsElements.getInstance().PROTACTINIUM.getFluidStack(5_760) },
+            GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.TungstenCarbide, 64),
+            GregtechItemList.Machine_Adv_BlastFurnace.get(64),
+            GregtechItemList.Industrial_AlloyBlastSmelter.get(64),
+            ItemList.Field_Generator_UV.get(64),
+            ItemList.FluidRegulator_IV.get(64),
+            new Object[] { OrePrefixes.circuit.get(Materials.UEV), 64 },
+            Materials.Carbon.getNanite(64),
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.SuperconductorUHV, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.TungstenSteel, 14),
+            WerkstoffLoader.RhodiumPlatedPalladium.get(OrePrefixes.plateDense, 14),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.NaquadahAlloy, 14),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.Neutronium, 14),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Gallium, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Chrome, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Cobalt, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.SuperconductorUHVBase, 64));
+    }
+
+    private static void registerMegaDistillery() {
+        research(
+            GregtechItemList.Machine_Adv_DistillationTower.get(1),
+            2_400_000,
+            600,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.MegaDistillery.get(1),
+            TierEU.RECIPE_UHV,
+            800,
+            new FluidStack[] { Materials.SolderingAlloy.getMolten(1_152),
+                MaterialsAlloy.INDALLOY_140.getFluidStack(1_152), Materials.StainlessSteel.getMolten(2_304),
+                Materials.PolyvinylChloride.getMolten(2_880) },
+            ItemList.Distillation_Tower.get(16),
+            GregtechItemList.Controller_IndustrialFluidHeater.get(16),
+            GTOreDictUnificator.get(OrePrefixes.pipeHuge, Materials.TungstenSteel, 8),
+            ItemList.Electric_Pump_UHV.get(16),
+            ItemList.Sensor_UHV.get(4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UHV), 4 },
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.AnnealedCopper, 32),
+            MaterialsAlloy.AQUATIC_STEEL.getPlate(32));
+    }
+
+    private static void registerMegaPresser() {
+        research(
+            ItemList.IndustrialFormingPress.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.MegaPresser.get(1),
+            TierEU.RECIPE_UHV,
+            1_200,
+            new FluidStack[] { MaterialsAlloy.INDALLOY_140.getFluidStack(9_216), Materials.Neutronium.getMolten(5_760),
+                Materials.NaquadahAlloy.getMolten(5_760), Materials.Lubricant.getFluid(32_000) },
+            GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.Neutronium, 16),
+            ItemList.IndustrialFormingPress.get(16),
+            ItemList.BendingMachineUHV.get(16),
+            ItemList.ForgeHammerUHV.get(16),
+            ItemList.FormingPressUHV.get(16),
+            ItemList.Robot_Arm_UHV.get(16),
+            ItemList.Electric_Piston_UHV.get(64),
+            ItemList.Electric_Motor_UHV.get(32),
+            new Object[] { OrePrefixes.circuit.get(Materials.UEV), 16 },
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.Neutronium, 16),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.NaquadahAlloy, 16),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.TungstenCarbide, 64),
+            GTOreDictUnificator.get(OrePrefixes.screw, Materials.NaquadahAlloy, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.SuperconductorUHV, 16));
     }
 
     private static void registerMegaElectricBlastFurnace() {
@@ -820,6 +947,212 @@ public final class AssemblyLineRecipes {
             GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Ultimet, 32),
             MaterialsAlloy.LAFIUM.getPlate(16),
             GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Iridium, 8));
+    }
+
+    private static void registerGtlPcbFactory() {
+        research(
+            ItemList.Circuit_Board_Bio.get(1),
+            512_000,
+            128,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.GtlPcbFactory.get(1),
+            TierEU.RECIPE_UHV,
+            600,
+            new FluidStack[] { Materials.SolderingAlloy.getMolten(2592), Materials.BismuthBronze.getMolten(2582),
+                MaterialsAlloy.INDALLOY_140.getFluidStack(1440), Materials.NaquadahEnriched.getMolten(1296) },
+            ItemList.PCBFactory.get(1),
+            ItemList.PCBBioChamber.get(1),
+            ItemList.PCBCoolingTower.get(1),
+            GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.Neutronium, 4),
+            ItemList.Machine_UV_CircuitAssembler.get(4),
+            machine(MetaTileEntityIDs.ChemicalPlant_Controller, 4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UEV), 4 },
+            ItemList.Robot_Arm_UHV.get(4),
+            ItemList.Electric_Pump_UHV.get(4),
+            ItemList.Sensor_UHV.get(2),
+            ItemList.Emitter_UHV.get(2),
+            ItemList.Field_Generator_UHV.get(1),
+            Materials.Neutronium.getNanite(2),
+            Materials.Silver.getNanite(2),
+            MaterialsAlloy.LEAGRISIUM.getPlateDouble(16));
+    }
+
+    private static void registerMegaCanner() {
+        GTValues.RA.stdBuilder()
+            .metadata(RESEARCH_ITEM, ItemList.Machine_Multi_Canner.get(1))
+            .metadata(SCANNING, new Scanning(1200, TierEU.RECIPE_UV))
+            .itemInputs(
+                ItemList.Machine_Multi_Canner.get(16),
+                machine(MetaTileEntityIDs.HULL_UHV, 8),
+                ItemList.Electric_Pump_UHV.get(32),
+                ItemList.Electric_Motor_UHV.get(16),
+                ItemList.Robot_Arm_UHV.get(8),
+                ItemList.Conveyor_Module_UHV.get(16),
+                ItemList.Sensor_UHV.get(8),
+                new Object[] { OrePrefixes.circuit.get(Materials.UHV), 16 })
+            .fluidInputs(Materials.SolderingAlloy.getMolten(36_864), Materials.Polytetrafluoroethylene.getMolten(9_216))
+            .itemOutputs(GTNRItemList.MegaCanner.get(1))
+            .duration(3_600)
+            .eut(TierEU.RECIPE_UHV)
+            .addTo(GTRecipeConstants.AssemblyLine);
+    }
+
+    private static void registerHydrothermalLeachingComplex() {
+        GTValues.RA.stdBuilder()
+            .metadata(RESEARCH_ITEM, GTUtility.copyAmount(1, LanthItemList.DIGESTER))
+            .metadata(SCANNING, new Scanning(1200, TierEU.RECIPE_UHV))
+            .itemInputs(
+                GTUtility.copyAmount(4, LanthItemList.DIGESTER),
+                GTUtility.copyAmount(4, LanthItemList.DISSOLUTION_TANK),
+                ItemList.Hull_UEV.get(8),
+                ItemList.Electric_Pump_UEV.get(32),
+                ItemList.Electric_Motor_UEV.get(16),
+                ItemList.Robot_Arm_UEV.get(16),
+                ItemList.Sensor_UEV.get(16),
+                ItemList.Field_Generator_UEV.get(8),
+                ItemList.Casing_Advanced_Iridium.get(64),
+                ItemList.Casing_Pipe_Polytetrafluoroethylene.get(64),
+                ItemList.Casing_Gearbox_TungstenSteel.get(32),
+                Materials.Osmium.getPlates(64),
+                new Object[] { OrePrefixes.circuit.get(Materials.UEV), 16 })
+            .fluidInputs(Materials.SolderingAlloy.getMolten(36_864), Materials.Polytetrafluoroethylene.getMolten(9_216))
+            .itemOutputs(GTNRItemList.HydrothermalLeachingComplex.get(1))
+            .duration(7_200)
+            .eut(TierEU.RECIPE_UEV)
+            .addTo(GTRecipeConstants.AssemblyLine);
+    }
+
+    private static void registerMineralLiberationFlotationComplex() {
+        GTValues.RA.stdBuilder()
+            .metadata(RESEARCH_ITEM, GregtechItemList.Controller_IsaMill.get(1))
+            .metadata(SCANNING, new Scanning(1200, TierEU.RECIPE_UV))
+            .itemInputs(
+                GregtechItemList.Controller_IsaMill.get(4),
+                ItemList.FlotationCell.get(4),
+                machine(MetaTileEntityIDs.HULL_UHV, 4),
+                GTNRItemList.PikyoniumCasing.get(16),
+                ItemList.Electric_Motor_UHV.get(8),
+                ItemList.Electric_Pump_UHV.get(8),
+                ItemList.Robot_Arm_UHV.get(4),
+                ItemList.Sensor_UHV.get(4),
+                ItemList.Field_Generator_UHV.get(2),
+                new Object[] { OrePrefixes.circuit.get(Materials.UHV), 8 },
+                Materials.Neutronium.getPlates(32))
+            .fluidInputs(
+                Materials.SolderingAlloy.getMolten(9_216),
+                Materials.Lubricant.getFluid(8_000),
+                Materials.Polytetrafluoroethylene.getMolten(4_608))
+            .itemOutputs(GTNRItemList.MineralLiberationFlotationComplex.get(1))
+            .duration(2_400)
+            .eut(TierEU.RECIPE_UHV)
+            .addTo(GTRecipeConstants.AssemblyLine);
+    }
+
+    private static void registerHolySeparator() {
+        research(
+            ItemList.IndustrialCuttingMachine.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UEV,
+            1,
+            GTNRItemList.HolySeparator.get(1),
+            TierEU.RECIPE_UEV,
+            1_000,
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(1440),
+                Materials.Dysprosium.getMolten(2880), WerkstoffLoader.Rhodium.getMolten(2880),
+                Materials.Flerovium.getMolten(2880) },
+            GTNRItemList.UniversalJointFactory.get(16),
+            ItemList.MaceratorUHV.get(4),
+            ItemList.CuttingMachineUHV.get(4),
+            ItemList.LatheUHV.get(4),
+            ItemList.CentrifugeUHV.get(4),
+            ItemList.Robot_Arm_UEV.get(16),
+            new Object[] { OrePrefixes.circuit.get(Materials.UIV), 8 },
+            GTOreDictUnificator.get(OrePrefixes.gearGt, Materials.Neutronium, 8),
+            WerkstoffLoader.RhodiumPlatedPalladium.get(OrePrefixes.gearGtSmall, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Orichalcum, 32),
+            GTOreDictUnificator.get(OrePrefixes.pipeRestrictiveHuge, Materials.Osmium, 16),
+            GTOreDictUnificator.get(OrePrefixes.plate, Materials.Naquadria, 16));
+    }
+
+    private static void registerMicrobialDominator() {
+        research(
+            machine(MetaTileEntityIDs.BioVat, 1),
+            2_048_000,
+            512,
+            (int) TierEU.RECIPE_UEV,
+            4,
+            GTNRItemList.MicrobialDominator.get(1),
+            TierEU.RECIPE_UIV,
+            2_400,
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(14_400),
+                Materials.CosmicNeutronium.getMolten(28_800), Materials.GrowthMediumSterilized.getFluid(8_000),
+                Materials.BioMediumSterilized.getFluid(4_000) },
+            machine(MetaTileEntityIDs.BioVat, 16),
+            machine(MetaTileEntityIDs.BioLab_UIV, 4),
+            machine(MetaTileEntityIDs.RadioHatch_HV, 4),
+            ItemList.Hull_UIV.get(4),
+            ItemList.Electric_Motor_UIV.get(8),
+            ItemList.Electric_Pump_UIV.get(16),
+            ItemList.Sensor_UIV.get(8),
+            ItemList.Field_Generator_UIV.get(4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UIV), 16 },
+            ItemList.Circuit_Chip_Biocell.get(64),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.Infinity, 16),
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.SuperconductorUIV, 16));
+    }
+
+    private static void registerFieldExtruderFactory() {
+        research(
+            ItemList.IndustrialExtruder.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UEV,
+            1,
+            GTNRItemList.FieldExtruderFactory.get(1),
+            TierEU.RECIPE_UEV,
+            800,
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(2304),
+                Materials.Platinum.getMolten(4608), Materials.EpoxidFiberReinforced.getMolten(4608),
+                Materials.SuperconductorUVBase.getMolten(4608) },
+            GTNRItemList.UniversalJointFactory.get(16),
+            ItemList.ExtruderUHV.get(4),
+            ItemList.CompressorUHV.get(4),
+            ItemList.Field_Generator_UEV.get(8),
+            ItemList.Emitter_UEV.get(4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UIV), 4 },
+            Materials.Neutronium.getNanite(4),
+            ItemList.BlockHighPressureResistantCasing.get(64),
+            GGMaterial.dalisenite.get(OrePrefixes.plate, 64));
+    }
+
+    private static void registerSuperconductingElectromagnetism() {
+        research(
+            ItemList.Casing_Coil_Superconductor.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UEV,
+            1,
+            GTNRItemList.SuperconductingElectromagnetism.get(1),
+            TierEU.RECIPE_UEV,
+            1_200,
+            new FluidStack[] { MaterialsAlloy.INDALLOY_140.getFluidStack(2880),
+                MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(2880), Materials.SolderingAlloy.getMolten(5760),
+                Materials.SuperconductorUVBase.getMolten(5760) },
+            ItemList.IndustrialElectrolyzer.get(4),
+            ItemList.Machine_Multi_IndustrialElectromagneticSeparator.get(4),
+            ItemList.IndustrialArcFurnace.get(4),
+            ItemList.Emitter_UV.get(16),
+            new Object[] { OrePrefixes.circuit.get(Materials.UEV), 8 },
+            GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.SuperconductorZPMBase, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.SuperconductorZPMBase, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.SuperconductorZPMBase, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.SuperconductorZPMBase, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Tantalum, 8),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Silver, 8),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Silicon, 8),
+            WerkstoffLoader.Ruthenium.get(OrePrefixes.plate, 16));
     }
 
     private static void registerCrossRecipeElementReplicator() {

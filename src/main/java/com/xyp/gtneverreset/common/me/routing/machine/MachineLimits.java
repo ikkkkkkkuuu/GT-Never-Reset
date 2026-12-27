@@ -9,6 +9,8 @@ import net.minecraft.util.IChatComponent;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
+import com.xyp.gtneverreset.common.machine.multiblock.SuperBlastSmelter;
+import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
 
 import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -49,8 +51,19 @@ public final class MachineLimits {
                     .contains(map))
                 continue;
             if (mte instanceof IntegratedAssembler assembler) {
-                CheckRecipeResult tier = assembler.checkPrecisionTier(map, recipe);
-                if (!tier.wasSuccessful()) return Reason.machine(tier);
+                CheckRecipeResult requirements = assembler.checkAssemblyRequirements(map, recipe);
+                if (!requirements.wasSuccessful()) return Reason.machine(requirements);
+            }
+            if (mte instanceof ThreeRingCollider collider && map != null) {
+                CheckRecipeResult required = collider.checkRingRequirements(map, recipe);
+                if (!required.wasSuccessful()) return Reason.machine(required);
+            }
+            if (mte instanceof SuperBlastSmelter smelter && map != null) {
+                CheckRecipeResult result = smelter.checkSmeltingRequirements(map, recipe);
+                if ("insufficient_heat".equals(result.getID()))
+                    return Reason.heat(recipe.mSpecialValue, smelter.getHeatingCapacity());
+                if (!result.wasSuccessful()) return Reason.machine(result);
+                continue;
             }
             Reason r = check(mte, recipe.mEUt, recipe);
             if (r != null) return r;

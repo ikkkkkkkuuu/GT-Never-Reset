@@ -14,10 +14,13 @@ import com.xyp.gtneverreset.common.recipe.gregtech.ExtruderRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.LargeChemicalReactorRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.MixerRecipes;
 import com.xyp.gtneverreset.common.recipe.gregtech.VacuumFreezerRecipes;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.ColliderRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.DisassemblerRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.LightningProcessorRecipes;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.MicrobialDominatorRecipes;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.MineralLiberationFlotationRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.ModernNonCellRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.OreProcessingRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes;
@@ -88,11 +91,18 @@ public final class RecipeLoader implements IContentLoader {
     }
 
     public static void registerLateRecipes() {
+        if (GTNRItemList.ThreeRingCollider.hasBeenSet()) {
+            // GT adds the Godforge shielding recipe immediately before invoking its completion callbacks.
+            if (GregTechAPI.sFullLoadFinished) ColliderRecipes.register();
+            else GregTechAPI.sGTCompleteLoad.add(ColliderRecipes::register);
+        }
         if (GTNRItemList.CrossRecipeElementReplicator.hasBeenSet()) CrossRecipeElementReplicatorRecipes.register();
         BenderRecipes.registerImplosionRecipes();
         ExtruderRecipes.register();
         OreProcessingRecipes.register();
         ModernNonCellRecipes.registerLateRecipes();
+        MicrobialDominatorRecipes.register();
+        MineralLiberationFlotationRecipes.register();
         PlatinumProcessingRecipes.register();
         PetrochemicalPlantRecipes.register();
         WoodChemicalPlantRecipes.register();

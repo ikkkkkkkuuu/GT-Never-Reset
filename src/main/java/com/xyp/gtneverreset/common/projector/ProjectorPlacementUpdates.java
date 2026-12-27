@@ -1,15 +1,20 @@
 package com.xyp.gtneverreset.common.projector;
 
 import java.util.ArrayDeque;
+import java.util.BitSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
+import com.xyp.gtneverreset.GTNeverReset;
 
+import gregtech.api.interfaces.tileentity.IMachineBlockUpdateable;
 import it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
@@ -114,6 +119,70 @@ public final class ProjectorPlacementUpdates {
 
         private final Long2IntOpenHashMap positions = new Long2IntOpenHashMap();
         private final Long2IntOpenHashMap chunks = new Long2IntOpenHashMap();
+    }
+
+    // Visit the sparse set of tile entities once, instead of starting a GT update walk from every casing.
+    static final class MachineChanges {
+
+        private final Long2ObjectLinkedOpenHashMap<BitSet> changed = new Long2ObjectLinkedOpenHashMap<>();
+        private final LongOpenHashSet inspect = new LongOpenHashSet();
+
+        void touch(int x, int y, int z) {
+            long key = ChunkCoordIntPair.chunkXZ2Int(x >> 4, z >> 4);
+            changed.computeIfAbsent(key, unused -> new BitSet())
+                .set(index(x, y, z));
+            inspect.add(key);
+            if ((x & 15) == 0) inspect.add(ChunkCoordIntPair.chunkXZ2Int((x - 1) >> 4, z >> 4));
+            if ((x & 15) == 15) inspect.add(ChunkCoordIntPair.chunkXZ2Int((x + 1) >> 4, z >> 4));
+            if ((z & 15) == 0) inspect.add(ChunkCoordIntPair.chunkXZ2Int(x >> 4, (z - 1) >> 4));
+            if ((z & 15) == 15) inspect.add(ChunkCoordIntPair.chunkXZ2Int(x >> 4, (z + 1) >> 4));
+        }
+
+        boolean dispatch(WorldServer world, long deadline) {
+            for (var it = inspect.iterator(); it.hasNext();) {
+                if (System.nanoTime() >= deadline) return false;
+                long key = it.nextLong();
+                it.remove();
+                int cx = (int) key, cz = (int) (key >>> 32);
+                if (!world.theChunkProviderServer.chunkExists(cx, cz)) continue;
+                var chunk = world.getChunkFromChunkCoords(cx, cz);
+                for (Object object : chunk.chunkTileEntityMap.values()
+                    .toArray()) {
+                    if (!(object instanceof TileEntity tile) || tile.isInvalid()
+                        || !(tile instanceof IMachineBlockUpdateable machine)
+                        || !adjacent(tile)) continue;
+                    try {
+                        machine.onMachineBlockUpdate();
+                    } catch (RuntimeException error) {
+                        GTNeverReset.LOG.warn(
+                            "Could not refresh machine at {}, {}, {}",
+                            tile.xCoord,
+                            tile.yCoord,
+                            tile.zCoord,
+                            error);
+                    }
+                }
+            }
+            return true;
+        }
+
+        private boolean adjacent(TileEntity tile) {
+            int x = tile.xCoord, y = tile.yCoord, z = tile.zCoord;
+            if (contains(x, y, z)) return true;
+            for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS)
+                if (contains(x + side.offsetX, y + side.offsetY, z + side.offsetZ)) return true;
+            return false;
+        }
+
+        private boolean contains(int x, int y, int z) {
+            if (y < 0 || y >= 256) return false;
+            BitSet cells = changed.get(ChunkCoordIntPair.chunkXZ2Int(x >> 4, z >> 4));
+            return cells != null && cells.get(index(x, y, z));
+        }
+
+        private static int index(int x, int y, int z) {
+            return (y << 8) | (z & 15) << 4 | x & 15;
+        }
     }
 
     private final class Batch {

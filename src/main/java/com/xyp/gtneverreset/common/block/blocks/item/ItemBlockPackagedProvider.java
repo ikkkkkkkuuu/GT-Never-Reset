@@ -38,8 +38,12 @@ public final class ItemBlockPackagedProvider extends ItemBlock {
                 "gtnr.tooltip.packaged.provider.usage",
                 TileEntityPackagedProvider.MAX_TARGETS));
         // #tr gtnr.tooltip.packaged.provider.power
-        // # Idle power: 10 AE/t + 1 AE/t per target; only the placer can configure and bind it
-        // # zh_CN 待机耗电 10 AE/t，每绑 1 台目标 +1 AE/t；仅放置者本人可配置与绑定
+        // # Idle power: 10 AE/t + 1 AE/t per target
+        // # zh_CN 待机耗电 10 AE/t，每绑定 1 台目标 +1 AE/t
         lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.provider.power"));
+        // #tr gtnr.tooltip.packaged.provider.access
+        // # ME Build access to configure. Offline jobs use the placer's research and fake player permissions.
+        // # zh_CN 配置需要 ME 建造权限。放置者离线时，派单沿用其研究并遵守领地假人权限。
+        lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.provider.access"));
     }
 }

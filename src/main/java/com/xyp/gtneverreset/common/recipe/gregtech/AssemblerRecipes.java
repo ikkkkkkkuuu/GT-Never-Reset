@@ -17,10 +17,13 @@ import net.minecraftforge.fluids.FluidStack;
 import com.dreammaster.item.NHItemList;
 import com.gtnewhorizon.cropsnh.api.CropsNHItemList;
 import com.gtnewhorizon.cropsnh.init.CropsNHFluids;
+import com.gtnewhorizon.structurelib.StructureLibAPI;
+import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
 import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.item.items.ItemLineResearch.Part;
 import com.xyp.gtneverreset.compat.botania.LifeGeneratorFlowers;
+import com.xyp.gtneverreset.config.ToolsConfig;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.loader.MaterialLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -29,6 +32,7 @@ import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.AEApi;
 import cpw.mods.fml.common.Optional;
+import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
@@ -53,6 +57,22 @@ public final class AssemblerRecipes {
 
     public static void register() {
         registerLightHunterCasings();
+        if (ToolsConfig.enableMultiblockProjector) {
+            ItemStack terminal = GameRegistry.findItemStack(GTNeverReset.MODID, "multiblock_projector", 1);
+            GTRecipeBuilder.builder()
+                .itemInputs(
+                    new ItemStack(StructureLibAPI.getDefaultHologramItem()),
+                    ItemList.Sensor_LV.get(1),
+                    ItemList.Emitter_LV.get(1),
+                    GTOreDictUnificator.get(OrePrefixes.plate, Materials.Steel, 4),
+                    GTOreDictUnificator.get(OrePrefixes.screw, Materials.Steel, 4),
+                    GTOreDictUnificator.get(OrePrefixes.circuit, Materials.LV, 2))
+                .fluidInputs(Materials.SolderingAlloy.getMolten(144))
+                .itemOutputs(terminal)
+                .duration(10 * SECONDS)
+                .eut(RECIPE_LV)
+                .addTo(assemblerRecipes);
+        }
 
         Materials nitrobenzeneNitrogen = MaterialLoader.nitrobenzeneNitrogen();
         GTRecipeBuilder.builder()
@@ -71,6 +91,26 @@ public final class AssemblerRecipes {
             GTNRItemList.TitaniumLithiumPraseodymiumCasing);
         registerCooledMetalCasing(MaterialLoader.magnesiumEuropiumLead(), GTNRItemList.MagnesiumEuropiumLeadCasing);
         registerCooledMetalCasing(MaterialLoader.magnesiumAlkylNitrogen(), GTNRItemList.MagnesiumAlkylNitrogenCasing);
+
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                MaterialsAlloy.PIKYONIUM.getFrameBox(1),
+                MaterialsAlloy.PIKYONIUM.getPlate(6),
+                GTUtility.getIntegratedCircuit(6))
+            .itemOutputs(GTNRItemList.PikyoniumCasing.get(2))
+            .duration(50)
+            .eut(TierEU.RECIPE_LV)
+            .addTo(assemblerRecipes);
+
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.NaquadahEnriched, 1),
+                MaterialsAlloy.LAFIUM.getPlate(6),
+                GTUtility.getIntegratedCircuit(6))
+            .itemOutputs(GTNRItemList.LafiumCasing.get(2))
+            .duration(50)
+            .eut(16)
+            .addTo(assemblerRecipes);
 
         GTRecipeBuilder.builder()
             .itemInputs(
@@ -113,6 +153,7 @@ public final class AssemblerRecipes {
         registerUniversalJointFactoryRecipe();
         registerProductionLine();
         registerHadronCatalyticRefineryRecipe();
+        registerThreeRingColliderRecipe();
         registerPetrochemicalPlantRecipe();
         registerWoodChemicalPlantRecipe();
         registerPlatinumProcessingPlantRecipe();
@@ -657,6 +698,22 @@ public final class AssemblerRecipes {
             .itemOutputs(GTNRItemList.HadronCatalyticRefinery.get(1))
             .duration(60 * SECONDS)
             .eut(TierEU.RECIPE_IV)
+            .addTo(assemblerRecipes);
+    }
+
+    private static void registerThreeRingColliderRecipe() {
+        GTRecipeBuilder.builder()
+            .itemInputs(
+                ItemList.Hull_ZPM.get(3),
+                ItemList.Field_Generator_LuV.get(3),
+                ItemList.Emitter_ZPM.get(6),
+                ItemList.Sensor_ZPM.get(6),
+                new Object[] { OrePrefixes.circuit.get(Materials.ZPM), 8 },
+                GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.NaquadahAlloy, 12))
+            .fluidInputs(MaterialsAlloy.INDALLOY_140.getFluidStack(2304))
+            .itemOutputs(GTNRItemList.ThreeRingCollider.get(1))
+            .duration(120 * SECONDS)
+            .eut(TierEU.RECIPE_ZPM)
             .addTo(assemblerRecipes);
     }
 

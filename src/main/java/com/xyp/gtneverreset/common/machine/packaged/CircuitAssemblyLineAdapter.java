@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.machine.packaged;
 
+import static com.xyp.gtneverreset.common.machine.packaged.AssemblyLineAdapter.accessible;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -60,10 +62,11 @@ public final class CircuitAssemblyLineAdapter implements PackagedCoreRegistry.Ad
     public ItemStack dispatch(TileEntityPackagedProvider provider, PackagedTarget target,
         ICraftingPatternDetails pattern, InventoryCrafting ingredients) {
         MTECircuitAssemblyLine line = machine(target.resolve(provider.getWorldObj()));
+        var owner = provider.getCraftingPlayer();
         if (!calMode(line) || !line.mMachine
             || !line.isImprinted()
             || line.mMaxProgresstime > 0
-            || !accessible(provider, line)
+            || !accessible(provider, owner, line)
             || !line.getBaseMetaTileEntity()
                 .isAllowedToWork()
             || !provider.canQueue(target, this, pattern.getPattern())
@@ -78,13 +81,14 @@ public final class CircuitAssemblyLineAdapter implements PackagedCoreRegistry.Ad
         expected = expected.copy();
         expected.stackSize = (int) outputs[0].getStackSize();
         var output = line.mOutputBusses.get(0);
-        if (output.getClass() != MTEHatchOutputBus.class || !accessible(provider, output) || !empty(output))
+        if (output.getClass() != MTEHatchOutputBus.class || !accessible(provider, owner, output) || !empty(output))
             return null;
         for (var bus : line.mInputBusses) {
-            if (bus.getClass() != MTEHatchInputBus.class || !accessible(provider, bus) || !empty(bus)) return null;
+            if (bus.getClass() != MTEHatchInputBus.class || !accessible(provider, owner, bus) || !empty(bus))
+                return null;
         }
         for (var hatch : line.mInputHatches) {
-            if (hatch.getClass() != MTEHatchInput.class || !accessible(provider, hatch)
+            if (hatch.getClass() != MTEHatchInput.class || !accessible(provider, owner, hatch)
                 || !empty(hatch)
                 || hatch.getFluid() != null) return null;
         }
@@ -143,15 +147,6 @@ public final class CircuitAssemblyLineAdapter implements PackagedCoreRegistry.Ad
                 .chunkExists(base.getXCoord() >> 4, base.getZCoord() >> 4)
             && world.getTileEntity(base.getXCoord(), base.getYCoord(), base.getZCoord()) == base
             && base.getMetaTileEntity() == meta;
-    }
-
-    private static boolean accessible(TileEntityPackagedProvider provider, MetaTileEntity meta) {
-        var owner = provider.getOwnerPlayer();
-        var world = provider.getWorldObj();
-        var base = meta.getBaseMetaTileEntity();
-        return owner != null && owner.worldObj == world
-            && loaded(world, meta)
-            && world.canMineBlock(owner, base.getXCoord(), base.getYCoord(), base.getZCoord());
     }
 
     private static boolean empty(IInventory inventory) {
@@ -272,7 +267,7 @@ public final class CircuitAssemblyLineAdapter implements PackagedCoreRegistry.Ad
     @Override
     public boolean interrupt(TileEntityPackagedProvider provider, TileEntity target, ItemStack expected) {
         MTECircuitAssemblyLine line = machine(target);
-        if (line == null || !accessible(provider, line)) return false;
+        if (line == null || !accessible(provider, provider.getCraftingPlayer(), line)) return false;
         line.stopMachine(ShutDownReasonRegistry.NONE);
         line.markDirty();
         return true;

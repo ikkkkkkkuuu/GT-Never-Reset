@@ -1,0 +1,13 @@
+# Hydrothermal Leaching Complex
+
+The layout, material bindings and controller recipe are adapted from GTL-Enhancedcore 6.9.3 by hongshaotimo (红烧提莫) and contributors, revision `8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff`.
+
+- [Hollow structure](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/structures/hollow/hydrothermal_leaching_complex.pattern.gz) and [reviewed cell removals](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/structures/hollow/manifest.json)
+- [Material bindings](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/structures/hydrothermal_leaching_complex.json) and [hatch rules](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/java/com/gtl/enhancedcore/common/structure/HydrothermalLeachingComplexStructure.java)
+- [Controller recipe](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/equipment_recipes.json), [machine registration](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/java/com/gtl/enhancedcore/common/registration/HydrothermalLeachingRegistration.java) and [thread limit](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/java/com/gtl/enhancedcore/common/machine/HydrothermalLeachingComplexMachine.java)
+
+GT-Never-Reset converted the 109 × 73 × 145 hollow layout to `assets/gtneverreset/multiblock/hydrothermal_leaching_complex.mbs` on 2026-12-26. The conversion reverses the source rows and aisles for StructureLib's down and back directions and maps the controller from `C` to `~` at offset `(96, 60, 9)`. All 24 `X` hatch positions remain in the 5 × 5 panel around the controller. Spaces remain unconstrained. The port uses GregTech New Horizons 1.7.10 blocks and GT-Never-Reset's recipe processing.
+
+The GTNH implementation uses the native digester and dissolution tank recipe maps, a fixed UEV Electrum Flux coil, Lafium blocks and local lamps. Both maps can run concurrently with ordinary inputs. The per-thread parallel limit, speed, EU discount, perfect overclocking and parameter modules follow GT-Never-Reset's own balance.
+
+The converted structure is distributed under the GNU Lesser General Public License, version 3. The [packaged GTL-Enhancedcore license](../gtl-enhanced-wood-chemical-plant/LICENSE.txt) is identical to the license at the pinned upstream revision.

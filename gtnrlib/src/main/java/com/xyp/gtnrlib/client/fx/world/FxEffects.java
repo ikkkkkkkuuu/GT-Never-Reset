@@ -1,5 +1,6 @@
 package com.xyp.gtnrlib.client.fx.world;
 
+import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.client.event.TextureStitchEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.world.WorldEvent;
@@ -32,12 +33,21 @@ public class FxEffects {
         FxArcRenderer.clear();
         FxShockwaveRenderer.clear();
         FxMoteRenderer.clear();
+        FxRotatingStructure.clear();
+    }
+
+    @SubscribeEvent
+    public void renderRotors(RenderWorldLastEvent event) {
+        FxRotatingStructure.render(event);
     }
 
     @SubscribeEvent
     public void reload(TextureStitchEvent.Post event) {
         FxRenderHelper.clearSprites();
-        if (event.map.getTextureType() == 0) deploymentWarmupPending = true;
+        if (event.map.getTextureType() == 0) {
+            deploymentWarmupPending = true;
+            FxRotatingStructure.clear();
+        }
     }
 
     @SubscribeEvent

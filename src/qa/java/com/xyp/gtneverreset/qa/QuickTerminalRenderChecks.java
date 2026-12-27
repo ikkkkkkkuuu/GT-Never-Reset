@@ -57,6 +57,7 @@ import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
 import com.xyp.gtneverreset.client.gui.QuickTerminalButtonTextures;
+import com.xyp.gtneverreset.client.terminal.WirelessTerminalInputHandler;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
@@ -86,9 +87,12 @@ import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
+import com.xyp.gtnrlib.client.input.KeyInjector;
 
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
+import appeng.api.config.SearchBoxMode;
+import appeng.api.config.Settings;
 import appeng.api.features.IWirelessTermHandler;
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.implementations.items.IAEItemPowerStorage;
@@ -187,6 +191,7 @@ public final class QuickTerminalRenderChecks {
     private static final int PIN_SYNC_MODE = 14;
     private static final int PATTERN_REPLACEMENT_MODE = 15;
     private static final int BOOKMARK_MODE = 16;
+    private static final int SEARCH_FOCUS_MODE = 17;
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -299,7 +304,9 @@ public final class QuickTerminalRenderChecks {
                 checkFurnaceProviderServer(player);
                 return;
             }
-            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE || mode == BOOKMARK_MODE) {
+            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE
+                || mode == BOOKMARK_MODE
+                || mode == SEARCH_FOCUS_MODE) {
                 checkPanelLayoutServer(player);
                 return;
             }
@@ -493,11 +500,14 @@ public final class QuickTerminalRenderChecks {
                 checkPatternReplacementClient(mc);
                 return;
             }
-            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE || mode == BOOKMARK_MODE) {
+            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE
+                || mode == BOOKMARK_MODE
+                || mode == SEARCH_FOCUS_MODE) {
                 if (++frames >= 8) {
                     frames = 0;
                     if (mode == PIN_SYNC_MODE) checkPinSyncClient(mc);
                     else if (mode == BOOKMARK_MODE) checkBookmarkClient(mc);
+                    else if (mode == SEARCH_FOCUS_MODE) checkSearchFocusClient(mc);
                     else checkPanelLayoutClient(mc);
                 }
                 return;
@@ -1451,6 +1461,11 @@ public final class QuickTerminalRenderChecks {
                 || !panelLayoutInterface.getProxy()
                     .isActive())
                 return;
+            if (mode == SEARCH_FOCUS_MODE) {
+                giveFixtureTerminal(player, "Search focus QA");
+                checked = true;
+                return;
+            }
             var storage = recipePoolAccess.getGrid()
                 .<IStorageGrid>getCache(IStorageGrid.class)
                 .getItemInventory();
@@ -1786,6 +1801,78 @@ public final class QuickTerminalRenderChecks {
             || !ItemStack.areItemStacksEqual(legacyViewCell(4), cells[4].getStack())) {
             throw new AssertionError("quick transfer wrote into a legacy view cell slot");
         }
+    }
+
+    private enum SearchCheck {
+        CLOSE_WITH_INVENTORY_KEY,
+        AUTO_FOCUS,
+        DISABLED_AUTO_FOCUS,
+        CLICK_TO_TYPE
+    }
+
+    private record SearchCase(SearchBoxMode mode, SearchCheck check) {}
+
+    private static final List<SearchCase> SEARCH_CASES = List.of(
+        new SearchCase(SearchBoxMode.MANUAL_SEARCH, SearchCheck.CLOSE_WITH_INVENTORY_KEY),
+        new SearchCase(SearchBoxMode.NEI_MANUAL_SEARCH, SearchCheck.CLOSE_WITH_INVENTORY_KEY),
+        new SearchCase(SearchBoxMode.AUTOSEARCH, SearchCheck.AUTO_FOCUS),
+        new SearchCase(SearchBoxMode.NEI_AUTOSEARCH, SearchCheck.AUTO_FOCUS),
+        new SearchCase(SearchBoxMode.AUTOSEARCH, SearchCheck.DISABLED_AUTO_FOCUS),
+        new SearchCase(SearchBoxMode.MANUAL_SEARCH, SearchCheck.CLICK_TO_TYPE));
+
+    private void checkSearchFocusClient(Minecraft minecraft) throws Exception {
+        if (!checked) return;
+        var test = SEARCH_CASES.get(step / 2);
+        if (step % 2 == 0) {
+            if (minecraft.currentScreen != null) return;
+            AEConfig.instance.settings.putSetting(Settings.SEARCH_MODE, test.mode());
+            AEConfig.instance.autoFocusInterfaceTerminalSearch = test.check() != SearchCheck.DISABLED_AUTO_FOCUS;
+            var open = WirelessTerminalInputHandler.OPEN_TERMINAL;
+            KeyInjector.press(open, false);
+            try {
+                KeyInjector.fireInputEvent();
+            } finally {
+                KeyInjector.release(open);
+            }
+            step++;
+            return;
+        }
+        if (gui != null && minecraft.currentScreen != gui) throw new AssertionError("typing e closed the terminal");
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var type = QuickEncodingTerminalGui.class;
+        var embedded = field(type, "interfaceTerminal").get(terminal);
+        var name = (MEGuiTextField) field(GuiInterfaceTerminal.class, "searchFieldNames").get(embedded);
+        var item = (MEGuiTextField) field(GuiMEMonitorable.class, "searchField").get(terminal);
+        var key = method(type, "keyTyped", char.class, int.class);
+        if (gui == null) {
+            screenshot("search-" + test.mode() + "-" + test.check());
+            if (item.isFocused() || name.isFocused() != (test.check() == SearchCheck.AUTO_FOCUS)) {
+                throw new AssertionError("unexpected focus after opening via hotkey for " + test);
+            }
+        }
+        if (gui != null) {
+            if (!name.isFocused() || !"e".equals(name.getText())) {
+                throw new AssertionError("clicking the interface name search did not allow typing e");
+            }
+            screenshot("search-typed-e");
+            gui = null;
+            minecraft.thePlayer.closeScreen();
+        } else if (test.check() == SearchCheck.CLICK_TO_TYPE) {
+            var panel = field(type, "interfacePanel").get(terminal);
+            clickAt(terminal, mapPanelPoint(panel, name.x + 8, name.y + name.h / 2));
+            typeRecipePoolSearch(terminal, key, "e");
+            gui = terminal;
+            return;
+        } else if (test.check() == SearchCheck.CLOSE_WITH_INVENTORY_KEY) {
+            key.invoke(terminal, 'e', minecraft.gameSettings.keyBindInventory.getKeyCode());
+            if (minecraft.currentScreen != null) throw new AssertionError("inventory key did not close " + test);
+        } else {
+            terminal.setWorldAndResolution(minecraft, terminal.width, terminal.height);
+            if (name.isFocused() || item.isFocused()) throw new AssertionError("reinit stole focus for " + test);
+            minecraft.thePlayer.closeScreen();
+        }
+        System.out.println("[quick-terminal-render-qa] PASS " + test);
+        if (++step == SEARCH_CASES.size() * 2) finish(null);
     }
 
     private void checkPanelLayoutClient(Minecraft minecraft) throws Exception {
@@ -2888,13 +2975,17 @@ public final class QuickTerminalRenderChecks {
         }
     }
 
-    private QuickEncodingTerminalContainer openFixtureTerminal(EntityPlayerMP player, String name) {
+    private void giveFixtureTerminal(EntityPlayerMP player, String name) {
         ItemStack stack = GTNRItemList.WirelessDualInterfaceTerminal.get(1);
         ((IWirelessTermHandler) stack.getItem())
             .setEncryptionKey(stack, String.valueOf(recipePoolAccess.getLocatableSerial()), name);
         ((IAEItemPowerStorage) stack.getItem()).injectAEPower(stack, 100000);
         player.inventory.setInventorySlotContents(0, stack);
         player.inventoryContainer.detectAndSendChanges();
+    }
+
+    private QuickEncodingTerminalContainer openFixtureTerminal(EntityPlayerMP player, String name) {
+        giveFixtureTerminal(player, name);
         WirelessTerminalSession.open(player, 0, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
         if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) {
             throw new AssertionError("linked wireless terminal did not open");

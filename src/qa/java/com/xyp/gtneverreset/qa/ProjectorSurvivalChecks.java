@@ -28,6 +28,7 @@ import net.minecraft.world.WorldType;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.BlockEvent;
 
@@ -42,6 +43,7 @@ import com.xyp.gtneverreset.client.projector.ProjectorSurvey;
 import com.xyp.gtneverreset.common.gui.WirelessTerminalGuiHandler;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.*;
+import com.xyp.gtneverreset.config.ProjectorConfig;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
 import com.xyp.gtnrlib.client.fx.world.FxStructureRemoval;
 import com.xyp.gtnrlib.gui.widget.AE2Button;
@@ -51,17 +53,23 @@ import com.xyp.gtnrlib.gui.widget.ThemedButton;
 
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
+import appeng.api.config.SecurityPermissions;
 import appeng.api.definitions.ITileDefinition;
+import appeng.api.features.INetworkEncodable;
 import appeng.api.features.IWirelessTermHandler;
 import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.networking.crafting.ICraftingGrid;
+import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.MachineSource;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.*;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.container.implementations.ContainerSecurity;
 import appeng.items.tools.powered.ToolWirelessTerminal;
+import appeng.me.helpers.IGridProxyable;
 import appeng.tile.misc.TileInterface;
+import appeng.tile.misc.TileSecurity;
 import appeng.tile.networking.TileWireless;
 import appeng.tile.storage.TileDrive;
 import appeng.util.item.AEItemStack;
@@ -107,12 +115,13 @@ public class ProjectorSurvivalChecks {
         RETRY,
         LOOK,
         DISMANTLE,
-        REMOVAL_EFFECT
+        REMOVAL_EFFECT,
+        PARTIAL
     }
 
     private volatile Stage stage = Stage.SETUP;
     private volatile String feedback = "";
-    private volatile int built, shortCount, removalBreaks;
+    private volatile int built, shortCount, skippedForSupply, removalBreaks;
     private volatile boolean done;
     private boolean launched, waiting, selectedMaterials;
     private boolean removalPrecompiled, removalScreenshot;
@@ -126,6 +135,7 @@ public class ProjectorSurvivalChecks {
         : null;
     private double previewCharge;
     private int stableStockTicks, viewTicks;
+    private int materialSamples;
     private ProjectorStructure originalPreview;
     private net.minecraft.tileentity.TileEntity obstruction;
     private int x, y, z, ticks, placedEvents;
@@ -224,6 +234,15 @@ public class ProjectorSurvivalChecks {
                 method.setAccessible(true);
                 @SuppressWarnings("unchecked")
                 var rows = (List<IconRowList.Row>) method.invoke(materialTab);
+                if (++materialSamples % 100 == 0) {
+                    System.out.println(
+                        "[projector-me-qa] " + stage
+                            + " rows="
+                            + rows.stream()
+                                .filter(row -> !row.header())
+                                .map(row -> row.icon() + " " + row.detail() + " " + row.key())
+                                .toList());
+                }
                 if (rows.size() != 5) return;
                 if (stage == Stage.MATERIAL_CRAFTING) {
                     materialCrafting.checkClient(gui, rows);
@@ -236,7 +255,7 @@ public class ProjectorSurvivalChecks {
                     if (stage == Stage.STOCK_CHANGED && casing.isItemEqual(row.icon())) available = 10;
                     if (!row.detail()
                         .equals(available + "/" + needed)
-                        || row.color() != (available >= needed ? IconRowList.GOOD : IconRowList.BAD)) return;
+                        || row.detailColor() != (available >= needed ? IconRowList.GOOD : IconRowList.BAD)) return;
                 }
                 if (++stableStockTicks < 6) return;
                 stableStockTicks = 0;
@@ -272,12 +291,13 @@ public class ProjectorSurvivalChecks {
     public void chat(ClientChatReceivedEvent e) {
         if (!(e.message instanceof ChatComponentTranslation msg)) return;
         String key = msg.getKey();
-        if (key.equals("gtneverreset.projector.build.missing_item")) {
+        if (key.equals("gtneverreset.projector.build.missing_item") && stage != Stage.PARTIAL) {
             shortCount = Integer.parseInt(String.valueOf(msg.getFormatArgs()[1]));
             feedback = "missing";
         }
         if (key.equals("gtneverreset.projector.build.done")) {
             built = Integer.parseInt(String.valueOf(msg.getFormatArgs()[0]));
+            skippedForSupply = Integer.parseInt(String.valueOf(msg.getFormatArgs()[8]));
             feedback = "done";
         }
         if (key.equals("gtneverreset.projector.removal.done")) {
@@ -335,6 +355,7 @@ public class ProjectorSurvivalChecks {
             if (p.worldObj.getTotalWorldTime() < nextRequestTick) return;
             switch (stage) {
                 case SETUP -> {
+                    ProjectorConfig.partialBuild = false;
                     require(Loader.isModLoaded("structurecompat"), "StructureCompat missing");
                     p.worldObj.getGameRules()
                         .setOrCreateGameRule("doMobSpawning", "false");
@@ -398,7 +419,22 @@ public class ProjectorSurvivalChecks {
                     ((IAEItemPowerStorage) terminal.getItem()).injectAEPower(terminal, 100000);
                     p.inventory.setInventorySlotContents(1, terminal);
                     if (materialCrafting != null) {
+                        if (materialCrafting.supply) {
+                            p.inventory.setInventorySlotContents(1, null);
+                            materialCrafting.bindSecurity(p);
+                        }
                         materialCrafting.seed(p);
+                        if (materialCrafting.supply) materialCrafting.checkPermissions(p);
+                        for (var part : need.keySet()) {
+                            int available = ProjectorBuildMaterials.available(p, projector, part, Integer.MAX_VALUE);
+                            require(
+                                available == total(p, part),
+                                "material availability for " + part
+                                    + " expected="
+                                    + total(p, part)
+                                    + " actual="
+                                    + available);
+                        }
                         p.inventoryContainer.detectAndSendChanges();
                         stage = Stage.MATERIAL_CRAFTING;
                         ProjectorServer.openGui(p, 0);
@@ -563,6 +599,18 @@ public class ProjectorSurvivalChecks {
                     request(p, true);
                 }
                 case LOOK, REMOVAL_EFFECT -> {}
+                case PARTIAL -> {
+                    ProjectorConfig.partialBuild = true;
+                    int stored = gridCount(p, casing);
+                    var removed = me.extractItems(
+                        AEItemStack.create(casing)
+                            .setStackSize(stored - 1),
+                        Actionable.MODULATE,
+                        new PlayerSource(p, null));
+                    require(removed != null && removed.getStackSize() == stored - 1, "leave one casing");
+                    makePlan(p, false);
+                    request(p, false);
+                }
                 case SURVEY -> materialCrafting.updateSurveySite(p.worldObj);
                 case DISMANTLE -> {
                     var draft = checkedBatch(p);
@@ -803,6 +851,15 @@ public class ProjectorSurvivalChecks {
 
     private void verify(EntityPlayerMP p) throws Exception {
         switch (stage) {
+            case PARTIAL -> {
+                require(
+                    feedback.equals("done") && built == 35 - need.get(casing) && placedEvents == built,
+                    "partial build placed " + built + " of 34");
+                require(skippedForSupply == 34 - built, "missing materials counted as failed placements");
+                require(total(p, casing) == 0 && !hasRefund(p), "partial placement conservation");
+                System.out.println("[projector-partial-qa] placed " + built + " blocks with one remaining casing");
+                finish(null);
+            }
             case CROSS_BUILD -> {
                 double charge = ((IAEItemPowerStorage) terminal.getItem()).getAECurrentPower(terminal);
                 if (crossDimensionBaseline) {
@@ -949,7 +1006,7 @@ public class ProjectorSurvivalChecks {
                 require(
                     removalScreenshot && completedRemovalPieces == removalPieces,
                     "the staged effect did not show intermediate removal and finish every segment");
-                finish(null);
+                stage = Stage.PARTIAL;
             }
             return;
         }
@@ -1004,6 +1061,8 @@ public class ProjectorSurvivalChecks {
         private static final int BACKPACK_CASINGS = 3;
         private static final int STORED_CASINGS = 4;
         private final boolean supply = Boolean.getBoolean("gtnr.projector.supplyQa");
+        private boolean checkedLiveLink, checkedCollected;
+        private TileSecurity security;
         private ItemStack unpatterned;
         private List<CraftOrder> orders;
         private final int[] processed = new int[3];
@@ -1250,6 +1309,22 @@ public class ProjectorSurvivalChecks {
                 defs.blocks()
                     .iface());
             provider = (TileInterface) player.worldObj.getTileEntity(x + 3, y, z);
+            if (supply) {
+                place(
+                    player,
+                    x,
+                    y + 1,
+                    z,
+                    defs.blocks()
+                        .security());
+                security = (TileSecurity) player.worldObj.getTileEntity(x, y + 1, z);
+                security.getProxy()
+                    .setOwner(player);
+                for (int i = -1; i <= 3; i++) {
+                    if (player.worldObj.getTileEntity(x + i, y, z) instanceof IGridProxyable node) node.getProxy()
+                        .setOwner(player);
+                }
+            }
             provider.setSide(ForgeDirection.WEST);
             player.worldObj.setBlock(x + 4, y, z, Blocks.chest);
             processingChest = (TileEntityChest) player.worldObj.getTileEntity(x + 4, y, z);
@@ -1288,7 +1363,60 @@ public class ProjectorSurvivalChecks {
             }
         }
 
+        private void bindSecurity(EntityPlayerMP player) throws Exception {
+            var draft = ProjectorPlan.read(projector)
+                .writeToNBT();
+            var container = new ContainerSecurity(player.inventory, security);
+            var inField = ContainerSecurity.class.getDeclaredField("wirelessIn");
+            var outField = ContainerSecurity.class.getDeclaredField("wirelessOut");
+            inField.setAccessible(true);
+            outField.setAccessible(true);
+            var in = (net.minecraft.inventory.Slot) inField.get(container);
+            var out = (net.minecraft.inventory.Slot) outField.get(container);
+            require(in.isItemValid(projector), "security terminal refuses projector");
+            player.inventory.setInventorySlotContents(0, null);
+            in.putStack(projector);
+            projector = out.getStack();
+            require(projector != null && !in.getHasStack(), "security terminal failed to encode projector");
+            out.putStack(null);
+            container.onContainerClosed(player);
+            player.inventory.setInventorySlotContents(0, projector);
+            String key = ((INetworkEncodable) projector.getItem()).getEncryptionKey(projector);
+            require(
+                Long.toString(security.getSecurityKey())
+                    .equals(key),
+                "projector ME binding");
+            require(
+                ProjectorPlan.read(projector)
+                    .writeToNBT()
+                    .equals(draft),
+                "binding changed the plan");
+        }
+
+        private void checkPermissions(EntityPlayerMP owner) {
+            var stranger = FakePlayerFactory.getMinecraft((net.minecraft.world.WorldServer) owner.worldObj);
+            var fakeLink = projector.copy();
+            ((INetworkEncodable) fakeLink.getItem())
+                .setEncryptionKey(fakeLink, Long.toString(access.getLocatableSerial()), "");
+            require(
+                ProjectorBuildMaterials.available(owner, fakeLink, casing, 4096) == BACKPACK_CASINGS,
+                "wireless point must not act as direct security binding");
+            require(
+                ProjectorBuildMaterials.available(stranger, projector, casing, 4096) == 0,
+                "a stranger could extract through the binding");
+            require(
+                !ProjectorMaterialCrafting.craftable(stranger, new ItemStack[] { casing }, new int[1], projector)[0],
+                "a stranger could craft through the binding");
+            System.out.println("[projector-me-qa] security terminal encoded projector, rejected WAP key and stranger");
+        }
+
         private boolean ready(EntityPlayerMP player) throws Exception {
+            if (supply) {
+                ISecurityGrid permissions = access.getGrid()
+                    .getCache(ISecurityGrid.class);
+                if (permissions == null || !permissions.isAvailable() || !security.isSecurityEnabled()) return false;
+                require(permissions.hasPermission(player, SecurityPermissions.CRAFT), "owner cannot craft");
+            }
             ICraftingGrid crafting = access.getGrid()
                 .getCache(ICraftingGrid.class);
             if (crafting.getCpus()
@@ -1407,8 +1535,18 @@ public class ProjectorSurvivalChecks {
                 boolean badged = (boolean) badgeMethod.invoke(row.key());
                 if (!row.detail()
                     .equals(available + "/" + required)
-                    || row.color() != (available >= required ? IconRowList.GOOD : IconRowList.BAD)
+                    || row.detailColor() != (available >= required ? IconRowList.GOOD : IconRowList.BAD)
                     || badged != order.isPresent()) {
+                    if (materialSamples % 100 == 0) System.out.println(
+                        "[projector-me-qa] expected=" + available
+                            + "/"
+                            + required
+                            + " badge="
+                            + order.isPresent()
+                            + " got="
+                            + row.detail()
+                            + " badge="
+                            + badged);
                     stableStockTicks = 0;
                     return;
                 }
@@ -1431,7 +1569,56 @@ public class ProjectorSurvivalChecks {
             stockChecked = true;
         }
 
+        private boolean checkPersistence(EntityPlayerMP player) {
+            if (checkedLiveLink && checkedCollected) return true;
+            var ledger = (ProjectorMaterialCrafting.Orders) DimensionManager.getWorld(0).mapStorage
+                .loadData(ProjectorMaterialCrafting.Orders.class, "GTNR_ProjectorMaterialOrders");
+            if (ledger == null) return true;
+            NBTTagCompound before = new NBTTagCompound();
+            ledger.writeToNBT(before);
+            var requests = before.getTagList("Requests", 10);
+            if (requests.tagCount() == 0) return true;
+            require(requests.tagCount() == 1, "two orders for a single player");
+            var request = requests.getCompoundTagAt(0);
+            var lines = request.getTagList("Lines", 10);
+            boolean live = false, collected = false;
+            for (int i = 0; i < lines.tagCount(); i++) {
+                var line = lines.getCompoundTagAt(i);
+                live |= line.hasKey("Job");
+                if (line.getInteger("Collected") <= 0) continue;
+                collected = true;
+                ItemStack part = ItemStack.loadItemStackFromNBT(line);
+                int initial = orders.stream()
+                    .filter(
+                        order -> order.output()
+                            .isItemEqual(part))
+                    .findFirst()
+                    .orElseThrow()
+                    .initiallyAvailable();
+                require(total(player, part) == initial, "an order output leaked into shared ME storage");
+            }
+            if ((!live || checkedLiveLink) && (!collected || checkedCollected)) return true;
+            var snapshot = new ProjectorMaterialCrafting.Orders("snapshot");
+            snapshot.readFromNBT(before);
+            var after = new NBTTagCompound();
+            snapshot.writeToNBT(after);
+            require(before.equals(after), "order persistence lost ME links or collected stock");
+            boolean resume = live && !checkedLiveLink;
+            checkedLiveLink |= live;
+            checkedCollected |= collected;
+            System.out.println("[projector-me-qa] save round trip link=" + live + " held=" + collected);
+            if (resume) {
+                // Hold the processor output until the saved requester has had a tick to reattach.
+                ProjectorMaterialCrafting.INSTANCE.clear();
+                ledger.readFromNBT(before);
+                System.out.println("[projector-me-qa] reloaded the live order before returning CPU outputs");
+                return false;
+            }
+            return true;
+        }
+
         private void checkServer(EntityPlayerMP player) {
+            if (!checkPersistence(player)) return;
             for (int slot = 0; slot < processingChest.getSizeInventory(); slot++) {
                 ItemStack stack = processingChest.getStackInSlot(slot);
                 if (stack == null) continue;
@@ -1450,6 +1637,7 @@ public class ProjectorSurvivalChecks {
             }
             for (int i = 0; i < orders.size(); i++) if (processed[i] != missing(orders.get(i))) return;
             if (++completeTicks < 40) return;
+            require(checkedLiveLink && checkedCollected, "did not observe a persistent job and private stock");
             if (supply) {
                 if (!"done".equals(feedback)) return;
                 require(built == 33, "expected 33 new blocks around one existing casing, got " + built);

@@ -433,16 +433,13 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
         pendingPinRefresh = true;
 
-        // Returning from NEI or another GUI calls initGui again on the same
-        // screen. Focus only the first initialization so recipe hotkeys such as
-        // R and A are not consumed when the player comes back.
-        searchField.setFocused(false);
-        if (initializedOnce) {
+        // AE2 applies the search mode to the item field and focuses the interface name independently.
+        // Keep the name focus only on first open in an auto-search mode, never on return from NEI.
+        if (initializedOnce || !searchField.isFocused()) {
             interfaceTerminal.clearSearchFocus();
-        } else {
-            initializedOnce = true;
-            interfaceTerminal.focusNameSearch();
         }
+        searchField.setFocused(false);
+        initializedOnce = true;
     }
 
     private void layoutInterfacePanel() {
@@ -3875,12 +3872,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 MEGuiTextField field = textField(search);
                 if (field != null) field.setFocused(false);
             }
-        }
-
-        private void focusNameSearch() {
-            clearSearchFocus();
-            MEGuiTextField field = textField(NAME_SEARCH);
-            if (field != null) field.setFocused(true);
         }
 
         private void setNameSearchText(String text) {

@@ -35,10 +35,9 @@ public final class BloodAltarAdapter implements PackagedCoreRegistry.Adapter {
         if (!(target.resolve(provider.getWorldObj()) instanceof TEAltar altar)
             || !(altar instanceof BloodAltarAccess access)) return null;
         provider.setAltarStatus(AltarStatus.Owner);
-        var owner = provider.getOwnerPlayer();
+        var owner = provider.getCraftingPlayer();
         var world = altar.getWorldObj();
-        if (owner == null || owner.worldObj != world || !world.canMineBlock(owner, target.x, target.y, target.z))
-            return null;
+        if (world != provider.getWorldObj() || !provider.canEdit(owner, target.x, target.y, target.z)) return null;
         provider.setAltarStatus(AltarStatus.Occupied);
         if (altar.getStackInSlot(0) != null || altar.isActive()) return null;
         provider.setAltarStatus(AltarStatus.Unloaded);

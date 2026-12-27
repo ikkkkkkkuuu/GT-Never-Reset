@@ -25,15 +25,22 @@ import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.factory.TileEntityGuiFactory;
+import com.cleanroommc.modularui.screen.ModularScreen;
+import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.glodblock.github.loader.ItemAndBlockHolder;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
+import com.xyp.gtneverreset.common.packet.PackagedConnectorPacket;
 import com.xyp.gtneverreset.utils.enums.AltarStatus;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
@@ -58,6 +65,7 @@ import codechicken.nei.recipe.IRecipeHandler;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
@@ -97,6 +105,10 @@ public final class PetalApothecaryChecks {
     private int clientTicks;
     private int serverTicks;
     private int frames;
+    private boolean openedTargets;
+    private volatile boolean clicked;
+    private volatile boolean checked;
+    private int settleTicks;
     private int step;
 
     @Mod.EventHandler
@@ -108,7 +120,18 @@ public final class PetalApothecaryChecks {
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || ready || failure != null || !GregTechAPI.sFullLoadFinished) return;
+        if (event.phase != TickEvent.Phase.END || failure != null || !GregTechAPI.sFullLoadFinished) return;
+        if (ready) {
+            if (clicked && !checked && ++settleTicks >= 15) {
+                if (provider.connections()
+                    .size() != 1
+                    || provider.connections()
+                        .get(0).x != ALTAR_X + 1) {
+                    failure = new AssertionError("a duplicate unlink must leave the second target intact");
+                } else checked = true;
+            }
+            return;
+        }
         var players = MinecraftServer.getServer()
             .getConfigurationManager().playerEntityList;
         if (players.isEmpty()) return;
@@ -183,9 +206,34 @@ public final class PetalApothecaryChecks {
         player.setPositionAndUpdate(1.5, Y + 1, 5.5);
     }
 
+    private void checkCraftingPlayers(EntityPlayerMP player) {
+        require(provider.getCraftingPlayer() == player, "the online placer crafts in person");
+        provider.setOwnerName("");
+        require(provider.getCraftingPlayer() == null, "a missing placer cannot borrow another player's research");
+
+        String name = "GTNROfflineQA";
+        var nether = MinecraftServer.getServer()
+            .worldServerForDimension(-1);
+        require(nether != null && nether.provider.dimensionId == -1 && player.dimension == 0, "both worlds are loaded");
+        var other = new TileEntityPackagedProvider();
+        other.setOwnerName(name);
+        other.setWorldObj(nether);
+        var first = other.getCraftingPlayer();
+        provider.setOwnerName(name);
+        var second = provider.getCraftingPlayer();
+        require(
+            first instanceof FakePlayer && second instanceof FakePlayer
+                && first.worldObj == nether
+                && second.worldObj == player.worldObj
+                && name.equals(first.getCommandSenderName())
+                && name.equals(second.getCommandSenderName()),
+            "the same offline placer crafts independently in the Nether and Overworld");
+    }
+
     private void checkNext(EntityPlayerMP player) throws Exception {
         switch (step) {
             case 0 -> {
+                checkCraftingPlayers(player);
                 reject(pattern, delivery(petals(4), seeds(1)), "dry altar leaves the attempt unpaid");
                 require(
                     provider.getAltarStatus() == AltarStatus.PetalApothecaryWater,
@@ -295,13 +343,45 @@ public final class PetalApothecaryChecks {
                     stored(AEItemStack.create(seeds(1))) == 0 && stored(AEItemStack.create(petals(1))) == 0,
                     "ME order consumes one seed and all four petals");
                 require(!altar.hasWater() && altar.isEmpty(), "the native ME order completes against a dry altar");
+                checkConnector(player);
                 player.inventory.setInventorySlotContents(0, product.copy());
+                require(provider.isUseableByPlayer(player), "a permitted teammate can open the provider");
                 TileEntityGuiFactory.INSTANCE.open(player, 0, Y, 0);
                 ready = true;
             }
             default -> throw new AssertionError("Unknown step " + step);
         }
         step++;
+    }
+
+    private void checkConnector(EntityPlayerMP player) {
+        player.worldObj.setBlock(ALTAR_X + 1, Y, 0, ModBlocks.altar);
+        player.inventory.currentItem = 0;
+        player.inventory.setInventorySlotContents(0, GTNRItemList.ItemWirelessConnector.get(1));
+        new PackagedConnectorPacket(0, Y, 0, ForgeDirection.UP.ordinal()).handleServer(player);
+        var bind = new PackagedConnectorPacket(ALTAR_X + 1, Y, 0, ForgeDirection.UP.ordinal());
+        player.setSneaking(true);
+        MinecraftForge.EVENT_BUS.register(this);
+        try {
+            bind.handleServer(player);
+            require(
+                provider.connections()
+                    .size() == 1,
+                "revoked provider access blocks binding to an allowed target");
+        } finally {
+            MinecraftForge.EVENT_BUS.unregister(this);
+        }
+        bind.handleServer(player);
+        player.setSneaking(false);
+        require(
+            provider.connections()
+                .size() == 2,
+            "permitted teammate binds the second altar");
+    }
+
+    @SubscribeEvent
+    public void denyProvider(PlayerInteractEvent event) {
+        if (event.x == 0 && event.y == Y && event.z == 0) event.useBlock = Event.Result.DENY;
     }
 
     private void reject(ICraftingPatternDetails details, MEInventoryCrafting input, String label) {
@@ -345,7 +425,7 @@ public final class PetalApothecaryChecks {
     }
 
     private void craft(ICraftingPatternDetails details, MEInventoryCrafting input, int count, boolean waterAfter) {
-        require(provider.pushPattern(details, input), "AE dispatches the native flower recipe");
+        require(provider.pushPattern(details, input), "AE dispatches the native flower recipe with the placer offline");
         require(
             provider.getAltarStatus() == AltarStatus.PetalApothecaryReady,
             "provider displays the native recipe success");
@@ -523,18 +603,44 @@ public final class PetalApothecaryChecks {
         Minecraft client = Minecraft.getMinecraft();
         if (client.theWorld == null || client.currentScreen == null || ++frames < 30) return;
         try {
-            checkNeiTransfer();
-            ScreenShotHelper.saveScreenshot(
-                new File("."),
-                SCREENSHOT,
-                client.displayWidth,
-                client.displayHeight,
-                client.getFramebuffer());
-            require(Files.isRegularFile(Path.of("screenshots", SCREENSHOT)), "captured the packaged provider screen");
-            finish(null);
+            var screen = ModularScreen.getCurrent();
+            if (screen == null) return;
+            if (!openedTargets) {
+                checkNeiTransfer();
+                screenshot(client, SCREENSHOT);
+                button(screen.getMainPanel(), "targets").onMousePressed(0);
+                openedTargets = true;
+                frames = 0;
+            } else if (!clicked) {
+                var panel = screen.getPanelManager()
+                    .getTopMostPanel();
+                if (!button(panel, "target_row_1").isEnabled()) return;
+                screenshot(client, "packaged-targets.png");
+                var row = button(panel, "target_row_0");
+                // Both requests identify the first altar, even when the second reaches an already shifted list.
+                row.onMousePressed(1);
+                row.onMousePressed(1);
+                clicked = true;
+            } else if (checked) {
+                pass("a stale unlink cannot remove the next target");
+                finish(null);
+            }
         } catch (Throwable error) {
             finish(error);
         }
+    }
+
+    private void screenshot(Minecraft client, String name) {
+        ScreenShotHelper
+            .saveScreenshot(new File("."), name, client.displayWidth, client.displayHeight, client.getFramebuffer());
+        require(Files.isRegularFile(Path.of("screenshots", name)), "captured " + name);
+    }
+
+    private static ButtonWidget<?> button(IWidget panel, String name) {
+        for (var child : panel.getChildren()) {
+            if (child instanceof ButtonWidget<?>button && name.equals(button.getName())) return button;
+        }
+        throw new AssertionError("Missing button " + name);
     }
 
     private void checkNeiTransfer() throws ReflectiveOperationException {

@@ -1,6 +1,5 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
-import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksTiered;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.withDescription;
@@ -25,7 +24,6 @@ import java.util.stream.Stream;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
@@ -47,6 +45,9 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultibloc
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
+import com.xyp.gtnrlib.client.fx.world.FxRotatingStructure;
+import com.xyp.gtnrlib.client.fx.world.FxRotatingStructure.Band;
+import com.xyp.gtnrlib.client.fx.world.FxRotatingStructure.Rotor;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -78,11 +79,14 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
     implements ISurvivalConstructable, ICasingTextureProvider {
 
     private static final String PRECISION_TIER_TAG = "gtnrPrecisionTier";
-    private static final Casings CASING = Casings.AdvancedIridiumPlatedMachineCasing;
+    private static final Casings CASING = Casings.MolecularCasing;
     private static final String STRUCTURE_PIECE = "main";
-    private static final int HORIZONTAL_OFFSET = 8, VERTICAL_OFFSET = 10, DEPTH_OFFSET = 0;
-    private static final List<RecipeMap<?>> RECIPE_MAPS = List
-        .of(RecipeMaps.assemblylineVisualRecipes, GoodGeneratorRecipeMaps.preciseAssemblerRecipes);
+    private static final int HORIZONTAL_OFFSET = 82, VERTICAL_OFFSET = 23, DEPTH_OFFSET = 0;
+    private static final List<RecipeMap<?>> RECIPE_MAPS = List.of(
+        RecipeMaps.assemblylineVisualRecipes,
+        GoodGeneratorRecipeMaps.preciseAssemblerRecipes,
+        RecipeMaps.circuitAssemblerRecipes,
+        RecipeMaps.assemblerRecipes);
 
     private static IStructureDefinition<IntegratedAssembler> createStructure() {
         int texture = CASING.getTextureId();
@@ -95,9 +99,8 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
             Pair.of(Loaders.preciseUnitCasing, 3));
         return StructureDefinition.<IntegratedAssembler>builder()
             .addShape(STRUCTURE_PIECE, transpose(MultiblockStructureLoader.load("integrated_assembler")))
-            .addElement('A', Casings.RadiantNaquadahAlloyCasing.asElement())
             .addElement(
-                'B',
+                'A',
                 buildHatchAdder(IntegratedAssembler.class)
                     .atLeast(InputBus, InputHatch, OutputBus, OutputHatch, Energy.or(ExoticEnergy), Maintenance)
                     .casingIndex(texture)
@@ -118,24 +121,42 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
                                 .shouldReject(machine -> true),
                             ParameterModuleHatch.NAME_KEY),
                         CASING.asElement()))
-            .addElement('C', CASING.asElement())
-            .addElement('D', Casings.HastelloyNReactorCasing.asElement())
-            .addElement('E', ofFrame(Materials.TungstenSteel))
-            .addElement('F', Casings.IsaMillGearboxCasing.asElement())
-            .addElement('G', Casings.ThermallyInsulatedCasing.asElement())
-            .addElement('H', LightHunterStructure.element(Variant.SPACETIME_ASSEMBLY_LINE_UNIT.stack(1)))
-            .addElement('I', ofFrame(Materials.StainlessSteel))
-            .addElement('J', Casings.FilterMachineCasing.asElement())
-            .addElement('K', ofBlock(Blocks.glowstone, 0))
-            .addElement('L', Casings.AssemblerMachineCasing.asElement())
-            .addElement('M', Casings.ProcessorMachineCasing.asElement())
-            .addElement('O', Casings.AssemblyLineCasing.asElement())
-            .addElement('P', Casings.ChemicalGradeGlass.asElement())
+            .addElement('B', Casings.AdvancedFusionCoil.asElement())
+            .addElement('C', Casings.AdvancedMolecularCasing.asElement())
+            .addElement('D', Casings.TriniumCoilBlock.asElement())
+            .addElement('E', LightHunterStructure.element(Variant.HYPER_CORE.stack(1)))
+            .addElement('F', ofFrame(Materials.StainlessSteel))
+            .addElement('G', Casings.AssemblyLineCasing.asElement())
+            .addElement('H', LightHunterStructure.element(Variant.EXTREME_DENSITY_CASING.stack(1)))
+            .addElement('I', LightHunterStructure.element(Variant.FUSION_GLASS.stack(1)))
+            .addElement('J', Casings.LaserContainmentCasing.asElement())
+            .addElement('K', Casings.QuantumGlass.asElement())
+            .addElement('L', Casings.RadiantNaquadahAlloyCasing.asElement())
+            .addElement('M', Casings.AdvancedIridiumPlatedMachineCasing.asElement())
+            .addElement('N', LightHunterStructure.element(Variant.SPACETIME_ASSEMBLY_LINE_UNIT.stack(1)))
+            .addElement('O', CASING.asElement())
+            .addElement('P', Casings.ContainmentFieldGenerator.asElement())
+            .addElement('Q', Casings.NaquadahAlloyCoilBlock.asElement())
+            .addElement('R', Casings.AdvancedFilterCasing.asElement())
+            .addElement('S', Casings.ElectronPermeableNeutroniumCoatedGlass.asElement())
+            .addElement('T', Casings.HollowCasing.asElement())
+            .addElement('U', Casings.ActiveNeutroniumCasing.asElement())
+            .addElement('V', ofFrame(Materials.Mithril))
+            .addElement('W', LightHunterStructure.element(Materials.Ruby.getBlocks(1)))
+            .addElement('X', Casings.ElectrolyzerCasing.asElement())
+            .addElement('Y', ofFrame(Materials.Trinium))
+            .addElement('Z', Casings.HighPowerCasing.asElement())
+            .addElement('[', Casings.DimensionalBridge.asElement())
+            .addElement(']', LightHunterStructure.element(Variant.NEUTRONIUM_PIPE_CASING.stack(1)))
+            .addElement('^', Casings.MolecularCoil.asElement())
+            .addElement('_', LightHunterStructure.element(Variant.RESTRAINT_DEVICE.stack(1)))
+            .addElement('`', Casings.DimensionallyTranscendentCasing.asElement())
+            .addElement('b', LightHunterStructure.element(Variant.RESTRAINT_DEVICE.stack(1)))
             // #tr gtnr.structure.integrated_assembler.electronic_unit_casing
             // # Electronic Unit Casing
             // # zh_CN 电子单元机械方块
             .addElement(
-                'Q',
+                'c',
                 withDescription(
                     List.of("gtnr.structure.integrated_assembler.electronic_unit_casing"),
                     GTStructureChannels.PRASS_UNIT_CASING.use(ofBlocksTiered((block, meta) -> {
@@ -146,9 +167,6 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
                         -1,
                         (machine, tier) -> machine.mCasingTier = tier,
                         IntegratedAssembler::getPrecisionTier))))
-            .addElement('R', ofBlock(Blocks.iron_bars, 0))
-            .addElement('S', Casings.TungstensteelPipeCasing.asElement())
-            .addElement('T', Casings.HermeticCasing9.asElement())
             .build();
     }
 
@@ -165,6 +183,37 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity tile) {
         return new IntegratedAssembler(mName);
+    }
+
+    @Override
+    public boolean needsClientTick() {
+        return true;
+    }
+
+    @Override
+    public void onPostTick(IGregTechTileEntity tile, long tick) {
+        super.onPostTick(tile, tick);
+        if (tile.isClientSide()) updateRotors(tile);
+    }
+
+    @SideOnly(Side.CLIENT)
+    private void updateRotors(IGregTechTileEntity tile) {
+        FxRotatingStructure.update((TileEntity) tile, getExtendedFacing(), tile.isActive(), this::createRotors);
+    }
+
+    @SideOnly(Side.CLIENT)
+    private List<Rotor> createRotors() {
+        // Each pair uses the same axis through the central hub. Leave the shaft and bearings stationary.
+        return FxRotatingStructure.mirroredRotors(
+            (TileEntity) getBaseMetaTileEntity(),
+            MultiblockStructureLoader.load("integrated_assembler"),
+            HORIZONTAL_OFFSET,
+            VERTICAL_OFFSET,
+            24,
+            getExtendedFacing()::getWorldOffset,
+            new Band(23, 44, 7, -0.9F),
+            new Band(50, 50, 22, 2.7F),
+            new Band(56, 82, 0, 1.8F));
     }
 
     @Override
@@ -223,7 +272,10 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
         return new IntegratedAssemblerProcessingLogic(this);
     }
 
-    public CheckRecipeResult checkPrecisionTier(RecipeMap<?> map, GTRecipe recipe) {
+    public CheckRecipeResult checkAssemblyRequirements(RecipeMap<?> map, GTRecipe recipe) {
+        if (map == RecipeMaps.circuitAssemblerRecipes || map == RecipeMaps.assemblerRecipes) {
+            return checkAssemblyEnvironment(recipe);
+        }
         if (map == GoodGeneratorRecipeMaps.preciseAssemblerRecipes && recipe.mSpecialValue > getPrecisionTier()) {
             return CheckRecipeResultRegistry.insufficientMachineTier(recipe.mSpecialValue);
         }
@@ -322,13 +374,25 @@ public final class IntegratedAssembler extends CrossRecipeMultiblockBase<Integra
     @Override
     public String getTooltipMachineType() {
         // #tr gtnr.machine.integrated_assembler.recipe_type
-        // # Unordered Assembly Line / Precise Assembler
-        // # zh_CN 无序装配线 / 精密组装机
+        // # Unordered Assembly Line / Precise Assembler / Circuit Assembler / Assembler
+        // # zh_CN 无序装配线 / 精密组装机 / 电路组装机 / 组装机
         return StatCollector.translateToLocal("gtnr.machine.integrated_assembler.recipe_type");
     }
 
     @Override
     public String getMachineModeKey() {
+        if (getRecipeMap() == RecipeMaps.circuitAssemblerRecipes) {
+            // #tr gtnr.machine.integrated_assembler.circuit
+            // # Circuit Assembler
+            // # zh_CN 电路组装机
+            return "gtnr.machine.integrated_assembler.circuit";
+        }
+        if (getRecipeMap() == RecipeMaps.assemblerRecipes) {
+            // #tr gtnr.machine.integrated_assembler.assembler
+            // # Assembler
+            // # zh_CN 普通组装机
+            return "gtnr.machine.integrated_assembler.assembler";
+        }
         // #tr gtnr.machine.integrated_assembler.unordered
         // # Unordered Assembly Line
         // # zh_CN 无序装配线

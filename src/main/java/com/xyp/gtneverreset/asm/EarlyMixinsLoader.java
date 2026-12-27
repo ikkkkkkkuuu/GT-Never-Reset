@@ -28,6 +28,7 @@ public final class EarlyMixinsLoader implements IFMLLoadingPlugin, IEarlyMixinLo
         mixins.add("minecraft.ItemInWorldManagerMiningMixin");
         mixins.add("minecraft.ProjectorChunkUpdateMixin");
         mixins.add("minecraft.ProjectorPlayerManagerMixin");
+        mixins.add("minecraft.ProjectorLightingMixin");
         mixins.add("minecraft.UniversalWandBlockInteractionMixin");
         mixins.add("minecraft.UniversalWandCombatMixin");
         mixins.add("minecraft.UniversalWandEntityInteractionMixin");

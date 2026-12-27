@@ -160,8 +160,18 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
     @Override
     @Nonnull
     protected Stream<GTRecipe> findRecipeMatches(@Nullable RecipeMap<?> selected) {
+        if (patternRecipeMap == null && controller.searchesAllRecipeMaps()) {
+            Stream<GTRecipe> matches = Stream.empty();
+            for (RecipeMap<?> map : controller.getAvailableRecipeMaps()) {
+                matches = Stream.concat(matches, matchesInMap(map));
+            }
+            return matches;
+        }
         RecipeMap<?> map = patternRecipeMap == null ? selected : patternRecipeMap;
-        if (map == null) return Stream.empty();
+        return map == null ? Stream.empty() : matchesInMap(map);
+    }
+
+    private Stream<GTRecipe> matchesInMap(RecipeMap<?> map) {
         Stream<GTRecipe> query = queryRecipes(map, pattern).peek(recipe -> controller.setProcessingRecipeMap(map));
         if (pattern == null) return query;
         // A pattern is an explicit ingredient list, so an output-only match must not run a recipe that ignores some
@@ -262,13 +272,13 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
         // Also guard the native single-recipe-lock path, which bypasses findRecipeMatches.
         if (isRecipeLocked && recipeLockableMachine != null && recipeLockableMachine.getSingleRecipeCheck() != null) {
             RecipeMap<?> requested = patternRecipeMap == null ? controller.getRecipeMap() : patternRecipeMap;
-            if (requested != recipeLockableMachine.getSingleRecipeCheck()
-                .getRecipeMap()) {
-                return CheckRecipeResultRegistry.NO_RECIPE;
-            }
-            controller.setProcessingRecipeMap(
-                recipeLockableMachine.getSingleRecipeCheck()
-                    .getRecipeMap());
+            RecipeMap<?> locked = recipeLockableMachine.getSingleRecipeCheck()
+                .getRecipeMap();
+            if (controller.searchesAllRecipeMaps() && patternRecipeMap == null) {
+                if (!controller.getAvailableRecipeMaps()
+                    .contains(locked)) return CheckRecipeResultRegistry.NO_RECIPE;
+            } else if (requested != locked) return CheckRecipeResultRegistry.NO_RECIPE;
+            controller.setProcessingRecipeMap(locked);
         }
         if (pattern == null || recipe == matchedPatternRecipe) return super.validateRecipe(recipe);
         return matchesPatternQuantities(recipe) ? super.validateRecipe(recipe) : CheckRecipeResultRegistry.NO_RECIPE;

@@ -6,8 +6,6 @@ import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.Maintenance;
 import static gregtech.api.enums.HatchElement.OutputBus;
 import static gregtech.api.enums.HatchElement.OutputHatch;
-import static gregtech.api.util.GTRecipeConstants.CLEANROOM;
-import static gregtech.api.util.GTRecipeConstants.LOW_GRAVITY;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 
 import java.math.BigInteger;
@@ -41,15 +39,12 @@ import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
 import goodgenerator.api.recipe.GoodGeneratorRecipeMaps;
-import gregtech.GTMod;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.Textures;
-import gregtech.api.interfaces.ICleanroom;
 import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
-import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -262,22 +257,8 @@ public final class NexusSatelliteFactory extends CrossRecipeMultiblockBase<Nexus
             protected CheckRecipeResult validateRecipe(@Nonnull GTRecipe recipe) {
                 CheckRecipeResult patternCheck = super.validateRecipe(recipe);
                 if (!patternCheck.wasSuccessful()) return patternCheck;
-                if (recipe.mSpecialValue == -200 || recipe.mSpecialValue == -300
-                    || recipe.getMetadataOrDefault(CLEANROOM, false)) {
-                    ICleanroom room = cleanroomReference.getCleanroom();
-                    if (room == null || !room.isValidCleanroom() || room.getCleanness() <= 0)
-                        return SimpleCheckRecipeResult.ofFailure("cleanroom");
-                }
-                if (GTMod.proxy.mLowGravProcessing
-                    && (recipe.mSpecialValue == -100 || recipe.mSpecialValue == -300
-                        || recipe.getMetadataOrDefault(LOW_GRAVITY, false))
-                    && !MTEBasicMachine
-                        .isValidForLowGravity(recipe, getBaseMetaTileEntity().getWorld().provider.dimensionId)) {
-                    // #tr GT5U.gui.text.recipe_result.gtnr_light_hunter_low_gravity
-                    // # Requires a low-gravity environment
-                    // # zh_CN 需要低重力环境
-                    return SimpleCheckRecipeResult.ofFailure("gtnr_light_hunter_low_gravity");
-                }
+                CheckRecipeResult environment = checkAssemblyEnvironment(recipe);
+                if (!environment.wasSuccessful()) return environment;
                 if (getRecipeMap() == GoodGeneratorRecipeMaps.preciseAssemblerRecipes && recipe.mSpecialValue > 4)
                     return CheckRecipeResultRegistry.insufficientMachineTier(recipe.mSpecialValue);
                 return CheckRecipeResultRegistry.SUCCESSFUL;

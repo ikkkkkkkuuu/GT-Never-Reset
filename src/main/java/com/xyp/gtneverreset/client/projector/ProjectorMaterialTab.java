@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
@@ -75,9 +76,17 @@ final class ProjectorMaterialTab {
                         // # Craft missing materials
                         // # zh_CN 一键合成
                         new AE2Button(
-                            () -> StatCollector.translateToLocal(LANG + "craft_missing"),
+                            // #tr gtneverreset.projector.gui.craft_entire
+                            // # Stock full plan
+                            // # zh_CN 按完整方案备料
+                            () -> StatCollector.translateToLocal(
+                                LANG + (GuiScreen.isShiftKeyDown() ? "craft_entire" : "craft_missing")),
                             this::craftMissingMaterials).available(() -> canCraftMaterials(gui.previewStructure()))
                                 .name("craft_missing_materials")
+                                // #tr gtneverreset.projector.gui.craft_entire_hint
+                                // # Hold Shift to include blocks already at the site. Available stock is still counted.
+                                // # zh_CN 按住 Shift 将现场已有方块计入需求，仍会扣除可用库存。
+                                .addTooltipLine(IKey.lang(LANG + "craft_entire_hint"))
                                 .expanded()
                                 .height(BUTTON))
                     // #tr gtneverreset.projector.gui.supply_build
@@ -88,15 +97,16 @@ final class ProjectorMaterialTab {
                             .name("supply_build")
                             .available(gui::canSupply)
                             // #tr gtneverreset.projector.gui.supply_hint
-                            // # Lock in survival to order parts and build within 15 min. Stop cancels.
-                            // # zh_CN 生存模式锁定后可用。下单缺料，15 分钟内备齐自动施工。点击停止可取消等待。
+                            // # Order missing parts when locked in survival. Wait up to 30 minutes for a CPU. Stop
+                            // cancels the order.
+                            // # zh_CN 生存模式锁定后下单，备齐自动施工。CPU 忙时最长等待 30 分钟，可点击停止取消订单。
                             .addTooltipLine(IKey.lang(LANG + "supply_hint"))
                             .expanded()
                             .height(BUTTON)));
     }
 
     private void craftMissingMaterials() {
-        if (canCraftMaterials(gui.previewStructure())) materialStock.craft(gui.working);
+        if (canCraftMaterials(gui.previewStructure())) materialStock.craft(gui.working, GuiScreen.isShiftKeyDown());
     }
 
     private boolean canCraftMaterials(ProjectorStructure shape) {
@@ -105,7 +115,7 @@ final class ProjectorMaterialTab {
             || !shape.failure.isEmpty()
             || !shape.limit.isEmpty()) return false;
         if (shape instanceof ProjectorBatchPreview array && (array.outlineOnly || !array.compatible)) return false;
-        boolean onSite = gui.countedSite();
+        boolean onSite = gui.countedSite() && !GuiScreen.isShiftKeyDown();
         List<Material> materials = shape.materials;
         for (int i = 0; i < materials.size(); i++) {
             if (!materialStock.isCraftable(materials, i)) continue;
@@ -152,11 +162,16 @@ final class ProjectorMaterialTab {
             int demand = demand(material, onSite);
             if (missingOnly && owned >= 0 && (long) owned + incoming >= demand) continue;
             rows.add(
-                Row.colored(
+                Row.item(
                     stack,
                     stack.getDisplayName(),
                     (owned < 0 ? "…" : Integer.toString(owned)) + (incoming > 0 ? "+" + incoming : "") + "/" + demand,
-                    owned < 0 ? gui.muted : (long) owned + incoming >= demand ? IconRowList.GOOD : IconRowList.BAD)
+                    gui.materialPreview()
+                        .highlights(stack),
+                    () -> gui.materialPreview()
+                        .focusMaterial(stack))
+                    .withDetailColor(
+                        owned < 0 ? gui.muted : (long) owned + incoming >= demand ? IconRowList.GOOD : IconRowList.BAD)
                     .withKey(new MaterialRow(i, materialStock.isCraftable(structure.materials, i))));
         }
         if (missingOnly && rows.size() == 1) {

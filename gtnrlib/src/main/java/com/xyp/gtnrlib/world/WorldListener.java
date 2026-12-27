@@ -9,6 +9,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.world.IWorldAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
@@ -28,6 +29,7 @@ public class WorldListener implements IWorldAccess {
     private final Map<World, WorldListener> worlds = new IdentityHashMap<>();
     private final Long2ObjectOpenHashMap<Set<IBlockStateListener>> blockStateListeners = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectOpenHashMap<Set<IBlockStateListener>> chunkListeners = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<Set<IBlockStateListener>> watchedChunks = new Long2ObjectOpenHashMap<>();
     private final Map<IBlockStateListener, LongSet> listenerPositions = new IdentityHashMap<>();
 
     private WorldListener() {}
@@ -82,6 +84,21 @@ public class WorldListener implements IWorldAccess {
         if (access != null) access.removeListener(listener);
     }
 
+    /** Groups broad subscriptions by chunk instead of allocating a listener set for every block. */
+    public void watchChunk(World world, IBlockStateListener listener, int chunkX, int chunkZ) {
+        if (world.isRemote) return;
+        worlds.computeIfAbsent(world, WorldListener::new).watchedChunks
+            .computeIfAbsent(CoordinatePacker.pack(chunkX, 0, chunkZ), ignored -> new ReferenceOpenHashSet<>(2))
+            .add(listener);
+    }
+
+    public void unwatchChunks(World world, IBlockStateListener listener) {
+        WorldListener access = worlds.get(world);
+        if (access == null) return;
+        access.watchedChunks.values()
+            .removeIf(listeners -> listeners.remove(listener) && listeners.isEmpty());
+    }
+
     public void removeListener(IBlockStateListener listener) {
         LongSet positions = listenerPositions.remove(listener);
         if (positions == null) return;
@@ -102,7 +119,31 @@ public class WorldListener implements IWorldAccess {
 
     @Override
     public void markBlockForUpdate(int x, int y, int z) {
+        notifyChunkWatchers(x, y, z);
         Set<IBlockStateListener> listeners = blockStateListeners.get(CoordinatePacker.pack(x, y, z));
+        notifyListeners(listeners, x, y, z);
+    }
+
+    // Vanilla suppresses markBlockForUpdate on incompletely populated chunks. Broad listeners recheck on tick.
+    @SubscribeEvent
+    public void onBreak(BlockEvent.BreakEvent event) {
+        WorldListener access = worlds.get(event.world);
+        if (access != null) access.notifyChunkWatchers(event.x, event.y, event.z);
+    }
+
+    @SubscribeEvent
+    public void onPlace(BlockEvent.PlaceEvent event) {
+        WorldListener access = worlds.get(event.world);
+        if (access != null) access.notifyChunkWatchers(event.x, event.y, event.z);
+    }
+
+    private void notifyChunkWatchers(int x, int y, int z) {
+        if (!watchedChunks.isEmpty()) {
+            notifyListeners(watchedChunks.get(CoordinatePacker.pack(x >> 4, 0, z >> 4)), x, y, z);
+        }
+    }
+
+    private static void notifyListeners(Set<IBlockStateListener> listeners, int x, int y, int z) {
         if (listeners == null) return;
         BlockPos pos = new BlockPos(x, y, z);
         // A callback may unregister itself or another listener.
@@ -156,6 +197,7 @@ public class WorldListener implements IWorldAccess {
             event.world.removeWorldAccess(access);
             access.blockStateListeners.clear();
             access.chunkListeners.clear();
+            access.watchedChunks.clear();
             access.listenerPositions.clear();
         }
     }
@@ -175,11 +217,11 @@ public class WorldListener implements IWorldAccess {
         if (access == null) return;
         int chunkX = event.getChunk().xPosition;
         int chunkZ = event.getChunk().zPosition;
-        Set<IBlockStateListener> affected = access.chunkListeners.get(CoordinatePacker.pack(chunkX, 0, chunkZ));
-        if (affected == null) return;
-        BlockPos pos = new BlockPos(chunkX << 4, 0, chunkZ << 4);
-        for (IBlockStateListener listener : affected.toArray(new IBlockStateListener[affected.size()]))
-            listener.onBlockChanged(pos);
+        long key = CoordinatePacker.pack(chunkX, 0, chunkZ);
+        notifyListeners(access.chunkListeners.get(key), chunkX << 4, 0, chunkZ << 4);
+        if (event instanceof ChunkEvent.Load) {
+            notifyListeners(access.watchedChunks.get(key), chunkX << 4, 0, chunkZ << 4);
+        }
     }
 
     @Override

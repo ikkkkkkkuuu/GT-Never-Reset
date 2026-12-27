@@ -25,6 +25,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorOrientation;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
+import com.xyp.gtneverreset.config.ClientConfig;
 
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -129,9 +130,10 @@ public class ProjectorInput {
             lock = LOCK.isPressed();
         int forward = presses(FORWARD) - presses(BACK), right = presses(RIGHT) - presses(LEFT);
         if (mc.currentScreen != null || mc.thePlayer == null) return;
+        if (Keyboard.getEventKeyState() && ProjectorClient.stepPlacement(Keyboard.getEventKey())) return;
         if (Keyboard.getEventKey() == Keyboard.KEY_LMENU && Keyboard.getEventKeyState()
             && ProjectorClient.pinnedPlan() != null) {
-            editingPinnedWithAlt = true;
+            editingPinnedWithAlt = !ClientConfig.projectorToggleHud;
             ProjectorPinnedHud.openEditor();
             return;
         }
@@ -178,7 +180,17 @@ public class ProjectorInput {
         if (mc.currentScreen == null && mc.thePlayer != null && pick(mc)) event.setCanceled(true);
     }
 
+    static boolean overEditableCell() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.currentScreen != null || mc.gameSettings.keyBindPickBlock.getKeyCode() == 0) return false;
+        return pick(mc, true);
+    }
+
     private static boolean pick(Minecraft mc) {
+        return pick(mc, false);
+    }
+
+    private static boolean pick(Minecraft mc, boolean testOnly) {
         ProjectorPlan plan = ProjectorClient.plan;
         if (plan == null || !plan.hasMachine() || plan.state == ProjectorPlan.State.IDLE || !ProjectorClient.visible)
             return false;
@@ -190,9 +202,11 @@ public class ProjectorInput {
         Vec3 eye = ProjectorClient.eye(player);
         int ghost = check
             .firstCellAlong(eye, player.getLook(1.0f), onBlock ? eye.distanceTo(hit.hitVec) : ProjectorClient.REACH);
-        if (ghost >= 0 && ghost != hitCell) return openSpot(check.structure, ghost, null, true);
+        if (ghost >= 0 && ghost != hitCell)
+            return testOnly ? editable(check.structure, ghost) : openSpot(check.structure, ghost, null, true);
         // A worn projector leaves real blocks to vanilla pick block, which builders use to take blocks.
         if (!onBlock || ProjectorClient.location != 0 && !player.isSneaking()) return false;
+        if (testOnly) return hitCell >= 0 && editable(check.structure, hitCell);
         ItemStack clicked = pickedStack(mc.theWorld, player, hit);
         if (hitCell >= 0) return openSpot(check.structure, hitCell, clicked, false);
         ProjectorStructure structure = ProjectorClient.structure;
@@ -200,6 +214,13 @@ public class ProjectorInput {
         if (channel == null) return false;
         ProjectorSpotScreen.openChannel(structure, -1, channel, clicked);
         return true;
+    }
+
+    private static boolean editable(ProjectorStructure shape, int cell) {
+        if (shape == null || cell >= shape.size) return false;
+        if (shape.slotAt(cell) != null) return true;
+        if (shape instanceof ProjectorBatchPreview batch) return batch.template.choiceAt(batch.originals[cell]) != null;
+        return shape.choiceAt(cell) != null;
     }
 
     private static boolean openSpot(ProjectorStructure shown, int cell, ItemStack clicked, boolean ghost) {

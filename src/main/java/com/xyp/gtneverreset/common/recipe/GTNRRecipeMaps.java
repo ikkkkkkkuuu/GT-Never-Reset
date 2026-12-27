@@ -6,8 +6,11 @@ import net.minecraft.util.StatCollector;
 
 import com.cleanroommc.modularui.widgets.ProgressWidget;
 import com.gtnewhorizons.modularui.common.widget.ProgressBar;
+import com.xyp.gtneverreset.common.gui.recipe.ColliderCondensateFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.FragmentWorldCollectionFrontend;
+import com.xyp.gtneverreset.common.gui.recipe.MineralLiberationFlotationFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.PlatinumGateRecipeFrontend;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.ColliderRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectionBackend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
@@ -26,6 +29,57 @@ public final class GTNRRecipeMaps {
 
     public static final int MODERN_CENTRIFUGE_ITEM_OUTPUTS = 9;
 
+    public static final RecipeMap<ColliderRecipes.AccelerationBackend> colliderAccelerationRecipes = RecipeMapBuilder
+        // #tr gtnr.recipe.collider.acceleration
+        // # Particle Acceleration (Ring 1)
+        // # zh_CN 粒子加速（第一环）
+        .of("gtnr.recipe.collider.acceleration", ColliderRecipes.AccelerationBackend::new)
+        .maxIO(9, 9, 1, 1)
+        .minInputs(0, 0)
+        .frontend(LargeNEIFrontend::new)
+        .neiHandlerInfo(b -> b.setDisplayStack(GTNRItemList.ThreeRingCollider.get(1)))
+        .build();
+
+    public static final RecipeMap<RecipeMapBackend> colliderTargetRecipes = RecipeMapBuilder
+        // #tr gtnr.recipe.collider.target
+        // # Target Irradiation (Ring 1)
+        // # zh_CN 靶室照射（第一环）
+        .of("gtnr.recipe.collider.target")
+        .maxIO(3, 1, 0, 0)
+        .minInputs(1, 0)
+        .neiHandlerInfo(b -> b.setDisplayStack(GTNRItemList.ThreeRingCollider.get(1)))
+        .build();
+
+    public static final RecipeMap<RecipeMapBackend> colliderBeamRecipes = RecipeMapBuilder
+        // #tr gtnr.recipe.collider.beam
+        // # Beam Crafting (Ring 2)
+        // # zh_CN 束流合成（第二环）
+        .of("gtnr.recipe.collider.beam")
+        .maxIO(4, 2, 2, 2)
+        .minInputs(0, 0)
+        .frontend(LargeNEIFrontend::new)
+        .neiHandlerInfo(b -> b.setDisplayStack(GTNRItemList.ThreeRingCollider.get(1)))
+        .build();
+
+    public static final RecipeMap<RecipeMapBackend> colliderCondensateRecipes = RecipeMapBuilder
+        // #tr gtnr.recipe.collider.condensate
+        // # BEC Assembly (Ring 3)
+        // # zh_CN BEC 装配（第三环）
+        .of("gtnr.recipe.collider.condensate")
+        .maxIO(16, 1, 4, 0)
+        .minInputs(1, 0)
+        .logoPos(151, 63)
+        .neiRecipeBackgroundSize(170, 90)
+        .neiTransferRect(88, 8, 18, 72)
+        .neiTransferRect(124, 8, 18, 72)
+        .neiTransferRect(142, 26, 18, 18)
+        .frontend(ColliderCondensateFrontend::new)
+        .neiHandlerInfo(
+            b -> b.setDisplayStack(GTNRItemList.ThreeRingCollider.get(1))
+                .setHeight(220)
+                .setMaxRecipesPerPage(1))
+        .build();
+
     public static final RecipeMap<RecipeMapBackend> LightHunterRockBreakingRecipes = RecipeMapBuilder
         // #tr gtnr.recipe.satellite_rock_breaking
         // # Satellite Rock Breaking
@@ -42,6 +96,30 @@ public final class GTNRRecipeMaps {
         .maxIO(6, 1, 6, 1)
         .minInputs(0, 1)
         .neiHandlerInfo(b -> b.setDisplayStack(GTNRItemList.AssemblySatelliteMkI.get(1)))
+        .build();
+
+    public static final RecipeMap<RecipeMapBackend> microbialDominatorRecipes = RecipeMapBuilder
+        // #tr gtnr.recipe.microbial_dominator
+        // # Microbial Dominator
+        // # zh_CN 微生物支配者
+        .of("gtnr.recipe.microbial_dominator")
+        .maxIO(9, 1, 3, 1)
+        .minInputs(1, 1)
+        .frontend(LargeNEIFrontend::new)
+        .neiHandlerInfo(
+            builder -> builder.setDisplayStack(GTNRItemList.MicrobialDominator.get(1))
+                .setMaxRecipesPerPage(1))
+        .build();
+
+    public static final RecipeMap<RecipeMapBackend> mineralLiberationFlotationRecipes = RecipeMapBuilder
+        // #tr gtnr.recipe.mineral_liberation_flotation
+        // # Mineral Liberation and Flotation
+        // # zh_CN 澄渊研浮联合处理
+        .of("gtnr.recipe.mineral_liberation_flotation")
+        .maxIO(2, 0, 1, 1)
+        .minInputs(1, 1)
+        .frontend(MineralLiberationFlotationFrontend::new)
+        .neiHandlerInfo(builder -> builder.setDisplayStack(GTNRItemList.MineralLiberationFlotationComplex.get(1)))
         .build();
 
     public static final RecipeMap<RecipeMapBackend> PLATINUM_PROCESSING = RecipeMapBuilder

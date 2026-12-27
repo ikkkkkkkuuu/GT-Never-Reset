@@ -28,6 +28,8 @@ import com.gtnewhorizon.structurelib.StructureEvent.StructureElementVisitedEvent
 import com.gtnewhorizon.structurelib.StructureLibAPI;
 import com.gtnewhorizon.structurelib.alignment.IAlignment;
 import com.gtnewhorizon.structurelib.alignment.constructable.ChannelDataAccessor;
+import com.gtnewhorizon.structurelib.alignment.constructable.IConstructable;
+import com.gtnewhorizon.structurelib.alignment.constructable.IMultiblockInfoContainer;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
@@ -38,6 +40,8 @@ import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.HatchSlot;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
 import com.xyp.gtneverreset.common.wireless.WirelessControllerContext;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
+import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import gregtech.GTMod;
@@ -53,8 +57,8 @@ import it.unimi.dsi.fastutil.longs.LongArrayList;
 
 public class ProjectorSimulation {
 
-    public static final int CONTROLLER_X = 0, CONTROLLER_Y = 128, CONTROLLER_Z = 0, MAX_ROUNDS = 2000,
-        STABLE_ROUNDS = 3, MAX_BLOCKS = 250_000, CLIENT_BUDGET = 65_536;
+    public static final int CONTROLLER_X = 0, CONTROLLER_Y = 128, CONTROLLER_Z = 0, MAX_ROUNDS = 24_000,
+        STABLE_ROUNDS = 3, MAX_BLOCKS = 4_000_000, CLIENT_BUDGET = 65_536;
     public static final String CHANNEL_TAG = "channels";
     private static final GameProfile PROFILE = new GameProfile(
         UUID.nameUUIDFromBytes("gtneverreset_projector_simulation".getBytes()),
@@ -64,10 +68,12 @@ public class ProjectorSimulation {
         SETUP,
         BUILD,
         FINISH,
+        COLLECT,
         DONE
     }
 
     public final ProjectorPlan.Settings settings;
+    IStructureElement<Object> elevatorModuleSlot;
     public ExtendedFacing canonical = ExtendedFacing.DEFAULT;
     public ProjectorSimulationWorld world;
     public final List<HatchSlot> hatchSlots = new ArrayList<>();
@@ -93,14 +99,21 @@ public class ProjectorSimulation {
     private final int elementBudget;
     private final int[] offset = new int[3];
     private final Set<String> queried = new LinkedHashSet<>();
+    private final Set<Class<?>> failedProbeTypes = new java.util.HashSet<>();
     private int stableRounds;
     private Stage stage = Stage.SETUP;
     private IGregTechTileEntity base;
+    private TileEntity anchor;
+    private IConstructable recipe;
+    private int height, heightAttempts;
+    private ProjectorPlanApplier collector;
     private ISurvivalBuildEnvironment environment;
     private ProjectorStructure result;
 
     public ProjectorSimulation(ProjectorPlan.Settings settings, int elementBudget) {
         this.settings = settings;
+        // Start the tower low enough for its 183 blocks above the controller on the first pass.
+        height = settings.machine() == GTNRMachineID.RoadOfHeaven.id ? 64 : CONTROLLER_Y;
         this.elementBudget = elementBudget;
     }
 
@@ -126,6 +139,12 @@ public class ProjectorSimulation {
                     case SETUP -> setup();
                     case BUILD -> buildRound();
                     case FINISH -> finish();
+                    case COLLECT -> {
+                        if (collector.advance(deadline)) {
+                            result = collector.result();
+                            stage = Stage.DONE;
+                        }
+                    }
                     default -> {}
                 }
             } while (stage != Stage.DONE && System.nanoTime() < deadline);
@@ -140,6 +159,7 @@ public class ProjectorSimulation {
     }
 
     private void fail(Throwable error) {
+        if (world != null) world.traversal = null;
         failure = error.getClass()
             .getSimpleName() + ": "
             + error.getMessage();
@@ -154,13 +174,35 @@ public class ProjectorSimulation {
 
     private void setup() {
         world = new ProjectorSimulationWorld();
-        actor = new Actor(world);
+        world.controllerHeight = height;
         canonical = ProjectorOrientation.canonical(ProjectorMachines.validFacings(settings.machine()));
+        var ritual = ProjectorMachines.ritual(settings.machine());
+        if (ritual != null) {
+            prepareRitual(ritual);
+            return;
+        }
+        world.traversal = new ProjectorTraversal(this);
+        actor = new Actor(world);
         ItemStack controller = ProjectorMachines.stackOf(settings.machine());
-        if (controller != null) place(controller, CONTROLLER_X, CONTROLLER_Y, CONTROLLER_Z);
-        TileEntity tile = world.getTileEntity(CONTROLLER_X, CONTROLLER_Y, CONTROLLER_Z);
-        if (!(tile instanceof IGregTechTileEntity controllerTile)
-            || !(controllerTile.getMetaTileEntity() instanceof ISurvivalConstructable)) {
+        if (controller != null) place(controller, CONTROLLER_X, height, CONTROLLER_Z);
+        anchor = world.getTileEntity(CONTROLLER_X, height, CONTROLLER_Z);
+        if (anchor instanceof IGregTechTileEntity tile && tile.getMetaTileID() == settings.machine()) {
+            base = tile;
+            machine = base.getMetaTileEntity();
+            if (machine instanceof IConstructable gt) recipe = gt;
+            base.setFrontFacing(canonical.getDirection());
+            if (machine instanceof IAlignment alignment) alignment.setExtendedFacing(canonical);
+        } else if (anchor != null && ProjectorMachines.controllerAt(anchor) == settings.machine()) {
+            if (ProjectorMachines.isInfusion(settings.machine())) {
+                ProjectorInfusion.prepare(this);
+                stage = Stage.FINISH;
+                return;
+            }
+            IMultiblockInfoContainer<TileEntity> definition = IMultiblockInfoContainer.get(anchor.getClass());
+            if (definition != null && ProjectorMachines.orient(anchor, canonical))
+                recipe = definition.toConstructable(anchor, canonical);
+        }
+        if (recipe == null) {
             // #tr gtneverreset.projector.failure.no_controller
             // # the controller could not be placed
             // # zh_CN 控制器放不下去
@@ -168,10 +210,6 @@ public class ProjectorSimulation {
             stage = Stage.FINISH;
             return;
         }
-        base = controllerTile;
-        machine = controllerTile.getMetaTileEntity();
-        base.setFrontFacing(canonical.getDirection());
-        if (machine instanceof IAlignment alignment) alignment.setExtendedFacing(canonical);
         trigger = new ItemStack(StructureLibAPI.getDefaultHologramItem(), settings.master());
         trigger.setTagCompound(new NBTTagCompound());
         trigger.getTagCompound()
@@ -189,44 +227,96 @@ public class ProjectorSimulation {
         stage = Stage.BUILD;
     }
 
+    private void prepareRitual(BloodRitualAdapter.Ritual ritual) {
+        // Only the local registry defines the structure. The named catalog icon is never placed or charged.
+        world.setBlock(CONTROLLER_X, height, CONTROLLER_Z, BloodRitualAdapter.master(), 0, 2);
+        for (var stone : ritual.stones()) {
+            world.setBlock(
+                CONTROLLER_X + stone.x(),
+                height + stone.y(),
+                CONTROLLER_Z + stone.z(),
+                BloodRitualAdapter.stone(),
+                stone.meta(),
+                2);
+        }
+        if (world.outOfHeight && shiftOrigin()) return;
+        checked = true;
+        formed = ritual.formsFacingNorth(world, CONTROLLER_X, height, CONTROLLER_Z);
+        if (!formed || world.positions.size() != ritual.stones()
+            .size() + 1) throw new IllegalStateException("Incomplete ritual layout " + ritual.key());
+        stage = Stage.FINISH;
+    }
+
     private void buildRound() {
         int placedBefore = world.placed;
         boolean instrument = !StructureLibAPI.isInstrumentEnabled();
         if (instrument) StructureLibAPI.enableInstrument(this);
         try {
-            ((ISurvivalConstructable) machine).survivalConstruct(trigger, elementBudget, environment);
+            world.traversal.beginRound();
+            if (recipe instanceof ISurvivalConstructable survival) {
+                survival.survivalConstruct(trigger, elementBudget, environment);
+            } else {
+                recipe.construct(trigger, false);
+            }
         } finally {
             if (instrument) StructureLibAPI.disableInstrument();
         }
         rounds++;
         // Blocks that break themselves after placement (portals without a frame) would otherwise loop forever.
         stableRounds = world.placed == placedBefore ? stableRounds + 1 : 0;
-        boolean building = world.consumeChanged() && stableRounds < STABLE_ROUNDS;
+        boolean building = recipe instanceof ISurvivalConstructable && world.consumeChanged()
+            && stableRounds < STABLE_ROUNDS;
+        if (!building && stableRounds < STABLE_ROUNDS && world.traversal.needsVerification()) building = true;
+        if (world.outOfHeight && shiftOrigin()) return;
         if (world.outOfHeight) limit = "height";
-        else if (world.placed >= MAX_BLOCKS) limit = "size";
+        else if (world.hitCapacity || elements.size() > MAX_BLOCKS) limit = "size";
         else if (building && rounds >= MAX_ROUNDS) limit = "rounds";
         if (!building || !limit.isEmpty()) stage = Stage.FINISH;
     }
 
+    Object context() {
+        return machine != null ? machine : anchor;
+    }
+
+    private boolean shiftOrigin() {
+        // Retry in a fresh scratch world. A builder may stop as soon as its first layer is out of bounds.
+        if (++heightAttempts > 3 || world.highest - world.lowest >= 256) return false;
+        int dy = world.lowest < 0 ? -world.lowest : 255 - world.highest;
+        if (dy == 0 || height + dy < 0 || height + dy > 255) return false;
+        height += dy;
+        elements.clear();
+        queried.clear();
+        recipe = null;
+        machine = null;
+        base = null;
+        stableRounds = 0;
+        stage = Stage.SETUP;
+        return true;
+    }
+
     private void finish() {
+        world.traversal = null;
         ProjectorPlanApplier applier = new ProjectorPlanApplier(this);
-        if (machine != null) {
+        if (recipe != null) {
             for (String channel : queried) {
                 if (!channel.equals(GTStructureChannels.HATCH.get())
                     && !channel.equals(StructureLibAPI.CHANNEL_SHOW_ERROR)) channels.add(channel);
             }
-            ProjectorHatchProbe hatches = new ProjectorHatchProbe(this);
-            hatches.findSlots();
-            hatches.fillHatchOnlySpots();
-            hatches.replaceHatchesWithCasings();
+            if (machine != null) {
+                ProjectorHatchProbe hatches = new ProjectorHatchProbe(this);
+                hatches.findSlots();
+                hatches.fillHatchOnlySpots();
+                hatches.replaceHatchesWithCasings();
+            }
             new ProjectorChoiceProbe(this).findChoices();
             applier.applyChoices();
             applier.applyOverrides();
             applier.applyCellChoices();
             checkStructure();
+            if (machine == null) ProjectorControllers.normalize(world, anchor);
         }
-        result = applier.collect();
-        stage = Stage.DONE;
+        collector = applier;
+        stage = Stage.COLLECT;
     }
 
     private void checkStructure() {
@@ -306,7 +396,7 @@ public class ProjectorSimulation {
 
     public void relative(int x, int y, int z, int[] out) {
         offset[0] = x - CONTROLLER_X;
-        offset[1] = y - CONTROLLER_Y;
+        offset[1] = y - height;
         offset[2] = z - CONTROLLER_Z;
         canonical.getOffsetABC(offset, out);
     }
@@ -341,6 +431,14 @@ public class ProjectorSimulation {
     }
 
     ForgeDirection outward(int x, int y, int z) {
+        if (elevatorModuleSlot != null && elements.get(ProjectorPlan.pack(x, y, z)) == elevatorModuleSlot) {
+            // Each socket faces away from the second column of its 1 x 5 x 2 module.
+            var casing = elements.get(ProjectorPlan.pack(x, y - 1, z));
+            for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+                if (side.offsetY == 0 && casing != null
+                    && elements.get(ProjectorPlan.pack(x - side.offsetX, y, z - side.offsetZ)) == casing) return side;
+            }
+        }
         ForgeDirection vertical = ForgeDirection.UNKNOWN;
         for (ForgeDirection direction : ForgeDirection.VALID_DIRECTIONS) {
             int nx = x + direction.offsetX, ny = y + direction.offsetY, nz = z + direction.offsetZ;
@@ -352,9 +450,23 @@ public class ProjectorSimulation {
     }
 
     public boolean checks(IStructureElement<Object> element, int x, int y, int z) {
+        if (y < 0 || y >= world.getHeight()) return false;
+        Object owner = context();
+        if (owner == null || owner instanceof TileEntity tile && tile.isInvalid()) return false;
         try {
-            return element.check(machine, world, x, y, z);
+            return element.check(owner, world, x, y, z);
         } catch (RuntimeException e) {
+            if (failedProbeTypes.add(element.getClass())) {
+                GTNeverReset.LOG.debug(
+                    "Ignoring unsupported {} probe on projector machine {} at {}, {}, {}",
+                    element.getClass()
+                        .getName(),
+                    settings.machine(),
+                    x,
+                    y,
+                    z,
+                    e);
+            }
             return false;
         }
     }
@@ -392,7 +504,7 @@ public class ProjectorSimulation {
             }
             if (!(event.getInstrumentIdentifier() instanceof ProjectorSimulation simulation)
                 || event.getWorld() != simulation.world
-                || WirelessControllerContext.current() == simulation.machine) return;
+                || simulation.machine != null && WirelessControllerContext.current() == simulation.machine) return;
             @SuppressWarnings("unchecked")
             IStructureElement<Object> element = (IStructureElement<Object>) event.getElement();
             simulation.elements.put(ProjectorPlan.pack(event.getX(), event.getY(), event.getZ()), element);

@@ -3,11 +3,18 @@ package com.xyp.gtneverreset.client.projector;
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.ROW;
 import static com.xyp.gtneverreset.client.projector.ProjectorWidgets.column;
 
+import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.IntStream;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
@@ -24,6 +31,7 @@ import com.github.bsideup.jabel.Desugar;
 import com.gtnewhorizon.gtnhlib.util.data.ItemId;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.compat.nech.ReworkSearch;
+import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtnrlib.gui.theme.AE2Theme;
 import com.xyp.gtnrlib.gui.widget.GhostItemSlot;
 import com.xyp.gtnrlib.gui.widget.IconRowList;
@@ -39,19 +47,21 @@ public class ProjectorMachineTab {
     private static final String LANG = ProjectorGui.LANG;
     private static List<Machine> machineOrder;
     private static String machineLanguage;
+    private static final int RECENT_LIMIT = 5;
+    private static final Set<String> ambiguousNames = new HashSet<>();
 
     private final ProjectorGui gui;
     private final ReworkSearch pinyin = new ReworkSearch();
     private final GhostItemSlot machineSlot = new GhostItemSlot();
     private final IconRowList machineList = new IconRowList(this::machineRows);
-    private final Int2IntLinkedOpenHashMap carried = new Int2IntLinkedOpenHashMap();
+    private Int2IntLinkedOpenHashMap carried = new Int2IntLinkedOpenHashMap();
     private String search = "";
     private int inventoryVersion;
     private MachineRowsKey machineRowsKey;
     private List<Row> machineRows = Collections.emptyList();
 
     @Desugar
-    private record Machine(int id, ItemStack stack, String name, String searchName) {}
+    private record Machine(int id, ItemStack stack, String name, String searchName, String aliases) {}
 
     @Desugar
     private record MachineRowsKey(String search, int machine, int inventory, String language) {}
@@ -61,11 +71,8 @@ public class ProjectorMachineTab {
     }
 
     public Flow build() {
-        machineSlot.clearable(false)
-            .filter(this::acceptsController)
-            .onChange(item -> gui.selectMachine(ProjectorMachines.supportedIdOf(item.toStack())));
-        showMachine();
         TextFieldWidget field = new TextFieldWidget().setMaxLength(64)
+            .name("projector_machine_search")
             // #tr gtneverreset.projector.gui.search
             // # Search machines
             // # zh_CN 搜索机器
@@ -76,6 +83,19 @@ public class ProjectorMachineTab {
                 search = text;
                 machineList.scrollToTop();
             }));
+        machineSlot.clearable(false)
+            .filter(this::acceptsController)
+            .onChange(item -> {
+                ItemStack stack = item.toStack();
+                if (ProjectorMachines.isRitualMaster(stack)) {
+                    // The block alone does not specify a ritual. Filter the catalog without changing the plan.
+                    search = stack.getDisplayName();
+                    field.setText(search);
+                    machineList.scrollToTop();
+                    showMachine();
+                } else gui.selectMachine(ProjectorMachines.supportedIdOf(stack));
+            });
+        showMachine();
         int width = ProjectorGui.RIGHT_WIDTH, height = ProjectorGui.PAGE_HEIGHT;
         return column().size(width, height)
             .childPadding(4)
@@ -94,8 +114,8 @@ public class ProjectorMachineTab {
                                     .height(ROW / 2))
                             .child(
                                 // #tr gtneverreset.projector.gui.drag_hint
-                                // # Drag a controller here
-                                // # zh_CN 把控制器拖到这里
+                                // # Drag controller · Right-click to favorite
+                                // # zh_CN 拖入控制器 · 右键收藏
                                 IKey.lang(LANG + "drag_hint")
                                     .asWidget()
                                     .color(gui.muted)
@@ -108,17 +128,48 @@ public class ProjectorMachineTab {
             .child(machineList.size(width, height - ROW - AE2Theme.TEXT_FIELD_HEIGHT - 8));
     }
 
+    void remember(int id) {
+        if (id <= 0) return;
+        int[] recent = IntStream.concat(IntStream.of(id), Arrays.stream(ClientConfig.projectorRecent))
+            .distinct()
+            .limit(RECENT_LIMIT)
+            .toArray();
+        if (Arrays.equals(recent, ClientConfig.projectorRecent)) return;
+        ClientConfig.projectorRecent = recent;
+        preferencesChanged();
+    }
+
+    private void favorite(int id) {
+        int[] ids = ClientConfig.projectorFavorites;
+        ClientConfig.projectorFavorites = Arrays.stream(ids)
+            .anyMatch(value -> value == id)
+                ? Arrays.stream(ids)
+                    .filter(value -> value != id)
+                    .toArray()
+                : IntStream.concat(Arrays.stream(ids), IntStream.of(id))
+                    .toArray();
+        preferencesChanged();
+    }
+
+    private void preferencesChanged() {
+        gui.configChanged = true;
+        machineRowsKey = null;
+    }
+
     public void showMachine() {
         ItemStack stack = ProjectorMachines.stackOf(gui.working.machine);
         machineSlot.item(stack == null ? null : ItemId.createWithoutNBT(stack));
     }
 
     public void refreshCarried(EntityPlayer player) {
-        carried.clear();
-        inventoryVersion++;
+        var current = new Int2IntLinkedOpenHashMap();
         for (ItemStack stack : ProjectorClient.carried(player)) {
             int id = ProjectorMachines.supportedIdOf(stack);
-            if (id > 0) carried.addTo(id, stack.stackSize);
+            if (id > 0) current.addTo(id, stack.stackSize);
+        }
+        if (!carried.equals(current)) {
+            carried = current;
+            inventoryVersion++;
         }
     }
 
@@ -127,7 +178,7 @@ public class ProjectorMachineTab {
     }
 
     private boolean acceptsController(ItemStack stack) {
-        if (ProjectorMachines.supportedIdOf(stack) > 0) return true;
+        if (ProjectorMachines.isRitualMaster(stack) || ProjectorMachines.supportedIdOf(stack) > 0) return true;
         // #tr gtneverreset.projector.gui.not_controller
         // # Not a multiblock controller the projector can build
         // # zh_CN 这不是投影仪能搭的多方块控制器
@@ -138,7 +189,15 @@ public class ProjectorMachineTab {
     private String machineName() {
         ItemStack stack = ProjectorMachines.stackOf(gui.working.machine);
         if (stack == null) return EnumChatFormatting.GRAY + StatCollector.translateToLocal(LANG + "no_machine");
-        return stack.getDisplayName();
+        return nameOf(gui.working.machine, stack);
+    }
+
+    private static String nameOf(int id, ItemStack stack) {
+        if (!ProjectorMachines.isInfusion(id)) return stack.getDisplayName();
+        // #tr gtneverreset.projector.gui.infusion_name
+        // # Infusion Altar · %s
+        // # zh_CN 注魔祭坛 · %s
+        return StatCollector.translateToLocalFormatted(LANG + "infusion_name", stack.getDisplayName());
     }
 
     private static List<Machine> machineOrder(String language) {
@@ -146,10 +205,42 @@ public class ProjectorMachineTab {
             List<Machine> order = new ArrayList<>();
             for (int id : ProjectorMachines.supported()) {
                 ItemStack stack = ProjectorMachines.stackOf(id);
-                String name = stack.getDisplayName();
-                order.add(new Machine(id, stack, name, name.toLowerCase(Locale.ROOT)));
+                if (stack == null) continue;
+                String name = nameOf(id, stack);
+                String ritual = ProjectorMachines.ritualKey(id);
+                // #tr gtneverreset.projector.gui.blood_magic
+                // # Blood Magic
+                // # zh_CN 血魔法
+                String aliases = ritual == null ? ""
+                    : StatCollector.translateToLocal(LANG + "blood_magic") + " Blood Magic "
+                        + new ItemStack(stack.getItem()).getDisplayName()
+                        + " "
+                        + ritual;
+                if (ProjectorMachines.isInfusion(id)) {
+                    // #tr gtneverreset.projector.gui.infusion_search
+                    // # Thaumcraft
+                    // # zh_CN 神秘时代 神秘祭坛
+                    aliases = StatCollector.translateToLocal(LANG + "infusion_search")
+                        + " Thaumcraft Infusion Altar Runic Matrix";
+                }
+                order.add(
+                    new Machine(
+                        id,
+                        stack,
+                        name,
+                        EnumChatFormatting.getTextWithoutFormattingCodes(name)
+                            .toLowerCase(Locale.ROOT),
+                        aliases.toLowerCase(Locale.ROOT)));
             }
-            order.sort(Comparator.comparing(Machine::name));
+            Set<String> seen = new HashSet<>();
+            ambiguousNames.clear();
+            for (Machine machine : order) {
+                if (!seen.add(machine.searchName())) ambiguousNames.add(machine.searchName());
+            }
+            Collator names = Collator.getInstance(Locale.forLanguageTag(language.replace('_', '-')));
+            order.sort(
+                Comparator.comparing(Machine::searchName, names)
+                    .thenComparingInt(Machine::id));
             machineOrder = order;
             machineLanguage = language;
         }
@@ -166,28 +257,40 @@ public class ProjectorMachineTab {
         machineRowsKey = key;
         List<Row> rows = new ArrayList<>();
         String wanted = search.toLowerCase(Locale.ROOT);
+        Map<Integer, Machine> found = new HashMap<>();
+        List<Row> all = new ArrayList<>();
+        for (Machine machine : machineOrder(language)) {
+            if (!matchesName(machine.searchName(), wanted) && !machine.aliases()
+                .contains(wanted)
+                && !Integer.toString(machine.id())
+                    .equals(wanted))
+                continue;
+            found.put(machine.id(), machine);
+            all.add(machineRow(machine, ""));
+        }
+        // #tr gtneverreset.projector.gui.starred
+        // # Favorites
+        // # zh_CN 收藏
+        addGroup(rows, found, ClientConfig.projectorFavorites, "starred");
+        // #tr gtneverreset.projector.gui.recent
+        // # Recently used
+        // # zh_CN 最近使用
+        addGroup(rows, found, ClientConfig.projectorRecent, "recent");
         if (!carried.isEmpty()) {
             // #tr gtneverreset.projector.gui.carried
             // # In your inventory
             // # zh_CN 背包里有
             rows.add(Row.header(StatCollector.translateToLocal(LANG + "carried")));
             for (Int2IntLinkedOpenHashMap.Entry entry : carried.int2IntEntrySet()) {
-                ItemStack stack = ProjectorMachines.stackOf(entry.getIntKey());
-                String name = stack.getDisplayName();
-                if (matchesName(name.toLowerCase(Locale.ROOT), wanted)) {
-                    rows.add(machineRow(entry.getIntKey(), stack, name, "x" + entry.getIntValue()));
-                }
+                Machine machine = found.get(entry.getIntKey());
+                if (machine != null) rows.add(machineRow(machine, "×" + entry.getIntValue()));
             }
         }
         // #tr gtneverreset.projector.gui.all_machines
         // # All machines
         // # zh_CN 全部机器
         rows.add(Row.header(StatCollector.translateToLocal(LANG + "all_machines")));
-        for (Machine machine : machineOrder(language)) {
-            if (matchesName(machine.searchName(), wanted)) {
-                rows.add(machineRow(machine.id(), machine.stack(), machine.name(), ""));
-            }
-        }
+        rows.addAll(all);
         return machineRows = rows;
     }
 
@@ -195,7 +298,41 @@ public class ProjectorMachineTab {
         return name.contains(wanted) || !wanted.isBlank() && pinyin.contains(name, wanted);
     }
 
-    private Row machineRow(int id, ItemStack stack, String name, String detail) {
-        return Row.item(stack, name, detail, id == gui.working.machine, () -> gui.selectMachine(id));
+    private void addGroup(List<Row> rows, Map<Integer, Machine> found, int[] ids, String label) {
+        boolean first = true;
+        for (int id : ids) {
+            Machine machine = found.get(id);
+            if (machine == null) continue;
+            if (first) rows.add(Row.header(StatCollector.translateToLocal(LANG + label)));
+            first = false;
+            rows.add(machineRow(machine, ""));
+        }
+    }
+
+    private Row machineRow(Machine machine, String detail) {
+        int id = machine.id();
+        if (ambiguousNames.contains(machine.searchName())) {
+            var prototype = ProjectorMachines.prototype(id);
+            Class<?> type = prototype == null ? null : prototype.getClass();
+            // #tr gtneverreset.projector.gui.legacy_machine
+            // # Legacy
+            // # zh_CN 旧版
+            if (type != null && (type.getSimpleName()
+                .contains("Legacy") || type.isAnnotationPresent(Deprecated.class)))
+                detail += " " + StatCollector.translateToLocal(LANG + "legacy_machine");
+            else if (type != null && type.getName()
+                .startsWith("com.xyp.gtneverreset.")) detail += " GTNR";
+            detail += " #" + id;
+        }
+        if (Arrays.stream(ClientConfig.projectorFavorites)
+            .anyMatch(value -> value == id)) detail = "★ " + detail;
+        return Row
+            .item(
+                machine.stack(),
+                machine.name(),
+                detail.trim(),
+                id == gui.working.machine,
+                () -> gui.selectMachine(id))
+            .onRightClick(() -> favorite(id));
     }
 }

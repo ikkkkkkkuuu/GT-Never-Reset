@@ -10,6 +10,9 @@ import com.xyp.gtneverreset.common.item.items.MultiblockProjector;
 import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
 import com.xyp.gtneverreset.common.wireless.WirelessCardInventory.CardSlot;
 import com.xyp.gtneverreset.config.ToolsConfig;
+import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
+
+import gtnhintergalactic.tile.multi.elevatormodules.TileEntityModuleBase;
 
 public class ProjectorServer {
 
@@ -32,11 +35,16 @@ public class ProjectorServer {
     }
 
     public static void craftMaterials(EntityPlayerMP player, NBTTagCompound draft) {
+        craftMaterials(player, draft, projectorAt(player, 0), false);
+    }
+
+    public static void craftMaterials(EntityPlayerMP player, NBTTagCompound draft, ItemStack projector,
+        boolean entire) {
         if (!ToolsConfig.enableMultiblockProjector) return;
         ProjectorPlan plan = readPlan(draft);
         if (!plan.hasMachine() || !ProjectorMachines.validFacings(plan.machine)
             .test(plan.facing)) return;
-        ProjectorMaterialCrafting.request(player, plan);
+        ProjectorMaterialCrafting.request(player, plan, projector, entire);
     }
 
     private static ProjectorPlan readPlan(NBTTagCompound tag) {
@@ -44,10 +52,16 @@ public class ProjectorServer {
         plan.readFromNBT(tag);
         if (plan.hasMachine() && !ProjectorMachines.isSupported(plan.machine)) plan.clear();
         plan.overrides.values()
-            .removeIf(id -> id != ProjectorPlan.CASING && !ProjectorMachines.isHatch(id));
+            .removeIf(id -> !allowedOverride(plan.machine, id));
         plan.batchOverrides.values()
-            .removeIf(id -> id != ProjectorPlan.CASING && !ProjectorMachines.isHatch(id));
+            .removeIf(id -> !allowedOverride(plan.machine, id));
         return plan;
+    }
+
+    private static boolean allowedOverride(int machine, int id) {
+        return id == ProjectorPlan.CASING || ProjectorMachines.isHatch(id)
+            || machine == GTNRMachineID.RoadOfHeaven.id
+                && ProjectorMachines.prototype(id) instanceof TileEntityModuleBase;
     }
 
     public static void openGui(EntityPlayerMP player, int location) {

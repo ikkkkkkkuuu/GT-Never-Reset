@@ -1,11 +1,15 @@
 package com.xyp.gtneverreset.qa;
 
+import static gregtech.api.util.GTRecipeConstants.CLEANROOM;
+import static gregtech.api.util.GTRecipeConstants.LOW_GRAVITY;
+
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -25,6 +29,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.machine.AssemblyLineData;
 import com.xyp.gtneverreset.common.me.routing.machine.MachineLimits;
+import com.xyp.gtneverreset.config.GregTechConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
@@ -51,9 +56,12 @@ import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.AssemblyLineUtils;
+import gregtech.api.util.FakeCleanroom;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipe.RecipeAssemblyLine;
 import gregtech.api.util.GTUtility;
@@ -68,6 +76,11 @@ import gregtech.common.misc.GTStructureChannels;
     dependencies = "required-after:gtneverreset")
 public final class IntegratedAssemblerChecks {
 
+    private static final int WIDTH = 165, HEIGHT = 48, DEPTH = 49;
+    private static final int HORIZONTAL = 82, VERTICAL = 23;
+    private static final int Y = 128;
+    private int originX;
+    private int nextChunkX;
     private final List<int[]> ports = new ArrayList<>();
     private final List<int[]> precisionUnits = new ArrayList<>();
     private BaseMetaTileEntity controller;
@@ -99,7 +112,18 @@ public final class IntegratedAssemblerChecks {
         var result = Path.of(System.getProperty("gtnr.bench.output"), "result.txt");
         try {
             if (controller == null) {
-                selectRecipe();
+                if (recipe == null) {
+                    selectRecipe();
+                    // Leave earlier runs intact when the isolated test world is reused.
+                    while (!world.isAirBlock(originX, Y, 0)) originX += WIDTH + 32;
+                    nextChunkX = ((originX - HORIZONTAL) >> 4) - 1;
+                }
+                // Populate one column per tick with a one-chunk border before placing any blocks.
+                if (nextChunkX <= ((originX + WIDTH - HORIZONTAL - 1) >> 4) + 1) {
+                    for (int z = -1; z <= ((DEPTH - 1) >> 4) + 1; z++) world.getChunkFromChunkCoords(nextChunkX, z);
+                    nextChunkX++;
+                    return;
+                }
                 construct(world);
                 return;
             }
@@ -110,13 +134,22 @@ public final class IntegratedAssemblerChecks {
             verifyPrecisionTiers(world);
             var preciseOutput = verifyBusses(world);
             verifyCrossPattern();
+            var circuit = verifyAssemblerMode(2, RecipeMaps.circuitAssemblerRecipes);
+            var assembled = verifyAssemblerMode(3, RecipeMaps.assemblerRecipes);
+            var cleanroom = verifyCircuitCleanroom();
             verifyParallelLimit();
             Files.writeString(
                 result,
-                "PASS\n" + recipe.mOutput
+                "PASS\n165 x 48 x 49 workshop, both 168-block rings required and repairable\n" + recipe.mOutput
                     + " via ME pattern and split buses, alternatives, research and delivery\n"
                     + preciseOutput
                     + " via precision mode on a concurrent thread without a data stick\n"
+                    + circuit
+                    + " via circuit assembler mode and tagged delivery in assembly line mode\n"
+                    + assembled
+                    + " via assembler mode and tagged delivery in assembly line mode\n"
+                    + cleanroom
+                    + " rejected without a required cleanroom, then delivered from the unchanged tagged pattern with the exemption\n"
                     + "Twelve matching precision units, tiers 0-4, mixed tier rejection and tagged downgrade passed\n"
                     + "Tagged cross-recipe delivery, shared alternatives, fluid NBT and 4096 parallels with exact consumption passed\n");
         } catch (Throwable failure) {
@@ -167,28 +200,40 @@ public final class IntegratedAssemblerChecks {
     private void construct(World world) throws Exception {
         var shape = MultiblockStructureLoader.load("integrated_assembler");
         require(
-            shape.length == 13 && shape[0].length == 19 && shape[0][0].length() == 48 && shape[10][0].charAt(8) == '~',
+            shape.length == HEIGHT && shape[0].length == DEPTH
+                && shape[0][0].length() == WIDTH
+                && shape[VERTICAL][0].charAt(HORIZONTAL) == '~',
             "structure size and origin");
-        int y = 90;
-        while (y < 240 && !world.isAirBlock(0, y, 0)) y += 15;
-        require(y < 240, "no free fixture elevation");
-        for (int cx = -3; cx <= 3; cx++) for (int cz = -1; cz <= 2; cz++) world.getChunkFromChunkCoords(cx, cz);
-        controller = place(world, new int[] { 0, y, 0 }, GTNRItemList.IntegratedAssembler.get(1));
+        controller = place(world, new int[] { originX, Y, 0 }, GTNRItemList.IntegratedAssembler.get(1));
         controller.disableWorking();
         controller.updateEntity();
         machine = (IntegratedAssembler) controller.getMetaTileEntity();
         machine.construct(new ItemStack(Items.stick), false);
+        int[][] ringSamples = new int[2][];
+        int[] ringCounts = new int[2];
+        int occupied = 0, controllers = 0;
         for (int row = 0; row < shape.length; row++) {
             for (int z = 0; z < shape[row].length; z++) for (int x = 0; x < shape[row][z].length(); x++) {
                 char part = shape[row][z].charAt(x);
-                if (part != 'Q' && !(z == 0 && part == 'B')) continue;
+                if (part == ' ') continue;
+                occupied++;
+                if (part == '~') controllers++;
+                if (part != 'c' && part != 'B' && !(z == 0 && part == 'A')) continue;
                 int[] pos = new int[3];
                 machine.getExtendedFacing()
-                    .getWorldOffset(new int[] { x - 8, row - 10, z }, pos);
-                pos[1] += y;
-                (part == 'Q' ? precisionUnits : ports).add(pos);
+                    .getWorldOffset(new int[] { x - HORIZONTAL, row - VERTICAL, z }, pos);
+                pos[0] += originX;
+                pos[1] += Y;
+                if (part == 'B') {
+                    require(Math.abs(x - HORIZONTAL) == 50, "ring outside its rotation plane");
+                    int side = x < HORIZONTAL ? 0 : 1;
+                    if (ringCounts[side]++ == 0) ringSamples[side] = pos;
+                } else(part == 'c' ? precisionUnits : ports).add(pos);
             }
         }
+        require(controllers == 1 && occupied == 29_045, "controller and occupied block count " + occupied);
+        require(ports.size() == 20, "expected twenty front ports");
+        require(ringCounts[0] == 168 && ringCounts[1] == 168, "unexpected ring counts " + Arrays.toString(ringCounts));
         require(precisionUnits.size() == 12, "expected twelve precision units");
         verifyUnits(world, 0);
         for (var pos : precisionUnits) world.setBlockToAir(pos[0], pos[1], pos[2]);
@@ -216,6 +261,7 @@ public final class IntegratedAssemblerChecks {
             "default machine parameters");
         require(machine.getMachineMode() == 0 && !machine.isInputSeparationEnabled(), "default mode and pooled buses");
         require(machine.mDualInputHatches.contains(patternHatch), "pattern hatch alone must provide input");
+        for (var sample : ringSamples) verifyRing(world, sample);
         var cross = place(world, ports.get(15), GTNRItemList.CrossRecipeMEPatternBuffer.get(1));
         cross.enableWorking();
         cross.updateEntity();
@@ -223,8 +269,9 @@ public final class IntegratedAssemblerChecks {
         form();
         var cell = new TileCreativeEnergyCell();
         cell.setWorldObj(world);
-        cell.xCoord = 60;
-        cell.yCoord = y;
+        cell.xCoord = originX;
+        cell.yCoord = Y;
+        cell.zCoord = -2;
         cell.getProxy()
             .onReady();
         patternHatch.getProxy()
@@ -269,6 +316,16 @@ public final class IntegratedAssemblerChecks {
         machine.mUpdate = 1000;
     }
 
+    private void verifyRing(World world, int[] pos) {
+        int x = pos[0], y = pos[1], z = pos[2];
+        var block = world.getBlock(x, y, z);
+        int meta = world.getBlockMetadata(x, y, z);
+        require(world.setBlockToAir(x, y, z), "ring block missing at " + Arrays.toString(pos));
+        require(!machine.checkStructure(true, controller), "incomplete ring formed at " + Arrays.toString(pos));
+        require(world.setBlock(x, y, z, block, meta, 3), "unable to restore ring " + Arrays.toString(pos));
+        form();
+    }
+
     private void verifyUnits(World world, int tier) {
         for (var pos : precisionUnits) {
             require(
@@ -296,7 +353,7 @@ public final class IntegratedAssemblerChecks {
         installUnits(world, 2);
         machine.setMachineMode(1);
         var precise = precisionRecipe(3);
-        var ingredients = precisionIngredients(precise);
+        var ingredients = recipeIngredients(precise);
         var product = precise.mOutputs[0];
         var slot = installPattern(patternHatch, ingredients, product, null);
         push(slot, ingredients);
@@ -497,7 +554,7 @@ public final class IntegratedAssemblerChecks {
                     .isEmpty(),
             "precision mode without research");
         var precise = precisionRecipe(1);
-        var ingredients = precisionIngredients(precise);
+        var ingredients = recipeIngredients(precise);
         var slot = installPattern(patternHatch, ingredients, precise.mOutputs[0], null);
         push(slot, ingredients);
         require(
@@ -510,11 +567,21 @@ public final class IntegratedAssemblerChecks {
     }
 
     private GTRecipe precisionRecipe(int tier) {
-        return GoodGeneratorRecipeMaps.preciseAssemblerRecipes.getAllRecipes()
+        return assemblyRecipe(GoodGeneratorRecipeMaps.preciseAssemblerRecipes, tier);
+    }
+
+    private GTRecipe assemblyRecipe(RecipeMap<?> map, int tier) {
+        return assemblyRecipe(map, r -> r.mSpecialValue == tier && !r.getMetadataOrDefault(CLEANROOM, false));
+    }
+
+    private GTRecipe assemblyRecipe(RecipeMap<?> map, Predicate<GTRecipe> requirements) {
+        return map.getAllRecipes()
             .stream()
+            .filter(requirements)
             .filter(
                 r -> r.mEnabled && !r.mFakeRecipe
-                    && r.mSpecialValue == tier
+                    && r.mSpecialItems == null
+                    && !r.getMetadataOrDefault(LOW_GRAVITY, false)
                     && r.mEUt > 0
                     && r.mEUt <= 524288
                     && r.mOutputs.length == 1
@@ -522,16 +589,20 @@ public final class IntegratedAssemblerChecks {
                     && !r.mOutputs[0].isItemEqual(recipe.mOutput)
                     && (r.mFluidOutputs == null || r.mFluidOutputs.length == 0)
                     && r.mFluidInputs.length > 0
+                    && Arrays.stream(r.mFluidInputs)
+                        .allMatch(f -> f != null && f.amount > 0)
+                    && r.mInputs.length > 0
                     && Arrays.stream(r.mInputs)
-                        .allMatch(i -> i != null && i.stackSize > 0))
+                        .allMatch(
+                            i -> i != null && i.stackSize > 0 && i.getItemDamage() != OreDictionary.WILDCARD_VALUE))
             .findFirst()
-            .orElseThrow(() -> new AssertionError("missing tier " + tier + " precision recipe"));
+            .orElseThrow(() -> new AssertionError("no matching recipe for " + map.unlocalizedName));
     }
 
-    private static List<IAEStack<?>> precisionIngredients(GTRecipe precise) {
+    private static List<IAEStack<?>> recipeIngredients(GTRecipe source) {
         var ingredients = new ArrayList<IAEStack<?>>();
-        for (var item : precise.mInputs) ingredients.add(AEItemStack.create(item));
-        for (var fluid : precise.mFluidInputs) ingredients.add(AEFluidStack.create(fluid));
+        for (var item : source.mInputs) ingredients.add(AEItemStack.create(item));
+        for (var fluid : source.mFluidInputs) ingredients.add(AEFluidStack.create(fluid));
         return ingredients;
     }
 
@@ -557,6 +628,84 @@ public final class IntegratedAssemblerChecks {
             "cross-recipe input left residue or switched controller mode");
         finish(1, 4);
         dataHatch.setInventorySlotContents(0, null);
+    }
+
+    private ItemStack verifyAssemblerMode(int mode, RecipeMap<?> map) throws Exception {
+        require(
+            machine.getControllerSlot() == null && dataHatch.getAssemblyLineRecipes()
+                .isEmpty(),
+            "assembler checks must run without research");
+        var source = assemblyRecipe(map, 0);
+        var product = source.mOutputs[0];
+        var ingredients = recipeIngredients(source);
+        for (boolean tagged : new boolean[] { false, true }) {
+            machine.setMachineMode(tagged ? 0 : mode);
+            var selected = tagged ? RecipeMaps.assemblylineVisualRecipes : map;
+            require(machine.getRecipeMap() == selected, "unexpected controller mode for " + map.unlocalizedName);
+            long before = delivered(product);
+            var slot = installPattern(
+                tagged ? crossHatch : patternHatch,
+                ingredients,
+                product,
+                tagged ? map.unlocalizedName : null);
+            push(slot, ingredients);
+            power.setStoredEU(100_000_000);
+            require(
+                (boolean) checkRecipe.invoke(machine) && slot.isEmpty(),
+                "failed " + map.unlocalizedName
+                    + " tagged="
+                    + tagged
+                    + " for "
+                    + product
+                    + " with "
+                    + machine.getCheckRecipeResult()
+                        .getDisplayString());
+            require(machine.getRecipeMap() == selected, "delivery changed the controller mode");
+            finish(1, 4);
+            require(delivered(product) == before + product.stackSize, "wrong output from " + map.unlocalizedName);
+        }
+        return product;
+    }
+
+    private ItemStack verifyCircuitCleanroom() throws Exception {
+        var map = RecipeMaps.circuitAssemblerRecipes;
+        var source = assemblyRecipe(
+            map,
+            r -> r.mSpecialValue == -200 || (r.mSpecialValue == 0 && r.getMetadataOrDefault(CLEANROOM, false)));
+        var product = source.mOutputs[0];
+        long before = delivered(product);
+        var ingredients = recipeIngredients(source);
+        machine.setMachineMode(0);
+        var slot = installPattern(crossHatch, ingredients, product, map.unlocalizedName);
+        push(slot, ingredients);
+        boolean required = GregTechConfig.requireCleanroom;
+        boolean bypass = FakeCleanroom.CLEANROOM_BYPASS;
+        try {
+            GregTechConfig.requireCleanroom = true;
+            FakeCleanroom.CLEANROOM_BYPASS = false;
+            require(
+                SimpleCheckRecipeResult.ofFailure("cleanroom")
+                    .equals(machine.checkAssemblyRequirements(map, source)),
+                "missing cleanroom did not block " + product);
+            require(MachineLimits.whyNot(List.of(machine), map, source) != null, "terminal ignored missing cleanroom");
+            power.setStoredEU(100_000_000);
+            rejectPattern(slot, "circuit assembler consumed inputs without a required cleanroom");
+            require(delivered(product) == before, "unexpected circuit output without cleanroom");
+
+            GregTechConfig.requireCleanroom = false;
+            require(
+                MachineLimits.whyNot(List.of(machine), map, source) == null,
+                "terminal ignored cleanroom exemption");
+            startLine();
+            finish(1, 4);
+            require(
+                slot.isEmpty() && delivered(product) == before + product.stackSize,
+                "exempt circuit recipe failed to consume the original delivery");
+            return product;
+        } finally {
+            GregTechConfig.requireCleanroom = required;
+            FakeCleanroom.CLEANROOM_BYPASS = bypass;
+        }
     }
 
     private void verifyParallelLimit() throws Exception {
