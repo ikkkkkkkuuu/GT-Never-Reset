@@ -156,7 +156,7 @@ public class FxArcRenderer {
         }
     }
 
-    private static void drawPath(List<Vec3d> points, Style style, IntToDoubleFunction alpha) {
+    static void drawPath(List<Vec3d> points, Style style, IntToDoubleFunction alpha) {
         layer(points, GLOW_WIDTH * style.widthScale, style.glow, alpha, GLOW_ALPHA);
         layer(points, MID_WIDTH * style.widthScale, style.mid, alpha, MID_ALPHA);
         layer(points, CORE_WIDTH * style.widthScale, style.core, alpha, 1F);

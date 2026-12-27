@@ -1,0 +1,70 @@
+// gradlew.bat --no-configuration-cache -I src/qa/resources/orbital-machines-qa.init.gradle :runClient17
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def output = root.layout.buildDirectory.dir("orbital-molten-qa").get().asFile
+    def runDirectory = new File(output, 'run')
+    def marker = 'gtnr.orbitalmachines.qa'
+    def source = root.file('src/qa/java/com/xyp/gtneverreset/qa/OrbitalRingChecks.java')
+    def classes = new File(output, 'classes')
+    root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
+    root.tasks.named('compileTestJava').configure {
+        options.incremental = false
+        options.release.set(17)
+        destinationDirectory.set(new File(output, 'test-classes'))
+        setSource(root.files(source))
+    }
+    def snapshot = root.tasks.register('snapshotOrbitalRingQA', Sync) {
+        dependsOn root.tasks.named('testClasses')
+        from new File(output, 'test-classes')
+        include "**/OrbitalRingChecks*.class"
+        into classes
+    }
+    root.tasks.named('runClient17').configure {
+        javaLauncher.set(root.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) })
+        classpath += root.configurations.testRuntimeClasspath.filter { it.name.startsWith('jvmdowngrader-java-api-') }
+        dependsOn snapshot
+        classpath += root.files(classes)
+        workingDir runDirectory
+        systemProperty 'java.io.tmpdir', new File(output, 'tmp').absolutePath
+        maxHeapSize = '7g'
+        systemProperty marker, 'true'
+        systemProperty 'java.security.manager', 'allow'
+        systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
+        systemProperty 'sun.net.client.defaultReadTimeout', '15000'
+        args '--width', '1320', '--height', '840'
+        notCompatibleWithConfigurationCache('isolated client QA')
+        doFirst {
+            runDirectory.mkdirs()
+            new File(output, 'tmp').mkdirs()
+            def config = new File(runDirectory, "config")
+            config.mkdirs()
+            root.copy {
+                from root.file(root.providers.gradleProperty('orbitalQaDependencyCache').getOrElse('run/falsepattern'))
+                include '*.jar'
+                into new File(runDirectory, 'falsepattern')
+            }
+            new File(config, 'splash.properties').text = 'enabled=false\n'
+            new File(config, 'DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+            new File(runDirectory, 'options.txt').setText(
+                'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\nrenderDistance:8\nclouds:false\ngamma:0.5\nmaxFps:60\nenableVsync:false\n',
+                'UTF-8')
+            def ready = new File(output, 'window-helper.ready')
+            [ready, new File(runDirectory, 'result.txt'), new File(runDirectory, 'verification-report.txt')].each { file ->
+                java.nio.file.Files.deleteIfExists(file.toPath())
+            }
+            def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+                '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
+                '-Workspace', output.absolutePath, '-Marker', '-Dgtnr.orbitalmachines.qa=true',
+                '-ReadyFile', 'window-helper.ready')
+                .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
+            for (int i = 0; i < 150 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
+            if (!ready.exists()) throw new GradleException('Background window guard did not start')
+        }
+        doLast {
+            def result = new File(runDirectory, 'result.txt')
+            if (!result.exists() || result.text.trim() != 'PASS') {
+                throw new GradleException('See isolated client log and result.txt')
+            }
+        }
+    }
+}

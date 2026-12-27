@@ -63,7 +63,8 @@ public enum GTNRMachineID {
     SuperconductingElectromagnetism(29458),
     MegaWiremill(29459),
     CrystallineInfinity(29460),
-    // 预留：29461–29499（39 个）。
+    OrbitalRing(29461),
+    // 预留：29462–29499（38 个）。
     // endregion
 
     // region 舱室

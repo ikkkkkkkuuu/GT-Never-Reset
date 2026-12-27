@@ -38,6 +38,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.MegaWiremill;
 import com.xyp.gtneverreset.common.machine.multiblock.MicrobialDominator;
 import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
+import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PrimitiveMobFarmController;
@@ -330,6 +331,15 @@ public final class MultiblockLoader {
                     "gtneverreset.blood_meteor_harvester",
                     StatCollector.translateToLocal("gtnr.machine.blood_meteor_harvester.name")));
         }
+        // #tr gtnr.machine.orbital_ring.name
+        // # Orbital Ring Array
+        // # zh_CN 星环阵列
+        register(
+            GTNRItemList.OrbitalRing,
+            new OrbitalRingController(
+                GTNRMachineID.OrbitalRing.id,
+                "gtneverreset.orbital_ring",
+                StatCollector.translateToLocal("gtnr.machine.orbital_ring.name")));
         // #tr gtnr.machine.platinum_processing_plant.name
         // # Platinum Gate
         // # zh_CN 铂德之门
