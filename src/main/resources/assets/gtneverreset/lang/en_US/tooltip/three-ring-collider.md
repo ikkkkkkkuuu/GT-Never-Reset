@@ -9,6 +9,8 @@ Hold one projector per ring. Install all hatches and buses around the controller
 {white:{var:middleThreads} threads}, up to {white:{var:middleParallel} parallels each}, {green:{var:middleSpeed}x speed}
 {light_purple:Ring 3}  Adds BEC assembly. Supply the original fluids without making condensates.
 {white:{var:outerThreads} threads}, up to {white:{var:outerParallel} parallels each}, {green:{var:outerSpeed}x speed}
+For ring 3, make Peace Enforcement and Conflict Inducement Casings in the {white:Forming Press}.
+Research the other three BEC parts at the {white:Research Station} and make them on the {white:Assembly Line}.
 Inner rings keep running. Jobs that need a damaged ring resume after repairs.
 {hr}
 {light_purple:{bold:Where do the nanites go?}}
