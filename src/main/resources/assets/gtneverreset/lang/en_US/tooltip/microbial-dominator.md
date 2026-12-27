@@ -1,2 +1,2 @@
-Select the product with a reusable programmed circuit.
-Each recipe lists all raw inputs and yields the finished product in one operation.
+Processes raw inputs directly into biological and Radox products in one step.
+Use Programmed Circuit 1–9 to select the target product.
