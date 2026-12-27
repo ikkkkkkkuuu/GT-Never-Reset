@@ -66,6 +66,7 @@ public final class AssemblyLineRecipes {
         registerHydrothermalLeachingComplex();
         registerMineralLiberationFlotationComplex();
         registerHolySeparator();
+        registerFieldExtruderFactory();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -1021,6 +1022,30 @@ public final class AssemblyLineRecipes {
             GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Orichalcum, 32),
             GTOreDictUnificator.get(OrePrefixes.pipeRestrictiveHuge, Materials.Osmium, 16),
             GTOreDictUnificator.get(OrePrefixes.plate, Materials.Naquadria, 16));
+    }
+
+    private static void registerFieldExtruderFactory() {
+        research(
+            ItemList.IndustrialExtruder.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UEV,
+            1,
+            GTNRItemList.FieldExtruderFactory.get(1),
+            TierEU.RECIPE_UEV,
+            800,
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(2304),
+                Materials.Platinum.getMolten(4608), Materials.EpoxidFiberReinforced.getMolten(4608),
+                Materials.SuperconductorUVBase.getMolten(4608) },
+            GTNRItemList.UniversalJointFactory.get(16),
+            ItemList.ExtruderUHV.get(4),
+            ItemList.CompressorUHV.get(4),
+            ItemList.Field_Generator_UEV.get(8),
+            ItemList.Emitter_UEV.get(4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UIV), 4 },
+            Materials.Neutronium.getNanite(4),
+            ItemList.BlockHighPressureResistantCasing.get(64),
+            GGMaterial.dalisenite.get(OrePrefixes.plate, 64));
     }
 
     private static void registerCrossRecipeElementReplicator() {
