@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 
@@ -31,14 +32,14 @@ public final class MobFarmDrops {
     private static MobRecipe farmRecipe(MobRecipe recipe) {
         // MobsInfo's random roll ignores special kill conditions. Keep its shared recipe intact.
         if (recipe.mOutputs.stream()
-            .noneMatch(MobFarmDrops::conditional)) return recipe;
+            .noneMatch(MobFarmDrops::excluded)) return recipe;
         MobRecipe filtered = recipe.copy();
-        filtered.mOutputs.removeIf(MobFarmDrops::conditional);
+        filtered.mOutputs.removeIf(MobFarmDrops::excluded);
         filtered.refresh();
         return filtered;
     }
 
-    private static boolean conditional(MobDrop drop) {
-        return drop.variableChance || !drop.chanceModifiers.isEmpty();
+    private static boolean excluded(MobDrop drop) {
+        return drop.variableChance || !drop.chanceModifiers.isEmpty() || drop.stack.getItem() == Items.name_tag;
     }
 }
