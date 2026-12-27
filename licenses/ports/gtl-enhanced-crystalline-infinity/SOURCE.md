@@ -1,0 +1,9 @@
+# Crystalline Infinity structure
+
+GT-Never-Reset converted the [hollow Crystalline Infinity layout](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/structures/hollow/gtl/crystalline_infinity.pattern.gz) from GTL-Enhancedcore 6.9.3 by hongshaotimo (红烧提莫) and contributors on 2026-12-27. The upstream revision is `8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff`. The converted layout remains under the GNU Lesser General Public License version 3. The [packaged copy](../gtl-enhanced-wood-chemical-plant/LICENSE.txt) matches the [upstream license](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/LICENSE).
+
+The [block bindings](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/structures/gtl/manifest.json) and [hollowing manifest](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/structures/hollow/manifest.json) describe the original symbols and omitted cells. The MBS1 file at `assets/gtneverreset/multiblock/crystalline_infinity.mbs` reverses the row and aisle axes for StructureLib. It retains all 38,543 occupied positions in the 105 × 105 × 105 layout, including the controller (`@` to `~`, offset 75, 75, 24) and 24 hatch positions (`#` to `X`). Spaces remain unconstrained.
+
+GT-Never-Reset binds A to quantum glass, B and D to its extreme strength tritanium casing, E to hollow casings and F to molecular coils. The machine uses local UHV production and processing rules.
+
+SHA-256 of the uncompressed upstream pattern is `e7e70ab4539e3dae9b20f9f4d678f37a6984c325424b8ffc838b3c6d94ee0d91`. SHA-256 of the MBS1 conversion is `2bdc97d209b08460971cfbed681a93d7c01aa7ea8354acd75737509e1aba1d02`.

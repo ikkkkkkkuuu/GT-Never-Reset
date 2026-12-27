@@ -62,7 +62,7 @@ public enum GTNRMachineID {
     MegaCanner(29457),
     SuperconductingElectromagnetism(29458),
     MegaWiremill(29459),
-    // 29460 留给 CrystallineInfinity。
+    CrystallineInfinity(29460),
     // 预留：29461–29499（39 个）。
     // endregion
 
