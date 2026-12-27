@@ -58,6 +58,7 @@ public final class AssemblyLineRecipes {
         if (GTNRItemList.RoadOfHeaven.hasBeenSet()) registerRoadOfHeaven();
         registerArcaneStarChart();
         registerSuperBlastSmelter();
+        registerMegaDistillery();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
@@ -813,6 +814,29 @@ public final class AssemblyLineRecipes {
             GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Chrome, 64),
             GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Cobalt, 64),
             GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.SuperconductorUHVBase, 64));
+    }
+
+    private static void registerMegaDistillery() {
+        research(
+            GregtechItemList.Machine_Adv_DistillationTower.get(1),
+            2_400_000,
+            600,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.MegaDistillery.get(1),
+            TierEU.RECIPE_UHV,
+            800,
+            new FluidStack[] { Materials.SolderingAlloy.getMolten(1_152),
+                MaterialsAlloy.INDALLOY_140.getFluidStack(1_152), Materials.StainlessSteel.getMolten(2_304),
+                Materials.PolyvinylChloride.getMolten(2_880) },
+            ItemList.Distillation_Tower.get(16),
+            GregtechItemList.Controller_IndustrialFluidHeater.get(16),
+            GTOreDictUnificator.get(OrePrefixes.pipeHuge, Materials.TungstenSteel, 8),
+            ItemList.Electric_Pump_UHV.get(16),
+            ItemList.Sensor_UHV.get(4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UHV), 4 },
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.AnnealedCopper, 32),
+            MaterialsAlloy.AQUATIC_STEEL.getPlate(32));
     }
 
     private static void registerMegaElectricBlastFurnace() {

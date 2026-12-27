@@ -27,6 +27,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.LargeOreProcessor;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeSteelKilnController;
 import com.xyp.gtneverreset.common.machine.multiblock.LifeGeneratorController;
 import com.xyp.gtneverreset.common.machine.multiblock.LightHunterSpaceStation;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaDistillery;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
 import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
@@ -352,6 +353,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.SuperBlastSmelter.id,
                 "gtneverreset.super_blast_smelter",
                 StatCollector.translateToLocal("gtnr.machine.super_blast_smelter.name")));
+        // #tr gtnr.machine.mega_distillery.name
+        // # Mega Distillery
+        // # zh_CN 超级蒸馏塔
+        register(
+            GTNRItemList.MegaDistillery,
+            new MegaDistillery(
+                GTNRMachineID.MegaDistillery.id,
+                "gtneverreset.mega_distillery",
+                StatCollector.translateToLocal("gtnr.machine.mega_distillery.name")));
         // #tr gtnr.machine.mega_electric_blast_furnace.name
         // # Entrodynamically Phase Changer
         // # zh_CN 熵动力学相变发生器

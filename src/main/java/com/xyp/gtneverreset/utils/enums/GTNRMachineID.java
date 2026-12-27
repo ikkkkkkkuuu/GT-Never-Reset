@@ -54,7 +54,9 @@ public enum GTNRMachineID {
     SuperBlastSmelter(29448),
     MineralLiberationFlotationComplex(29449),
     HolySeparator(29450),
-    // 预留：29451–29499（49 个）。
+    // 29451、29452 留给巨型提取机和恒星锻炉。
+    MegaDistillery(29453),
+    // 预留：29454–29499（46 个）。
     // endregion
 
     // region 舱室

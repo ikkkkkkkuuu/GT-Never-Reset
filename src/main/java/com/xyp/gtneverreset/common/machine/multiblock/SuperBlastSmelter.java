@@ -2,7 +2,6 @@ package com.xyp.gtneverreset.common.machine.multiblock;
 
 import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
-import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksTiered;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofChain;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static gregtech.api.enums.HatchElement.Energy;
@@ -20,7 +19,6 @@ import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_ELECTRIC_BLAS
 import static gregtech.api.recipe.RecipeMaps.alloyBlastSmelterRecipes;
 import static gregtech.api.recipe.RecipeMaps.alloySmelterRecipes;
 import static gregtech.api.recipe.RecipeMaps.blastFurnaceRecipes;
-import static gregtech.api.util.GTStructureUtility.activeCoils;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofHatchAdder;
 import static gregtech.common.tileentities.machines.multi.MTEElectricBlastFurnace.HEAT_PER_VOLTAGE_TIER;
@@ -28,7 +26,6 @@ import static gregtech.common.tileentities.machines.multi.MTEElectricBlastFurnac
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 
 import javax.annotation.Nonnull;
 
@@ -37,8 +34,6 @@ import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import com.gtnewhorizon.structurelib.alignment.IAlignmentLimits;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -57,12 +52,10 @@ import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.GTMod;
-import gregtech.api.GregTechAPI;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.HeatingCoilLevel;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Textures;
-import gregtech.api.interfaces.IHeatingCoil;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.ICasingTextureProvider;
@@ -74,8 +67,6 @@ import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.OverclockCalculator;
-import gregtech.common.blocks.BlockCasings5;
-import gregtech.common.misc.GTStructureChannels;
 
 @IMetaTileEntity.SkipGenerateDescription
 public final class SuperBlastSmelter extends CrossRecipeMultiblockBase<SuperBlastSmelter>
@@ -97,11 +88,6 @@ public final class SuperBlastSmelter extends CrossRecipeMultiblockBase<SuperBlas
         Block lamp = ModList.ExtraUtilities.isModLoaded()
             ? GameRegistry.findBlock(ModList.ExtraUtilities.ID, "greenscreen")
             : null;
-        // Keep the standard GT coil channel indices, with an unconfigured trigger placing the minimum tier.
-        List<Pair<Block, Integer>> coils = IntStream.rangeClosed(0, HeatingCoilLevel.getMaxTier())
-            .mapToObj(tier -> HeatingCoilLevel.getFromTier((byte) Math.max(MIN_COIL.getTier(), tier)))
-            .map(level -> Pair.<Block, Integer>of(GregTechAPI.sBlockCasings5, BlockCasings5.getMetaFromCoilHeat(level)))
-            .toList();
         return StructureDefinition.<SuperBlastSmelter>builder()
             .addShape(STRUCTURE_PIECE, transpose(MultiblockStructureLoader.load("super_blast_smelter")))
             .addElement(
@@ -128,15 +114,7 @@ public final class SuperBlastSmelter extends CrossRecipeMultiblockBase<SuperBlas
             .addElement('D', CASING.asElement())
             .addElement('E', Casings.ChemicallyInertMachineCasing.asElement())
             .addElement('F', Casings.ReinforcedGlass.asElement())
-            .addElement('G', GTStructureChannels.HEATING_COIL.use(activeCoils(ofBlocksTiered((block, meta) -> {
-                if (!(block instanceof IHeatingCoil coil)) return null;
-                HeatingCoilLevel level = coil.getCoilHeat(meta);
-                return level != null && level.getTier() >= MIN_COIL.getTier() ? level : null;
-            },
-                coils,
-                HeatingCoilLevel.None,
-                (machine, level) -> machine.mCoilLevel = level,
-                machine -> machine.mCoilLevel))))
+            .addElement('G', heatingCoilsFrom(MIN_COIL))
             .addElement('H', lamp == null ? ofBlock(Blocks.glowstone, 0) : ofBlock(lamp, 1))
             .addElement('I', Casings.TungstensteelFireboxCasing.asElement())
             .addElement('J', LightHunterStructure.element(ItemList.Casing_Gearbox_TungstenSteel.get(1)))
