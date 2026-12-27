@@ -31,7 +31,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaPresser;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
-import com.xyp.gtnrlib.client.fx.world.FxMovingStructure;
+import com.xyp.gtnrlib.client.fx.world.FxRotatingStructure;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
@@ -275,7 +275,7 @@ public final class MegaPresserMotionChecks {
 
     private static Field field(String name) {
         try {
-            Field field = FxMovingStructure.class.getDeclaredField(name);
+            Field field = FxRotatingStructure.class.getDeclaredField(name);
             field.setAccessible(true);
             return field;
         } catch (ReflectiveOperationException error) {
@@ -299,7 +299,7 @@ public final class MegaPresserMotionChecks {
 
     private static boolean hidden(World world, int x, int y, int z) {
         require(!world.isAirBlock(x, y, z), "Missing test block at " + x + ", " + y + ", " + z);
-        return FxMovingStructure.hidden(world, world.getBlock(x, y, z), x, y, z);
+        return FxRotatingStructure.hidden(world, world.getBlock(x, y, z), x, y, z);
     }
 
     private static String filename(int phase) {

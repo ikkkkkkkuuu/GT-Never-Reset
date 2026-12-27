@@ -36,6 +36,8 @@ public final class BlockMaterialCasings extends Block {
     public static final int ALKYL_PALLADIUM_NITROGEN_META = 3;
     public static final int MAGNESIUM_EUROPIUM_LEAD_META = 4;
     public static final int PIKYONIUM_META = 5;
+    // 6 is reserved for the stellar plasma core.
+    public static final int LAFIUM_META = 7;
     private static final Variant[] VARIANTS = Variant.values();
     private static final Variant[] VARIANTS_BY_METADATA = new Variant[16];
     private static final int MACHINE_METADATA_MASK;
@@ -176,7 +178,11 @@ public final class BlockMaterialCasings extends Block {
         // #tr tile.gtneverreset.pikyonium_casing.name
         // # Pikyonium Machine Casing
         // # zh_CN 皮卡优机器外壳
-        PIKYONIUM(PIKYONIUM_META, "pikyonium_casing", 0x609FEF, GTNRItemList.PikyoniumCasing);
+        PIKYONIUM(PIKYONIUM_META, "pikyonium_casing", 0x609FEF, GTNRItemList.PikyoniumCasing),
+        // #tr tile.gtneverreset.lafium_casing.name
+        // # Lafium Machine Casing
+        // # zh_CN 路菲恩机器外壳
+        LAFIUM(LAFIUM_META, "lafium_casing", 0x6568C8, GTNRItemList.LafiumCasing);
 
         private final int metadata;
         private final String blockName;

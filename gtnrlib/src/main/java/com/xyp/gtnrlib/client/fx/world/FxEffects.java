@@ -33,12 +33,12 @@ public class FxEffects {
         FxArcRenderer.clear();
         FxShockwaveRenderer.clear();
         FxMoteRenderer.clear();
-        FxMovingStructure.clear();
+        FxRotatingStructure.clear();
     }
 
     @SubscribeEvent
-    public void renderMovingStructures(RenderWorldLastEvent event) {
-        FxMovingStructure.render(event);
+    public void renderRotors(RenderWorldLastEvent event) {
+        FxRotatingStructure.render(event);
     }
 
     @SubscribeEvent
@@ -46,7 +46,7 @@ public class FxEffects {
         FxRenderHelper.clearSprites();
         if (event.map.getTextureType() == 0) {
             deploymentWarmupPending = true;
-            FxMovingStructure.clear();
+            FxRotatingStructure.clear();
         }
     }
 

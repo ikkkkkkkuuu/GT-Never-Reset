@@ -113,18 +113,19 @@ public final class MegaPresser extends CrossRecipeMultiblockBase<MegaPresser>
 
     @SideOnly(Side.CLIENT)
     private void updatePresses(IGregTechTileEntity tile) {
-        FxPressStructure.update((TileEntity) tile, getExtendedFacing(), tile.isActive(), this::createPresses);
+        FxPressStructure.updatePresses((TileEntity) tile, getExtendedFacing(), tile.isActive(), this::createPresses);
     }
 
     @SideOnly(Side.CLIENT)
-    private List<FxPressStructure> createPresses() {
-        return FxPressStructure.twinPress(
+    private FxPressStructure createPresses() {
+        return new FxPressStructure(
             (TileEntity) getBaseMetaTileEntity(),
+            getExtendedFacing(),
+            getExtendedFacing()::getWorldOffset,
             MultiblockStructureLoader.load("mega_presser"),
             HORIZONTAL_OFFSET,
             VERTICAL_OFFSET,
             DEPTH_OFFSET,
-            getExtendedFacing()::getWorldOffset,
             new Region(21, 23, 31, 59, 32, 50),
             new Region(34, 33, 35, 46, 41, 47),
             new Region(6, 20, 14, 14, 25, 22),

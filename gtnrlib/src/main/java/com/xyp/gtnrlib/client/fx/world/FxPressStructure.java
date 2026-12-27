@@ -1,55 +1,40 @@
 package com.xyp.gtnrlib.client.fx.world;
 
-import java.util.List;
+import java.util.ArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 import net.minecraft.tileentity.TileEntity;
-
-import org.lwjgl.opengl.GL11;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
 /** Two offset vertical strokes, with the top of each hydraulic ram fixed to the frame. */
 @SideOnly(Side.CLIENT)
-public final class FxPressStructure extends FxMovingStructure.Part {
+public final class FxPressStructure extends FxRotatingStructure {
 
     private static final int CYCLE_TICKS = 48;
-    private final boolean secondary;
-    private final int shaftHeight;
-
-    private FxPressStructure(TileEntity owner, int anchorY, boolean secondary, int shaftHeight) {
-        super(owner.xCoord, anchorY, owner.zCoord);
-        this.secondary = secondary;
-        this.shaftHeight = shaftHeight;
-    }
-
-    public static void update(TileEntity owner, Object orientation, boolean running,
-        Supplier<List<FxPressStructure>> layout) {
-        FxMovingStructure.update(owner, orientation, running, layout);
-    }
+    private static final int[] UP = { 0, 1, 0 };
+    private final Press main, side;
 
     /** Inclusive bounds in the upright layout, with height measured from the bottom. */
     public record Region(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {}
 
-    public static List<FxPressStructure> twinPress(TileEntity owner, String[][] layout, int controllerX,
-        int controllerY, int controllerZ, BiConsumer<int[], int[]> transform, Region mainHead, Region mainShaft,
-        Region sideHead, Region sideShaft) {
+    public static void updatePresses(TileEntity owner, Object orientation, boolean running,
+        Supplier<FxPressStructure> layout) {
+        track(owner, orientation, running, 1, layout);
+    }
+
+    public FxPressStructure(TileEntity owner, Object facing, BiConsumer<int[], int[]> transform, String[][] layout,
+        int controllerX, int controllerY, int controllerZ, Region mainHead, Region mainShaft, Region sideHead,
+        Region sideShaft) {
+        super(facing, new ArrayList<>(4));
         int[] local = new int[3], offset = new int[3];
-        Region[] regions = { mainHead, mainShaft, sideHead, sideShaft };
-        FxPressStructure[] parts = new FxPressStructure[regions.length];
-        for (int i = 0; i < regions.length; i++) {
-            Region region = regions[i];
+        for (Region region : new Region[] { mainHead, mainShaft, sideHead, sideShaft }) {
             int top = layout.length - 1 - region.maxY;
             int bottom = layout.length - 1 - region.minY;
-            int shaftHeight = region == mainShaft || region == sideShaft ? bottom - top + 1 : 0;
-            FxPressStructure part = new FxPressStructure(
-                owner,
-                owner.yCoord + controllerY - top + 1,
-                i >= 2,
-                shaftHeight);
-            parts[i] = part;
+            Rotor part = new Rotor(owner.xCoord, owner.yCoord + controllerY - top + 1, owner.zCoord, UP, 0);
+            rotors.add(part);
             for (int row = top; row <= bottom; row++) {
                 local[1] = row - controllerY;
                 for (int z = region.minZ; z <= region.maxZ; z++) {
@@ -65,18 +50,16 @@ public final class FxPressStructure extends FxMovingStructure.Part {
                 }
             }
         }
-        return List.of(parts);
+        main = new Press(rotors.get(0), rotors.get(1), mainShaft.maxY - mainShaft.minY + 1);
+        side = new Press(rotors.get(2), rotors.get(3), sideShaft.maxY - sideShaft.minY + 1);
     }
 
     @Override
-    void transform(double elapsed, double settle) {
-        double tick = elapsed % CYCLE_TICKS;
-        double travel = (secondary ? sideStroke(tick) : mainStroke(tick)) * (1 - settle);
-        if (shaftHeight == 0) {
-            GL11.glTranslated(0, travel, 0);
-        } else {
-            GL11.glScaled(1, 1 - travel / shaftHeight, 1);
-        }
+    void draw(double x, double y, double z, double now) {
+        double tick = Math.max(0, (stopping < 0 ? now : stopping) - start) % CYCLE_TICKS;
+        double amplitude = stopping < 0 ? 1 : 1 - smooth(Math.min(1, (now - stopping) / stopTicks()));
+        main.draw(x, y, z, mainStroke(tick) * amplitude);
+        side.draw(x, y, z, sideStroke(tick) * amplitude);
     }
 
     private static double mainStroke(double tick) {
@@ -100,5 +83,13 @@ public final class FxPressStructure extends FxMovingStructure.Part {
 
     private static double smooth(double t) {
         return t * t * (3 - 2 * t);
+    }
+
+    private record Press(Rotor head, Rotor shaft, int height) {
+
+        void draw(double x, double y, double z, double travel) {
+            head.drawVertical(x, y, z, travel, 1);
+            shaft.drawVertical(x, y, z, 0, 1 - travel / height);
+        }
     }
 }

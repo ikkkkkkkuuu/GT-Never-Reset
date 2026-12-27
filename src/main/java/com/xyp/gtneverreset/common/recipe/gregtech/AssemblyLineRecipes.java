@@ -70,6 +70,7 @@ public final class AssemblyLineRecipes {
         registerHolySeparator();
         registerMicrobialDominator();
         registerFieldExtruderFactory();
+        registerSuperconductingElectromagnetism();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -1124,6 +1125,34 @@ public final class AssemblyLineRecipes {
             Materials.Neutronium.getNanite(4),
             ItemList.BlockHighPressureResistantCasing.get(64),
             GGMaterial.dalisenite.get(OrePrefixes.plate, 64));
+    }
+
+    private static void registerSuperconductingElectromagnetism() {
+        research(
+            ItemList.Casing_Coil_Superconductor.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UEV,
+            1,
+            GTNRItemList.SuperconductingElectromagnetism.get(1),
+            TierEU.RECIPE_UEV,
+            1_200,
+            new FluidStack[] { MaterialsAlloy.INDALLOY_140.getFluidStack(2880),
+                MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(2880), Materials.SolderingAlloy.getMolten(5760),
+                Materials.SuperconductorUVBase.getMolten(5760) },
+            ItemList.IndustrialElectrolyzer.get(4),
+            ItemList.Machine_Multi_IndustrialElectromagneticSeparator.get(4),
+            ItemList.IndustrialArcFurnace.get(4),
+            ItemList.Emitter_UV.get(16),
+            new Object[] { OrePrefixes.circuit.get(Materials.UEV), 8 },
+            GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.SuperconductorZPMBase, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.SuperconductorZPMBase, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.SuperconductorZPMBase, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.SuperconductorZPMBase, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Tantalum, 8),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Silver, 8),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Silicon, 8),
+            WerkstoffLoader.Ruthenium.get(OrePrefixes.plate, 16));
     }
 
     private static void registerCrossRecipeElementReplicator() {

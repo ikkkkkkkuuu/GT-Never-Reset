@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import com.xyp.gtnrlib.client.fx.world.FxMovingStructure;
+import com.xyp.gtnrlib.client.fx.world.FxRotatingStructure;
 
 @Mixin(RenderBlocks.class)
 public abstract class RotatingStructureMixin {
@@ -20,6 +20,6 @@ public abstract class RotatingStructureMixin {
 
     @Inject(method = "renderBlockByRenderType", at = @At("HEAD"), cancellable = true)
     private void gtnrlib$skipMovingBlocks(Block block, int x, int y, int z, CallbackInfoReturnable<Boolean> callback) {
-        if (FxMovingStructure.hidden(blockAccess, block, x, y, z)) callback.setReturnValue(false);
+        if (FxRotatingStructure.hidden(blockAccess, block, x, y, z)) callback.setReturnValue(false);
     }
 }
