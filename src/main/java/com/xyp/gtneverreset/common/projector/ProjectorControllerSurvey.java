@@ -135,7 +135,7 @@ public final class ProjectorControllerSurvey {
             if (report != null) return applyReading();
             if (!initialized) {
                 initialized = true;
-                if (ProjectorMachines.isInfusion(plan.machine)) {
+                if (ProjectorMachines.isInfusion(plan.machine) || ProjectorMachines.isAlveary(plan.machine)) {
                     report = new ProjectorSiteSurvey(world, plan.x, plan.y, plan.z, null, ProjectorSimulation::run);
                     return false;
                 }
@@ -234,12 +234,20 @@ public final class ProjectorControllerSurvey {
             ProjectorPlan result = report.lock();
             if (result == null || !valid()) return failed();
             boolean infusion = ProjectorMachines.isInfusion(result.machine);
-            if (infusion && report.unresolved() > 0) return failed();
+            boolean alveary = ProjectorMachines.isAlveary(result.machine);
+            if ((infusion || alveary) && report.unresolved() > 0) return failed();
             ProjectorPlan previous = ProjectorPlan.read(tool);
             result.display = previous.display;
             result.buildStyle = previous.buildStyle;
             result.write(tool);
             WirelessCardInventory.sync(player, tool);
+            if (alveary) {
+                // #tr gtneverreset.projector.survey.alveary
+                // # Aligned to the center of the alveary. Copied its components and roof.
+                // # zh_CN 已对齐蜂箱组中心，读入组件和屋顶布局。
+                player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.survey.alveary"));
+                return true;
+            }
             if (infusion) {
                 // #tr gtneverreset.projector.survey.infusion
                 // # Aligned to the altar with %s outer pedestals and %s candles.

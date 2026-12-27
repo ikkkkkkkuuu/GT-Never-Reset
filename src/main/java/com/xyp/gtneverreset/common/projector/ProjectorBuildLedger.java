@@ -23,6 +23,8 @@ import net.minecraftforge.common.util.Constants;
 
 import com.github.bsideup.jabel.Desugar;
 import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
+import com.xyp.gtneverreset.compat.forestry.AlvearyAdapter;
+import com.xyp.gtnrlib.mod.ModList;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import it.unimi.dsi.fastutil.longs.Long2IntLinkedOpenHashMap;
@@ -245,6 +247,9 @@ public final class ProjectorBuildLedger extends WorldSavedData {
         }
 
         private boolean matchesBlock(Block other, int otherMeta) {
+            if (other == block && meta != otherMeta
+                && ModList.Forestry.isModLoaded()
+                && AlvearyAdapter.matches(other, otherMeta, block, meta)) return true;
             return meta == otherMeta && (block == other || meta == 0 && ProjectorFluids.sameBlock(block, other));
         }
 

@@ -173,6 +173,11 @@ public class ProjectorSimulation {
     }
 
     private void setup() {
+        if (ProjectorMachines.isAlveary(settings.machine())) {
+            ProjectorAlveary.prepare(this);
+            stage = Stage.FINISH;
+            return;
+        }
         world = new ProjectorSimulationWorld();
         world.controllerHeight = height;
         canonical = ProjectorOrientation.canonical(ProjectorMachines.validFacings(settings.machine()));

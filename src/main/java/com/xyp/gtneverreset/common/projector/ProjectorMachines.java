@@ -196,6 +196,10 @@ public class ProjectorMachines {
         return id >= ProjectorControllers.EXTERNAL && ProjectorControllers.isInfusion(id);
     }
 
+    public static boolean isAlveary(int id) {
+        return id >= ProjectorControllers.EXTERNAL && ProjectorControllers.isAlveary(id);
+    }
+
     public static synchronized int[] supported() {
         if (supported == null) {
             IntArrayList ids = new IntArrayList();
@@ -388,6 +392,7 @@ public class ProjectorMachines {
             if (machine.getMetaTileEntity() instanceof IAlignment pose) return pose.getExtendedFacing();
             return ExtendedFacing.of(machine.getFrontFacing());
         }
+        if (ProjectorControllers.isAlveary(tile)) return ProjectorAlveary.FACING;
         if (ProjectorControllers.isInfusion(tile)) return ProjectorInfusion.directionOf(tile);
         IAlignment pose = alignment(tile);
         if (pose != null) return pose.getExtendedFacing();

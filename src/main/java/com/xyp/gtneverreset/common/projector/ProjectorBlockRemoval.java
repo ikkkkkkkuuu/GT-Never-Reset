@@ -25,6 +25,7 @@ import net.minecraftforge.event.world.BlockEvent;
 
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
+import com.xyp.gtneverreset.compat.forestry.AlvearySafety;
 import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarSafety;
 import com.xyp.gtnrlib.mod.ModList;
 
@@ -95,6 +96,8 @@ public final class ProjectorBlockRemoval {
         if (!mayModify(player, x, y, z, player.getCurrentEquippedItem())) return Result.DENIED;
         // A break listener can change an inventory or start an infusion without replacing the tile.
         if (protectedBlock(world, block, x, y, z)) return Result.OCCUPIED;
+        if (ModList.Forestry.isModLoaded() && AlvearySafety.protectsRemoval(player, block, x, y, z))
+            return Result.OCCUPIED;
         if (ProjectorFluids.fluidOf(block) != null) {
             if (world.getBlock(x, y, z) != block) return Result.FAILED;
             if (world.getTileEntity(x, y, z) != null && !ProjectorFluids.vatDisplay(block, world, x, y, z))

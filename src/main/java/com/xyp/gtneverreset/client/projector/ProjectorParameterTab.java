@@ -23,6 +23,7 @@ import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ListWidget;
 import com.github.bsideup.jabel.Desugar;
+import com.xyp.gtneverreset.common.projector.ProjectorAlveary;
 import com.xyp.gtneverreset.common.projector.ProjectorInfusion;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
@@ -83,9 +84,11 @@ public class ProjectorParameterTab {
         parameterList.removeAll();
         Consumer<IWidget> add = parameterList::child;
         var ritual = ProjectorMachines.ritual(layout.machine());
-        if (ritual != null || ProjectorMachines.isInfusion(layout.machine())) {
+        if (ritual != null || ProjectorMachines.isInfusion(layout.machine())
+            || ProjectorMachines.isAlveary(layout.machine())) {
             if (ritual != null) addRitualRows(add, ritual);
-            else addInfusionRows(add);
+            else if (ProjectorMachines.isInfusion(layout.machine())) addInfusionRows(add);
+            else addAlvearyRows(add);
             addPoseRows(add, layout.locked());
             parameterList.scheduleResize();
             return;
@@ -170,6 +173,51 @@ public class ProjectorParameterTab {
                 tier -> CycleDropdown
                     .iconOption(null, tier == null ? "" : ProjectorHatchPage.coloredTier(tier), Alignment.Center))
             .choices(tiers);
+    }
+
+    private void addAlvearyRows(Consumer<IWidget> add) {
+        // #tr gtneverreset.projector.gui.alveary
+        // # Forestry Alveary
+        // # zh_CN 林业蜂箱组
+        add.accept(gui.header(LANG + "alveary"));
+        var roof = ProjectorAlveary.roof();
+        // #tr gtneverreset.projector.gui.alveary_roof
+        // # Roof default
+        // # zh_CN 屋顶默认
+        add.accept(
+            gui.controlRow(
+                LANG + "alveary_roof",
+                ProjectorWidgets.optionMenu(
+                    "alveary_roof",
+                    String.class,
+                    () -> working.chosenBlock(roof),
+                    key -> ProjectorAlveary.chooseRoof(working, key),
+                    key -> {
+                        ItemStack item = roof.find(key);
+                        return CycleDropdown.iconOption(item, item == null ? "" : item.getDisplayName());
+                    })
+                    .choices(
+                        roof.blocks()
+                            .stream()
+                            .map(ProjectorPlan::blockKey)
+                            .toList())
+                    .name("alveary_roof")));
+        // #tr gtneverreset.projector.gui.alveary_components
+        // # Edit 17 slots in Components.
+        // # zh_CN 组件页可替换 17 个功能位。
+        add.accept(new ListRow(() -> StatCollector.translateToLocal(LANG + "alveary_components")).width(gui.wellWidth));
+        // #tr gtneverreset.projector.gui.alveary_fixed
+        // # Keep the top and center plain.
+        // # zh_CN 顶层和正中心固定为普通组件。
+        add.accept(new ListRow(() -> StatCollector.translateToLocal(LANG + "alveary_fixed")).width(gui.wellWidth));
+        // #tr gtneverreset.projector.gui.alveary_space
+        // # Keep the entrance ring clear.
+        // # zh_CN 顶层四周需留一圈通风空间。
+        add.accept(new ListRow(() -> StatCollector.translateToLocal(LANG + "alveary_space")).width(gui.wellWidth));
+        // #tr gtneverreset.projector.gui.alveary_roof_hint
+        // # Changing the roof resets all slabs.
+        // # zh_CN 调整默认木种会统一全部台阶。
+        add.accept(new ListRow(() -> StatCollector.translateToLocal(LANG + "alveary_roof_hint")).width(gui.wellWidth));
     }
 
     private void addInfusionRows(Consumer<IWidget> add) {

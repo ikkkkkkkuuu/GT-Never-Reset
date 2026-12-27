@@ -17,6 +17,7 @@ import com.gtnewhorizon.structurelib.alignment.IAlignmentProvider;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.projector.ProjectorBatch.Layout;
 import com.xyp.gtneverreset.common.projector.ProjectorBatch.Layout.Placement;
+import com.xyp.gtneverreset.compat.forestry.AlvearyAdapter;
 import com.xyp.gtneverreset.config.ProjectorConfig;
 
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -318,6 +319,8 @@ final class ProjectorBuildSite {
         if (ProjectorBlockRemoval
             .converted(world, cell.x, cell.y, cell.z, plan.machine, cell.block, actual, allowChannelTiers)) return true;
         int meta = world.getBlockMetadata(cell.x, cell.y, cell.z);
+        if (ProjectorMachines.isAlveary(plan.machine)) return actual == cell.block && meta == cell.meta
+            || AlvearyAdapter.matches(actual, meta, cell.block, cell.meta);
         if (cell.machine == 0) {
             if (ProjectorFluids.sameBlock(actual, cell.block) && (meta == cell.meta || cell.wildcard)) return true;
             ProjectorStructure.Choice choice = shape.choiceAt(cell.local);
