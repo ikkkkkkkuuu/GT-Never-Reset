@@ -19,6 +19,7 @@ import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter.Ritual;
+import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarAdapter;
 import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -36,10 +37,16 @@ final class ProjectorControllers {
     private static final Map<Integer, Ritual> RITUALS = new HashMap<>();
     private static final Map<String, Integer> RITUAL_IDS = new HashMap<>();
     private static int enchantingCore = -1;
+    private static int infusionMatrix = -1;
     private static Block hint, plainFlower, luminousFlower, functional;
     private static ProjectorStructure.Choice flowerPalette;
 
     static {
+        if (ModList.Thaumcraft.isModLoaded()) {
+            ItemStack matrix = InfusionAltarAdapter.matrix();
+            register(InfusionAltarAdapter.matrixType(), matrix);
+            infusionMatrix = match(matrix);
+        }
         for (String type : IMultiblockInfoContainer.MULTIBLOCK_MAP.keySet()) {
             try {
                 index(
@@ -91,6 +98,7 @@ final class ProjectorControllers {
     }
 
     private static void index(Class<? extends TileEntity> type) throws ReflectiveOperationException {
+        if (TILES.containsKey(type)) return;
         TileEntity probe = type.getDeclaredConstructor()
             .newInstance();
         if (type.getName()
@@ -109,6 +117,10 @@ final class ProjectorControllers {
             item,
             1,
             ProjectorStructure.damageOf(scene, anchor, meta, 0, scene.controllerHeight, 0));
+        register(type, stack);
+    }
+
+    private static void register(Class<? extends TileEntity> type, ItemStack stack) {
         String key = ProjectorPlan.blockKey(stack);
         // Numeric block ids depend on the world. Persist a stable identifier in the existing plan field instead.
         int id = EXTERNAL | (key.hashCode() & (EXTERNAL - 1));
@@ -158,6 +170,14 @@ final class ProjectorControllers {
 
     static boolean known(int id) {
         return ITEMS.containsKey(id);
+    }
+
+    static boolean isInfusion(int id) {
+        return id == infusionMatrix && known(id);
+    }
+
+    static boolean isInfusion(TileEntity tile) {
+        return tile != null && isInfusion(TILES.getOrDefault(tile.getClass(), 0));
     }
 
     static ItemStack stack(int id) {

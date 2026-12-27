@@ -193,6 +193,11 @@ public class ProjectorSimulation {
             base.setFrontFacing(canonical.getDirection());
             if (machine instanceof IAlignment alignment) alignment.setExtendedFacing(canonical);
         } else if (anchor != null && ProjectorMachines.controllerAt(anchor) == settings.machine()) {
+            if (ProjectorMachines.isInfusion(settings.machine())) {
+                ProjectorInfusion.prepare(this);
+                stage = Stage.FINISH;
+                return;
+            }
             IMultiblockInfoContainer<TileEntity> definition = IMultiblockInfoContainer.get(anchor.getClass());
             if (definition != null && ProjectorMachines.orient(anchor, canonical))
                 recipe = definition.toConstructable(anchor, canonical);

@@ -1,9 +1,12 @@
 // For obstacle transitions, pass -PprojectorObstacleChecks and use :runClient25.
+// For the Thaumcraft altar, pass -PprojectorInfusionChecks and use :runClient17.
 // Run with: gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle :runClient17 --no-configuration-cache
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     def fixture = root.hasProperty('projectorFormationChecks') ? 'ProjectorFormationChecks' : root.hasProperty('projectorBatchHatchChecks') ? 'ProjectorBatchHatchChecks' : root.hasProperty('projectorSurvivalChecks') ? 'ProjectorSurvivalChecks' : root.hasProperty('projectorMirrorChecks') ? 'ProjectorMirrorChecks' : 'ProjectorCreativeChecks'
     def obstacles = root.hasProperty('projectorObstacleChecks')
+    def infusion = root.hasProperty('projectorInfusionChecks')
+    if (infusion) fixture = 'ProjectorInfusionChecks'
     def clientTask = obstacles ? 'runClient25' : 'runClient17'
     root.project(':gtnrlib').tasks.named(clientTask).configure { enabled = false }
     if (obstacles) fixture = 'ProjectorObstacleChecks'
@@ -22,12 +25,14 @@ gradle.projectsEvaluated {
     def baseline = crossDimension && Boolean.getBoolean('gtnr.projector.crossDimensionBaseline')
     def directoryName = tallSingularity ? 'projector-singularity-tall-qa' : materialCrafting ? 'projector-material-crafting-qa' : crossDimension ? (baseline ? 'projector-cross-dimension-baseline' : 'projector-cross-dimension-qa') : 'projector-creative-qa'
     if (obstacles) directoryName = 'projector-obstacle-qa'
+    if (infusion) directoryName = 'projector-infusion-qa'
     if (coldShaders) directoryName = 'projector-cold-shader-qa'
     if (supply) directoryName = 'projector-supply-qa'
     if (pinnedGrid) directoryName = 'projector-pinned-grid-qa'
     if (bloodRituals) directoryName = 'projector-blood-ritual-qa'
     def marker = pinnedGrid ? 'gtnr.projector.pinnedGrid.qa' : 'gtnr.projector.creative.qa'
     if (obstacles) marker = 'gtnr.projector.obstacles.qa'
+    if (infusion) marker = 'gtnr.projector.infusion.qa'
     if (supply) marker = 'gtnr.projector.supplyQa'
     if (bloodRituals) marker = 'gtnr.projector.bloodRituals.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
@@ -107,6 +112,12 @@ gradle.projectsEvaluated {
             }
             if (crossDimension) {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, 'projector-cross-dimension-report.txt').toPath())
+            }
+            if (infusion) {
+                ['infusion.txt', 'screenshots/infusion-search.png', 'screenshots/infusion-parameters.png',
+                 'screenshots/infusion-built.png', 'screenshots/infusion-activated.png'].each { name ->
+                    java.nio.file.Files.deleteIfExists(new File(workingDir, name).toPath())
+                }
             }
             def options = 'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n'
             if (coldShaders) {

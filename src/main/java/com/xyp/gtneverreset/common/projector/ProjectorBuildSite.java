@@ -313,6 +313,8 @@ final class ProjectorBuildSite {
     }
 
     private boolean matches(World world, Cell cell, Block actual, boolean allowChannelTiers) {
+        if (cell.block != actual && ProjectorInfusion.converted(shape, cell.local, world, cell.x, cell.y, cell.z))
+            return true;
         if (ProjectorBlockRemoval
             .converted(world, cell.x, cell.y, cell.z, plan.machine, cell.block, actual, allowChannelTiers)) return true;
         int meta = world.getBlockMetadata(cell.x, cell.y, cell.z);

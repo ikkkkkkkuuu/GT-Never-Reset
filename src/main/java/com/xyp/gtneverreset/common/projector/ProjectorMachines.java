@@ -192,6 +192,10 @@ public class ProjectorMachines {
         return prototype(id) instanceof IConstructable;
     }
 
+    public static boolean isInfusion(int id) {
+        return id >= ProjectorControllers.EXTERNAL && ProjectorControllers.isInfusion(id);
+    }
+
     public static synchronized int[] supported() {
         if (supported == null) {
             IntArrayList ids = new IntArrayList();
@@ -384,6 +388,7 @@ public class ProjectorMachines {
             if (machine.getMetaTileEntity() instanceof IAlignment pose) return pose.getExtendedFacing();
             return ExtendedFacing.of(machine.getFrontFacing());
         }
+        if (ProjectorControllers.isInfusion(tile)) return ProjectorInfusion.directionOf(tile);
         IAlignment pose = alignment(tile);
         if (pose != null) return pose.getExtendedFacing();
         var ritual = ProjectorControllers.identifyRitual(tile);

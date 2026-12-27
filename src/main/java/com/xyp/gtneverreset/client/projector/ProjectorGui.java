@@ -219,7 +219,7 @@ public class ProjectorGui extends ModularPanel {
 
     private void styleMenus() {
         int channelMenus = ProjectorParameterTab.CHANNEL_MENUS;
-        String[] menus = new String[channelMenus + 5];
+        String[] menus = new String[channelMenus + 7];
         for (int i = 0; i < channelMenus; i++) menus[i] = MENU + "channel_" + i;
         // #tr gtneverreset.projector.gui.hatch_tier
         // # Hatch tier
@@ -235,6 +235,8 @@ public class ProjectorGui extends ModularPanel {
         // # Block
         // # zh_CN 方块
         menus[channelMenus + 4] = MENU + "block";
+        menus[channelMenus + 5] = MENU + "infusion_pedestals";
+        menus[channelMenus + 6] = MENU + "infusion_candles";
         AE2Theme.useMenuTheme(themeId, GTNeverReset.MODID, NAME, menus);
     }
 

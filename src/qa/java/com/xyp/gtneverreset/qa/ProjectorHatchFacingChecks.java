@@ -248,7 +248,7 @@ public final class ProjectorHatchFacingChecks {
                         && r.mDuration == 200
                         && r.mEUt <= 32),
             "missing LV recipe");
-        int external = 0;
+        int external = 0, altars = 0;
         for (int id : ProjectorMachines.supported()) {
             if (ProjectorMachines.prototype(id) != null) continue;
             var stack = ProjectorMachines.stackOf(id);
@@ -256,12 +256,22 @@ public final class ProjectorHatchFacingChecks {
             ProjectorPlan design = new ProjectorPlan();
             design.selectMachine(id);
             var shape = ProjectorSimulation.run(design.settings());
+            if (ProjectorMachines.isInfusion(id)) {
+                require(
+                    shape.checked && shape.formed
+                        && shape.size == 22
+                        && shape.emptyCells.length == 17
+                        && shape.failure.isEmpty(),
+                    "invalid default infusion altar");
+                altars++;
+            }
             System.out.println("Projector external " + stack + " cells=" + shape.size + " failure=" + shape.failure);
             if (shape.failure.isEmpty() && shape.size > 1) external++;
         }
         System.out
             .println("Projector catalog " + ProjectorMachines.supported().length + ", usable external " + external);
         require(external > 0, "no StructureLib extension recognized");
+        require(altars == (ModList.Thaumcraft.isModLoaded() ? 1 : 0), "wrong infusion altar count");
     }
 
     private HatchSite configureSite() {

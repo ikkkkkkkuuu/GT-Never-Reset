@@ -135,6 +135,10 @@ public final class ProjectorControllerSurvey {
             if (report != null) return applyReading();
             if (!initialized) {
                 initialized = true;
+                if (ProjectorMachines.isInfusion(plan.machine)) {
+                    report = new ProjectorSiteSurvey(world, plan.x, plan.y, plan.z, null, ProjectorSimulation::run);
+                    return false;
+                }
                 LongOpenHashSet hidden = new LongOpenHashSet();
                 observed = ProjectorStructureCapture.formedBlocks(world, plan.x, plan.y, plan.z, plan.machine, hidden);
                 if (observed != null && !observed.isEmpty()) observed.addAll(hidden);
@@ -229,11 +233,24 @@ public final class ProjectorControllerSurvey {
                 || report.status() == ProjectorSiteSurvey.Status.WAITING) return false;
             ProjectorPlan result = report.lock();
             if (result == null || !valid()) return failed();
+            boolean infusion = ProjectorMachines.isInfusion(result.machine);
+            if (infusion && report.unresolved() > 0) return failed();
             ProjectorPlan previous = ProjectorPlan.read(tool);
             result.display = previous.display;
             result.buildStyle = previous.buildStyle;
             result.write(tool);
             WirelessCardInventory.sync(player, tool);
+            if (infusion) {
+                // #tr gtneverreset.projector.survey.infusion
+                // # Aligned to the altar with %s outer pedestals and %s candles.
+                // # zh_CN 已对齐注魔祭坛，外围基座 %s 个，蜡烛 %s 根。
+                player.addChatMessage(
+                    new ChatComponentTranslation(
+                        "gtneverreset.projector.survey.infusion",
+                        ProjectorInfusion.pedestals(result.settings()),
+                        ProjectorInfusion.candles(result.settings())));
+                return true;
+            }
             // #tr gtneverreset.projector.survey.locked
             // # Aligned to the controller. Read %s hatch positions.
             // # zh_CN 已对齐控制器，识别到 %s 个仓位。

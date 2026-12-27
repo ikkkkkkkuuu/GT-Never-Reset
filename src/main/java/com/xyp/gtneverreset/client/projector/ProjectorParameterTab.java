@@ -10,6 +10,7 @@ import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
+import java.util.stream.IntStream;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
@@ -22,11 +23,13 @@ import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ListWidget;
 import com.github.bsideup.jabel.Desugar;
+import com.xyp.gtneverreset.common.projector.ProjectorInfusion;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualPayment;
+import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarAdapter;
 import com.xyp.gtnrlib.gui.widget.CycleDropdown;
 import com.xyp.gtnrlib.gui.widget.GTNRListWidget;
 import com.xyp.gtnrlib.gui.widget.HandleScrollData;
@@ -80,8 +83,9 @@ public class ProjectorParameterTab {
         parameterList.removeAll();
         Consumer<IWidget> add = parameterList::child;
         var ritual = ProjectorMachines.ritual(layout.machine());
-        if (ritual != null) {
-            addRitualRows(add, ritual);
+        if (ritual != null || ProjectorMachines.isInfusion(layout.machine())) {
+            if (ritual != null) addRitualRows(add, ritual);
+            else addInfusionRows(add);
             addPoseRows(add, layout.locked());
             parameterList.scheduleResize();
             return;
@@ -166,6 +170,62 @@ public class ProjectorParameterTab {
                 tier -> CycleDropdown
                     .iconOption(null, tier == null ? "" : ProjectorHatchPage.coloredTier(tier), Alignment.Center))
             .choices(tiers);
+    }
+
+    private void addInfusionRows(Consumer<IWidget> add) {
+        // #tr gtneverreset.projector.gui.infusion_altar
+        // # Infusion Altar
+        // # zh_CN 注魔祭坛
+        add.accept(gui.header(LANG + "infusion_altar"));
+        List<Integer> counts = IntStream.rangeClosed(0, InfusionAltarAdapter.MAX_PEDESTALS / 2)
+            .map(pairs -> pairs * 2)
+            .boxed()
+            .toList();
+        // #tr gtneverreset.projector.gui.infusion_pedestals
+        // # Outer stands
+        // # zh_CN 外围基座
+        add.accept(
+            gui.controlRow(
+                LANG + "infusion_pedestals",
+                ProjectorWidgets
+                    .optionMenu(
+                        "infusion_pedestals",
+                        Integer.class,
+                        () -> ProjectorInfusion.pedestals(working.settings()),
+                        count -> ProjectorInfusion
+                            .configure(working, count, ProjectorInfusion.candles(working.settings())),
+                        count -> CycleDropdown.iconOption(null, String.valueOf(count), Alignment.Center))
+                    .choices(counts)
+                    .name("infusion_pedestals")));
+        // #tr gtneverreset.projector.gui.infusion_candles
+        // # Candles
+        // # zh_CN 稳定蜡烛
+        add.accept(
+            gui.controlRow(
+                LANG + "infusion_candles",
+                ProjectorWidgets
+                    .optionMenu(
+                        "infusion_candles",
+                        Integer.class,
+                        () -> ProjectorInfusion.candles(working.settings()),
+                        count -> ProjectorInfusion
+                            .configure(working, ProjectorInfusion.pedestals(working.settings()), count),
+                        count -> CycleDropdown.iconOption(null, String.valueOf(count), Alignment.Center))
+                    .choices(InfusionAltarAdapter.CANDLE_COUNTS)
+                    .name("infusion_candles")));
+        // #tr gtneverreset.projector.gui.infusion_pairs
+        // # Pedestals form opposite pairs.
+        // # zh_CN 外围基座按中心对称摆放。
+        add.accept(new ListRow(() -> StatCollector.translateToLocal(LANG + "infusion_pairs")).width(gui.wellWidth));
+        // #tr gtneverreset.projector.gui.infusion_bricks
+        // # Each candle needs one arcane stone brick.
+        // # zh_CN 每根蜡烛下垫一块奥术石砖。
+        add.accept(new ListRow(() -> StatCollector.translateToLocal(LANG + "infusion_bricks")).width(gui.wellWidth));
+        // #tr gtneverreset.projector.gui.infusion_activation
+        // # Research Infusion, then use a wand on the matrix.
+        // # zh_CN 研究注魔后用法杖右击矩阵。
+        add.accept(
+            new ListRow(() -> StatCollector.translateToLocal(LANG + "infusion_activation")).width(gui.wellWidth));
     }
 
     private void addPoseRows(Consumer<IWidget> add, boolean locked) {

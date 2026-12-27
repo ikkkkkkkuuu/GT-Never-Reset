@@ -189,7 +189,15 @@ public class ProjectorMachineTab {
     private String machineName() {
         ItemStack stack = ProjectorMachines.stackOf(gui.working.machine);
         if (stack == null) return EnumChatFormatting.GRAY + StatCollector.translateToLocal(LANG + "no_machine");
-        return stack.getDisplayName();
+        return nameOf(gui.working.machine, stack);
+    }
+
+    private static String nameOf(int id, ItemStack stack) {
+        if (!ProjectorMachines.isInfusion(id)) return stack.getDisplayName();
+        // #tr gtneverreset.projector.gui.infusion_name
+        // # Infusion Altar · %s
+        // # zh_CN 注魔祭坛 · %s
+        return StatCollector.translateToLocalFormatted(LANG + "infusion_name", stack.getDisplayName());
     }
 
     private static List<Machine> machineOrder(String language) {
@@ -198,7 +206,7 @@ public class ProjectorMachineTab {
             for (int id : ProjectorMachines.supported()) {
                 ItemStack stack = ProjectorMachines.stackOf(id);
                 if (stack == null) continue;
-                String name = stack.getDisplayName();
+                String name = nameOf(id, stack);
                 String ritual = ProjectorMachines.ritualKey(id);
                 // #tr gtneverreset.projector.gui.blood_magic
                 // # Blood Magic
@@ -208,6 +216,13 @@ public class ProjectorMachineTab {
                         + new ItemStack(stack.getItem()).getDisplayName()
                         + " "
                         + ritual;
+                if (ProjectorMachines.isInfusion(id)) {
+                    // #tr gtneverreset.projector.gui.infusion_search
+                    // # Thaumcraft
+                    // # zh_CN 神秘时代 神秘祭坛
+                    aliases = StatCollector.translateToLocal(LANG + "infusion_search")
+                        + " Thaumcraft Infusion Altar Runic Matrix";
+                }
                 order.add(
                     new Machine(
                         id,

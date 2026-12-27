@@ -30,11 +30,13 @@ import com.xyp.gtneverreset.common.packet.ProjectorDeploymentPacket.Phase;
 import com.xyp.gtneverreset.common.projector.ProjectorBuildSite.Cell;
 import com.xyp.gtneverreset.common.projector.ProjectorBuildSite.State;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualPayment;
+import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarSafety;
 import com.xyp.gtneverreset.config.ProjectorConfig;
 import com.xyp.gtneverreset.config.ToolsConfig;
 import com.xyp.gtnrlib.animation.StructureDeployment;
 import com.xyp.gtnrlib.animation.StructureDeployment.Launch;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
+import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -198,6 +200,7 @@ public final class ProjectorBuilder {
         private final ProjectorSimulation simulation;
         private final ProjectorBuildMaterials materials;
         private final BloodRitualPayment ritualPayment;
+        private final InfusionAltarSafety altar;
         private final Cell cell = new Cell();
         private final ProjectorFluids.Pools pools = new ProjectorFluids.Pools();
         private final ProjectorPlacementUpdates.MachineChanges changed = new ProjectorPlacementUpdates.MachineChanges();
@@ -231,6 +234,7 @@ public final class ProjectorBuilder {
             this.world = (WorldServer) player.worldObj;
             this.plan = plan;
             this.batch = batch;
+            altar = ProjectorMachines.isInfusion(plan.machine) ? new InfusionAltarSafety() : null;
             materials = player.capabilities.isCreativeMode ? null
                 : new ProjectorBuildMaterials(player, projector, delivery);
             ritualPayment = materials != null && ProjectorMachines.ritualKey(plan.machine) != null
@@ -247,6 +251,7 @@ public final class ProjectorBuilder {
             if (!ProjectorConfig.buildEnabled || materials == null && !player.capabilities.isCreativeMode)
                 return stopped();
             if (!started) return prepare(deadline);
+            if (altar != null && !altar.canWork(player)) return stopped();
 
             long now = world.getTotalWorldTime();
             if (deploymentStart != null) {
@@ -330,6 +335,12 @@ public final class ProjectorBuilder {
                     return true;
                 }
                 chunks = new ProjectorSiteChunks(world, site);
+                if (altar != null) {
+                    for (int copy = 0; copy < site.copies(); copy++) {
+                        var origin = site.placement(copy);
+                        altar.watch(plan.x + origin.x(), plan.y + origin.y(), plan.z + origin.z());
+                    }
+                }
             }
             if (!loaded) {
                 int range = ProjectorConfig.buildRange;
@@ -364,6 +375,7 @@ public final class ProjectorBuilder {
                 order = sorting.join();
             }
             if (ritualPayment != null && !ritualPayment.ready()) return true;
+            if (altar != null && !altar.canWork(player)) return true;
             if (materials != null && !materials.reserve(plan, batch)) return true;
             record = ProjectorBuildLedger.begin(player, plan);
             started = true;
@@ -453,9 +465,14 @@ public final class ProjectorBuilder {
                 && cell.fluid == null
                 && !materials.canPlace(cell.x, cell.y, cell.z, cell.item)) return Outcome.SHORTAGE;
             if (updates != null) updates.hold(deployment.bandAt(cell.x, cell.z, bands), cell.x, cell.y, cell.z);
-            if (ProjectorBlockRemoval.protectedTile(world.getTileEntity(cell.x, cell.y, cell.z)))
+            if (ProjectorBlockRemoval.protectedTile(world.getTileEntity(cell.x, cell.y, cell.z)) || displacesOffering())
                 return Outcome.OCCUPIED;
             return placeWithSnapshot(state == State.OBSTACLE);
+        }
+
+        private boolean displacesOffering() {
+            return ModList.Thaumcraft.isModLoaded()
+                && InfusionAltarSafety.displacesOffering(world, cell.x, cell.y, cell.z);
         }
 
         private Outcome placeWithSnapshot(boolean clearObstacle) {
@@ -504,6 +521,7 @@ public final class ProjectorBuilder {
                         : ForgeEventFactory.onPlayerMultiBlockPlace(player, changes, ForgeDirection.UP)
                             .isCanceled();
                 if (cancelled) return Outcome.DENIED;
+                if (displacesOffering()) return Outcome.OCCUPIED;
                 if (cell.fluid != null && (!matchesPlacedBlock() || !pools.accepts(world, cell)))
                     return Outcome.OBSTRUCTED;
                 if (ritualPayment != null) {

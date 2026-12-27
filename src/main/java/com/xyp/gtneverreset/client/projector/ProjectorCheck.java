@@ -22,6 +22,7 @@ import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.packet.NetWorkHandler;
 import com.xyp.gtneverreset.common.packet.ProjectorHiddenQueryPacket;
 import com.xyp.gtneverreset.common.projector.ProjectorBlockRemoval;
+import com.xyp.gtneverreset.common.projector.ProjectorInfusion;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
@@ -397,6 +398,11 @@ public class ProjectorCheck {
 
     private boolean matches(int cell, Block block, int meta, int x, int y, int z) {
         int expected = structure.machines[cell];
+        if (block != structure.blocks[cell] && ProjectorMachines.isInfusion(structure.settings.machine())) {
+            if (structure instanceof ProjectorBatchPreview array) {
+                if (ProjectorInfusion.converted(array.template, array.originals[cell], world, x, y, z)) return true;
+            } else if (ProjectorInfusion.converted(structure, cell, world, x, y, z)) return true;
+        }
         if (ProjectorBlockRemoval
             .converted(world, x, y, z, structure.settings.machine(), structure.blocks[cell], block, false)) return true;
         if (structure instanceof ProjectorBatchPreview array && array.editAt(cell) != null) {
