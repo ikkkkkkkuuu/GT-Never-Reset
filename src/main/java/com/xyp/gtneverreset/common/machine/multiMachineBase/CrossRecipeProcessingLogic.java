@@ -39,22 +39,6 @@ import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
 
 public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
 
-    public static CrossRecipeProcessingLogic withOneTickLimit(CrossRecipeMultiblockBase<?> controller) {
-        return new CrossRecipeProcessingLogic(controller) {
-
-            @Override
-            @Nonnull
-            protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
-                // GT truncates duration to whole ticks. Once it reaches one tick, further OCs only draw power.
-                double duration = Math.max(1D, recipe.mDuration * speedBoost);
-                int usefulOverclocks = 0;
-                for (double ticks = duration; ticks >= 2; ticks /= overClockTimeReduction) usefulOverclocks++;
-                return super.createOverclockCalculator(recipe).setMaxOverclocks(usefulOverclocks)
-                    .setDurationUnderOneTickSupplier(() -> duration);
-            }
-        };
-    }
-
     private final CrossRecipeMultiblockBase<?> controller;
     private ICraftingPatternDetails pattern;
     private RecipeMap<?> patternRecipeMap;

@@ -29,7 +29,6 @@ import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultiblockBase;
-import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
@@ -177,7 +176,7 @@ public final class MegaPresser extends CrossRecipeMultiblockBase<MegaPresser>
 
     @Override
     protected RecipeThreadProcessingLogic createRecipeThreadProcessingLogic() {
-        return CrossRecipeProcessingLogic.withOneTickLimit(this);
+        return new FactoryProcessingLogic(this);
     }
 
     @Override
