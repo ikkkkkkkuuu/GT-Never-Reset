@@ -526,9 +526,10 @@ public final class StructureTooltipReader {
                         .distinct()
                         .count() == 1) materialNames.clear();
                 }
-                if (tiered && materialNames.isEmpty() && description != null) {
+                if (materialNames.isEmpty() && description != null) {
+                    // An explicit GTNR material label can distinguish blocks with identical localized names.
                     List<String> describedNames = description.stream()
-                        .filter(key -> !isHatchKey(key))
+                        .filter(key -> (tiered || key.startsWith("gtnr.structure.")) && !isHatchKey(key))
                         .map(StatCollector::translateToLocal)
                         .distinct()
                         .toList();
