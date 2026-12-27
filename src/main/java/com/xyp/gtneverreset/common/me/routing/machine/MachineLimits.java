@@ -9,6 +9,7 @@ import net.minecraft.util.IChatComponent;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
+import com.xyp.gtneverreset.common.machine.multiblock.SuperBlastSmelter;
 import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
 
 import gregtech.api.enums.GTValues;
@@ -56,6 +57,13 @@ public final class MachineLimits {
             if (mte instanceof ThreeRingCollider collider && map != null) {
                 CheckRecipeResult required = collider.checkRingRequirements(map, recipe);
                 if (!required.wasSuccessful()) return Reason.machine(required);
+            }
+            if (mte instanceof SuperBlastSmelter smelter && map != null) {
+                CheckRecipeResult result = smelter.checkSmeltingRequirements(map, recipe);
+                if ("insufficient_heat".equals(result.getID()))
+                    return Reason.heat(recipe.mSpecialValue, smelter.getHeatingCapacity());
+                if (!result.wasSuccessful()) return Reason.machine(result);
+                continue;
             }
             Reason r = check(mte, recipe.mEUt, recipe);
             if (r != null) return r;

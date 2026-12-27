@@ -51,7 +51,7 @@ public enum GTNRMachineID {
     GtlPcbFactory(29445),
     HydrothermalLeachingComplex(29446),
     RoadOfHeaven(29447),
-    // 29448 留给超级冶炼炉。
+    SuperBlastSmelter(29448),
     MineralLiberationFlotationComplex(29449),
     HolySeparator(29450),
     // 预留：29451–29499（49 个）。
