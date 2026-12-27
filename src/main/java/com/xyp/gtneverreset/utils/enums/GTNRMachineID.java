@@ -52,7 +52,8 @@ public enum GTNRMachineID {
     HydrothermalLeachingComplex(29446),
     RoadOfHeaven(29447),
     SuperBlastSmelter(29448),
-    // 预留：29449–29499（51 个）。
+    MineralLiberationFlotationComplex(29449),
+    // 预留：29450–29499（50 个）。
     // endregion
 
     // region 舱室

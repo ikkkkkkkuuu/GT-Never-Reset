@@ -63,6 +63,7 @@ public final class AssemblyLineRecipes {
         registerIntegratedAssembler();
         registerGtlPcbFactory();
         registerHydrothermalLeachingComplex();
+        registerMineralLiberationFlotationComplex();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -941,6 +942,32 @@ public final class AssemblyLineRecipes {
             .itemOutputs(GTNRItemList.HydrothermalLeachingComplex.get(1))
             .duration(7_200)
             .eut(TierEU.RECIPE_UEV)
+            .addTo(GTRecipeConstants.AssemblyLine);
+    }
+
+    private static void registerMineralLiberationFlotationComplex() {
+        GTValues.RA.stdBuilder()
+            .metadata(RESEARCH_ITEM, GregtechItemList.Controller_IsaMill.get(1))
+            .metadata(SCANNING, new Scanning(1200, TierEU.RECIPE_UV))
+            .itemInputs(
+                GregtechItemList.Controller_IsaMill.get(4),
+                ItemList.FlotationCell.get(4),
+                machine(MetaTileEntityIDs.HULL_UHV, 4),
+                GTNRItemList.PikyoniumCasing.get(16),
+                ItemList.Electric_Motor_UHV.get(8),
+                ItemList.Electric_Pump_UHV.get(8),
+                ItemList.Robot_Arm_UHV.get(4),
+                ItemList.Sensor_UHV.get(4),
+                ItemList.Field_Generator_UHV.get(2),
+                new Object[] { OrePrefixes.circuit.get(Materials.UHV), 8 },
+                Materials.Neutronium.getPlates(32))
+            .fluidInputs(
+                Materials.SolderingAlloy.getMolten(9_216),
+                Materials.Lubricant.getFluid(8_000),
+                Materials.Polytetrafluoroethylene.getMolten(4_608))
+            .itemOutputs(GTNRItemList.MineralLiberationFlotationComplex.get(1))
+            .duration(2_400)
+            .eut(TierEU.RECIPE_UHV)
             .addTo(GTRecipeConstants.AssemblyLine);
     }
 

@@ -1,0 +1,13 @@
+# Mineral Liberation Flotation Complex
+
+GT-Never-Reset adapted the layout, material bindings and controller recipe from GTL-Enhancedcore 6.9.3 by hongshaotimo (红烧提莫) and contributors, revision `8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff`.
+
+- [Blueprint](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/structures/mineral_liberation_flotation_complex.pattern.gz) and [material bindings](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/structures/mineral_liberation_flotation_complex.json)
+- [Hatch rules](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/java/com/gtl/enhancedcore/common/structure/MineralLiberationFlotationStructure.java) and [controller recipe](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/resources/data/gtl_enhancedcore/equipment_recipes.json)
+- [Original ore processing design](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/src/main/java/com/gtl/enhancedcore/common/data/machine/MineralLiberationFlotationRecipeLoader.java)
+
+On 2026-12-27 GT-Never-Reset converted the 65 × 37 × 85 layout to `assets/gtneverreset/multiblock/mineral_liberation_flotation_complex.mbs`. The conversion reverses the source rows and aisles for StructureLib's down and back directions. It maps the controller from `C` to `~` at offset `(32, 18, 7)` and preserves all 184 `X` hatch positions and unconstrained spaces. The port uses GregTech New Horizons 1.7.10 blocks and recipes with GT-Never-Reset's parallel processing and overclocking rules.
+
+The GTNH version uses a local Pikyonium casing, chemical grade glass, flotation cell casings and GTNH's flotation controller overlay. The assembly line requires a scan of the IsaMill. Processing combines GTNH's alumina-ball milling yields and native flotation batches. The machine needs no balls and retains the native reagents and froth output. Its base duration is the sum of the milling runs and one flotation run, and the higher of the two power requirements sets the base EU/t.
+
+The converted structure is distributed under the GNU Lesser General Public License, version 3. The [packaged GTL-Enhancedcore license](../gtl-enhanced-wood-chemical-plant/LICENSE.txt) is identical to the [upstream license](https://github.com/hongshaotimo/GTL-Enhancedcore/blob/8012d7c39c7ea985ce247b2c8fc20dd3fd4284ff/LICENSE) at this revision.
