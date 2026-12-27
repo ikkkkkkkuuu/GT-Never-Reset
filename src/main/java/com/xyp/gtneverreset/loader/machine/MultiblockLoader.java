@@ -13,6 +13,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.BloodMeteorHarvester;
 import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicatorController;
+import com.xyp.gtneverreset.common.machine.multiblock.CrystallineInfinity;
 import com.xyp.gtneverreset.common.machine.multiblock.FieldExtruderFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlPcbFactoryController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
@@ -255,6 +256,18 @@ public final class MultiblockLoader {
                 GTNRMachineID.SuperconductingElectromagnetism.id,
                 "gtneverreset.superconducting_electromagnetism",
                 StatCollector.translateToLocal("gtnr.machine.superconducting_electromagnetism.name")));
+        Textures.BlockIcons.setCasingTextureForId(
+            CrystallineInfinity.CASING_TEXTURE_ID,
+            BlockMaterialCasings.Variant.EXTREME_STRENGTH_TRITANIUM.createCasingTexture());
+        // #tr gtnr.machine.crystalline_infinity.name
+        // # Crystalline Infinity
+        // # zh_CN 无限晶胞
+        register(
+            GTNRItemList.CrystallineInfinity,
+            new CrystallineInfinity(
+                GTNRMachineID.CrystallineInfinity.id,
+                "gtneverreset.crystalline_infinity",
+                StatCollector.translateToLocal("gtnr.machine.crystalline_infinity.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂

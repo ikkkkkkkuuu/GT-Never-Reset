@@ -38,6 +38,7 @@ public final class BlockMaterialCasings extends Block {
     public static final int PIKYONIUM_META = 5;
     // 6 is reserved for the stellar plasma core.
     public static final int LAFIUM_META = 7;
+    public static final int EXTREME_STRENGTH_TRITANIUM_META = 8;
     private static final Variant[] VARIANTS = Variant.values();
     private static final Variant[] VARIANTS_BY_METADATA = new Variant[16];
     private static final int MACHINE_METADATA_MASK;
@@ -182,7 +183,12 @@ public final class BlockMaterialCasings extends Block {
         // #tr tile.gtneverreset.lafium_casing.name
         // # Lafium Machine Casing
         // # zh_CN 路菲恩机器外壳
-        LAFIUM(LAFIUM_META, "lafium_casing", 0x6568C8, GTNRItemList.LafiumCasing);
+        LAFIUM(LAFIUM_META, "lafium_casing", 0x6568C8, GTNRItemList.LafiumCasing),
+        // #tr tile.gtneverreset.extreme_strength_tritanium_casing.name
+        // # Extreme Strength Tritanium Machine Casing
+        // # zh_CN 极限强度三钛合金机械方块
+        EXTREME_STRENGTH_TRITANIUM(EXTREME_STRENGTH_TRITANIUM_META, "extreme_strength_tritanium_casing", 0xEC7375,
+            GTNRItemList.ExtremeStrengthTritaniumCasing);
 
         private final int metadata;
         private final String blockName;

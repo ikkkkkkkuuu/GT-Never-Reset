@@ -114,6 +114,17 @@ public final class AssemblerRecipes {
 
         GTRecipeBuilder.builder()
             .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.Tritanium, 1),
+                Materials.Tritanium.getPlates(6),
+                GTUtility.getIntegratedCircuit(6))
+            .fluidInputs(Materials.Neutronium.getMolten(144))
+            .itemOutputs(GTNRItemList.ExtremeStrengthTritaniumCasing.get(4))
+            .duration(5 * SECONDS)
+            .eut(TierEU.RECIPE_UV)
+            .addTo(assemblerRecipes);
+
+        GTRecipeBuilder.builder()
+            .itemInputs(
                 GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.Copper, 32),
                 ItemList.GalliumArsenideCrystal.get(1))
             .circuit(4)

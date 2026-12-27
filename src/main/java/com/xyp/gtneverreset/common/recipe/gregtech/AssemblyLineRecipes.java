@@ -71,6 +71,7 @@ public final class AssemblyLineRecipes {
         registerMicrobialDominator();
         registerFieldExtruderFactory();
         registerSuperconductingElectromagnetism();
+        registerCrystallineInfinity();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -1153,6 +1154,31 @@ public final class AssemblyLineRecipes {
             GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Silver, 8),
             GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Silicon, 8),
             WerkstoffLoader.Ruthenium.get(OrePrefixes.plate, 16));
+    }
+
+    private static void registerCrystallineInfinity() {
+        research(
+            ItemList.Machine_Multi_Autoclave.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.CrystallineInfinity.get(1),
+            TierEU.RECIPE_UHV,
+            600,
+            new FluidStack[] { Materials.Lanthanum.getMolten(2_304), Materials.CobaltBrass.getMolten(5_760),
+                Materials.BatteryAlloy.getMolten(5_760), Materials.Molybdenum.getMolten(1_296) },
+            ItemList.AutoclaveUHV.get(4),
+            ItemList.ChemicalBathUHV.get(4),
+            ItemList.OreWashingPlantUHV.get(4),
+            ItemList.Emitter_UHV.get(16),
+            ItemList.Electric_Pump_UHV.get(16),
+            GTOreDictUnificator.get(OrePrefixes.rotor, Materials.Adamantium, 8),
+            Materials.Carbon.getNanite(4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UHV), 32 },
+            GTOreDictUnificator.get(OrePrefixes.cableGt08, Materials.Bedrockium, 16),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.SuperconductorUHVBase, 16),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Tritanium, 32));
     }
 
     private static void registerCrossRecipeElementReplicator() {
