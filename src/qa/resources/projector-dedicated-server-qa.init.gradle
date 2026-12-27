@@ -11,9 +11,10 @@ gradle.projectsEvaluated {
         fixtureClass = 'ProjectorFluidGenerationChecks'
         fixtureDirectory = 'projector-fluid-generation-qa'
     }
-    if (root.providers.gradleProperty('projectorHatchFacingChecks').isPresent()) {
+    def withoutBloodMagic = root.providers.gradleProperty('projectorWithoutBloodMagic').isPresent()
+    if (withoutBloodMagic || root.providers.gradleProperty('projectorHatchFacingChecks').isPresent()) {
         fixtureClass = 'ProjectorHatchFacingChecks'
-        fixtureDirectory = 'projector-hatch-facing-qa'
+        fixtureDirectory = withoutBloodMagic ? 'projector-hatch-facing-no-blood-qa' : 'projector-hatch-facing-qa'
     }
     if (root.providers.gradleProperty('projectorSimulationChecks').isPresent()) {
         fixtureClass = 'ProjectorSimulationChecks'
@@ -55,6 +56,10 @@ gradle.projectsEvaluated {
     root.tasks.named('runServer25', JavaExec).configure {
         dependsOn fixture
         classpath = classpath.filter { !it.name.toLowerCase(Locale.ROOT).startsWith('angelica-') }
+        if (withoutBloodMagic) {
+            classpath = classpath.filter { !it.name.toLowerCase(Locale.ROOT).startsWith('bloodmagic-') }
+            systemProperty 'gtnr.projector.withoutBloodMagic', 'true'
+        }
         classpath += root.files(new File(output, 'classes'))
         if (vaultMicroscopeChecks) {
             def modpack = root.extensions.getByName('elytraModpackVersion')

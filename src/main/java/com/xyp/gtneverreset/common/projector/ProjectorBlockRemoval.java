@@ -25,6 +25,8 @@ import net.minecraftforge.event.world.BlockEvent;
 
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
+import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarSafety;
+import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.GregTechAPI;
@@ -45,7 +47,12 @@ public final class ProjectorBlockRemoval {
     public static boolean canClear(World world, int x, int y, int z) {
         TileEntity tile = world.getTileEntity(x, y, z);
         if (tile != null) return !protectedTile(tile);
-        return breakable(world, world.getBlock(x, y, z), x, y, z);
+        Block block = world.getBlock(x, y, z);
+        return breakable(world, block, x, y, z) && !protectedBlock(world, block, x, y, z);
+    }
+
+    private static boolean protectedBlock(World world, Block block, int x, int y, int z) {
+        return ModList.Thaumcraft.isModLoaded() && InfusionAltarSafety.protectsRemoval(world, x, y, z, block);
     }
 
     public static boolean converted(World world, int x, int y, int z, int machine, Block expected, Block actual,
@@ -86,6 +93,8 @@ public final class ProjectorBlockRemoval {
         if (!breakable(world, block, x, y, z) || protectBlockEntity && protectedTile(world.getTileEntity(x, y, z)))
             return Result.OCCUPIED;
         if (!mayModify(player, x, y, z, player.getCurrentEquippedItem())) return Result.DENIED;
+        // A break listener can change an inventory or start an infusion without replacing the tile.
+        if (protectedBlock(world, block, x, y, z)) return Result.OCCUPIED;
         if (ProjectorFluids.fluidOf(block) != null) {
             if (world.getBlock(x, y, z) != block) return Result.FAILED;
             if (world.getTileEntity(x, y, z) != null && !ProjectorFluids.vatDisplay(block, world, x, y, z))

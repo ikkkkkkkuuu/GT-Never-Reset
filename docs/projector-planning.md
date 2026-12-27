@@ -20,6 +20,25 @@
 - 工程规划的蓝图页保留独立的手动扫描流程。点“扫描准星所指控制器”，逐项核对后点“采用扫描结果”。可用六个本地槽位保存机型、朝向、参数、仓室和阵列，覆盖时需再次确认。文件位于当前实例的 `config/GTNeverReset/blueprints/`。载入时解除锁定，不继承原施工位置。
 - 部分外部结构来自 StructureLib 已注册的控制器。植物魔法魔力附魔台以青金石块作为未激活的中心，装好后仍需玩家激活。
 
+## 血魔法仪式
+
+1. 在选机页搜索“血魔法”、仪式名称或注册键，也可从 NEI 拖入主仪式石筛选列表。每个仪式都能单独收藏、保存蓝图和旋转到东南西北四个方向。参数页列出仪式推测杖的最低等级、每套基础 LP 用量和各类仪式石的数量。鼠标悬停在预览里的仪式石上可查看符文类型。
+2. 生存模式准备 1 块主仪式石和所需的普通仪式石，把能刻写所需符文的仪式推测杖放在背包中。优先使用绑定自己的杖，使用未绑定的杖时会绑定到自己。每新放一块外围仪式石默认消耗 100 LP，主石和已有的正确位置不收费。施工前检查缺口和灵魂网络余额，LP 不足时不会用生命值补足。撤销或拆除不返还 LP。
+3. 搭建完成后，由玩家自行激活仪式。潜行右键已搭好的主仪式石可以读取布局。扫描只检查已加载的方块，若匹配多个不同布局则不自动选择。旋转对称的布局按血魔法的第一个匹配方向显示。
+
+列表来自本地血魔法注册表，适用于以主仪式石为中心、由普通仪式石及其符文组成的多方块仪式。服务器按自己的注册表重新生成布局。禁用的仪式以及使用不完善的仪式石的单方块仪式不列入此列表。
+
+## 神秘时代注魔祭坛
+
+1. 在机器页搜索“注魔祭坛”或“符文矩阵”，也可以从 NEI 拖入符文矩阵。投影锚点是顶部的矩阵，中央奥术基座在它正下方两格。
+2. 在参数页选择外围基座数量和稳定蜡烛数量。外围基座默认 12 个，可选 0 至 32 的偶数，按中心对称摆放。第 17 个起使用外圈。蜡烛默认关闭，可选 16、32 或 64 根白色油脂蜡烛。每根蜡烛自带一块奥术石砖作底座。
+3. 核心需要 1 个符文矩阵、1 个中央奥术基座、4 块奥术石块和 4 块奥术石砖。外围基座、蜡烛和蜡烛底座另外计入材料页。3×3×3 核心中其余 17 格需留空。预览中的成型标记表示设计符合原版激活条件，现场障碍仍需处理。
+4. 搭好后，完成注魔研究的玩家需用法杖右击符文矩阵。原版负责研究检查、Vis 扣除和立柱转化。投影仪不提供研究、不代扣 Vis，也不会直接生成激活后的柱子。
+
+潜行右键符文矩阵或使用蓝图页扫描，可读取符合上述布局的未激活和已激活祭坛。扫描需要附近区块已加载。旋转后完全重合的布局会选取等效朝向。自定义散放的基座、基座中的物品和任意稳定物布置不会作为蓝图复制。附近其他祭坛的基座也可能影响识别及实际稳定性。
+
+投影仪会把转化后的完整立柱视为已就位。注魔过程中，投影仪会停止施工、拆除和撤销，待注魔完成后可重新操作。拆除时保留已转化的立柱和存有物品的基座。需要完整撤销时，建议在法杖激活前清空基座并撤销。
+
 ## 材料与施工
 
 - 可在 ME 安全终端编码投影仪。绑定后只使用指定网络，访问仍需安全权限和供电。未绑定时沿用随身无线终端，重复的网络只计一次。施工距离与访问网络的范围分别判断。
@@ -48,10 +67,13 @@
 ```powershell
 .\gradlew.bat -I src/qa/resources/projector-dedicated-server-qa.init.gradle -PprojectorDisabledChecks :runServer25 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-dedicated-server-qa.init.gradle -PprojectorHatchFacingChecks :runServer25 --no-configuration-cache
+.\gradlew.bat -I src/qa/resources/projector-dedicated-server-qa.init.gradle -PprojectorWithoutBloodMagic :runServer25 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-dedicated-server-qa.init.gradle -PprojectorSimulationChecks :runServer25 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-dedicated-server-qa.init.gradle -PprojectorConstructionActionChecks :runServer25 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-dedicated-server-qa.init.gradle -PprojectorFluidGenerationChecks :runServer25 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorSurvivalChecks :runClient17 --no-configuration-cache
+.\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorBloodRitualChecks :runClient17 --no-configuration-cache
+.\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorInfusionChecks :runClient17 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorPinnedGridChecks :runClient17 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorMaterialCraftingChecks :runClient17 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorSupplyChecks :runClient17 --no-configuration-cache

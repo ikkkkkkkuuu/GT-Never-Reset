@@ -24,9 +24,11 @@ import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.ProjectorBuildLedger.BlockState;
+import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarSafety;
 import com.xyp.gtneverreset.config.ProjectorConfig;
 import com.xyp.gtneverreset.config.ToolsConfig;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
+import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.config.SecurityPermissions;
 import gregtech.GTMod;
@@ -175,6 +177,7 @@ public final class ProjectorBuildActions {
         private final Set<MTEMultiBlockBase> controllers = Collections.newSetFromMap(new IdentityHashMap<>());
         private final List<MTEMultiBlockBase> heldControllers = new ArrayList<>();
         private final LongBidirectionalIterator history;
+        private final InfusionAltarSafety altar;
         private ProjectorSimulation simulation;
         private ProjectorBuildSite site;
         private ProjectorSiteChunks chunks;
@@ -194,6 +197,7 @@ public final class ProjectorBuildActions {
             this.build = build;
             this.world = (WorldServer) player.worldObj;
             this.creative = player.capabilities.isCreativeMode;
+            altar = ProjectorMachines.isInfusion(plan.machine) ? new InfusionAltarSafety() : null;
             layers = new LongArrayList[ProjectorPlacementOrder.values().length * world.getHeight()];
             layer = layers.length - 1;
             if (build == null) {
@@ -207,6 +211,7 @@ public final class ProjectorBuildActions {
             } else {
                 history = build.newestFirst();
                 historyControllers = build.newestFirst();
+                if (altar != null) altar.watch(plan.x, plan.y, plan.z);
                 siteHistory = List.of();
                 projectedTargets = null;
                 targetStates = null;
@@ -220,7 +225,8 @@ public final class ProjectorBuildActions {
                 || player.capabilities.isCreativeMode != creative
                 || ProjectorServer.projectorAt(player, location) != projector) return report();
 
-            if (!ready) {
+            boolean preparing = !ready;
+            if (preparing) {
                 if (build == null) {
                     if (!prepareSite(deadline)) return false;
                     if (!ready) return true;
@@ -228,8 +234,9 @@ public final class ProjectorBuildActions {
                     if (!prepareUndo(deadline)) return false;
                     ready = true;
                 }
-                beginAnimation();
             }
+            if (altar != null && !altar.canWork(player)) return report();
+            if (preparing) beginAnimation();
             if (unsafeLiquid) return preserveWalls();
             int allowed = animation == null ? targets.size() : animation.allowedTargetCount(targetIndex);
             Collection<ProjectorWirelessAccess.Link> networks = null;
@@ -312,6 +319,7 @@ public final class ProjectorBuildActions {
                 captured = null;
                 var placement = site.placement(copy);
                 int x = plan.x + placement.x(), y = plan.y + placement.y(), z = plan.z + placement.z();
+                if (altar != null) altar.watch(x, y, z);
                 var dormant = new LongOpenHashSet();
                 var blocks = ProjectorStructureCapture.formedBlocks(world, x, y, z, plan.machine, dormant);
                 if (blocks != null) {
@@ -399,8 +407,9 @@ public final class ProjectorBuildActions {
             while (historyControllers.hasPrevious()) {
                 if (System.nanoTime() >= deadline) return false;
                 long origin = historyControllers.previousLong();
-                if (build.stateAt(origin)
-                    .machine() != plan.machine) continue;
+                BlockState state = build.stateAt(origin);
+                if (altar != null) altar.watchRecorded(origin, state.block(), state.meta());
+                if (state.machine() != plan.machine) continue;
                 int x = CoordinatePacker.unpackX(origin), y = CoordinatePacker.unpackY(origin),
                     z = CoordinatePacker.unpackZ(origin);
                 if (!reachableForUndo(x, y, z)) continue;
@@ -541,6 +550,9 @@ public final class ProjectorBuildActions {
         }
 
         private boolean canRemove(BlockState state, int x, int y, int z) {
+            // Candle supports are checked at removal time, after the layer above has been processed.
+            if (ModList.Thaumcraft.isModLoaded() && InfusionAltarSafety.protectedDevice(world, x, y, z, state.block()))
+                return false;
             return ProjectorBlockRemoval.breakable(world, state.block(), x, y, z)
                 && ProjectorBlockRemoval.canEdit(player, x, y, z, player.getCurrentEquippedItem());
         }

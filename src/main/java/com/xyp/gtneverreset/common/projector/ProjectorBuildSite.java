@@ -296,8 +296,8 @@ final class ProjectorBuildSite {
             != cell.facing.getDirection()
             || gt.getMetaTileEntity() instanceof IAlignment alignment && alignment.getExtendedFacing() != cell.facing;
         return tile != null && plan.machine >= ProjectorControllers.EXTERNAL
-            && ProjectorMachines.controllerAt(tile) == plan.machine
             && (tile instanceof IAlignment || tile instanceof IAlignmentProvider)
+            && ProjectorMachines.controllerAt(tile) == plan.machine
             && ProjectorMachines.directionOf(tile) != cell.facing;
     }
 
@@ -313,6 +313,8 @@ final class ProjectorBuildSite {
     }
 
     private boolean matches(World world, Cell cell, Block actual, boolean allowChannelTiers) {
+        if (cell.block != actual && ProjectorInfusion.converted(shape, cell.local, world, cell.x, cell.y, cell.z))
+            return true;
         if (ProjectorBlockRemoval
             .converted(world, cell.x, cell.y, cell.z, plan.machine, cell.block, actual, allowChannelTiers)) return true;
         int meta = world.getBlockMetadata(cell.x, cell.y, cell.z);

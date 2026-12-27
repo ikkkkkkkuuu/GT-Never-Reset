@@ -61,7 +61,7 @@ public class ProjectorSiteSurvey {
                 return;
             }
             // The trigger count can change the footprint. Never use the old material settings as observations.
-            if (previous != null && previous.machine == draft.machine) {
+            if (previous != null && previous.machine == draft.machine && !ProjectorMachines.isInfusion(draft.machine)) {
                 draft.master = Math.clamp(previous.master, 1, ProjectorPlan.MAX_MASTER);
                 previous.channels.forEach(
                     (key, value) -> {
@@ -186,6 +186,7 @@ public class ProjectorSiteSurvey {
         if (!(found instanceof TileEntity tile)) return false;
         int id = ProjectorMachines.controllerAt(tile);
         if (id == 0) return false;
+        if (ProjectorMachines.isInfusion(id)) return ProjectorInfusion.read(draft, id, tile);
         ExtendedFacing facing = ProjectorMachines.directionOf(tile);
         if (facing == null || !ProjectorMachines.validFacings(id)
             .test(facing)) return false;
@@ -219,7 +220,7 @@ public class ProjectorSiteSurvey {
         } else if (!structure.limit.isEmpty()) {
             status = Status.TOO_LARGE;
         } else {
-            draft.channels.keySet()
+            if (!ProjectorMachines.isInfusion(draft.machine)) draft.channels.keySet()
                 .retainAll(structure.channels);
             status = Status.SCANNING;
         }
@@ -267,6 +268,8 @@ public class ProjectorSiteSurvey {
             return false;
         }
         int meta = chunk.getBlockMetadata(x & 15, y, z & 15);
+        if (block != structure.blocks[cell] && ProjectorInfusion.converted(structure, cell, source, x, y, z))
+            return true;
         boolean matches = block == structure.blocks[cell]
             && (structure.metas[cell] == ProjectorStructure.ANY_META || meta == structure.metas[cell]);
         if (choice == null || choice.channel() != null && dimensionKey(choice.channel())) return matches;
