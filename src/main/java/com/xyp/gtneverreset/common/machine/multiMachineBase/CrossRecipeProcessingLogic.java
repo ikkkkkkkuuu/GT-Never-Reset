@@ -2,9 +2,7 @@ package com.xyp.gtneverreset.common.machine.multiMachineBase;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import javax.annotation.Nonnull;
@@ -18,8 +16,8 @@ import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeCandidateCache;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask.OverclockSettings;
-import com.xyp.gtneverreset.common.me.CircuitPatternQuantities;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
+import com.xyp.gtneverreset.common.me.PatternRecipeOutputs;
 
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.storage.data.IAEFluidStack;
@@ -30,8 +28,6 @@ import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
-import gregtech.api.util.GTUtility.FluidId;
-import gregtech.api.util.GTUtility.ItemId;
 import gregtech.api.util.OverclockCalculator;
 import gregtech.api.util.ParallelHelper;
 import gregtech.common.tileentities.machines.IDualInputInventoryWithPattern;
@@ -193,8 +189,19 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
      * against that same batch size. Other inputs can still come from the machine's shared supplies.
      */
     private boolean matchesPatternQuantities(GTRecipe recipe) {
-        long batches = patternBatches(recipe);
-        if (batches <= 0) return false;
+        IAEStack<?>[] outputs = pattern.getCondensedAEOutputs();
+        if (outputs == null || outputs.length == 0) return false;
+        PatternRecipeOutputs declared = new PatternRecipeOutputs();
+        for (IAEStack<?> output : outputs) {
+            if (output == null || output.getStackSize() <= 0) continue;
+            if (output instanceof IAEItemStack item) declared.add(item.getItemStack(), output.getStackSize());
+            else if (output instanceof IAEFluidStack fluid) declared.add(fluid.getFluidStack(), output.getStackSize());
+            else return false;
+        }
+        return declared.matches(recipe, batches -> matchesPatternInputs(recipe, batches));
+    }
+
+    private boolean matchesPatternInputs(GTRecipe recipe, long batches) {
         IAEStack<?>[] inputs = pattern.getCondensedAEInputs();
         if (inputs == null || inputs.length == 0) return true;
         List<PatternInput<ItemStack>> items = new ArrayList<>();
@@ -282,30 +289,6 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
         }
         if (pattern == null || recipe == matchedPatternRecipe) return super.validateRecipe(recipe);
         return matchesPatternQuantities(recipe) ? super.validateRecipe(recipe) : CheckRecipeResultRegistry.NO_RECIPE;
-    }
-
-    private long patternBatches(GTRecipe recipe) {
-        IAEStack<?>[] outputs = pattern.getCondensedAEOutputs();
-        if (outputs == null || outputs.length == 0) return 0;
-        Map<Object, Long> declared = new HashMap<>();
-        for (IAEStack<?> output : outputs) {
-            if (output == null || output.getStackSize() <= 0) continue;
-            if (output instanceof IAEItemStack item)
-                declared.put(ItemId.createNoCopy(item.getItemStack()), output.getStackSize());
-            else if (output instanceof IAEFluidStack fluid)
-                declared.put(FluidId.create(fluid.getFluidStack()), output.getStackSize());
-            else return 0;
-        }
-        Map<Object, Long> produced = new HashMap<>();
-        if (recipe.mOutputs != null) for (ItemStack stack : recipe.mOutputs) {
-            if (stack != null && stack.stackSize > 0)
-                produced.merge(ItemId.createNoCopy(stack), (long) stack.stackSize, Long::sum);
-        }
-        if (recipe.mFluidOutputs != null) for (FluidStack stack : recipe.mFluidOutputs) {
-            if (stack != null && stack.amount > 0)
-                produced.merge(FluidId.create(stack), (long) stack.amount, Long::sum);
-        }
-        return CircuitPatternQuantities.requestedOutputBatches(produced, declared);
     }
 
     private static final class PatternInput<T> {

@@ -168,7 +168,9 @@ final class TerminalRecipeIngredients {
                 if (item.stackSize == 0) continue;
                 boolean merged = false;
                 for (Ingredient<?> previous : result) {
-                    if (previous.getStack() instanceof ItemStack existing && existing.isItemEqual(item)
+                    if (!ingredient.chancedOutput && !previous.chancedOutput
+                        && previous.getStack() instanceof ItemStack existing
+                        && existing.isItemEqual(item)
                         && ItemStack.areItemStackTagsEqual(existing, item)
                         && existing.stackSize + item.stackSize <= existing.getMaxStackSize()) {
                         existing.stackSize += item.stackSize;
@@ -269,8 +271,10 @@ final class TerminalRecipeIngredients {
             ItemStack item = selected.copy();
             if (physicalItemsOnly && isAspectDisplay(item)) continue;
             FluidStack fluid = StackInfo.isFluidDisplayItem(item) ? StackInfo.getFluid(item) : null;
-            result.add(
-                fluid == null ? new Ingredient<>(item, result.size()) : new Ingredient<>(fluid.copy(), result.size()));
+            // Keep each optional GT output independently removable, even when it looks like a guaranteed one.
+            boolean chancedOutput = positioned instanceof GTNEIDefaultHandler.FixedPositionedStack gt && !gt.isInput()
+                && gt.getChance() < PositionedStack.CHANCE_FULL;
+            result.add(new Ingredient<>(fluid == null ? item : fluid.copy(), result.size(), chancedOutput));
         }
         return result;
     }
@@ -296,11 +300,17 @@ final class TerminalRecipeIngredients {
     static final class Ingredient<T> {
 
         private final T stack;
+        private final boolean chancedOutput;
         private int index;
 
         Ingredient(T stack, int index) {
+            this(stack, index, false);
+        }
+
+        private Ingredient(T stack, int index, boolean chancedOutput) {
             this.stack = stack;
             this.index = index;
+            this.chancedOutput = chancedOutput;
         }
 
         T getStack() {

@@ -13,6 +13,7 @@ import net.minecraftforge.fluids.FluidStack;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
+import com.xyp.gtneverreset.common.me.PatternRecipeOutputs;
 import com.xyp.gtneverreset.common.me.routing.RoutingItems;
 
 import appeng.api.implementations.ICraftingPatternItem;
@@ -238,6 +239,12 @@ public final class PatternContents {
     private boolean producedInProportion(GTRecipe r) {
         if (!producedBy(r)) return false;
         if (!usesAllInputs(r)) return false;
+        if (r.mOutputChances != null || r.mFluidOutputChances != null) {
+            PatternRecipeOutputs outputs = new PatternRecipeOutputs();
+            for (ItemStack item : itemOutputs) outputs.add(item, item.stackSize);
+            for (FluidStack fluid : fluidOutputs) outputs.add(fluid, fluid.amount);
+            return outputs.matches(r, batches -> inputsInProportion(r, batches));
+        }
         long k = multiplier(r);
         if (k <= 0) return k == 0; // 0: nothing to compare against, accept
         for (ItemStack output : itemOutputs) {
@@ -246,6 +253,10 @@ public final class PatternContents {
         for (FluidStack output : fluidOutputs) {
             if (!scaledAmount(output.amount, fluidAmount(r.mFluidOutputs, output), k)) return false;
         }
+        return inputsInProportion(r, k);
+    }
+
+    private boolean inputsInProportion(GTRecipe r, long k) {
         // AE condenses identical items and fluids even when the GT recipe lists them in separate slots.
         ItemStack[] encodedItems = items.toArray(ItemStack[]::new);
         for (ItemStack have : encodedItems) {
