@@ -19,6 +19,7 @@ import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplica
 import com.xyp.gtneverreset.common.recipe.gtneverreset.DisassemblerRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.FragmentWorldCollectorRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.LightningProcessorRecipes;
+import com.xyp.gtneverreset.common.recipe.gtneverreset.MineralLiberationFlotationRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.ModernNonCellRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.OreProcessingRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.PetrochemicalPlantRecipes;
@@ -99,6 +100,7 @@ public final class RecipeLoader implements IContentLoader {
         ExtruderRecipes.register();
         OreProcessingRecipes.register();
         ModernNonCellRecipes.registerLateRecipes();
+        MineralLiberationFlotationRecipes.register();
         PlatinumProcessingRecipes.register();
         PetrochemicalPlantRecipes.register();
         WoodChemicalPlantRecipes.register();
