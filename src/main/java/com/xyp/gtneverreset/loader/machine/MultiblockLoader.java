@@ -27,6 +27,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.LargeOreProcessor;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeSteelKilnController;
 import com.xyp.gtneverreset.common.machine.multiblock.LifeGeneratorController;
 import com.xyp.gtneverreset.common.machine.multiblock.LightHunterSpaceStation;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaCanner;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaDistillery;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
 import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
@@ -170,6 +171,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.HadronCatalyticRefinery.id,
                 "gtneverreset.hadron_catalytic_refinery",
                 StatCollector.translateToLocal("gtnr.machine.hadron_catalytic_refinery.name")));
+        // #tr gtnr.machine.mega_canner.name
+        // # Mega Canner
+        // # zh_CN 特大装罐机
+        register(
+            GTNRItemList.MegaCanner,
+            new MegaCanner(
+                GTNRMachineID.MegaCanner.id,
+                "gtneverreset.mega_canner",
+                StatCollector.translateToLocal("gtnr.machine.mega_canner.name")));
         // #tr gtnr.machine.three_ring_collider.name
         // # Three-Ring Large Hadron Collider
         // # zh_CN 三环大型强子对撞机
