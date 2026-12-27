@@ -17,6 +17,7 @@ import com.gtnewhorizon.structurelib.alignment.constructable.IConstructable;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Flip;
 import com.gtnewhorizon.structurelib.alignment.enumerable.Rotation;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
 
 import goodgenerator.blocks.tileEntity.AntimatterForge;
 import goodgenerator.blocks.tileEntity.AntimatterOutputHatch;
@@ -342,6 +343,23 @@ public class ProjectorMachines {
         return isSupported(id) ? id : 0;
     }
 
+    public static BloodRitualAdapter.Ritual ritual(int id) {
+        return id < ProjectorControllers.EXTERNAL ? null : ProjectorControllers.ritual(id);
+    }
+
+    public static String ritualKey(int id) {
+        var ritual = ritual(id);
+        return ritual == null ? null : ritual.key();
+    }
+
+    public static int ritualId(String key) {
+        return ProjectorControllers.ritualId(key);
+    }
+
+    public static boolean isRitualMaster(ItemStack stack) {
+        return ProjectorControllers.masterStone(stack);
+    }
+
     public static int controllerAt(TileEntity tile) {
         if (tile == null || tile.isInvalid()) return 0;
         if (tile instanceof IGregTechTileEntity gt) return isSupported(gt.getMetaTileID()) ? gt.getMetaTileID() : 0;
@@ -367,7 +385,10 @@ public class ProjectorMachines {
             return ExtendedFacing.of(machine.getFrontFacing());
         }
         IAlignment pose = alignment(tile);
-        return pose == null ? ExtendedFacing.DEFAULT : pose.getExtendedFacing();
+        if (pose != null) return pose.getExtendedFacing();
+        var ritual = ProjectorControllers.identifyRitual(tile);
+        return ritual == null ? ExtendedFacing.DEFAULT
+            : ExtendedFacing.of(ProjectorOrientation.PREFERRED_FRONTS[ritual.direction() - 1]);
     }
 
     public static Predicate<ExtendedFacing> validFacings(int id) {

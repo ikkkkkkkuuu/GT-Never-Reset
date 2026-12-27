@@ -107,6 +107,8 @@ public class ProjectorSimulationCommand extends CommandBase {
     }
 
     private static String label(int id) {
+        var ritual = ProjectorMachines.ritual(id);
+        if (ritual != null) return ritual.identifier();
         var machine = ProjectorMachines.prototype(id);
         return machine != null ? machine.getLocalName() : ProjectorPlan.blockKey(ProjectorMachines.stackOf(id));
     }

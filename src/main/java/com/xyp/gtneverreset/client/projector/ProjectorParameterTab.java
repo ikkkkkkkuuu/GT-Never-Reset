@@ -22,8 +22,11 @@ import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ListWidget;
 import com.github.bsideup.jabel.Desugar;
+import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualPayment;
 import com.xyp.gtnrlib.gui.widget.CycleDropdown;
 import com.xyp.gtnrlib.gui.widget.GTNRListWidget;
 import com.xyp.gtnrlib.gui.widget.HandleScrollData;
@@ -76,6 +79,13 @@ public class ProjectorParameterTab {
         parameterLayout = layout;
         parameterList.removeAll();
         Consumer<IWidget> add = parameterList::child;
+        var ritual = ProjectorMachines.ritual(layout.machine());
+        if (ritual != null) {
+            addRitualRows(add, ritual);
+            addPoseRows(add, layout.locked());
+            parameterList.scheduleResize();
+            return;
+        }
         add.accept(
             gui.controlRow(
                 // #tr gtneverreset.projector.gui.master
@@ -100,6 +110,48 @@ public class ProjectorParameterTab {
         }
         if (layout.machine() > 0) addPoseRows(add, layout.locked());
         parameterList.scheduleResize();
+    }
+
+    private void addRitualRows(Consumer<IWidget> add, BloodRitualAdapter.Ritual ritual) {
+        add.accept(gui.header(LANG + "blood_magic"));
+        ItemStack diviner = BloodRitualPayment.diviner(ritual.maxRune());
+        String tier = switch (diviner.getItemDamage()) {
+            // #tr gtneverreset.projector.gui.ritual_dawn
+            // # %s · Dawn
+            // # zh_CN %s · 破晓
+            case 2 -> "ritual_dawn";
+            // #tr gtneverreset.projector.gui.ritual_dusk
+            // # %s · Dusk or higher
+            // # zh_CN %s · 幽暗及以上
+            case 1 -> "ritual_dusk";
+            // #tr gtneverreset.projector.gui.ritual_basic
+            // # %s · Any tier
+            // # zh_CN %s · 任意等级
+            default -> "ritual_basic";
+        };
+        add.accept(
+            new ListRow(() -> StatCollector.translateToLocalFormatted(LANG + tier, diviner.getDisplayName()))
+                .width(gui.wellWidth));
+        int price = BloodRitualPayment.costPerStone();
+        // #tr gtneverreset.projector.gui.ritual_cost
+        // # %s LP/stone · %s LP per set
+        // # zh_CN 每块 %s LP · 每套 %s LP
+        add.accept(
+            new ListRow(
+                () -> StatCollector.translateToLocalFormatted(
+                    LANG + "ritual_cost",
+                    price,
+                    price * ritual.stones()
+                        .size())).width(gui.wellWidth));
+        // #tr gtneverreset.projector.gui.ritual_activate
+        // # Activate manually after building.
+        // # zh_CN 搭建后需手动激活仪式。
+        add.accept(new ListRow(() -> StatCollector.translateToLocal(LANG + "ritual_activate")).width(gui.wellWidth));
+        TreeMap<Integer, Integer> counts = new TreeMap<>();
+        for (var stone : ritual.stones()) counts.merge(stone.meta(), 1, Integer::sum);
+        counts.forEach(
+            (meta, count) -> add
+                .accept(new ListRow(() -> BloodRitualAdapter.stoneName(meta) + " ×" + count).width(gui.wellWidth)));
     }
 
     private CycleDropdown<Integer> hatchTierDropdown() {

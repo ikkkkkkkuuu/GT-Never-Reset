@@ -40,6 +40,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.HatchSlot;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
 import com.xyp.gtneverreset.common.wireless.WirelessControllerContext;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -174,9 +175,14 @@ public class ProjectorSimulation {
     private void setup() {
         world = new ProjectorSimulationWorld();
         world.controllerHeight = height;
+        canonical = ProjectorOrientation.canonical(ProjectorMachines.validFacings(settings.machine()));
+        var ritual = ProjectorMachines.ritual(settings.machine());
+        if (ritual != null) {
+            prepareRitual(ritual);
+            return;
+        }
         world.traversal = new ProjectorTraversal(this);
         actor = new Actor(world);
-        canonical = ProjectorOrientation.canonical(ProjectorMachines.validFacings(settings.machine()));
         ItemStack controller = ProjectorMachines.stackOf(settings.machine());
         if (controller != null) place(controller, CONTROLLER_X, height, CONTROLLER_Z);
         anchor = world.getTileEntity(CONTROLLER_X, height, CONTROLLER_Z);
@@ -214,6 +220,26 @@ public class ProjectorSimulation {
         environment = ISurvivalBuildEnvironment.create(source, actor);
         world.consumeChanged();
         stage = Stage.BUILD;
+    }
+
+    private void prepareRitual(BloodRitualAdapter.Ritual ritual) {
+        // Only the local registry defines the structure. The named catalog icon is never placed or charged.
+        world.setBlock(CONTROLLER_X, height, CONTROLLER_Z, BloodRitualAdapter.master(), 0, 2);
+        for (var stone : ritual.stones()) {
+            world.setBlock(
+                CONTROLLER_X + stone.x(),
+                height + stone.y(),
+                CONTROLLER_Z + stone.z(),
+                BloodRitualAdapter.stone(),
+                stone.meta(),
+                2);
+        }
+        if (world.outOfHeight && shiftOrigin()) return;
+        checked = true;
+        formed = ritual.formsFacingNorth(world, CONTROLLER_X, height, CONTROLLER_Z);
+        if (!formed || world.positions.size() != ritual.stones()
+            .size() + 1) throw new IllegalStateException("Incomplete ritual layout " + ritual.key());
+        stage = Stage.FINISH;
     }
 
     private void buildRound() {

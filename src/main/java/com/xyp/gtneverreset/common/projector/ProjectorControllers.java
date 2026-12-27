@@ -17,11 +17,14 @@ import com.gtnewhorizon.structurelib.StructureLibAPI;
 import com.gtnewhorizon.structurelib.alignment.constructable.IMultiblockInfoContainer;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter.Ritual;
+import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 
-/** Index of externally registered StructureLib anchors. Only local registry entries are instantiated. */
+/** External controllers and their locally registered structure definitions. */
 final class ProjectorControllers {
 
     static final int EXTERNAL = 1 << 30;
@@ -29,6 +32,9 @@ final class ProjectorControllers {
     private static final Map<Class<?>, Integer> TILES = new HashMap<>();
     private static final Map<String, Integer> NAMES = new HashMap<>();
     private static final Set<Integer> COLLISIONS = new HashSet<>();
+    private static final String RITUAL_TAG = "GTNRRitual";
+    private static final Map<Integer, Ritual> RITUALS = new HashMap<>();
+    private static final Map<String, Integer> RITUAL_IDS = new HashMap<>();
     private static int enchantingCore = -1;
     private static Block hint, plainFlower, luminousFlower, functional;
     private static ProjectorStructure.Choice flowerPalette;
@@ -43,9 +49,46 @@ final class ProjectorControllers {
                 GTNeverReset.LOG.debug("Skipping unsupported StructureLib anchor {}", type, e);
             }
         }
+        if (ModList.BloodMagic.isModLoaded()) indexRituals();
     }
 
     private ProjectorControllers() {}
+
+    private static void indexRituals() {
+        for (Ritual ritual : BloodRitualAdapter.rituals()) {
+            // A master stone is shared by every ritual. IDs must not depend on registration order or locale.
+            int id = EXTERNAL | (ritual.identifier()
+                .hashCode() & (EXTERNAL - 1));
+            if (COLLISIONS.contains(id)) continue;
+            if (ITEMS.containsKey(id)) {
+                // Keep any pre-existing StructureLib controller and reject ambiguous ritual pairs.
+                Ritual previous = RITUALS.remove(id);
+                if (previous != null) {
+                    RITUAL_IDS.remove(previous.key());
+                    ITEMS.remove(id);
+                }
+                COLLISIONS.add(id);
+                GTNeverReset.LOG.warn("Ambiguous projector ritual id for {}", ritual.key());
+                continue;
+            }
+            ITEMS.put(id, new ItemStack(BloodRitualAdapter.master()));
+            RITUALS.put(id, ritual);
+            RITUAL_IDS.put(ritual.key(), id);
+        }
+    }
+
+    static Ritual ritual(int id) {
+        return RITUALS.get(id);
+    }
+
+    static int ritualId(String key) {
+        return RITUAL_IDS.getOrDefault(key, 0);
+    }
+
+    static boolean masterStone(ItemStack stack) {
+        return !RITUALS.isEmpty() && stack != null
+            && stack.getItem() == Item.getItemFromBlock(BloodRitualAdapter.master());
+    }
 
     private static void index(Class<? extends TileEntity> type) throws ReflectiveOperationException {
         TileEntity probe = type.getDeclaredConstructor()
@@ -119,17 +162,35 @@ final class ProjectorControllers {
 
     static ItemStack stack(int id) {
         ItemStack value = ITEMS.get(id);
-        return value == null ? null : value.copy();
+        if (value == null) return null;
+        ItemStack icon = value.copy();
+        Ritual ritual = ritual(id);
+        if (ritual != null) {
+            icon.setStackDisplayName(ritual.name());
+            icon.getTagCompound()
+                .setString(RITUAL_TAG, ritual.key());
+        }
+        return icon;
     }
 
     static int match(ItemStack stack) {
+        if (masterStone(stack)) return stack.hasTagCompound() ? ritualId(
+            stack.getTagCompound()
+                .getString(RITUAL_TAG))
+            : 0;
         int id = NAMES.getOrDefault(ProjectorPlan.blockKey(stack), 0);
         return known(id) ? id : 0;
     }
 
     static int match(TileEntity tile) {
         int id = TILES.getOrDefault(tile.getClass(), 0);
-        return known(id) ? id : 0;
+        if (known(id)) return id;
+        var match = identifyRitual(tile);
+        return match == null ? 0 : ritualId(match.key());
+    }
+
+    static BloodRitualAdapter.Match identifyRitual(TileEntity tile) {
+        return RITUALS.isEmpty() || tile == null ? null : BloodRitualAdapter.identify(tile);
     }
 
     static void normalize(ProjectorSimulationWorld world, TileEntity anchor) {

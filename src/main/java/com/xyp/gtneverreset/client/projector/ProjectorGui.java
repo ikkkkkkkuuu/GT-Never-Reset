@@ -51,6 +51,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.config.ConfigRegistry;
 import com.xyp.gtneverreset.config.ProjectorConfig;
@@ -1309,6 +1310,8 @@ public class ProjectorGui extends ModularPanel {
         ProjectorStructure structure = previewStructure();
         int cell = preview.hovered();
         if (structure == null || cell < 0 || cell >= structure.size) return "";
+        if (ProjectorMachines.ritual(working.machine) != null && structure.blocks[cell] == BloodRitualAdapter.stone())
+            return BloodRitualAdapter.stoneName(structure.metas[cell]);
         return structure.items[cell] == null ? structure.blocks[cell].getLocalizedName()
             : structure.items[cell].getDisplayName();
     }

@@ -20,13 +20,13 @@ import net.minecraft.world.World;
 import com.dreammaster.item.NHItemList;
 import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.crafting.line.LineHardware;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodMagicCompat;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.loader.ItemLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtnrlib.mod.ModList;
 
-import WayofTime.alchemicalWizardry.ModBlocks;
 import appeng.api.AEApi;
 import cpw.mods.fml.common.registry.GameRegistry;
 import ggfab.GGItemList;
@@ -261,7 +261,7 @@ public final class CraftingTableRecipes {
         GameRegistry.addShapelessRecipe(
             GTNRItemList.BloodAltarCore.get(1),
             GTNRItemList.BasicPackagedCore.get(1),
-            new ItemStack(ModBlocks.blockAltar));
+            BloodMagicCompat.altarStack());
     }
 
     private static void registerWirelessTerminalRecipes(ItemStack terminal) {

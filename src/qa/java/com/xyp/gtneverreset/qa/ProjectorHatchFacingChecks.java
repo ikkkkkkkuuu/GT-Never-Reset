@@ -38,6 +38,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
+import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
@@ -231,6 +232,12 @@ public final class ProjectorHatchFacingChecks {
     }
 
     private static void verifyCatalog() {
+        if (Boolean.getBoolean("gtnr.projector.withoutBloodMagic")) {
+            require(!ModList.BloodMagic.isModLoaded(), "Blood Magic is still installed");
+            for (int id : ProjectorMachines.supported()) {
+                require(ProjectorMachines.ritualKey(id) == null, "Unexpected ritual without Blood Magic");
+            }
+        }
         var item = GameRegistry.findItem("gtneverreset", "multiblock_projector");
         require(
             item != null && RecipeMaps.assemblerRecipes.getAllRecipes()

@@ -296,8 +296,8 @@ final class ProjectorBuildSite {
             != cell.facing.getDirection()
             || gt.getMetaTileEntity() instanceof IAlignment alignment && alignment.getExtendedFacing() != cell.facing;
         return tile != null && plan.machine >= ProjectorControllers.EXTERNAL
-            && ProjectorMachines.controllerAt(tile) == plan.machine
             && (tile instanceof IAlignment || tile instanceof IAlignmentProvider)
+            && ProjectorMachines.controllerAt(tile) == plan.machine
             && ProjectorMachines.directionOf(tile) != cell.facing;
     }
 

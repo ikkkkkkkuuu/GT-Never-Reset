@@ -9,6 +9,8 @@ gradle.projectsEvaluated {
     if (obstacles) fixture = 'ProjectorObstacleChecks'
     def pinnedGrid = root.hasProperty('projectorPinnedGridChecks')
     if (pinnedGrid) fixture = 'ProjectorPinnedGridChecks'
+    def bloodRituals = root.hasProperty('projectorBloodRitualChecks')
+    if (bloodRituals) fixture = 'ProjectorBloodRitualChecks'
     def tallSingularity = root.hasProperty('projectorSingularityTallChecks')
     def coldShaders = root.hasProperty('projectorColdShaders')
     if (root.hasProperty('projectorDeploymentChecks') || tallSingularity || coldShaders) fixture = 'ProjectorDeploymentChecks'
@@ -23,9 +25,11 @@ gradle.projectsEvaluated {
     if (coldShaders) directoryName = 'projector-cold-shader-qa'
     if (supply) directoryName = 'projector-supply-qa'
     if (pinnedGrid) directoryName = 'projector-pinned-grid-qa'
+    if (bloodRituals) directoryName = 'projector-blood-ritual-qa'
     def marker = pinnedGrid ? 'gtnr.projector.pinnedGrid.qa' : 'gtnr.projector.creative.qa'
     if (obstacles) marker = 'gtnr.projector.obstacles.qa'
     if (supply) marker = 'gtnr.projector.supplyQa'
+    if (bloodRituals) marker = 'gtnr.projector.bloodRituals.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
 
     def snapshot
@@ -84,6 +88,12 @@ gradle.projectsEvaluated {
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
+            if (bloodRituals) {
+                ['rituals.txt', 'screenshots/ritual-preview.png', 'screenshots/ritual-parameters.png',
+                 'screenshots/ritual-built.png'].each { name ->
+                    java.nio.file.Files.deleteIfExists(new File(workingDir, name).toPath())
+                }
+            }
             if (obstacles) {
                 ['obstacle-report.txt', 'screenshots/projector-obstacle-missing.png', 'screenshots/projector-obstacle-wrong.png',
                  'screenshots/projector-obstacle-kept.png', 'screenshots/projector-obstacle-cleared.png'].each { name ->

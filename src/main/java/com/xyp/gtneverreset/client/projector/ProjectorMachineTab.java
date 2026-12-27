@@ -61,7 +61,7 @@ public class ProjectorMachineTab {
     private List<Row> machineRows = Collections.emptyList();
 
     @Desugar
-    private record Machine(int id, ItemStack stack, String name, String searchName) {}
+    private record Machine(int id, ItemStack stack, String name, String searchName, String aliases) {}
 
     @Desugar
     private record MachineRowsKey(String search, int machine, int inventory, String language) {}
@@ -71,11 +71,8 @@ public class ProjectorMachineTab {
     }
 
     public Flow build() {
-        machineSlot.clearable(false)
-            .filter(this::acceptsController)
-            .onChange(item -> gui.selectMachine(ProjectorMachines.supportedIdOf(item.toStack())));
-        showMachine();
         TextFieldWidget field = new TextFieldWidget().setMaxLength(64)
+            .name("projector_machine_search")
             // #tr gtneverreset.projector.gui.search
             // # Search machines
             // # zh_CN 搜索机器
@@ -86,6 +83,19 @@ public class ProjectorMachineTab {
                 search = text;
                 machineList.scrollToTop();
             }));
+        machineSlot.clearable(false)
+            .filter(this::acceptsController)
+            .onChange(item -> {
+                ItemStack stack = item.toStack();
+                if (ProjectorMachines.isRitualMaster(stack)) {
+                    // The block alone does not specify a ritual. Filter the catalog without changing the plan.
+                    search = stack.getDisplayName();
+                    field.setText(search);
+                    machineList.scrollToTop();
+                    showMachine();
+                } else gui.selectMachine(ProjectorMachines.supportedIdOf(stack));
+            });
+        showMachine();
         int width = ProjectorGui.RIGHT_WIDTH, height = ProjectorGui.PAGE_HEIGHT;
         return column().size(width, height)
             .childPadding(4)
@@ -168,7 +178,7 @@ public class ProjectorMachineTab {
     }
 
     private boolean acceptsController(ItemStack stack) {
-        if (ProjectorMachines.supportedIdOf(stack) > 0) return true;
+        if (ProjectorMachines.isRitualMaster(stack) || ProjectorMachines.supportedIdOf(stack) > 0) return true;
         // #tr gtneverreset.projector.gui.not_controller
         // # Not a multiblock controller the projector can build
         // # zh_CN 这不是投影仪能搭的多方块控制器
@@ -189,13 +199,23 @@ public class ProjectorMachineTab {
                 ItemStack stack = ProjectorMachines.stackOf(id);
                 if (stack == null) continue;
                 String name = stack.getDisplayName();
+                String ritual = ProjectorMachines.ritualKey(id);
+                // #tr gtneverreset.projector.gui.blood_magic
+                // # Blood Magic
+                // # zh_CN 血魔法
+                String aliases = ritual == null ? ""
+                    : StatCollector.translateToLocal(LANG + "blood_magic") + " Blood Magic "
+                        + new ItemStack(stack.getItem()).getDisplayName()
+                        + " "
+                        + ritual;
                 order.add(
                     new Machine(
                         id,
                         stack,
                         name,
                         EnumChatFormatting.getTextWithoutFormattingCodes(name)
-                            .toLowerCase(Locale.ROOT)));
+                            .toLowerCase(Locale.ROOT),
+                        aliases.toLowerCase(Locale.ROOT)));
             }
             Set<String> seen = new HashSet<>();
             ambiguousNames.clear();
@@ -225,8 +245,11 @@ public class ProjectorMachineTab {
         Map<Integer, Machine> found = new HashMap<>();
         List<Row> all = new ArrayList<>();
         for (Machine machine : machineOrder(language)) {
-            if (!matchesName(machine.searchName(), wanted) && !Integer.toString(machine.id())
-                .equals(wanted)) continue;
+            if (!matchesName(machine.searchName(), wanted) && !machine.aliases()
+                .contains(wanted)
+                && !Integer.toString(machine.id())
+                    .equals(wanted))
+                continue;
             found.put(machine.id(), machine);
             all.add(machineRow(machine, ""));
         }

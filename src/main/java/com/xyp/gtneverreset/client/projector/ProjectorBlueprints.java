@@ -135,6 +135,8 @@ final class ProjectorBlueprints {
         var prototype = ProjectorMachines.prototype(design.machine);
         if (prototype != null) return prototype.getClass()
             .getName();
+        var ritual = ProjectorMachines.ritual(design.machine);
+        if (ritual != null) return ritual.identifier();
         return ProjectorPlan.blockKey(ProjectorMachines.stackOf(design.machine));
     }
 
