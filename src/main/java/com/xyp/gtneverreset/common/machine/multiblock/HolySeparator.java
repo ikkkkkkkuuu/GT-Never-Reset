@@ -19,8 +19,6 @@ import static gregtech.api.util.GTStructureUtility.ofHatchAdder;
 
 import java.util.List;
 
-import javax.annotation.Nonnull;
-
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -50,9 +48,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.structure.error.StructureError;
-import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
-import gregtech.api.util.OverclockCalculator;
 
 @IMetaTileEntity.SkipGenerateDescription
 public final class HolySeparator extends CrossRecipeMultiblockBase<HolySeparator>
@@ -171,19 +167,7 @@ public final class HolySeparator extends CrossRecipeMultiblockBase<HolySeparator
 
     @Override
     protected RecipeThreadProcessingLogic createRecipeThreadProcessingLogic() {
-        return new CrossRecipeProcessingLogic(this) {
-
-            @Override
-            @Nonnull
-            protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
-                // GT truncates duration to whole ticks. Once it reaches one tick, further OCs only draw power.
-                double duration = Math.max(1D, recipe.mDuration * speedBoost);
-                int usefulOverclocks = 0;
-                for (double ticks = duration; ticks >= 2; ticks /= overClockTimeReduction) usefulOverclocks++;
-                return super.createOverclockCalculator(recipe).setMaxOverclocks(usefulOverclocks)
-                    .setDurationUnderOneTickSupplier(() -> duration);
-            }
-        };
+        return CrossRecipeProcessingLogic.withOneTickLimit(this);
     }
 
     @Override

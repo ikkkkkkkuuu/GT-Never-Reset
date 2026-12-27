@@ -104,6 +104,16 @@ public final class AssemblerRecipes {
 
         GTRecipeBuilder.builder()
             .itemInputs(
+                GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.NaquadahEnriched, 1),
+                MaterialsAlloy.LAFIUM.getPlate(6),
+                GTUtility.getIntegratedCircuit(6))
+            .itemOutputs(GTNRItemList.LafiumCasing.get(2))
+            .duration(50)
+            .eut(16)
+            .addTo(assemblerRecipes);
+
+        GTRecipeBuilder.builder()
+            .itemInputs(
                 GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.Copper, 32),
                 ItemList.GalliumArsenideCrystal.get(1))
             .circuit(4)

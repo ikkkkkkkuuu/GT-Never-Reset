@@ -41,6 +41,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.RoadOfHeaven;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
 import com.xyp.gtneverreset.common.machine.multiblock.SuperBlastSmelter;
+import com.xyp.gtneverreset.common.machine.multiblock.SuperconductingElectromagnetism;
 import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
@@ -220,6 +221,18 @@ public final class MultiblockLoader {
                 GTNRMachineID.HolySeparator.id,
                 "gtneverreset.holy_separator",
                 StatCollector.translateToLocal("gtnr.machine.holy_separator.name")));
+        Textures.BlockIcons.setCasingTextureForId(
+            SuperconductingElectromagnetism.CASING_TEXTURE_ID,
+            BlockMaterialCasings.Variant.LAFIUM.createCasingTexture());
+        // #tr gtnr.machine.superconducting_electromagnetism.name
+        // # Superconducting Electromagnetism Factory
+        // # zh_CN 超导电磁工厂
+        register(
+            GTNRItemList.SuperconductingElectromagnetism,
+            new SuperconductingElectromagnetism(
+                GTNRMachineID.SuperconductingElectromagnetism.id,
+                "gtneverreset.superconducting_electromagnetism",
+                StatCollector.translateToLocal("gtnr.machine.superconducting_electromagnetism.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂
