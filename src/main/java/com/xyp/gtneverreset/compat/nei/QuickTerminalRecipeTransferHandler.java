@@ -119,7 +119,8 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
             terminal.transferRecipe(
                 new RecipeTransferPayload(crafting, encode, 4, false, inputs, outputs, arcaneLayout, recipeMap),
                 interfaceSearch,
-                recipeInputs);
+                recipeInputs,
+                crafting ? null : outputChances(transferOutputs));
         } catch (RuntimeException | LinkageError failure) {
             AELog.warn(failure, "Failed to transfer an NEI recipe to the GT-Never-Reset quick terminal");
         }
@@ -199,6 +200,15 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
             result[slot] = toAEStack(order.getStack());
         }
         return result;
+    }
+
+    // Use the final slot order after combining and removing empty stacks. Identical items can have different odds.
+    private static int[] outputChances(List<Ingredient<?>> outputs) {
+        if (outputs.stream()
+            .noneMatch(output -> output.getOutputChance() < PositionedStack.CHANCE_FULL)) return null;
+        int[] chances = new int[outputs.size()];
+        for (Ingredient<?> output : outputs) chances[output.getIndex()] = output.getOutputChance();
+        return chances;
     }
 
     private static IAEStack<?> toAEStack(Object stack) {

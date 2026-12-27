@@ -97,6 +97,7 @@ gtnr.terminal.quick.recover_view_cells=Recover view cells from the old slots
 gtnr.terminal.quick.return_to_view_cells=Return to the two view cell slots
 gtnr.terminal.quick.interface_panel_handle=Scroll to zoom the interface terminal (%s%%).
 gtnr.terminal.quick.panel_handle=Drag to move. Scroll to zoom (%s%%).
+gtnr.terminal.quick.output_chance=Output chance %s
 gtnr.terminal.quick.fill_search=Autofill interface search from NEI recipes
 gtnr.terminal.quick.fill_search.on=Enabled
 gtnr.terminal.quick.fill_search.off=Disabled

@@ -97,6 +97,7 @@ gtnr.terminal.quick.recover_view_cells=取回原槽位中的视图元件
 gtnr.terminal.quick.return_to_view_cells=返回两个常用视图元件槽
 gtnr.terminal.quick.interface_panel_handle=滚轮缩放接口终端（%s%%）。
 gtnr.terminal.quick.panel_handle=左键拖动。滚轮缩放（%s%%）。
+gtnr.terminal.quick.output_chance=产出概率 %s
 gtnr.terminal.quick.fill_search=用 NEI 配方自动填充接口搜索
 gtnr.terminal.quick.fill_search.on=已开启
 gtnr.terminal.quick.fill_search.off=已关闭
