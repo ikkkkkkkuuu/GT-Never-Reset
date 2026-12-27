@@ -57,7 +57,8 @@ public enum GTNRMachineID {
     // 29451、29452 留给巨型提取机和恒星锻炉。
     MegaDistillery(29453),
     MicrobialDominator(29454),
-    // 29455、29456 留给 FieldExtruderFactory 和 MegaPresser。
+    FieldExtruderFactory(29455),
+    // 29456 留给 MegaPresser。
     MegaCanner(29457),
     // 预留：29458–29499（42 个）。
     // endregion

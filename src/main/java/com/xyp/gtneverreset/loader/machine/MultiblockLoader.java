@@ -13,6 +13,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.BloodMeteorHarvester;
 import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicatorController;
+import com.xyp.gtneverreset.common.machine.multiblock.FieldExtruderFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlPcbFactoryController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
@@ -230,6 +231,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.MicrobialDominator.id,
                 "gtneverreset.microbial_dominator",
                 StatCollector.translateToLocal("gtnr.machine.microbial_dominator.name")));
+        // #tr gtnr.machine.field_extruder_factory.name
+        // # Field Extruder Factory
+        // # zh_CN 力场压模工厂
+        register(
+            GTNRItemList.FieldExtruderFactory,
+            new FieldExtruderFactory(
+                GTNRMachineID.FieldExtruderFactory.id,
+                "gtneverreset.field_extruder_factory",
+                StatCollector.translateToLocal("gtnr.machine.field_extruder_factory.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂
