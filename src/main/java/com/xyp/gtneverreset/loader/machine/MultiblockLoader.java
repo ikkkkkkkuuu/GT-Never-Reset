@@ -32,6 +32,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.MegaCanner;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaDistillery;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaPresser;
+import com.xyp.gtneverreset.common.machine.multiblock.MicrobialDominator;
 import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
@@ -222,6 +223,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.HolySeparator.id,
                 "gtneverreset.holy_separator",
                 StatCollector.translateToLocal("gtnr.machine.holy_separator.name")));
+        // #tr gtnr.machine.microbial_dominator.name
+        // # Microbial Dominator
+        // # zh_CN 微生物支配者
+        register(
+            GTNRItemList.MicrobialDominator,
+            new MicrobialDominator(
+                GTNRMachineID.MicrobialDominator.id,
+                "gtneverreset.microbial_dominator",
+                StatCollector.translateToLocal("gtnr.machine.microbial_dominator.name")));
         // #tr gtnr.machine.field_extruder_factory.name
         // # Field Extruder Factory
         // # zh_CN 力场压模工厂
@@ -231,15 +241,6 @@ public final class MultiblockLoader {
                 GTNRMachineID.FieldExtruderFactory.id,
                 "gtneverreset.field_extruder_factory",
                 StatCollector.translateToLocal("gtnr.machine.field_extruder_factory.name")));
-        // #tr gtnr.machine.mega_presser.name
-        // # Mega Presser
-        // # zh_CN 特大机床
-        register(
-            GTNRItemList.MegaPresser,
-            new MegaPresser(
-                GTNRMachineID.MegaPresser.id,
-                "gtneverreset.mega_presser",
-                StatCollector.translateToLocal("gtnr.machine.mega_presser.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂
@@ -392,6 +393,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.MegaDistillery.id,
                 "gtneverreset.mega_distillery",
                 StatCollector.translateToLocal("gtnr.machine.mega_distillery.name")));
+        // #tr gtnr.machine.mega_presser.name
+        // # Mega Presser
+        // # zh_CN 特大机床
+        register(
+            GTNRItemList.MegaPresser,
+            new MegaPresser(
+                GTNRMachineID.MegaPresser.id,
+                "gtneverreset.mega_presser",
+                StatCollector.translateToLocal("gtnr.machine.mega_presser.name")));
         // #tr gtnr.machine.mega_electric_blast_furnace.name
         // # Entrodynamically Phase Changer
         // # zh_CN 熵动力学相变发生器

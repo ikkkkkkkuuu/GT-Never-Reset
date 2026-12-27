@@ -68,6 +68,7 @@ public final class AssemblyLineRecipes {
         registerHydrothermalLeachingComplex();
         registerMineralLiberationFlotationComplex();
         registerHolySeparator();
+        registerMicrobialDominator();
         registerFieldExtruderFactory();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
@@ -1072,6 +1073,33 @@ public final class AssemblyLineRecipes {
             GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Orichalcum, 32),
             GTOreDictUnificator.get(OrePrefixes.pipeRestrictiveHuge, Materials.Osmium, 16),
             GTOreDictUnificator.get(OrePrefixes.plate, Materials.Naquadria, 16));
+    }
+
+    private static void registerMicrobialDominator() {
+        research(
+            machine(MetaTileEntityIDs.BioVat, 1),
+            2_048_000,
+            512,
+            (int) TierEU.RECIPE_UEV,
+            4,
+            GTNRItemList.MicrobialDominator.get(1),
+            TierEU.RECIPE_UIV,
+            2_400,
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(14_400),
+                Materials.CosmicNeutronium.getMolten(28_800), Materials.GrowthMediumSterilized.getFluid(8_000),
+                Materials.BioMediumSterilized.getFluid(4_000) },
+            machine(MetaTileEntityIDs.BioVat, 16),
+            machine(MetaTileEntityIDs.BioLab_UIV, 4),
+            machine(MetaTileEntityIDs.RadioHatch_HV, 4),
+            ItemList.Hull_UIV.get(4),
+            ItemList.Electric_Motor_UIV.get(8),
+            ItemList.Electric_Pump_UIV.get(16),
+            ItemList.Sensor_UIV.get(8),
+            ItemList.Field_Generator_UIV.get(4),
+            new Object[] { OrePrefixes.circuit.get(Materials.UIV), 16 },
+            ItemList.Circuit_Chip_Biocell.get(64),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.Infinity, 16),
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.SuperconductorUIV, 16));
     }
 
     private static void registerFieldExtruderFactory() {

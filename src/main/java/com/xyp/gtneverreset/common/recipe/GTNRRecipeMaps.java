@@ -98,6 +98,19 @@ public final class GTNRRecipeMaps {
         .neiHandlerInfo(b -> b.setDisplayStack(GTNRItemList.AssemblySatelliteMkI.get(1)))
         .build();
 
+    public static final RecipeMap<RecipeMapBackend> microbialDominatorRecipes = RecipeMapBuilder
+        // #tr gtnr.recipe.microbial_dominator
+        // # Microbial Dominator
+        // # zh_CN 微生物支配者
+        .of("gtnr.recipe.microbial_dominator")
+        .maxIO(9, 1, 3, 1)
+        .minInputs(1, 1)
+        .frontend(LargeNEIFrontend::new)
+        .neiHandlerInfo(
+            builder -> builder.setDisplayStack(GTNRItemList.MicrobialDominator.get(1))
+                .setMaxRecipesPerPage(1))
+        .build();
+
     public static final RecipeMap<RecipeMapBackend> mineralLiberationFlotationRecipes = RecipeMapBuilder
         // #tr gtnr.recipe.mineral_liberation_flotation
         // # Mineral Liberation and Flotation
