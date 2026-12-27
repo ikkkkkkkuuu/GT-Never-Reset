@@ -175,7 +175,7 @@ public final class BlockMaterialCasings extends Block {
             MaterialLoader.MAGNESIUM_EUROPIUM_LEAD_COLOR, GTNRItemList.MagnesiumEuropiumLeadCasing),
         // #tr tile.gtneverreset.pikyonium_casing.name
         // # Pikyonium Machine Casing
-        // # zh_CN 皮卡优机械方块
+        // # zh_CN 皮卡优机器外壳
         PIKYONIUM(PIKYONIUM_META, "pikyonium_casing", 0x609FEF, GTNRItemList.PikyoniumCasing);
 
         private final int metadata;
