@@ -201,8 +201,10 @@ public class ProjectorSpotScreen extends ModularScreen {
         Choice choice = group < 0 ? null : shown.choices.get(group);
         TreeMap<Integer, ItemStack> tiers = choice == null ? ProjectorChannels.tiers(channel)
             : ProjectorChannels.tiers(choice);
-        int current = working.channels.getOrDefault(channel, 0);
+        int current = ProjectorChannels.displayedTier(working, channel, tiers);
         Integer clickedTier = clicked == null ? null : tierOf(choice, clicked, channel);
+        // A global channel indicator can refer to a tier this structure does not offer.
+        if (clickedTier != null && !tiers.isEmpty() && !tiers.containsKey(clickedTier)) clickedTier = null;
         int preselected = clickedTier != null ? clickedTier : current;
         int need = group < 0 ? shown.countChannel(channel) : shown.countOf(group);
         Int2IntOpenHashMap have = ProjectorClient.inventory(Minecraft.getMinecraft().thePlayer);

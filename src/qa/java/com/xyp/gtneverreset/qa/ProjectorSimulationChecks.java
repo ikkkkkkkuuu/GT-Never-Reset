@@ -17,12 +17,18 @@ import com.gtnewhorizon.structurelib.structure.StructureUtility;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
+import com.xyp.gtneverreset.common.projector.ProjectorStructure;
+import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import gregtech.api.GregTechAPI;
+import gregtech.api.enums.HeatingCoilLevel;
+import gregtech.common.blocks.BlockCasings5;
+import gregtech.common.misc.GTStructureChannels;
 
 @Mod(
     modid = "gtnrprojectorsimulationqa",
@@ -94,6 +100,10 @@ public final class ProjectorSimulationChecks {
             }
             require(runs > 0, "no multi-round templates");
             System.out.println("GTNR catalog: " + seen.size() + " entries, " + runs + " large templates agree");
+            checkCoils(GTNRMachineID.SuperBlastSmelter, 7);
+            checkCoils(GTNRMachineID.MegaDistillery, 7);
+            checkCoils(GTNRMachineID.MegaPresser, 7);
+            checkCoils(GTNRMachineID.MegaWiremill, 8);
             Files.writeString(result, "PASS");
         } catch (Throwable error) {
             Files.writeString(result, "FAIL " + error);
@@ -101,6 +111,46 @@ public final class ProjectorSimulationChecks {
         } finally {
             MinecraftServer.getServer()
                 .initiateShutdown();
+        }
+    }
+
+    private static void checkCoils(GTNRMachineID machine, int first) {
+        String key = GTStructureChannels.HEATING_COIL.get();
+        var plan = new ProjectorPlan();
+        plan.selectMachine(machine.id);
+        var initial = ProjectorSimulation.run(plan.settings());
+        int count = initial.countChannel(key);
+        require(count > 0, machine + " missing coil channel " + initial.failure);
+        int last = HeatingCoilLevel.getMaxTier() + 1;
+        int[] expected = java.util.stream.IntStream.rangeClosed(first, last)
+            .toArray();
+        var choice = initial.choices.get(initial.groupOfChannel(key));
+        require(Arrays.equals(choice.tiers(), expected), machine + " tiers " + Arrays.toString(choice.tiers()));
+        checkPlacement(initial, key, first, count);
+        plan.master = last;
+        plan.setChannel(key, 1);
+        checkPlacement(ProjectorSimulation.run(plan.settings()), key, first, count);
+        plan.setChannel(key, 0);
+        checkPlacement(ProjectorSimulation.run(plan.settings()), key, last, count);
+        for (int tier : expected) {
+            plan.setChannel(key, tier);
+            checkPlacement(ProjectorSimulation.run(plan.settings()), key, tier, count);
+        }
+        System.out.println(machine + " verified " + count + " coils per tier " + Arrays.toString(expected));
+    }
+
+    private static void checkPlacement(ProjectorStructure shape, String channel, int expected, int count) {
+        require(
+            shape.failure.isEmpty() && shape.limit.isEmpty() && shape.countChannel(channel) == count,
+            "incomplete coil preview " + shape.settings.machine() + " " + shape.failure);
+        int meta = BlockCasings5.getMetaFromCoilHeat(HeatingCoilLevel.getFromTier((byte) (expected - 1)));
+        for (int cell = 0; cell < shape.size; cell++) {
+            var choice = shape.choiceAt(cell);
+            if (choice == null || !channel.equals(choice.channel())) continue;
+            require(
+                shape.blocks[cell] == GregTechAPI.sBlockCasings5 && shape.metas[cell] == meta
+                    && choice.tierOf(shape.items[cell]) == expected,
+                "wrong coil at " + cell + " for " + expected);
         }
     }
 

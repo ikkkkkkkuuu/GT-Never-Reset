@@ -54,6 +54,7 @@ public final class MegaWiremill extends UhvFactoryBase<MegaWiremill> {
     private static IStructureDefinition<MegaWiremill> createStructure() {
         return StructureDefinition.<MegaWiremill>builder()
             .addShape(STRUCTURE_PIECE, transpose(MultiblockStructureLoader.load(STRUCTURE_NAME)))
+            .addChannel(heatingCoilChannel(MIN_COIL))
             .addElement('A', heatingCoilsFrom(MIN_COIL))
             .addElement('B', Casings.HeatProofMachineCasing.asElement())
             .addElement('C', LightHunterStructure.element(Variant.HYPER_MECHANICAL.stack(1)))

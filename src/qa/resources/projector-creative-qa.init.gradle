@@ -1,4 +1,5 @@
 // For obstacle transitions, pass -PprojectorObstacleChecks and use :runClient25.
+// For NEI and projector coil tiers, pass -PprojectorCoilChecks and use :runClient25.
 // For the Thaumcraft altar, pass -PprojectorInfusionChecks and use :runClient17.
 // For the Forestry alveary, pass -PprojectorAlvearyChecks and use :runClient17.
 // Run with: gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle :runClient17 --no-configuration-cache
@@ -10,9 +11,11 @@ gradle.projectsEvaluated {
     if (infusion) fixture = 'ProjectorInfusionChecks'
     def alveary = root.hasProperty('projectorAlvearyChecks')
     if (alveary) fixture = 'ProjectorAlvearyChecks'
-    def clientTask = obstacles ? 'runClient25' : 'runClient17'
+    def coils = root.hasProperty('projectorCoilChecks')
+    def clientTask = obstacles || coils ? 'runClient25' : 'runClient17'
     root.project(':gtnrlib').tasks.named(clientTask).configure { enabled = false }
     if (obstacles) fixture = 'ProjectorObstacleChecks'
+    if (coils) fixture = 'ProjectorCoilChecks'
     def pinnedGrid = root.hasProperty('projectorPinnedGridChecks')
     if (pinnedGrid) fixture = 'ProjectorPinnedGridChecks'
     def bloodRituals = root.hasProperty('projectorBloodRitualChecks')
@@ -28,6 +31,7 @@ gradle.projectsEvaluated {
     def baseline = crossDimension && Boolean.getBoolean('gtnr.projector.crossDimensionBaseline')
     def directoryName = tallSingularity ? 'projector-singularity-tall-qa' : materialCrafting ? 'projector-material-crafting-qa' : crossDimension ? (baseline ? 'projector-cross-dimension-baseline' : 'projector-cross-dimension-qa') : 'projector-creative-qa'
     if (obstacles) directoryName = 'projector-obstacle-qa'
+    if (coils) directoryName = 'projector-coil-qa'
     if (infusion) directoryName = 'projector-infusion-qa'
     if (alveary) directoryName = 'projector-alveary-qa'
     if (coldShaders) directoryName = 'projector-cold-shader-qa'
@@ -36,6 +40,7 @@ gradle.projectsEvaluated {
     if (bloodRituals) directoryName = 'projector-blood-ritual-qa'
     def marker = pinnedGrid ? 'gtnr.projector.pinnedGrid.qa' : 'gtnr.projector.creative.qa'
     if (obstacles) marker = 'gtnr.projector.obstacles.qa'
+    if (coils) marker = 'gtnr.projector.coils.qa'
     if (infusion) marker = 'gtnr.projector.infusion.qa'
     if (alveary) marker = 'gtnr.projector.alveary.qa'
     if (supply) marker = 'gtnr.projector.supplyQa'
@@ -43,8 +48,8 @@ gradle.projectsEvaluated {
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
 
     def snapshot
-    if (obstacles) {
-        snapshot = root.tasks.register('compileProjectorObstacleQA', JavaCompile) {
+    if (obstacles || coils) {
+        snapshot = root.tasks.register(coils ? 'compileProjectorCoilQA' : 'compileProjectorObstacleQA', JavaCompile) {
             dependsOn root.tasks.named('classes')
             source root.file("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java")
             classpath = root.sourceSets.test.compileClasspath + root.project(':gtnrlib').sourceSets.main.output
@@ -68,7 +73,7 @@ gradle.projectsEvaluated {
         }
     }
     root.tasks.named(clientTask).configure {
-        if (!obstacles) {
+        if (clientTask == 'runClient17') {
             javaLauncher.set(root.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) })
             classpath += root.configurations.testRuntimeClasspath.filter { it.name.startsWith('jvmdowngrader-java-api-') }
         }
@@ -80,10 +85,10 @@ gradle.projectsEvaluated {
         systemProperty 'gtnr.projector.singularityTallQa', tallSingularity
         systemProperty 'gtnr.projector.crossDimensionQa', crossDimension
         systemProperty 'gtnr.projector.crossDimensionBaseline', baseline
-        if (!obstacles) systemProperty 'java.security.manager', 'allow'
+        if (clientTask == 'runClient17') systemProperty 'java.security.manager', 'allow'
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
-        args '--width', pinnedGrid ? '1280' : '1100', '--height', pinnedGrid ? '800' : '740'
+        args '--width', coils ? '1600' : pinnedGrid ? '1280' : '1100', '--height', coils ? '1080' : pinnedGrid ? '800' : '740'
         notCompatibleWithConfigurationCache('isolated live-client verification')
         doFirst {
             def output = root.file("build/${directoryName}")
@@ -98,6 +103,10 @@ gradle.projectsEvaluated {
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
+            if (coils) {
+                if (!System.getProperty('os.name').startsWith('Windows')) throw new GradleException('The window guard requires Windows')
+                root.fileTree(workingDir) { include 'screenshots/coil-*.png' }.each { java.nio.file.Files.deleteIfExists(it.toPath()) }
+            }
             if (bloodRituals) {
                 ['rituals.txt', 'screenshots/ritual-preview.png', 'screenshots/ritual-parameters.png',
                  'screenshots/ritual-built.png'].each { name ->

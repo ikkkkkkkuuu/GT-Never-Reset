@@ -67,6 +67,7 @@ public final class MegaPresser extends CrossRecipeMultiblockBase<MegaPresser>
         int texture = CASING.getTextureId();
         return StructureDefinition.<MegaPresser>builder()
             .addShape(STRUCTURE_PIECE, transpose(MultiblockStructureLoader.load("mega_presser")))
+            .addChannel(heatingCoilChannel(MIN_COIL))
             .addElement('A', Casings.AssemblyLineCasing.asElement())
             .addElement('B', heatingCoilsFrom(MIN_COIL))
             .addElement('C', Casings.SuperconductingCoilBlock.asElement())

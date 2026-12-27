@@ -32,6 +32,7 @@ import com.gtnewhorizon.structurelib.alignment.constructable.IConstructable;
 import com.gtnewhorizon.structurelib.alignment.constructable.IMultiblockInfoContainer;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
+import com.gtnewhorizon.structurelib.structure.IChannelDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.mojang.authlib.GameProfile;
@@ -281,6 +282,11 @@ public class ProjectorSimulation {
 
     Object context() {
         return machine != null ? machine : anchor;
+    }
+
+    IChannelDefinition channelDefinition(String channel) {
+        var definition = recipe.getStructureDefinition();
+        return definition == null ? null : definition.getChannelDefinition(channel);
     }
 
     private boolean shiftOrigin() {
