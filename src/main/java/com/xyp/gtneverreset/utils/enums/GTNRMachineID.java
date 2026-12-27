@@ -45,7 +45,7 @@ public enum GTNRMachineID {
     BloodMeteorHarvester(29439),
     PrimitiveMobFarm(29440),
     ProductionLine(29441),
-    // 29442 留给巨型燃气轮机。
+    MegaGasTurbine(29442),
     IntegratedAssembler(29443),
     ThreeRingCollider(29444),
     GtlPcbFactory(29445),

@@ -133,7 +133,10 @@ public interface MultiblockTooltipSource {
         return null;
     }
 
-    /** Derive the casing range when every hatch can replace any position of one shared casing material. */
+    /** Pure count rules for just the blocks added by an upgrade, excluding the previous structure. */
+    default void collectTooltipUpgradeRequirements(int projectorStackSize) {}
+
+    /** Derive the casing range when all non-dedicated hatches in a section share one set of casing positions. */
     default boolean usesSharedCasingForAllHatches() {
         return false;
     }

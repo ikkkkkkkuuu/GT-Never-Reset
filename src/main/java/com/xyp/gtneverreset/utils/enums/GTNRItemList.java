@@ -106,6 +106,7 @@ public enum GTNRItemList implements IItemContainer {
     Sunwell,
     BloodMeteorHarvester,
     PrimitiveMobFarm,
+    MegaGasTurbine,
 
     SuperMTEHatchCraftingInputME,
     CircuitMEPatternBuffer,
