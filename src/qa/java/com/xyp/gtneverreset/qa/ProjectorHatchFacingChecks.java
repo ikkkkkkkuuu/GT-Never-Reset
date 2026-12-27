@@ -248,7 +248,7 @@ public final class ProjectorHatchFacingChecks {
                         && r.mDuration == 200
                         && r.mEUt <= 32),
             "missing LV recipe");
-        int external = 0, altars = 0;
+        int external = 0, altars = 0, alvearies = 0;
         for (int id : ProjectorMachines.supported()) {
             if (ProjectorMachines.prototype(id) != null) continue;
             var stack = ProjectorMachines.stackOf(id);
@@ -256,6 +256,15 @@ public final class ProjectorHatchFacingChecks {
             ProjectorPlan design = new ProjectorPlan();
             design.selectMachine(id);
             var shape = ProjectorSimulation.run(design.settings());
+            if (ProjectorMachines.isAlveary(id)) {
+                require(
+                    shape.checked && shape.formed
+                        && shape.size == 36
+                        && shape.materials.size() == 2
+                        && shape.failure.isEmpty(),
+                    "invalid default alveary");
+                alvearies++;
+            }
             if (ProjectorMachines.isInfusion(id)) {
                 require(
                     shape.checked && shape.formed
@@ -272,6 +281,7 @@ public final class ProjectorHatchFacingChecks {
             .println("Projector catalog " + ProjectorMachines.supported().length + ", usable external " + external);
         require(external > 0, "no StructureLib extension recognized");
         require(altars == (ModList.Thaumcraft.isModLoaded() ? 1 : 0), "wrong infusion altar count");
+        require(alvearies == (ModList.Forestry.isModLoaded() ? 1 : 0), "wrong alveary count");
     }
 
     private HatchSite configureSite() {

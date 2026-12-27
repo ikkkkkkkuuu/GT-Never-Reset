@@ -24,6 +24,7 @@ import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.ProjectorBuildLedger.BlockState;
+import com.xyp.gtneverreset.compat.forestry.AlvearySafety;
 import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarSafety;
 import com.xyp.gtneverreset.config.ProjectorConfig;
 import com.xyp.gtneverreset.config.ToolsConfig;
@@ -178,6 +179,7 @@ public final class ProjectorBuildActions {
         private final List<MTEMultiBlockBase> heldControllers = new ArrayList<>();
         private final LongBidirectionalIterator history;
         private final InfusionAltarSafety altar;
+        private final AlvearySafety alveary;
         private ProjectorSimulation simulation;
         private ProjectorBuildSite site;
         private ProjectorSiteChunks chunks;
@@ -198,6 +200,7 @@ public final class ProjectorBuildActions {
             this.world = (WorldServer) player.worldObj;
             this.creative = player.capabilities.isCreativeMode;
             altar = ProjectorMachines.isInfusion(plan.machine) ? new InfusionAltarSafety() : null;
+            alveary = ProjectorMachines.isAlveary(plan.machine) ? new AlvearySafety() : null;
             layers = new LongArrayList[ProjectorPlacementOrder.values().length * world.getHeight()];
             layer = layers.length - 1;
             if (build == null) {
@@ -212,6 +215,7 @@ public final class ProjectorBuildActions {
                 history = build.newestFirst();
                 historyControllers = build.newestFirst();
                 if (altar != null) altar.watch(plan.x, plan.y, plan.z);
+                if (alveary != null) alveary.watch(plan.x, plan.y, plan.z);
                 siteHistory = List.of();
                 projectedTargets = null;
                 targetStates = null;
@@ -236,6 +240,7 @@ public final class ProjectorBuildActions {
                 }
             }
             if (altar != null && !altar.canWork(player)) return report();
+            if (alveary != null && !alveary.canWork(player)) return report();
             if (preparing) beginAnimation();
             if (unsafeLiquid) return preserveWalls();
             int allowed = animation == null ? targets.size() : animation.allowedTargetCount(targetIndex);
@@ -320,6 +325,7 @@ public final class ProjectorBuildActions {
                 var placement = site.placement(copy);
                 int x = plan.x + placement.x(), y = plan.y + placement.y(), z = plan.z + placement.z();
                 if (altar != null) altar.watch(x, y, z);
+                if (alveary != null) alveary.watch(x, y, z);
                 var dormant = new LongOpenHashSet();
                 var blocks = ProjectorStructureCapture.formedBlocks(world, x, y, z, plan.machine, dormant);
                 if (blocks != null) {
@@ -409,6 +415,7 @@ public final class ProjectorBuildActions {
                 long origin = historyControllers.previousLong();
                 BlockState state = build.stateAt(origin);
                 if (altar != null) altar.watchRecorded(origin, state.block(), state.meta());
+                if (alveary != null) alveary.watchRecorded(origin, state.block());
                 if (state.machine() != plan.machine) continue;
                 int x = CoordinatePacker.unpackX(origin), y = CoordinatePacker.unpackY(origin),
                     z = CoordinatePacker.unpackZ(origin);

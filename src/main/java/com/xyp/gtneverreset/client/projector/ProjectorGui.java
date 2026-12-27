@@ -219,7 +219,7 @@ public class ProjectorGui extends ModularPanel {
 
     private void styleMenus() {
         int channelMenus = ProjectorParameterTab.CHANNEL_MENUS;
-        String[] menus = new String[channelMenus + 7];
+        String[] menus = new String[channelMenus + 8];
         for (int i = 0; i < channelMenus; i++) menus[i] = MENU + "channel_" + i;
         // #tr gtneverreset.projector.gui.hatch_tier
         // # Hatch tier
@@ -237,6 +237,7 @@ public class ProjectorGui extends ModularPanel {
         menus[channelMenus + 4] = MENU + "block";
         menus[channelMenus + 5] = MENU + "infusion_pedestals";
         menus[channelMenus + 6] = MENU + "infusion_candles";
+        menus[channelMenus + 7] = MENU + "alveary_roof";
         AE2Theme.useMenuTheme(themeId, GTNeverReset.MODID, NAME, menus);
     }
 
@@ -335,7 +336,13 @@ public class ProjectorGui extends ModularPanel {
         ParentWidget<?> pages = new ParentWidget<>().size(RIGHT_WIDTH, PAGE_HEIGHT);
         pages.child(onPage(machines.build(), MACHINES));
         pages.child(onPage(new ProjectorParameterTab(this).build(), PARAMETERS));
-        pages.child(onPage(new ProjectorHatchTab(this).build(), HATCHES));
+        ProjectorHatchTab hatchTab = new ProjectorHatchTab(this);
+        pages.child(
+            hatchTab.build()
+                .setEnabledIf(w -> page == HATCHES && !ProjectorMachines.isAlveary(working.machine)));
+        pages.child(
+            hatchTab.alveary()
+                .setEnabledIf(w -> page == HATCHES && ProjectorMachines.isAlveary(working.machine)));
         pages.child(onPage(materialTab.build(), MATERIALS));
         pages.child(onPage(generationPage(), GENERATION));
         pages.child(onPage(batchPage(), BATCH));
@@ -345,7 +352,7 @@ public class ProjectorGui extends ModularPanel {
             .child(IKey.dynamic(() -> {
                 String warning = page == HATCHES ? hatches.missing() : "";
                 if (!warning.isEmpty()) return EnumChatFormatting.RED + ProjectorWidgets.trim(warning, RIGHT_WIDTH);
-                return StatCollector.translateToLocal(LANG + TAB_NAMES[page]);
+                return tabName(page);
             })
                 .asWidget()
                 .tooltipAutoUpdate(true)
@@ -377,11 +384,22 @@ public class ProjectorGui extends ModularPanel {
                             .height(BUTTON)));
     }
 
+    private String tabName(int index) {
+        // #tr gtneverreset.projector.gui.tab_alveary
+        // # Components
+        // # zh_CN 组件
+        return StatCollector.translateToLocal(
+            LANG + (index == HATCHES && ProjectorMachines.isAlveary(working.machine) ? "tab_alveary"
+                : TAB_NAMES[index]));
+    }
+
     private void buildTabs() {
         PageTabs tabs = new PageTabs(() -> page, index -> {
             if (page == MATERIALS && index != page) preview.focusMaterial(null);
             page = index;
             confirmation = null;
+            if (page == HATCHES && ProjectorMachines.isAlveary(working.machine) && !hatches.blockCell())
+                hatches.step(1);
             if (page == BATCH || page == GENERATION) {
                 if (working.batchProjection != (page == BATCH)) clearSelection();
                 working.batchProjection = page == BATCH;
@@ -389,7 +407,7 @@ public class ProjectorGui extends ModularPanel {
         });
         for (int i = 0; i < TAB_ICONS.length; i++) {
             int index = i;
-            tabs.tab(() -> TAB_ICONS[index], () -> StatCollector.translateToLocal(LANG + TAB_NAMES[index]));
+            tabs.tab(() -> TAB_ICONS[index], () -> tabName(index));
         }
         child(tabs.pos(WIDTH - BODY_RIGHT - AE2Theme.PAGE_TAB_INSET, TABS_TOP));
     }

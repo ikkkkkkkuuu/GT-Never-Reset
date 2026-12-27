@@ -28,6 +28,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.HatchSlot;
+import com.xyp.gtneverreset.compat.forestry.AlvearyAdapter;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -398,6 +399,9 @@ public class ProjectorCheck {
 
     private boolean matches(int cell, Block block, int meta, int x, int y, int z) {
         int expected = structure.machines[cell];
+        if (ProjectorMachines.isAlveary(structure.settings.machine()))
+            return block == structure.blocks[cell] && meta == structure.metas[cell]
+                || AlvearyAdapter.matches(block, meta, structure.blocks[cell], structure.metas[cell]);
         if (block != structure.blocks[cell] && ProjectorMachines.isInfusion(structure.settings.machine())) {
             if (structure instanceof ProjectorBatchPreview array) {
                 if (ProjectorInfusion.converted(array.template, array.originals[cell], world, x, y, z)) return true;

@@ -39,6 +39,16 @@
 
 投影仪会把转化后的完整立柱视为已就位。注魔过程中，投影仪会停止施工、拆除和撤销，待注魔完成后可重新操作。拆除时保留已转化的立柱和存有物品的基座。需要完整撤销时，建议在法杖激活前清空基座并撤销。
 
+## 林业蜂箱组
+
+1. 在机器页搜索“蜂箱组”或“Alveary”，也可从 NEI 拖入普通蜂箱组或林业功能组件。投影以中层正中心为锚点。默认用 27 块普通蜂箱组搭成实心的 3×3×3 方体，再用 9 块下半橡木台阶封顶。
+2. 点选预览中的方块，或在组件页用左右箭头选位置。底层 9 格和中层外围 8 格可以逐格换成克隆盒、风扇、加热器、保湿器、稳定器或滤网。每个功能组件替代一块普通蜂箱组。顶层和正中心固定为普通组件，入口由林业成型时生成。
+3. 在参数页选择屋顶默认木种可统一替换全部台阶。要混搭木种，先设置默认木种，再点选单个屋顶格子修改。投影锁定后也可对可编辑位置按中键单独更换。支持原版六种木台阶，以及林业认可、可由物品和物损值复现的其他下半木台阶。
+4. 顶层外围的 5×5 方框共 16 格，需保持通风。玻璃可以保留，不透明方块会阻止施工。相邻的蜂箱组需留出间距，避免被林业连接到一起。材料页按方案统计实际组件和台阶，可通过 ME 供料。
+5. 对已成型蜂箱组的任意一个组件潜行右键，可对齐到正中心并读取组件与屋顶；蓝图页也能扫描。再次施工会把已成型的入口认作普通蜂箱组。扫描不复制蜜蜂、物品、流体或权限。无法复现的附属组件、依赖 NBT 的台阶及未加载完整的结构不会被保存成错误布局。
+
+施工、拆除或撤销之前，请先清空蜂箱组和各组件的库存、蜜蜂、待生成的后代及保湿器中的流体，并确认有操作权限。已放置的功能组件若需更换，请先安全拆下旧组件再按方案补建。
+
 ## 材料与施工
 
 - 可在 ME 安全终端编码投影仪。绑定后只使用指定网络，访问仍需安全权限和供电。未绑定时沿用随身无线终端，重复的网络只计一次。施工距离与访问网络的范围分别判断。
@@ -74,6 +84,7 @@
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorSurvivalChecks :runClient17 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorBloodRitualChecks :runClient17 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorInfusionChecks :runClient17 --no-configuration-cache
+.\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorAlvearyChecks :runClient17 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorPinnedGridChecks :runClient17 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorMaterialCraftingChecks :runClient17 --no-configuration-cache
 .\gradlew.bat -I src/qa/resources/projector-creative-qa.init.gradle -PprojectorSupplyChecks :runClient17 --no-configuration-cache

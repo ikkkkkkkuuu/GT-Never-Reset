@@ -414,12 +414,19 @@ public class ProjectorHatchPage {
 
     public String blockKey() {
         Choice choice = choice();
+        if (choice != null && ProjectorMachines.isAlveary(working.machine)) return casingKey();
         return choice == null ? null : working.chosenBlock(choice);
     }
 
     public void chooseBlock(String key) {
         Choice choice = choice();
-        if (choice != null && key != null) working.chooseBlock(choice, key);
+        if (choice == null || key == null) return;
+        if (ProjectorMachines.isAlveary(working.machine)) {
+            if (choice.find(key) == null) return;
+            long position = templateKey(structure.get(), primaryCell());
+            if (key.equals(working.chosenBlock(choice))) working.cellChoices.remove(position);
+            else working.cellChoices.put(position, key);
+        } else working.chooseBlock(choice, key);
     }
 
     public int groupSize() {
@@ -884,8 +891,9 @@ public class ProjectorHatchPage {
             int[] bounds = current.worldBounds(working.facing);
             int[] offset = new int[3];
             IntArrayList cells = new IntArrayList();
+            boolean alveary = ProjectorMachines.isAlveary(current.settings.machine());
             for (int cell = 0; cell < current.size; cell++) {
-                if (current.slots[cell] >= 0) cells.add(cell);
+                if (current.slots[cell] >= 0 || alveary && current.choiceAt(cell) != null) cells.add(cell);
             }
             int[][] world = new int[current.size][];
             for (int cell : cells) {

@@ -223,6 +223,12 @@ public class ProjectorMachineTab {
                     aliases = StatCollector.translateToLocal(LANG + "infusion_search")
                         + " Thaumcraft Infusion Altar Runic Matrix";
                 }
+                if (ProjectorMachines.isAlveary(id)) {
+                    // #tr gtneverreset.projector.gui.alveary_search
+                    // # Forestry Alveary
+                    // # zh_CN 林业 蜂箱组 大型蜂箱
+                    aliases = StatCollector.translateToLocal(LANG + "alveary_search") + " Forestry Alveary";
+                }
                 order.add(
                     new Machine(
                         id,

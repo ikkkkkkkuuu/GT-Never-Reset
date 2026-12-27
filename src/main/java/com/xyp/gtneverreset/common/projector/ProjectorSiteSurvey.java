@@ -24,6 +24,7 @@ import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.HatchSlot;
+import com.xyp.gtneverreset.compat.forestry.AlvearyAdapter;
 
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -37,7 +38,7 @@ public class ProjectorSiteSurvey {
 
     private final World source;
     private final Function<ProjectorPlan.Settings, ProjectorStructure> lookup;
-    private final int originX, originY, originZ;
+    private int originX, originY, originZ;
     private final ProjectorPlan draft = new ProjectorPlan();
     private final int[] local = new int[3], offset = new int[3];
     private final Map<String, Channel> byKey = new TreeMap<>();
@@ -61,7 +62,9 @@ public class ProjectorSiteSurvey {
                 return;
             }
             // The trigger count can change the footprint. Never use the old material settings as observations.
-            if (previous != null && previous.machine == draft.machine && !ProjectorMachines.isInfusion(draft.machine)) {
+            if (previous != null && previous.machine == draft.machine
+                && !ProjectorMachines.isInfusion(draft.machine)
+                && !ProjectorMachines.isAlveary(draft.machine)) {
                 draft.master = Math.clamp(previous.master, 1, ProjectorPlan.MAX_MASTER);
                 previous.channels.forEach(
                     (key, value) -> {
@@ -186,6 +189,14 @@ public class ProjectorSiteSurvey {
         if (!(found instanceof TileEntity tile)) return false;
         int id = ProjectorMachines.controllerAt(tile);
         if (id == 0) return false;
+        if (ProjectorMachines.isAlveary(id)) {
+            var match = AlvearyAdapter.identify(tile);
+            if (match == null || !ProjectorAlveary.read(draft, id, match)) return false;
+            originX = match.x();
+            originY = match.y();
+            originZ = match.z();
+            return true;
+        }
         if (ProjectorMachines.isInfusion(id)) return ProjectorInfusion.read(draft, id, tile);
         ExtendedFacing facing = ProjectorMachines.directionOf(tile);
         if (facing == null || !ProjectorMachines.validFacings(id)
@@ -268,6 +279,9 @@ public class ProjectorSiteSurvey {
             return false;
         }
         int meta = chunk.getBlockMetadata(x & 15, y, z & 15);
+        if (ProjectorMachines.isAlveary(draft.machine))
+            return block == structure.blocks[cell] && meta == structure.metas[cell]
+                || AlvearyAdapter.matches(block, meta, structure.blocks[cell], structure.metas[cell]);
         if (block != structure.blocks[cell] && ProjectorInfusion.converted(structure, cell, source, x, y, z))
             return true;
         boolean matches = block == structure.blocks[cell]

@@ -10,6 +10,7 @@ import com.xyp.gtneverreset.common.packet.ProjectorSurveyPacket;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSiteSurvey;
+import com.xyp.gtneverreset.compat.forestry.AlvearyAdapter;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -30,9 +31,18 @@ public final class ProjectorSurvey extends ProjectorSiteSurvey {
             && active.x == hit.blockX
             && active.y == hit.blockY
             && active.z == hit.blockZ) return false;
-        if (!player.worldObj.blockExists(hit.blockX, hit.blockY, hit.blockZ)
-            || ProjectorMachines.controllerAt(player.worldObj.getTileEntity(hit.blockX, hit.blockY, hit.blockZ)) == 0)
-            return false;
+        if (!player.worldObj.blockExists(hit.blockX, hit.blockY, hit.blockZ)) return false;
+        var tile = player.worldObj.getTileEntity(hit.blockX, hit.blockY, hit.blockZ);
+        int id = ProjectorMachines.controllerAt(tile);
+        if (id == 0) return false;
+        if (ProjectorMachines.isAlveary(id) && active != null
+            && active.isPlaced()
+            && active.machine == id
+            && active.dimension == player.dimension) {
+            var center = AlvearyAdapter.origin(tile);
+            if (center != null && center.xCoord == active.x && center.yCoord == active.y && center.zCoord == active.z)
+                return false;
+        }
         NetWorkHandler.sendToServer(new ProjectorSurveyPacket(hit.blockX, hit.blockY, hit.blockZ));
         return true;
     }

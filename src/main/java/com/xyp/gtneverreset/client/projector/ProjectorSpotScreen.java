@@ -22,6 +22,7 @@ import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
@@ -136,10 +137,13 @@ public class ProjectorSpotScreen extends ModularScreen {
         Choice choice = shown.choiceAt(cell);
         int group = shown.choiceOf[cell];
         ProjectorPlan working = ProjectorClient.plan.copy();
-        int need = shown.countOf(group);
+        boolean single = ProjectorMachines.isAlveary(working.machine);
+        int[] targets = single ? new int[] { cell } : cellsOf(shown, group);
+        ProjectorHatchPage selection = new ProjectorHatchPage(() -> shown, working, () -> targets, spot -> {});
+        int need = single ? 1 : shown.countOf(group);
         Int2IntOpenHashMap have = ProjectorClient.inventory(Minecraft.getMinecraft().thePlayer);
         List<Row> rows = new ArrayList<>();
-        String chosen = working.chosenBlock(choice);
+        String chosen = single ? selection.blockKey() : working.chosenBlock(choice);
         ModularPanel panel = panel(CHOICE_WIDTH + SCROLL, 0);
         if (choice.air()) rows.add(
             Row.item(
@@ -154,7 +158,8 @@ public class ProjectorSpotScreen extends ModularScreen {
         for (ItemStack block : choice.blocks()) {
             String key = ProjectorPlan.blockKey(block);
             rows.add(countedRow(block, ProjectorChannels.name(block), key.equals(chosen), have, need, () -> {
-                working.chooseBlock(choice, key);
+                if (single) selection.chooseBlock(key);
+                else working.chooseBlock(choice, key);
                 confirm(panel);
             }));
         }
@@ -180,9 +185,14 @@ public class ProjectorSpotScreen extends ModularScreen {
             // #tr gtneverreset.projector.spot.group_hint
             // # Click a row to apply; all %s spots change together
             // # zh_CN 点一行就生效，这 %s 格一起改
-            muted(StatCollector.translateToLocalFormatted(LANG + "group_hint", need)).pos(PAD, top + listHeight + 5)
-                .size(inner, LINE));
-        open(panel, working, null, null, cellsOf(shown, group), GROUP_COLOR);
+            // #tr gtneverreset.projector.spot.alveary_hint
+            // # Apply to this position only
+            // # zh_CN 仅更换选中的这一格
+            muted(
+                single ? StatCollector.translateToLocal(LANG + "alveary_hint")
+                    : StatCollector.translateToLocalFormatted(LANG + "group_hint", need)).pos(PAD, top + listHeight + 5)
+                        .size(inner, LINE));
+        open(panel, working, null, null, targets, GROUP_COLOR);
     }
 
     public static void openChannel(ProjectorStructure shown, int group, String channel, ItemStack clicked) {

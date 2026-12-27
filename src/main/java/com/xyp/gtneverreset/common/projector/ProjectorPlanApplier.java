@@ -159,6 +159,7 @@ public class ProjectorPlanApplier {
             if (slot != null && slot >= 0) structure.hatchFront[i] = (byte) simulation.outward(x, y, z)
                 .ordinal();
             Integer choice = element == null ? null : simulation.choiceOfElement.get(element);
+            if (world instanceof ProjectorAlveary.Preview preview) choice = preview.choiceAt(x, y, z);
             if (choice != null && ProjectorFluids.vatDisplay(block, world, x, y, z)) {
                 Choice options = simulation.choices.get(choice);
                 String requested = simulation.settings.cellChoices()

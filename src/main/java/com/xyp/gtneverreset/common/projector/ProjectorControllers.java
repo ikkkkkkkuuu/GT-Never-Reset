@@ -19,6 +19,7 @@ import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter.Ritual;
+import com.xyp.gtneverreset.compat.forestry.AlvearyAdapter;
 import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarAdapter;
 import com.xyp.gtnrlib.mod.ModList;
 
@@ -38,10 +39,15 @@ final class ProjectorControllers {
     private static final Map<String, Integer> RITUAL_IDS = new HashMap<>();
     private static int enchantingCore = -1;
     private static int infusionMatrix = -1;
+    private static int alveary = -1;
     private static Block hint, plainFlower, luminousFlower, functional;
     private static ProjectorStructure.Choice flowerPalette;
 
     static {
+        if (ModList.Forestry.isModLoaded()) {
+            ItemStack plain = AlvearyAdapter.plain();
+            if (plain != null) alveary = register(plain);
+        }
         if (ModList.Thaumcraft.isModLoaded()) {
             ItemStack matrix = InfusionAltarAdapter.matrix();
             register(InfusionAltarAdapter.matrixType(), matrix);
@@ -120,20 +126,26 @@ final class ProjectorControllers {
         register(type, stack);
     }
 
-    private static void register(Class<? extends TileEntity> type, ItemStack stack) {
+    private static int register(ItemStack stack) {
         String key = ProjectorPlan.blockKey(stack);
         // Numeric block ids depend on the world. Persist a stable identifier in the existing plan field instead.
         int id = EXTERNAL | (key.hashCode() & (EXTERNAL - 1));
-        if (COLLISIONS.contains(id)) return;
+        if (COLLISIONS.contains(id)) return 0;
         if (ITEMS.containsKey(id)) {
             COLLISIONS.add(id);
             ITEMS.remove(id);
             GTNeverReset.LOG.warn("Ambiguous StructureLib projector anchor {}. Both definitions are disabled.", key);
-            return;
+            return 0;
         }
         ITEMS.put(id, stack);
-        TILES.put(type, id);
         NAMES.put(key, id);
+        return id;
+    }
+
+    private static void register(Class<? extends TileEntity> type, ItemStack stack) {
+        int id = register(stack);
+        if (id == 0) return;
+        TILES.put(type, id);
         if (type.getName()
             .equals("vazkii.botania.common.block.tile.TileEnchanter")) {
             enchantingCore = id;
@@ -176,6 +188,14 @@ final class ProjectorControllers {
         return id == infusionMatrix && known(id);
     }
 
+    static boolean isAlveary(int id) {
+        return id == alveary && known(id);
+    }
+
+    static boolean isAlveary(TileEntity tile) {
+        return isAlveary(alveary) && AlvearyAdapter.component(tile);
+    }
+
     static boolean isInfusion(TileEntity tile) {
         return tile != null && isInfusion(TILES.getOrDefault(tile.getClass(), 0));
     }
@@ -194,6 +214,7 @@ final class ProjectorControllers {
     }
 
     static int match(ItemStack stack) {
+        if (isAlveary(alveary) && AlvearyAdapter.componentItem(stack)) return alveary;
         if (masterStone(stack)) return stack.hasTagCompound() ? ritualId(
             stack.getTagCompound()
                 .getString(RITUAL_TAG))
@@ -203,6 +224,7 @@ final class ProjectorControllers {
     }
 
     static int match(TileEntity tile) {
+        if (isAlveary(tile)) return alveary;
         int id = TILES.getOrDefault(tile.getClass(), 0);
         if (known(id)) return id;
         var match = identifyRitual(tile);

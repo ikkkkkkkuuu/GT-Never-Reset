@@ -24,6 +24,7 @@ import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
+import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtnrlib.gui.theme.AE2Theme;
@@ -142,6 +143,34 @@ public class ProjectorHatchTab {
             .child(hatchList.size(width, height - CARD_HEIGHT - 4));
     }
 
+    Flow alveary() {
+        int width = ProjectorGui.RIGHT_WIDTH, height = ProjectorGui.PAGE_HEIGHT;
+        return column().size(width, height)
+            .childPadding(4)
+            .child(
+                column().size(gui.wellWidth, HEADER_HEIGHT + ROW)
+                    .background(gui.well())
+                    .child(new SpotHeader())
+                    .child(new ListRow(hatches::placeLine).width(gui.wellWidth)))
+            .child(
+                new IconRowList(this::alvearyRows).revealSelected()
+                    .size(width, height - HEADER_HEIGHT - ROW - 4));
+    }
+
+    private List<Row> alvearyRows() {
+        if (!ProjectorMachines.isAlveary(gui.working.machine)) return List.of();
+        var choice = hatches.choice();
+        if (choice == null) return List.of();
+        String current = hatches.blockKey();
+        List<Row> rows = new ArrayList<>();
+        rows.add(Row.header(StatCollector.translateToLocal(ProjectorSpotScreen.LANG + "alveary_hint")));
+        for (ItemStack stack : choice.blocks()) {
+            String key = ProjectorPlan.blockKey(stack);
+            rows.add(Row.item(stack, stack.getDisplayName(), "", key.equals(current), () -> hatches.chooseBlock(key)));
+        }
+        return rows;
+    }
+
     private static <T> CycleDropdown<T> updateOptions(CycleDropdown<T> menu, Supplier<List<T>> options) {
         menu.menuWidth(MENU_WIDTH)
             .onUpdateListener(widget -> widget.choices(options.get()), true);
@@ -234,7 +263,11 @@ public class ProjectorHatchTab {
             // #tr gtneverreset.projector.gui.multiselect_hint
             // # Ctrl-click to add or remove hatch positions. Click normally to select one block.
             // # zh_CN Ctrl＋点击可添加或取消仓位，普通点击任意方块回到单选。
-            tooltipBuilder(tooltip -> tooltip.addLine(StatCollector.translateToLocal(LANG + "multiselect_hint")));
+            tooltipBuilder(
+                tooltip -> tooltip.addLine(
+                    StatCollector.translateToLocal(
+                        ProjectorMachines.isAlveary(gui.working.machine) ? ProjectorSpotScreen.LANG + "alveary_hint"
+                            : LANG + "multiselect_hint")));
             child(
                 new AE2Button(() -> "<", () -> hatches.step(-1)).size(ValueStepper.ARROW_WIDTH, ProjectorWidgets.BUTTON)
                     .left(2)
