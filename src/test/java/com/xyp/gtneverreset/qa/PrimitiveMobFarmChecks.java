@@ -11,8 +11,6 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.enchantment.Enchantment;
-import net.minecraft.entity.EntityList;
-import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -25,7 +23,6 @@ import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
-import net.minecraft.world.biome.BiomeGenBase.SpawnListEntry;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
@@ -34,6 +31,7 @@ import com.kuba6000.mobsinfo.api.MobDrop;
 import com.kuba6000.mobsinfo.api.MobRecipe;
 import com.xyp.gtneverreset.common.machine.hatch.MobFarmOutputBus;
 import com.xyp.gtneverreset.common.machine.multiblock.PrimitiveMobFarmController;
+import com.xyp.gtneverreset.compat.mobsinfo.MobFarmSpawns;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -168,7 +166,7 @@ public final class PrimitiveMobFarmChecks {
             farm.checkProcessing()
                 .wasSuccessful() && farm.mMaxProgresstime == 100
                 && farm.mEUt == 0,
-            "real biome table, 100 ticks, zero EU");
+            "real dimension table, 100 ticks, zero EU");
         require(
             farm.mOutputFluids[0].amount == 120 && farm.mOutputFluids[0].getFluid()
                 .getName()
@@ -208,16 +206,11 @@ public final class PrimitiveMobFarmChecks {
         var original = new HashMap<String, MobRecipe>();
         ItemStack enchanted = new ItemStack(Items.stick);
         enchanted.addEnchantment(Enchantment.sharpness, 1);
-        var spawns = world.getBiomeGenForCoords(0, 0)
-            .getSpawnableList(EnumCreatureType.monster);
-        SpawnListEntry duplicate = null;
         try {
-            for (var entry : spawns) {
-                String name = EntityList.classToStringMapping.get(entry.entityClass);
+            for (String name : MobFarmSpawns.monsters(world)) {
                 MobRecipe recipe = MobRecipe.getRecipeByEntityName(name);
-                if (recipe == null || original.containsKey(name)) continue;
+                if (recipe == null) continue;
                 original.put(name, recipe);
-                if (duplicate == null) duplicate = new SpawnListEntry(entry.entityClass, 10000, 4, 8);
                 var testRecipe = recipe.copy();
                 testRecipe.mOutputs.clear();
                 testRecipe.mOutputs.addAll(
@@ -233,12 +226,11 @@ public final class PrimitiveMobFarmChecks {
                         MobDrop.create(enchanted)));
                 MobRecipe.MobNameToRecipeMap.put(name, testRecipe);
             }
-            require(original.size() > 1, "multiple distinct monsters in the controller biome");
-            spawns.add(duplicate);
+            require(original.size() > 1, "multiple distinct monsters in the dimension");
             require(
                 farm.checkProcessing()
                     .wasSuccessful() && farm.mOutputItems.length == 8 * original.size(),
-                "filter off retains all drops without counting the duplicate spawn");
+                "filter off retains all drops from every monster in the dimension");
             require(
                 farm.mOutputFluids.length == 1 && farm.mOutputFluids[0].amount == 120,
                 "all monster types share a single 120 L XP payout");
@@ -260,7 +252,6 @@ public final class PrimitiveMobFarmChecks {
             farm.loadNBTData(tag);
             require(farm.discardsEquipment(), "filter survives NBT round trip");
         } finally {
-            if (duplicate != null) spawns.remove(duplicate);
             MobRecipe.MobNameToRecipeMap.putAll(original);
         }
     }

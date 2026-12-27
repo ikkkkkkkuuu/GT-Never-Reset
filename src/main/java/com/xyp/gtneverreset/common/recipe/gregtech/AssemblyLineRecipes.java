@@ -64,6 +64,7 @@ public final class AssemblyLineRecipes {
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
         registerGtlPcbFactory();
+        registerMegaCanner();
         registerHydrothermalLeachingComplex();
         registerMineralLiberationFlotationComplex();
         registerHolySeparator();
@@ -972,6 +973,26 @@ public final class AssemblyLineRecipes {
             Materials.Neutronium.getNanite(2),
             Materials.Silver.getNanite(2),
             MaterialsAlloy.LEAGRISIUM.getPlateDouble(16));
+    }
+
+    private static void registerMegaCanner() {
+        GTValues.RA.stdBuilder()
+            .metadata(RESEARCH_ITEM, ItemList.Machine_Multi_Canner.get(1))
+            .metadata(SCANNING, new Scanning(1200, TierEU.RECIPE_UV))
+            .itemInputs(
+                ItemList.Machine_Multi_Canner.get(16),
+                machine(MetaTileEntityIDs.HULL_UHV, 8),
+                ItemList.Electric_Pump_UHV.get(32),
+                ItemList.Electric_Motor_UHV.get(16),
+                ItemList.Robot_Arm_UHV.get(8),
+                ItemList.Conveyor_Module_UHV.get(16),
+                ItemList.Sensor_UHV.get(8),
+                new Object[] { OrePrefixes.circuit.get(Materials.UHV), 16 })
+            .fluidInputs(Materials.SolderingAlloy.getMolten(36_864), Materials.Polytetrafluoroethylene.getMolten(9_216))
+            .itemOutputs(GTNRItemList.MegaCanner.get(1))
+            .duration(3_600)
+            .eut(TierEU.RECIPE_UHV)
+            .addTo(GTRecipeConstants.AssemblyLine);
     }
 
     private static void registerHydrothermalLeachingComplex() {
