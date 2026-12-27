@@ -8,12 +8,19 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
+import com.xyp.gtneverreset.common.block.blocks.BlockMaterialCasings;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.BloodMeteorHarvester;
 import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicatorController;
+import com.xyp.gtneverreset.common.machine.multiblock.CrystallineInfinity;
+import com.xyp.gtneverreset.common.machine.multiblock.FieldExtruderFactory;
+import com.xyp.gtneverreset.common.machine.multiblock.GtlPcbFactoryController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
+import com.xyp.gtneverreset.common.machine.multiblock.HolySeparator;
+import com.xyp.gtneverreset.common.machine.multiblock.HydrothermalLeachingComplex;
+import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeCropBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeFragmentWorldCollector;
@@ -22,15 +29,27 @@ import com.xyp.gtneverreset.common.machine.multiblock.LargeOreProcessor;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeSteelKilnController;
 import com.xyp.gtneverreset.common.machine.multiblock.LifeGeneratorController;
 import com.xyp.gtneverreset.common.machine.multiblock.LightHunterSpaceStation;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaCanner;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaDistillery;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaGasTurbineController;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaPresser;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaWiremill;
+import com.xyp.gtneverreset.common.machine.multiblock.MicrobialDominator;
+import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PrimitiveMobFarmController;
+import com.xyp.gtneverreset.common.machine.multiblock.ProductionLineController;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
+import com.xyp.gtneverreset.common.machine.multiblock.RoadOfHeaven;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
+import com.xyp.gtneverreset.common.machine.multiblock.SuperBlastSmelter;
+import com.xyp.gtneverreset.common.machine.multiblock.SuperconductingElectromagnetism;
+import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
@@ -53,6 +72,17 @@ public final class MultiblockLoader {
                 "gtneverreset.light_hunter_station",
                 StatCollector.translateToLocal("gtnr.machine.light_hunter.name")));
         registerSatellites();
+        if (ModList.GTNHIntergalactic.isModLoaded() && ModList.GalacticraftCore.isModLoaded()) {
+            // #tr gtnr.machine.road_of_heaven.name
+            // # Road of Heaven
+            // # zh_CN 通天之路
+            register(
+                GTNRItemList.RoadOfHeaven,
+                new RoadOfHeaven(
+                    GTNRMachineID.RoadOfHeaven.id,
+                    "gtneverreset.road_of_heaven",
+                    StatCollector.translateToLocal("gtnr.machine.road_of_heaven.name")));
+        }
         register(
             GTNRItemList.PrimitiveMobFarm,
             new PrimitiveMobFarmController(
@@ -113,6 +143,33 @@ public final class MultiblockLoader {
                 GTNRMachineID.UniversalJointFactory.id,
                 "gtneverreset.universal_joint_factory",
                 StatCollector.translateToLocal("gtnr.machine.universal_joint_factory.name")));
+        // #tr gtnr.machine.production_line.name
+        // # Integrated Production Matrix
+        // # zh_CN 集成产线矩阵
+        register(
+            GTNRItemList.ProductionLine,
+            new ProductionLineController(
+                GTNRMachineID.ProductionLine.id,
+                "gtneverreset.production_line",
+                StatCollector.translateToLocal("gtnr.machine.production_line.name")));
+        // #tr gtnr.machine.integrated_assembler.name
+        // # Integrated Assembler
+        // # zh_CN 综合组装车间
+        register(
+            GTNRItemList.IntegratedAssembler,
+            new IntegratedAssembler(
+                GTNRMachineID.IntegratedAssembler.id,
+                "gtneverreset.integrated_assembler",
+                StatCollector.translateToLocal("gtnr.machine.integrated_assembler.name")));
+        // #tr gtnr.machine.gtl_pcb_factory.name
+        // # Large PCB Factory
+        // # zh_CN 大型 PCB 工厂
+        register(
+            GTNRItemList.GtlPcbFactory,
+            new GtlPcbFactoryController(
+                GTNRMachineID.GtlPcbFactory.id,
+                "gtneverreset.gtl_pcb_factory",
+                StatCollector.translateToLocal("gtnr.machine.gtl_pcb_factory.name")));
         // #tr gtnr.machine.hadron_catalytic_refinery.name
         // # Hadron Catalytic Refinery
         // # zh_CN 强子流态催化精炼塔
@@ -122,6 +179,97 @@ public final class MultiblockLoader {
                 GTNRMachineID.HadronCatalyticRefinery.id,
                 "gtneverreset.hadron_catalytic_refinery",
                 StatCollector.translateToLocal("gtnr.machine.hadron_catalytic_refinery.name")));
+        // #tr gtnr.machine.mega_canner.name
+        // # Mega Canner
+        // # zh_CN 特大装罐机
+        register(
+            GTNRItemList.MegaCanner,
+            new MegaCanner(
+                GTNRMachineID.MegaCanner.id,
+                "gtneverreset.mega_canner",
+                StatCollector.translateToLocal("gtnr.machine.mega_canner.name")));
+        // #tr gtnr.machine.three_ring_collider.name
+        // # Three-Ring Large Hadron Collider
+        // # zh_CN 三环大型强子对撞机
+        register(
+            GTNRItemList.ThreeRingCollider,
+            new ThreeRingCollider(
+                GTNRMachineID.ThreeRingCollider.id,
+                "gtneverreset.three_ring_collider",
+                StatCollector.translateToLocal("gtnr.machine.three_ring_collider.name")));
+        // #tr gtnr.machine.hydrothermal_leaching_complex.name
+        // # Hydrothermal Leaching Complex
+        // # zh_CN 热压浸解联合体
+        register(
+            GTNRItemList.HydrothermalLeachingComplex,
+            new HydrothermalLeachingComplex(
+                GTNRMachineID.HydrothermalLeachingComplex.id,
+                "gtneverreset.hydrothermal_leaching_complex",
+                StatCollector.translateToLocal("gtnr.machine.hydrothermal_leaching_complex.name")));
+        GTUtility.addTexturePage((byte) (MineralLiberationFlotationComplex.CASING_TEXTURE_ID >> 7));
+        Textures.BlockIcons.setCasingTextureForId(
+            MineralLiberationFlotationComplex.CASING_TEXTURE_ID,
+            BlockMaterialCasings.Variant.PIKYONIUM.createCasingTexture());
+        // #tr gtnr.machine.mineral_liberation_flotation_complex.name
+        // # Mineral Liberation and Flotation Complex
+        // # zh_CN 澄渊研浮联合机
+        register(
+            GTNRItemList.MineralLiberationFlotationComplex,
+            new MineralLiberationFlotationComplex(
+                GTNRMachineID.MineralLiberationFlotationComplex.id,
+                "gtneverreset.mineral_liberation_flotation_complex",
+                StatCollector.translateToLocal("gtnr.machine.mineral_liberation_flotation_complex.name")));
+        // #tr gtnr.machine.holy_separator.name
+        // # Holy Separator
+        // # zh_CN 神圣分离者
+        register(
+            GTNRItemList.HolySeparator,
+            new HolySeparator(
+                GTNRMachineID.HolySeparator.id,
+                "gtneverreset.holy_separator",
+                StatCollector.translateToLocal("gtnr.machine.holy_separator.name")));
+        // #tr gtnr.machine.microbial_dominator.name
+        // # Microbial Dominator
+        // # zh_CN 微生物支配者
+        register(
+            GTNRItemList.MicrobialDominator,
+            new MicrobialDominator(
+                GTNRMachineID.MicrobialDominator.id,
+                "gtneverreset.microbial_dominator",
+                StatCollector.translateToLocal("gtnr.machine.microbial_dominator.name")));
+        // #tr gtnr.machine.field_extruder_factory.name
+        // # Field Extruder Factory
+        // # zh_CN 力场压模工厂
+        register(
+            GTNRItemList.FieldExtruderFactory,
+            new FieldExtruderFactory(
+                GTNRMachineID.FieldExtruderFactory.id,
+                "gtneverreset.field_extruder_factory",
+                StatCollector.translateToLocal("gtnr.machine.field_extruder_factory.name")));
+        Textures.BlockIcons.setCasingTextureForId(
+            SuperconductingElectromagnetism.CASING_TEXTURE_ID,
+            BlockMaterialCasings.Variant.LAFIUM.createCasingTexture());
+        // #tr gtnr.machine.superconducting_electromagnetism.name
+        // # Superconducting Electromagnetism Factory
+        // # zh_CN 超导电磁工厂
+        register(
+            GTNRItemList.SuperconductingElectromagnetism,
+            new SuperconductingElectromagnetism(
+                GTNRMachineID.SuperconductingElectromagnetism.id,
+                "gtneverreset.superconducting_electromagnetism",
+                StatCollector.translateToLocal("gtnr.machine.superconducting_electromagnetism.name")));
+        Textures.BlockIcons.setCasingTextureForId(
+            CrystallineInfinity.CASING_TEXTURE_ID,
+            BlockMaterialCasings.Variant.EXTREME_STRENGTH_TRITANIUM.createCasingTexture());
+        // #tr gtnr.machine.crystalline_infinity.name
+        // # Crystalline Infinity
+        // # zh_CN 无限晶胞
+        register(
+            GTNRItemList.CrystallineInfinity,
+            new CrystallineInfinity(
+                GTNRMachineID.CrystallineInfinity.id,
+                "gtneverreset.crystalline_infinity",
+                StatCollector.translateToLocal("gtnr.machine.crystalline_infinity.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂
@@ -149,6 +297,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.LifeGenerator.id,
                 "gtneverreset.life_generator",
                 StatCollector.translateToLocal("gtnr.machine.life_generator.name")));
+        // #tr gtnr.machine.mega_gas_turbine.name
+        // # Mega Gas Turbine
+        // # zh_CN 特大燃气涡轮
+        register(
+            GTNRItemList.MegaGasTurbine,
+            new MegaGasTurbineController(
+                GTNRMachineID.MegaGasTurbine.id,
+                "gtneverreset.mega_gas_turbine",
+                StatCollector.translateToLocal("gtnr.machine.mega_gas_turbine.name")));
         if (SunwellController.isAvailable()) {
             GTUtility.addTexturePage((byte) (SunwellController.CASING_TEXTURE_ID >> 7));
             Textures.BlockIcons
@@ -265,6 +422,42 @@ public final class MultiblockLoader {
                     StatCollector.translateToLocal("gtnr.machine.large_bee_breeder.name")),
                 AnimatedText.ORIGINAL_GT_NOT_LEISURE);
         }
+        // #tr gtnr.machine.super_blast_smelter.name
+        // # Super Blast Smelter
+        // # zh_CN 超级冶炼炉
+        register(
+            GTNRItemList.SuperBlastSmelter,
+            new SuperBlastSmelter(
+                GTNRMachineID.SuperBlastSmelter.id,
+                "gtneverreset.super_blast_smelter",
+                StatCollector.translateToLocal("gtnr.machine.super_blast_smelter.name")));
+        // #tr gtnr.machine.mega_distillery.name
+        // # Mega Distillery
+        // # zh_CN 超级蒸馏塔
+        register(
+            GTNRItemList.MegaDistillery,
+            new MegaDistillery(
+                GTNRMachineID.MegaDistillery.id,
+                "gtneverreset.mega_distillery",
+                StatCollector.translateToLocal("gtnr.machine.mega_distillery.name")));
+        // #tr gtnr.machine.mega_presser.name
+        // # Mega Presser
+        // # zh_CN 特大机床
+        register(
+            GTNRItemList.MegaPresser,
+            new MegaPresser(
+                GTNRMachineID.MegaPresser.id,
+                "gtneverreset.mega_presser",
+                StatCollector.translateToLocal("gtnr.machine.mega_presser.name")));
+        // #tr gtnr.machine.mega_wiremill.name
+        // # Mega Wiremill
+        // # zh_CN 特大线材轧机
+        register(
+            GTNRItemList.MegaWiremill,
+            new MegaWiremill(
+                GTNRMachineID.MegaWiremill.id,
+                "gtneverreset.mega_wiremill",
+                StatCollector.translateToLocal("gtnr.machine.mega_wiremill.name")));
         // #tr gtnr.machine.mega_electric_blast_furnace.name
         // # Entrodynamically Phase Changer
         // # zh_CN 熵动力学相变发生器

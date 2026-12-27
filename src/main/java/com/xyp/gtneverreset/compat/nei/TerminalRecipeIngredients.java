@@ -168,7 +168,10 @@ final class TerminalRecipeIngredients {
                 if (item.stackSize == 0) continue;
                 boolean merged = false;
                 for (Ingredient<?> previous : result) {
-                    if (previous.getStack() instanceof ItemStack existing && existing.isItemEqual(item)
+                    if (ingredient.outputChance >= PositionedStack.CHANCE_FULL
+                        && previous.outputChance >= PositionedStack.CHANCE_FULL
+                        && previous.getStack() instanceof ItemStack existing
+                        && existing.isItemEqual(item)
                         && ItemStack.areItemStackTagsEqual(existing, item)
                         && (long) existing.stackSize + item.stackSize <= existing.getMaxStackSize()) {
                         existing.stackSize += item.stackSize;
@@ -269,8 +272,11 @@ final class TerminalRecipeIngredients {
             ItemStack item = selected.copy();
             if (physicalItemsOnly && isAspectDisplay(item)) continue;
             FluidStack fluid = StackInfo.isFluidDisplayItem(item) ? StackInfo.getFluid(item) : null;
-            result.add(
-                fluid == null ? new Ingredient<>(item, result.size()) : new Ingredient<>(fluid.copy(), result.size()));
+            // Keep each optional GT output independently removable, even when it looks like a guaranteed one.
+            int chance = positioned instanceof GTNEIDefaultHandler.FixedPositionedStack gt && !gt.isInput()
+                ? gt.getChance()
+                : PositionedStack.CHANCE_FULL;
+            result.add(new Ingredient<>(fluid == null ? item : fluid.copy(), result.size(), chance));
         }
         return result;
     }
@@ -296,11 +302,21 @@ final class TerminalRecipeIngredients {
     static final class Ingredient<T> {
 
         private final T stack;
+        private final int outputChance;
         private int index;
 
         Ingredient(T stack, int index) {
+            this(stack, index, PositionedStack.CHANCE_FULL);
+        }
+
+        private Ingredient(T stack, int index, int outputChance) {
             this.stack = stack;
             this.index = index;
+            this.outputChance = outputChance;
+        }
+
+        int getOutputChance() {
+            return outputChance;
         }
 
         T getStack() {

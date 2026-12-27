@@ -263,6 +263,13 @@ public final class RecipeRoutingSearch {
                 if (!score.machineSeen && !score.has(ProviderScore.RECIPE_MATCH) && matchesByName(score)) {
                     score.flags |= ProviderScore.RECIPE_MATCH | ProviderScore.BY_NAME;
                 }
+                boolean replaceable = !score.duplicatePattern && !score.has(ProviderScore.SETUP_CONFLICTS)
+                    && (score.has(ProviderScore.REMEMBERED) || score.has(ProviderScore.RECIPE_MATCH));
+                ItemStack single = pattern;
+                if (replaceable && !score.sameOutputSlots.isEmpty() && pattern.stackSize > 1) {
+                    single = pattern.copy();
+                    single.stackSize = 1;
+                }
                 for (int slot : score.sameOutputSlots) {
                     if (scores.conflicts.size() >= MAX_ROWS) break;
                     ItemStack existing = inventory.getStackInSlot(slot);
@@ -270,10 +277,12 @@ public final class RecipeRoutingSearch {
                         new Conflict(
                             provider,
                             slot,
+                            existing,
                             existing.copy(),
                             score.name,
                             score.icon,
-                            Patterns.sameEncodedPattern(pattern, existing)));
+                            Patterns.sameEncodedPattern(pattern, existing),
+                            replaceable && existing.stackSize == 1 && inventory.isItemValidForSlot(slot, single)));
                 }
                 if (score.has(ProviderScore.REMEMBERED) || score.has(ProviderScore.RECIPE_MATCH)) {
                     score.exactName = matchesExactName(score.name);
@@ -380,8 +389,13 @@ public final class RecipeRoutingSearch {
         int freeSlots, boolean takesCard, boolean available, boolean full, int flags, String reason,
         List<ItemStack> setup, int dimension, int x, int y, int z) {}
 
-    public record Conflict(IInterfaceViewable provider, int slot, ItemStack pattern, String name, ItemStack icon,
-        boolean samePattern) {}
+    public record Conflict(IInterfaceViewable provider, int slot, ItemStack original, ItemStack pattern, String name,
+        ItemStack icon, boolean samePattern, boolean replaceable) {
+
+        public boolean unchanged(ItemStack current) {
+            return current == original && ItemStack.areItemStacksEqual(current, pattern);
+        }
+    }
 
     public record Result(String pool, String preferenceKey, List<Row> rows, List<Conflict> conflicts, boolean truncated,
         boolean unformed, int providers) {}

@@ -16,6 +16,7 @@ import net.minecraft.util.IChatComponent;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
+import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
 import com.xyp.gtneverreset.common.me.routing.ae2.ProviderCompat;
@@ -243,6 +244,7 @@ public final class ProviderScorer {
             RecipeAssemblyLine r = AssemblyLineData.recipeFor(modes.machines, contents.outputItem());
             if (r == null) return;
             why = MachineLimits.whyNotPower(modes.machines, MTEAssemblyLine.class, r.mEUt);
+            if (why == null) why = MachineLimits.whyNotPower(modes.machines, IntegratedAssembler.class, r.mEUt);
         } else {
             GTRecipe recipe = contents.recipeIn(map, machine.items);
             if (recipe == null) return;

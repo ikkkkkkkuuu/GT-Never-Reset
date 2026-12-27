@@ -22,6 +22,8 @@ import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import org.lwjgl.input.Keyboard;
+
 import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
@@ -49,6 +51,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodRitualAdapter;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.config.ConfigRegistry;
 import com.xyp.gtneverreset.config.ProjectorConfig;
@@ -78,7 +81,8 @@ import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 public class ProjectorGui extends ModularPanel {
 
     public static final String LANG = "gtneverreset.projector.gui.", POSE = "gtneverreset.projector.pose.";
-    public static final int MACHINES = 0, PARAMETERS = 1, HATCHES = 2, MATERIALS = 3, GENERATION = 4, BATCH = 5;
+    public static final int MACHINES = 0, PARAMETERS = 1, HATCHES = 2, MATERIALS = 3, GENERATION = 4, BATCH = 5,
+        ENGINEERING = 6;
     private static final String NAME = "multiblock_projector";
     private static final int WIDTH = MultiblockProjector.GUI_WIDTH, HEIGHT = MultiblockProjector.GUI_HEIGHT;
     private static final int BODY_LEFT = VerticalButtonBar.WIDTH - VerticalButtonBar.OVERLAP,
@@ -107,22 +111,30 @@ public class ProjectorGui extends ModularPanel {
     // # Batch generation
     // # zh_CN 批量生成
     private static final String[] TAB_NAMES = { "tab_machines", "tab_parameters", "tab_hatches", "tab_materials",
-        "tab_generation", "tab_batch" };
+        "tab_generation", "tab_batch",
+        // #tr gtneverreset.projector.gui.engineering
+        // # Engineering
+        // # zh_CN 工程规划
+        "engineering" };
     private static final IconSource[] TAB_ICONS = { Icon.BLOCK, Icon.GEAR, Icon.PROCESSOR, Icon.FILE,
-        AE2SettingIcon.CRAFT_HAMMER, Icon.COPY };
+        AE2SettingIcon.CRAFT_HAMMER, Icon.COPY, Icon.MOVE_TO };
+    private static int lastAxis = 1;
     private static int lastPage = -1, lastLayerMachine, lastLayer = ProjectorPreviewWidget.ALL_LAYERS;
 
     public final ProjectorPlan working;
     public final ProjectorHatchPage hatches;
-    public final Variant variant;
-    public final int muted, wellWidth;
+    public Variant variant;
+    public int muted;
+    public final int wellWidth;
     public boolean configChanged;
     private final int location;
     private final ProjectorPlan stored;
-    private final String themeId = ScreenThemeConfig.projector.themeId;
-    private final int goodColor, badColor;
+    private String themeId = ScreenThemeConfig.projector.themeId;
+    private int goodColor, badColor;
+    private boolean themeChanged;
     private final ProjectorBatchPreview.Cache previewCache = new ProjectorBatchPreview.Cache();
     private final ProjectorPreviewWidget preview;
+    private final ProjectorEngineeringTab engineering;
     private final ProjectorMachineTab machines;
     private final ProjectorMaterialTab materialTab;
     private final List<NumberEntryWidget> batchInputs = new ArrayList<>();
@@ -153,6 +165,7 @@ public class ProjectorGui extends ModularPanel {
             : index == player.inventory.currentItem ? 0 : index + 1;
         stored = ProjectorPlan.read(data.getUsedItemStack());
         working = stored.copy();
+        ProjectorClient.HISTORY.observe(location, working);
         machines = new ProjectorMachineTab(this);
         machines.refreshCarried(player);
         if (!working.hasMachine() && machines.firstCarried() > 0) selectMachine(machines.firstCarried());
@@ -168,6 +181,8 @@ public class ProjectorGui extends ModularPanel {
             .selection(this::selectedCells, cell -> select(cell, GuiScreen.isCtrlKeyDown()))
             .markers(() -> ClientConfig.projectorHatchOutlines, working)
             .facing(() -> working.hasMachine() ? working.facing : null);
+        engineering = new ProjectorEngineeringTab(this, preview);
+        preview.engineering(engineering, lastAxis);
         if (working.machine == lastLayerMachine) preview.restoreLayer(lastLayer);
         hatches = new ProjectorHatchPage(this::previewStructure, working, this::selectedCells, this::select);
         child(
@@ -185,9 +200,26 @@ public class ProjectorGui extends ModularPanel {
         child(toolbar());
     }
 
-    public ModularScreen screen() {
+    @Override
+    public float getScale() {
+        float scale = ClientConfig.projectorScale / 100f;
+        if (isValid()) {
+            var screen = getScreen().getScreenArea();
+            if (screen.width > 0 && screen.height > 0)
+                scale = Math.min(scale, Math.min(screen.width / (float) WIDTH, screen.height / (float) HEIGHT));
+        }
+        return super.getScale() * scale;
+    }
+
+    void changeTheme() {
+        themeChanged = true;
+        var available = com.xyp.gtnrlib.gui.theme.ScreenTheme.values();
+        ScreenThemeConfig.projector = available[(ScreenThemeConfig.projector.ordinal() + 1) % available.length];
+    }
+
+    private void styleMenus() {
         int channelMenus = ProjectorParameterTab.CHANNEL_MENUS;
-        String[] menus = new String[channelMenus + 5];
+        String[] menus = new String[channelMenus + 8];
         for (int i = 0; i < channelMenus; i++) menus[i] = MENU + "channel_" + i;
         // #tr gtneverreset.projector.gui.hatch_tier
         // # Hatch tier
@@ -203,7 +235,14 @@ public class ProjectorGui extends ModularPanel {
         // # Block
         // # zh_CN 方块
         menus[channelMenus + 4] = MENU + "block";
+        menus[channelMenus + 5] = MENU + "infusion_pedestals";
+        menus[channelMenus + 6] = MENU + "infusion_candles";
+        menus[channelMenus + 7] = MENU + "alveary_roof";
         AE2Theme.useMenuTheme(themeId, GTNeverReset.MODID, NAME, menus);
+    }
+
+    public ModularScreen screen() {
+        styleMenus();
         return new ModularScreen(GTNeverReset.MODID, this) {
 
             @Override
@@ -268,10 +307,12 @@ public class ProjectorGui extends ModularPanel {
                     .childPadding(2)
                     .child(new IconButton(() -> Icon.REMOVE, () -> preview.stepLayer(-1)))
                     .child(
-                        IKey.dynamic(this::layerLabel)
-                            .asWidget()
-                            .alignment(Alignment.Center)
-                            .width(32)
+                        new AE2Button(preview::sliceLabel, preview::cycleAxis).name("slice_axis")
+                            // #tr gtneverreset.projector.gui.slice_hint
+                            // # Click to change axis. Shift-click resets. Ctrl with + or - extends the slice.
+                            // # zh_CN 点击切换轴，Shift 点击重置，按住 Ctrl 点加减可扩展范围。
+                            .addTooltipLine(IKey.lang(LANG + "slice_hint"))
+                            .width(72)
                             .height(BUTTON))
                     .child(new IconButton(() -> Icon.ADD, () -> preview.stepLayer(1)))
                     .child(
@@ -295,18 +336,36 @@ public class ProjectorGui extends ModularPanel {
         ParentWidget<?> pages = new ParentWidget<>().size(RIGHT_WIDTH, PAGE_HEIGHT);
         pages.child(onPage(machines.build(), MACHINES));
         pages.child(onPage(new ProjectorParameterTab(this).build(), PARAMETERS));
-        pages.child(onPage(new ProjectorHatchTab(this).build(), HATCHES));
+        ProjectorHatchTab hatchTab = new ProjectorHatchTab(this);
+        pages.child(
+            hatchTab.build()
+                .setEnabledIf(w -> page == HATCHES && !ProjectorMachines.isAlveary(working.machine)));
+        pages.child(
+            hatchTab.alveary()
+                .setEnabledIf(w -> page == HATCHES && ProjectorMachines.isAlveary(working.machine)));
         pages.child(onPage(materialTab.build(), MATERIALS));
         pages.child(onPage(generationPage(), GENERATION));
         pages.child(onPage(batchPage(), BATCH));
+        pages.child(onPage(engineering.build(), ENGINEERING));
         return column().size(RIGHT_WIDTH, BODY_HEIGHT)
             .childPadding(4)
-            .child(
-                IKey.dynamic(() -> StatCollector.translateToLocal(LANG + TAB_NAMES[page]))
-                    .asWidget()
-                    .alignment(Alignment.CenterLeft)
-                    .widthRel(1f)
-                    .height(LINE))
+            .child(IKey.dynamic(() -> {
+                String warning = page == HATCHES ? hatches.missing() : "";
+                if (!warning.isEmpty()) return EnumChatFormatting.RED + ProjectorWidgets.trim(warning, RIGHT_WIDTH);
+                return tabName(page);
+            })
+                .asWidget()
+                .tooltipAutoUpdate(true)
+                .tooltipBuilder(tooltip -> {
+                    if (page == HATCHES && !hatches.missing()
+                        .isEmpty()) {
+                        for (String detail : hatches.missing()
+                            .split(" · ")) tooltip.addLine(detail);
+                    }
+                })
+                .alignment(Alignment.CenterLeft)
+                .widthRel(1f)
+                .height(LINE))
             .child(pages)
             .child(
                 Flow.row()
@@ -325,10 +384,22 @@ public class ProjectorGui extends ModularPanel {
                             .height(BUTTON)));
     }
 
+    private String tabName(int index) {
+        // #tr gtneverreset.projector.gui.tab_alveary
+        // # Components
+        // # zh_CN 组件
+        return StatCollector.translateToLocal(
+            LANG + (index == HATCHES && ProjectorMachines.isAlveary(working.machine) ? "tab_alveary"
+                : TAB_NAMES[index]));
+    }
+
     private void buildTabs() {
         PageTabs tabs = new PageTabs(() -> page, index -> {
+            if (page == MATERIALS && index != page) preview.focusMaterial(null);
             page = index;
             confirmation = null;
+            if (page == HATCHES && ProjectorMachines.isAlveary(working.machine) && !hatches.blockCell())
+                hatches.step(1);
             if (page == BATCH || page == GENERATION) {
                 if (working.batchProjection != (page == BATCH)) clearSelection();
                 working.batchProjection = page == BATCH;
@@ -336,7 +407,7 @@ public class ProjectorGui extends ModularPanel {
         });
         for (int i = 0; i < TAB_ICONS.length; i++) {
             int index = i;
-            tabs.tab(() -> TAB_ICONS[index], () -> StatCollector.translateToLocal(LANG + TAB_NAMES[index]));
+            tabs.tab(() -> TAB_ICONS[index], () -> tabName(index));
         }
         child(tabs.pos(WIDTH - BODY_RIGHT - AE2Theme.PAGE_TAB_INSET, TABS_TOP));
     }
@@ -653,6 +724,23 @@ public class ProjectorGui extends ModularPanel {
         return false;
     }
 
+    boolean countedSite() {
+        return ProjectorClient.countedSite(location, working);
+    }
+
+    boolean canSupply() {
+        return countedSite() && working.state == ProjectorPlan.State.LOCKED
+            && canGenerate(working.batchProjection)
+            && !Minecraft.getMinecraft().thePlayer.capabilities.isCreativeMode;
+    }
+
+    void supply() {
+        if (!canSupply()) return;
+        sendWorking();
+        NetWorkHandler.sendToServer(new ProjectorBuildActionPacket(location, Action.SUPPLY, working.batchProjection));
+        getScreen().close();
+    }
+
     private void buildAction(Action action, boolean batch) {
         if (action == Action.CANCEL) confirmation = null;
         else {
@@ -670,6 +758,9 @@ public class ProjectorGui extends ModularPanel {
     }
 
     private boolean canGenerate(boolean batch) {
+        if (batch && working.isBatch()
+            && previewStructure() instanceof ProjectorBatchPreview array
+            && !array.compatible) return false;
         return ProjectorConfig.buildEnabled && Minecraft.getMinecraft().thePlayer.capabilities.allowEdit
             && working.hasMachine()
             && !ProjectorClient.hasOnlyKeptObstacles(location, working, batch)
@@ -815,22 +906,53 @@ public class ProjectorGui extends ModularPanel {
     @Override
     public void onUpdate() {
         super.onUpdate();
+        if (themeId != ScreenThemeConfig.projector.themeId) {
+            themeId = ScreenThemeConfig.projector.themeId;
+            getScreen().useTheme(themeId);
+            themeOverride(themeId);
+            styleMenus();
+            variant = AE2Theme.variant(themeId);
+            muted = variant == null ? PLAIN_MUTED : variant.colors.muted();
+            goodColor = variant == null ? IconRowList.GOOD : variant.colors.good();
+            badColor = variant == null ? IconRowList.BAD : variant.colors.bad();
+        }
         if (++ticks % REFRESH_TICKS == 0) machines.refreshCarried(Minecraft.getMinecraft().thePlayer);
         ProjectorStructure shape = previewStructure();
         if (shape instanceof ProjectorBatchPreview array && array.compatible && !array.outlineOnly)
             array.formation.update(array.template);
         materialTab.update(page == MATERIALS ? shape : null, ticks);
+        engineering.update(shape);
+        ProjectorClient.HISTORY.observe(location, working);
+    }
+
+    @Override
+    public boolean onKeyPressed(char character, int key) {
+        if (getContext().isFocused() || !ProjectorPlacementHistory.shortcut(key))
+            return super.onKeyPressed(character, key);
+        if (ProjectorClient.HISTORY.move(location, working, key == Keyboard.KEY_Y)) {
+            confirmation = null;
+            clearSelection();
+            if (page == GENERATION || page == BATCH) page = working.batchProjection ? BATCH : GENERATION;
+        }
+        return true;
     }
 
     private void closed() {
+        ProjectorClient.HISTORY.dragging(false);
         lastPage = page;
         lastLayerMachine = working.machine;
+        lastAxis = preview.axis();
         lastLayer = preview.layer();
         preview.release();
         previewCache.clear();
+        if (themeChanged) ConfigRegistry.save(ScreenThemeConfig.class);
         if (configChanged || hatches.configChanged()) ConfigRegistry.save(ClientConfig.class);
         if (working.isPlaced() && working.machine != stored.machine) working.state = ProjectorPlan.State.FOLLOW;
         sendWorking();
+    }
+
+    ProjectorPreviewWidget materialPreview() {
+        return preview;
     }
 
     ProjectorStructure previewStructure() {
@@ -859,7 +981,9 @@ public class ProjectorGui extends ModularPanel {
 
     public void selectMachine(int id) {
         if (id == working.machine) return;
+        if (working.isPlaced()) working.state = ProjectorPlan.State.FOLLOW;
         working.selectMachine(id);
+        machines.remember(id);
         working.facing = ProjectorClient.initialFacing(id);
         clearSelection();
         machines.showMachine();
@@ -998,6 +1122,19 @@ public class ProjectorGui extends ModularPanel {
         }
     }
 
+    boolean engineeringActive() {
+        return page == ENGINEERING;
+    }
+
+    void replaceDesign(ProjectorPlan next) {
+        confirmation = null;
+        clearSelection();
+        working.readFromNBT(next.writeToNBT());
+        previewCache.clear();
+        shown = null;
+        machines.showMachine();
+    }
+
     private void clearSelection() {
         selectedPositions.clear();
         selectionShape = null;
@@ -1044,18 +1181,6 @@ public class ProjectorGui extends ModularPanel {
         Choice choice = structure.choiceAt(cell);
         if (structure.slotAt(cell) != null || choice != null && choice.channel() == null) page = HATCHES;
         else if (choice != null) page = PARAMETERS;
-    }
-
-    private String layerLabel() {
-        int layer = preview.layer();
-        // #tr gtneverreset.projector.gui.all_layers
-        // # All layers
-        // # zh_CN 全部层
-        return layer == ProjectorPreviewWidget.ALL_LAYERS ? StatCollector.translateToLocal(LANG + "all_layers")
-            // #tr gtneverreset.projector.gui.layer
-            // # Layer %s
-            // # zh_CN 第 %s 层
-            : StatCollector.translateToLocalFormatted(LANG + "layer", layer);
     }
 
     private String summaryLine() {
@@ -1139,8 +1264,8 @@ public class ProjectorGui extends ModularPanel {
             // # Taller than the world (y 0–255), only part is shown
             // # zh_CN 结构高过世界（y 0–255），只显示一部分
             // #tr gtneverreset.projector.gui.limit.size
-            // # Over 250,000 blocks, only part is shown
-            // # zh_CN 超过 25 万格，只显示一部分
+            // # Preview limit reached. Only part of the structure is shown
+            // # zh_CN 超出预览上限，只显示一部分
             // #tr gtneverreset.projector.gui.limit.rounds
             // # The structure took too many building rounds, only part is shown
             // # zh_CN 推算轮数超过上限，只显示一部分
@@ -1205,6 +1330,8 @@ public class ProjectorGui extends ModularPanel {
         ProjectorStructure structure = previewStructure();
         int cell = preview.hovered();
         if (structure == null || cell < 0 || cell >= structure.size) return "";
+        if (ProjectorMachines.ritual(working.machine) != null && structure.blocks[cell] == BloodRitualAdapter.stone())
+            return BloodRitualAdapter.stoneName(structure.metas[cell]);
         return structure.items[cell] == null ? structure.blocks[cell].getLocalizedName()
             : structure.items[cell].getDisplayName();
     }

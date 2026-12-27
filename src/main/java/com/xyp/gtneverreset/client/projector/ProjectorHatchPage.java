@@ -11,9 +11,12 @@ import java.util.Map;
 import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -50,6 +53,10 @@ public class ProjectorHatchPage {
     private final Supplier<int[]> selected;
     private final IntConsumer select;
     private boolean configChanged;
+    private final HashSet<String> openHatches = new HashSet<>();
+    private ProjectorStructure lastInspection;
+    private int inspectedCopies;
+    private String requirements = "";
     private ProjectorStructure ordered;
     private int[] spots = new int[0];
     private ExtendedFacing placedFor;
@@ -407,12 +414,19 @@ public class ProjectorHatchPage {
 
     public String blockKey() {
         Choice choice = choice();
+        if (choice != null && ProjectorMachines.isAlveary(working.machine)) return casingKey();
         return choice == null ? null : working.chosenBlock(choice);
     }
 
     public void chooseBlock(String key) {
         Choice choice = choice();
-        if (choice != null && key != null) working.chooseBlock(choice, key);
+        if (choice == null || key == null) return;
+        if (ProjectorMachines.isAlveary(working.machine)) {
+            if (choice.find(key) == null) return;
+            long position = templateKey(structure.get(), primaryCell());
+            if (key.equals(working.chosenBlock(choice))) working.cellChoices.remove(position);
+            else working.cellChoices.put(position, key);
+        } else working.chooseBlock(choice, key);
     }
 
     public int groupSize() {
@@ -579,14 +593,79 @@ public class ProjectorHatchPage {
         // # Chosen hatches · %s
         // # zh_CN 已选仓室 · %s
         rows.add(Row.header(StatCollector.translateToLocalFormatted(LANG + "chosen_slots", chosen.size())));
+        Map<String, List<Integer>> locations = new LinkedHashMap<>();
         for (int spot : chosen) {
             ItemStack item = current.items[spot];
-            String name = item == null ? current.blocks[spot].getLocalizedName() : item.getDisplayName();
-            rows.add(
-                Row.item(item, name, place(current, spot, "slot_place_short"), spot == cell, () -> select.accept(spot))
-                    .onRightClick(() -> overrides(current).remove(key(current, spot))));
+            String key = item == null ? current.blocks[spot].getUnlocalizedName() : ProjectorPlan.blockKey(item);
+            locations.computeIfAbsent(key, unused -> new ArrayList<>())
+                .add(spot);
         }
+        locations.forEach((key, group) -> {
+            int lead = group.get(0);
+            ItemStack item = current.items[lead];
+            String label = item == null ? current.blocks[lead].getLocalizedName() : item.getDisplayName();
+            if (group.size() > 1) {
+                boolean expanded = openHatches.contains(key);
+                rows.add(
+                    Row.item(
+                        item,
+                        (expanded ? "− " : "+ ") + label,
+                        "×" + group.size(),
+                        group.contains(cell),
+                        () -> { if (!openHatches.remove(key)) openHatches.add(key); })
+                        .withKey(key));
+                if (!expanded) return;
+            }
+            for (int spot : group) {
+                String address = place(current, spot, "slot_place_short");
+                rows.add(
+                    Row.item(
+                        item,
+                        group.size() == 1 ? label : "  " + address,
+                        group.size() == 1 ? address : "",
+                        spot == cell,
+                        () -> select.accept(spot))
+                        .onRightClick(() -> overrides(current).remove(key(current, spot))));
+            }
+        });
         return rows;
+    }
+
+    String missing() {
+        ProjectorStructure shape = structure.get();
+        if (shape == null) return "";
+        int checked = shape instanceof ProjectorBatchPreview batch ? batch.formation.finished : 0;
+        if (shape == lastInspection && checked == inspectedCopies) return requirements;
+        inspectedCopies = checked;
+        lastInspection = shape;
+        var descriptions = shape instanceof ProjectorBatchPreview batch ? batch.formation.errors.keySet()
+            : shape.errors;
+        if (descriptions.isEmpty()) return requirements = "";
+        List<Pattern> patterns = new ArrayList<>();
+        String base = "GT5U.gui.text.structure_error.";
+        for (String key : new String[] { LANG + "needs", base + "missing_hatch", base + "too_few_hatch",
+            base + "not_match_hatch", base + "dt_missing_output_hatch", base + "dt_missing_output_hatches" }) {
+            String localized = EnumChatFormatting.getTextWithoutFormattingCodes(StatCollector.translateToLocal(key));
+            if (localized == null || !localized.contains("%")) continue;
+            String[] pieces = localized.split("%(?:[0-9]+\\$)?[sd]", -1);
+            patterns.add(
+                Pattern.compile(
+                    java.util.Arrays.stream(pieces)
+                        .map(Pattern::quote)
+                        .collect(Collectors.joining(".+"))));
+        }
+        requirements = descriptions.stream()
+            .map(EnumChatFormatting::getTextWithoutFormattingCodes)
+            .filter(
+                text -> text != null && (patterns.stream()
+                    .anyMatch(
+                        pattern -> pattern.matcher(text)
+                            .matches())
+                    || text.equals(StatCollector.translateToLocal(LANG + "needs_input"))
+                    || text.equals(StatCollector.translateToLocal(LANG + "needs_output"))))
+            .distinct()
+            .collect(Collectors.joining(" · "));
+        return requirements;
     }
 
     private HatchSlot slot() {
@@ -812,8 +891,9 @@ public class ProjectorHatchPage {
             int[] bounds = current.worldBounds(working.facing);
             int[] offset = new int[3];
             IntArrayList cells = new IntArrayList();
+            boolean alveary = ProjectorMachines.isAlveary(current.settings.machine());
             for (int cell = 0; cell < current.size; cell++) {
-                if (current.slots[cell] >= 0) cells.add(cell);
+                if (current.slots[cell] >= 0 || alveary && current.choiceAt(cell) != null) cells.add(cell);
             }
             int[][] world = new int[current.size][];
             for (int cell : cells) {

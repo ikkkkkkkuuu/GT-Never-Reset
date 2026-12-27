@@ -40,7 +40,7 @@ gradle.projectsEvaluated {
             new File(workingDir, 'config').mkdirs()
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
-            ['result.txt', 'report.txt', 'screenshots/petal-apothecary-packaging.png'].each {
+            ['result.txt', 'report.txt', 'screenshots/petal-apothecary-packaging.png', 'screenshots/packaged-targets.png'].each {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
             }
             new File(workingDir, 'options.txt').setText(

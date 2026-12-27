@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.common.block.blocks.tile;
 import static appeng.util.item.AEFluidStackType.FLUID_STACK_TYPE;
 import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -22,6 +23,8 @@ import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.api.IGuiHolder;
@@ -30,6 +33,7 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.mojang.authlib.GameProfile;
 import com.xyp.gtneverreset.api.packaged.PackagedCoreRegistry;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.common.gui.PackagedProviderGui;
@@ -76,6 +80,7 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
     private final List<PackagedTarget> visibleTargets = Collections.unmodifiableList(targets);
     private final List<Job> jobs = new ArrayList<>();
     private final List<ICraftingPatternDetails> patterns = new ArrayList<>();
+    private FakePlayer offlinePlayer;
     private boolean patternsDirty = true;
     private int terminalRows = -1;
     private String customName = "";
@@ -182,10 +187,18 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         return proxy;
     }
 
-    /** Configuration is owner-controlled; the client never decides authorization. */
-    public boolean canConfigure(EntityPlayer player) {
-        return player != null
-            && (worldObj != null && worldObj.isRemote || ownerName.equals(player.getCommandSenderName()));
+    /** Forge's global fake player cache keys only on profile, so another dimension can own its world. */
+    public EntityPlayer getCraftingPlayer() {
+        if (!(worldObj instanceof WorldServer world) || ownerName.isEmpty()) return null;
+        EntityPlayer owner = getOwnerPlayer();
+        if (owner != null) return owner;
+        if (offlinePlayer == null || offlinePlayer.worldObj != world
+            || !ownerName.equals(offlinePlayer.getCommandSenderName())) {
+            UUID id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + ownerName).getBytes(StandardCharsets.UTF_8));
+            offlinePlayer = new FakePlayer(world, new GameProfile(id, ownerName));
+            offlinePlayer.dimension = world.provider.dimensionId;
+        }
+        return offlinePlayer;
     }
 
     public boolean bind(PackagedTarget target) {
@@ -828,13 +841,6 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
     @Override
     public int getInventoryStackLimit() {
         return 64;
-    }
-
-    @Override
-    public boolean isUseableByPlayer(EntityPlayer player) {
-        return worldObj != null && worldObj.getTileEntity(xCoord, yCoord, zCoord) == this
-            && canConfigure(player)
-            && player.getDistanceSq(xCoord + .5, yCoord + .5, zCoord + .5) <= 64;
     }
 
     @Override

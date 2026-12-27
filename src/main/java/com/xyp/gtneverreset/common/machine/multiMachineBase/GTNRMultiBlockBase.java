@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.common.machine.multiMachineBase;
 
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksTiered;
+import static gregtech.api.util.GTStructureUtility.activeCoils;
 import static gregtech.api.util.GTUtility.validMTEList;
 
 import java.util.ArrayList;
@@ -10,10 +12,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import javax.annotation.Nonnull;
 
+import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -23,6 +28,9 @@ import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidStack;
 
+import org.apache.commons.lang3.tuple.Pair;
+
+import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.GTNRMultiBlockBaseGui;
 import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
@@ -37,11 +45,13 @@ import com.xyp.gtneverreset.common.me.PatternInputScheduler;
 import com.xyp.gtneverreset.mixins.late.gregtech.OverclockCalculatorAccessorMixin;
 import com.xyp.gtneverreset.utils.enums.MachineModuleType;
 
+import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.HeatingCoilLevel;
 import gregtech.api.enums.VoidingMode;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.IHatchElement;
+import gregtech.api.interfaces.IHeatingCoil;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.metatileentity.implementations.MTEExtendedPowerMultiBlockBase;
@@ -61,6 +71,8 @@ import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.OverclockCalculator;
 import gregtech.api.util.shutdown.ShutDownReason;
 import gregtech.api.util.tooltip.TooltipHelper;
+import gregtech.common.blocks.BlockCasings5;
+import gregtech.common.misc.GTStructureChannels;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
@@ -75,6 +87,23 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     private static final int FIRST_HEAT_PROBE = 127;
     private static final int SECOND_HEAT_PROBE = 997;
     private static final int NO_CASING_UNLOCK = -1;
+
+    protected static <M extends GTNRMultiBlockBase<M>> IStructureElement<M> heatingCoilsFrom(HeatingCoilLevel minimum) {
+        // Keep the standard GT coil channel indices, with an unconfigured trigger placing the minimum tier.
+        List<Pair<Block, Integer>> coils = IntStream.rangeClosed(0, HeatingCoilLevel.getMaxTier())
+            .mapToObj(tier -> HeatingCoilLevel.getFromTier((byte) Math.max(minimum.getTier(), tier)))
+            .map(level -> Pair.<Block, Integer>of(GregTechAPI.sBlockCasings5, BlockCasings5.getMetaFromCoilHeat(level)))
+            .toList();
+        return GTStructureChannels.HEATING_COIL.use(activeCoils(ofBlocksTiered((block, meta) -> {
+            if (!(block instanceof IHeatingCoil coil)) return null;
+            HeatingCoilLevel level = coil.getCoilHeat(meta);
+            return level != null && level.getTier() >= minimum.getTier() ? level : null;
+        },
+            coils,
+            HeatingCoilLevel.None,
+            (machine, level) -> machine.mCoilLevel = level,
+            machine -> machine.mCoilLevel)));
+    }
 
     private static String threadCountText(int running, int total) {
         // #tr gtnr.multiblock.threads
@@ -295,7 +324,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             long eutLimit = availableThreadPower();
             if (eut > eutLimit) return CheckRecipeResultRegistry.insufficientPower(eut);
             RecipeThreadTask task = logic.createThreadTask(slot);
-            if (!logic.commitInputs()) return CheckRecipeResultRegistry.INTERNAL_ERROR;
+            CheckRecipeResult committedInputs = commitThreadInputs(logic, task);
+            if (!committedInputs.wasSuccessful()) return committedInputs;
             if (!nativeInputs) {
                 CheckRecipeResult startResult = logic.commitInternalInputs(task);
                 if (!startResult.wasSuccessful()) return startResult;
@@ -318,6 +348,11 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             useRemainingPower = false;
             preparingThread = -1;
         }
+    }
+
+    /** All input and power checks have passed. Controllers can reserve a startup cost before consuming inputs. */
+    protected CheckRecipeResult commitThreadInputs(RecipeThreadProcessingLogic logic, RecipeThreadTask task) {
+        return logic.commitInputs() ? CheckRecipeResultRegistry.SUCCESSFUL : CheckRecipeResultRegistry.INTERNAL_ERROR;
     }
 
     @Override
@@ -405,7 +440,10 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
                 }
             }
         }
-        if (completed) setLastWorkingTick(getTotalRuntimeInTicks());
+        if (completed) {
+            setLastWorkingTick(getTotalRuntimeInTicks());
+            onRecipeSlotsFreed();
+        }
         if (!waitingForShare && !paused
             && tile.isAllowedToWork()
             && (completed || tick % RECIPE_CHECK_INTERVAL == 0
@@ -469,6 +507,9 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     protected void onRecipeThreadFinished() {}
+
+    /** Called after delivery, before new inputs can claim the released slots. */
+    protected void onRecipeSlotsFreed() {}
 
     protected boolean flushRecipeThreadOutputs(RecipeThreadTask task) {
         return task.getOutputs()
@@ -609,6 +650,31 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         int total = getTotalRecipeThreads();
         while (firstFreeThreadHint < total && threadTasks.containsKey(firstFreeThreadHint)) firstFreeThreadHint++;
         return firstFreeThreadHint < total ? firstFreeThreadHint : -1;
+    }
+
+    /** Park jobs from unavailable stations past the active slots, keeping their paid inputs and progress. */
+    protected final boolean arrangeRecipeThreads(IntPredicate stationAvailable) {
+        if (threadTasks.isEmpty()) return false;
+        int capacity = getTotalRecipeThreads();
+        List<RecipeThreadTask> tasks = new ArrayList<>(threadTasks.values());
+        threadTasks.clear();
+        int active = 0;
+        int parked = Math.max(capacity, tasks.size());
+        boolean moved = false;
+        for (RecipeThreadTask task : tasks) {
+            int slot = task.isFinished() || stationAvailable.test(task.getStation()) ? active++ : parked++;
+            if (slot != task.getThread()) {
+                task = task.atSlot(slot);
+                moved = true;
+            }
+            threadTasks.put(slot, task);
+        }
+        firstFreeThreadHint = 0;
+        if (moved) {
+            cancelThreadFill();
+            markDirty();
+        }
+        return active > capacity;
     }
 
     protected final long usedThreadPower() {

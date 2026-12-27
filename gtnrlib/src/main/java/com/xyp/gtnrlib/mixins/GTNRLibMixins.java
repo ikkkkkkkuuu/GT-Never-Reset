@@ -24,6 +24,10 @@ public enum GTNRLibMixins implements IMixins {
         .addClientMixins("animation.StructureDeploymentCameraMixin")
         .setPhase(Phase.EARLY)),
 
+    STRUCTURE_ROTATION(
+        new MixinBuilder("Rotate selected world blocks").addClientMixins("animation.RotatingStructureMixin")
+            .setPhase(Phase.EARLY)),
+
     TERRAIN_MASK(new MixinBuilder("Client terrain masks").addClientMixins("render.ChunkCacheBlockMaskMixin")
         .setPhase(Phase.EARLY)),
 

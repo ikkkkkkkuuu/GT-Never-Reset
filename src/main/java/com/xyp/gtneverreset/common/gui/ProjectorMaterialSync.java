@@ -29,7 +29,7 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
     private static final int STOCK = 0, CRAFT = 1, PAGE_SIZE = 24;
     private final PlayerInventoryGuiData data;
     private List<Material> displayed;
-    private int[] counts;
+    private int[] counts, incoming;
     private boolean[] craftable;
     private int sequence, offset, refreshAt, timeoutAt;
     private boolean waiting;
@@ -44,6 +44,7 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
         if (displayed != materials) {
             displayed = materials;
             counts = materials == null ? null : new int[materials.size()];
+            incoming = materials == null ? null : new int[materials.size()];
             craftable = materials == null ? null : new boolean[materials.size()];
             if (counts != null) Arrays.fill(counts, -1);
             offset = 0;
@@ -77,22 +78,36 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
     }
 
     @SideOnly(Side.CLIENT)
+    public int incoming(List<Material> materials, int index) {
+        return materials == displayed && incoming != null ? incoming[index] : 0;
+    }
+
+    @SideOnly(Side.CLIENT)
     public boolean isCraftable(List<Material> materials, int index) {
         return materials == displayed && craftable != null && craftable[index];
     }
 
     @SideOnly(Side.CLIENT)
     public void craft(ProjectorPlan plan) {
-        if (isValid()) syncToServer(CRAFT, buf -> buf.writeNBTTagCompoundToBuffer(plan.writeToNBT()));
+        craft(plan, false);
+    }
+
+    @SideOnly(Side.CLIENT)
+    public void craft(ProjectorPlan plan, boolean entire) {
+        if (isValid()) syncToServer(CRAFT, buf -> {
+            buf.writeNBTTagCompoundToBuffer(plan.writeToNBT());
+            buf.writeBoolean(entire);
+        });
     }
 
     @Override
     public void readOnServer(int id, PacketBuffer buf) throws IOException {
         if (id == CRAFT) {
             NBTTagCompound draft = buf.readNBTTagCompoundFromBuffer();
+            boolean entire = buf.isReadable() && buf.readBoolean();
             if (draft != null) ServerThreadUtil.addScheduledTask(() -> {
                 EntityPlayerMP player = projectorUser();
-                if (player != null) ProjectorServer.craftMaterials(player, draft);
+                if (player != null) ProjectorServer.craftMaterials(player, draft, data.getUsedItemStack(), entire);
             });
             return;
         }
@@ -114,9 +129,11 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
             if (lastQueryTick == tick) return;
             lastQueryTick = tick;
             int[] available = new int[length];
+            ItemStack projector = data.getUsedItemStack();
             for (int i = 0; i < length; i++)
-                available[i] = ProjectorBuildMaterials.available(player, items[i], Integer.MAX_VALUE);
-            boolean[] hasPattern = ProjectorMaterialCrafting.craftable(player, items);
+                available[i] = ProjectorBuildMaterials.available(player, projector, items[i], Integer.MAX_VALUE);
+            int[] orders = new int[length];
+            boolean[] hasPattern = ProjectorMaterialCrafting.craftable(player, items, orders, projector);
             syncToClient(STOCK, reply -> {
                 reply.writeInt(request);
                 reply.writeByte(length);
@@ -126,6 +143,7 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
                     if (hasPattern[i]) patterns |= 1 << i;
                 }
                 reply.writeInt(patterns);
+                for (int order : orders) reply.writeInt(order);
             });
         });
     }
@@ -146,11 +164,14 @@ public final class ProjectorMaterialSync extends SyncHandler<ProjectorMaterialSy
         int[] available = new int[length];
         for (int i = 0; i < length; i++) available[i] = buf.readInt();
         int patterns = buf.readableBytes() >= Integer.BYTES ? buf.readInt() : 0;
+        int[] orders = new int[length];
+        if (buf.readableBytes() >= length * Integer.BYTES) for (int i = 0; i < length; i++) orders[i] = buf.readInt();
         Minecraft.getMinecraft()
             .func_152344_a(() -> {
                 if (!isValid() || !waiting || request != sequence || counts == null || offset + length > counts.length)
                     return;
                 System.arraycopy(available, 0, counts, offset, length);
+                System.arraycopy(orders, 0, incoming, offset, length);
                 for (int i = 0; i < length; i++) craftable[offset + i] = (patterns & 1 << i) != 0;
                 offset += length;
                 waiting = false;

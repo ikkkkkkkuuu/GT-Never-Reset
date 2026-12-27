@@ -83,7 +83,7 @@ import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.modularui2.GTWidgetThemes;
 import gregtech.common.modularui2.widget.SlotLikeButtonWidget;
 
-public final class LargeBeeBreederGui extends BreederGui<LargeBeeBreeder> {
+public final class LargeBeeBreederGui extends RightTabbedMachineGui<LargeBeeBreeder> {
 
     private static final int PAGE_WIDTH = BODY_WIDTH;
     private static final int PAGE_HEIGHT = 114;
@@ -141,7 +141,7 @@ public final class LargeBeeBreederGui extends BreederGui<LargeBeeBreeder> {
     private BreedingRouteWidget routeWidget;
 
     public LargeBeeBreederGui(LargeBeeBreeder multiblock) {
-        super(multiblock, PAGE_BODY_HEIGHT);
+        super(multiblock, PAGE_BODY_HEIGHT, "breeder", 3, true);
         targetDraft = multiblock.getTargetBeeSpecies();
         withMachineModeIcons(
             GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_DEFAULT,

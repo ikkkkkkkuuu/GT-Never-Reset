@@ -176,11 +176,5 @@ public final class ItemPackagedCore extends Item {
             }
             default -> {}
         }
-        if (!adapterId.isEmpty()) {
-            // #tr gtnr.tooltip.packaged.owner_required
-            // # {\\GRAY}Note: placer must be online in the target's dimension with block permission{\\RESET}
-            // # zh_CN {\\GRAY}注意：放置供应器的玩家须在目标维度在线，且拥有目标方块的交互权限{\\RESET}
-            lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.owner_required"));
-        }
     }
 }

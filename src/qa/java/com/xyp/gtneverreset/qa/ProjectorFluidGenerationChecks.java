@@ -16,6 +16,7 @@ import net.minecraft.network.NetHandlerPlayServer;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings.GameType;
 import net.minecraftforge.common.MinecraftForge;
@@ -34,6 +35,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorBuilder;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
+import com.xyp.gtneverreset.config.ProjectorConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
@@ -81,12 +83,16 @@ public final class ProjectorFluidGenerationChecks {
     private ItemStack controllerItem;
     private Phase phase;
     private long started;
+    private boolean deniedDrain;
+    private long wall, exposed;
+    private boolean deniedWall;
 
     @Mod.EventHandler
     public void ready(FMLServerStartedEvent event) throws Exception {
         server = MinecraftServer.getServer();
         try {
             world = server.worldServerForDimension(0);
+            ProjectorConfig.partialBuild = false;
             player = FakePlayerFactory.getMinecraft(world);
             new NetHandlerPlayServer(server, new NetworkManager(false) {
 
@@ -157,6 +163,7 @@ public final class ProjectorFluidGenerationChecks {
                     checkLava();
                     require(stock() == 0, "generation changed the empty ME fluid inventory");
                     if (elapsed < 42) return;
+                    checkEmission(true);
                     seedLava(UNRELATED_LAVA);
                     ProjectorBuildActions.request(player, 0, Action.UNDO, false);
                     transition(Phase.UNDO);
@@ -176,11 +183,34 @@ public final class ProjectorFluidGenerationChecks {
                     require(stock() == UNRELATED_LAVA, "rebuilding spent unrelated ME lava");
                     if (elapsed < 42) return;
                     ProjectorBuildActions.request(player, 0, Action.DISMANTLE, false);
+                    transition(Phase.PROTECTED_POOL);
+                }
+                case PROTECTED_POOL -> {
+                    if (elapsed < 80) return;
+                    require(deniedDrain, "protected fluid was not checked");
+                    checkLava();
+                    require(
+                        world.getTileEntity(plan.x, Y, plan.z) instanceof IGregTechTileEntity,
+                        "a protected fluid did not prevent removal of its shell");
+                    for (long position : structurePositions)
+                        require(blockAt(position) != Blocks.air, "shell was breached");
+                    removalOrder.clear();
+                    ProjectorBuildActions.request(player, 0, Action.DISMANTLE, false);
                     transition(Phase.DISMANTLE);
                 }
                 case DISMANTLE -> {
                     if (elapsed < 80) return;
                     checkRemoval("dismantle");
+                    checkEmission(false);
+                    locateWall();
+                    player.theItemInWorldManager.setGameType(GameType.CREATIVE);
+                    ProjectorBuilder.request(player, 0, false);
+                    transition(Phase.MISSING_WALL);
+                }
+                case MISSING_WALL -> {
+                    if (elapsed < 100) return;
+                    require(deniedWall && blockAt(wall) == Blocks.air, "wall denial fixture was not active");
+                    require(!isLava(blockAt(exposed)), "the projector filled a leaking pool");
                     finish(null);
                 }
             }
@@ -191,6 +221,12 @@ public final class ProjectorFluidGenerationChecks {
 
     @SubscribeEvent
     public void place(BlockEvent.PlaceEvent event) {
+        if (phase == Phase.MISSING_WALL && event.player == player
+            && CoordinatePacker.pack(event.x, event.y, event.z) == wall) {
+            event.setCanceled(true);
+            deniedWall = true;
+            return;
+        }
         if (event.player != player || phase != Phase.SHORT && phase != Phase.BUILD && phase != Phase.REBUILD) return;
         long position = CoordinatePacker.pack(event.x, event.y, event.z);
         if (lavaPositions.contains(position))
@@ -200,6 +236,12 @@ public final class ProjectorFluidGenerationChecks {
 
     @SubscribeEvent
     public void remove(BlockEvent.BreakEvent event) {
+        if (event.getPlayer() == player && phase == Phase.PROTECTED_POOL
+            && lavaPositions.contains(CoordinatePacker.pack(event.x, event.y, event.z))) {
+            deniedDrain = true;
+            event.setCanceled(true);
+            return;
+        }
         if (event.getPlayer() != player || phase != Phase.UNDO && phase != Phase.DISMANTLE) return;
         long position = CoordinatePacker.pack(event.x, event.y, event.z);
         if (structurePositions.contains(position)) removalOrder.add(position);
@@ -339,6 +381,35 @@ public final class ProjectorFluidGenerationChecks {
         }
     }
 
+    private void locateWall() {
+        long controller = CoordinatePacker.pack(plan.x, plan.y, plan.z);
+        for (long fluid : lavaPositions) {
+            for (var side : ForgeDirection.VALID_DIRECTIONS) {
+                if (side.offsetY != 0) continue;
+                long neighbour = CoordinatePacker.pack(
+                    CoordinatePacker.unpackX(fluid) + side.offsetX,
+                    CoordinatePacker.unpackY(fluid),
+                    CoordinatePacker.unpackZ(fluid) + side.offsetZ);
+                if (neighbour != controller && structurePositions.contains(neighbour)
+                    && !lavaPositions.contains(neighbour)) {
+                    wall = neighbour;
+                    exposed = fluid;
+                    return;
+                }
+            }
+        }
+        throw new AssertionError("no external wall beside the lava");
+    }
+
+    private void checkEmission(boolean present) {
+        for (long fluid : lavaPositions) {
+            int x = CoordinatePacker.unpackX(fluid), y = CoordinatePacker.unpackY(fluid),
+                z = CoordinatePacker.unpackZ(fluid);
+            int level = world.getSavedLightValue(EnumSkyBlock.Block, x, y, z);
+            require(present ? level == 15 : level < 15, "wrong block light " + level + " at " + x + "," + y + "," + z);
+        }
+    }
+
     private void checkRemoval(String action) {
         require(
             !(world.getTileEntity(plan.x, Y, plan.z) instanceof IGregTechTileEntity),
@@ -400,6 +471,8 @@ public final class ProjectorFluidGenerationChecks {
         BUILD,
         UNDO,
         REBUILD,
-        DISMANTLE
+        PROTECTED_POOL,
+        DISMANTLE,
+        MISSING_WALL
     }
 }

@@ -3,7 +3,6 @@ package com.xyp.gtneverreset.compat.botania;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
@@ -14,7 +13,6 @@ import net.minecraftforge.fluids.FluidRegistry;
 import com.xyp.gtneverreset.api.packaged.PackagedCoreRegistry;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
-import com.xyp.gtneverreset.compat.serverutilities.ServerUtilitiesClaims;
 import com.xyp.gtneverreset.mixins.late.botania.PetalApothecaryAccessor;
 import com.xyp.gtneverreset.utils.enums.AltarStatus;
 
@@ -57,10 +55,7 @@ public final class PetalApothecaryAdapter implements PackagedCoreRegistry.Adapte
         if (!(target.resolve(world) instanceof TileAltar altar) || !accepts(altar)) return null;
 
         provider.setAltarStatus(AltarStatus.Owner);
-        var owner = provider.getOwnerPlayer();
-        if (!(owner instanceof EntityPlayerMP player) || owner.worldObj != world
-            || !world.canMineBlock(player, target.x, target.y, target.z)
-            || ServerUtilitiesClaims.isBlockEditDenied(player, target.x, target.y, target.z)) return null;
+        if (!provider.canEdit(provider.getCraftingPlayer(), target.x, target.y, target.z)) return null;
 
         provider.setAltarStatus(AltarStatus.PetalApothecaryOccupied);
         if (!altar.isEmpty() || altar.hasLava()) return null;

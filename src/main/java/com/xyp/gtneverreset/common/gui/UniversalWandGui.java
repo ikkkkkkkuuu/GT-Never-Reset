@@ -117,10 +117,17 @@ public final class UniversalWandGui {
             value -> ItemUniversalWand.setMaxMiningCount(player, expected, value)).allowC2S();
         BooleanSyncValue ae = new BooleanSyncValue(
             () -> ItemUniversalWand.isAePriority(expected),
-            value -> ItemUniversalWand.setAePriority(player, expected, value)).allowC2S();
+            value -> { if (!player.worldObj.isRemote) ItemUniversalWand.setAePriority(player, expected, value); })
+                .allowC2S();
+        BooleanSyncValue aeBound = new BooleanSyncValue(
+            () -> !ItemUniversalWand.getAeBinding(expected)
+                .hasNoTags());
         BooleanSyncValue inventory = new BooleanSyncValue(
             () -> ItemUniversalWand.isInventoryCollection(expected),
-            value -> ItemUniversalWand.setInventoryCollection(player, expected, value)).allowC2S();
+            value -> {
+                if (!player.worldObj.isRemote) ItemUniversalWand.setInventoryCollection(player, expected, value);
+                else if (!value) ae.setBoolValue(false, false, false);
+            }).allowC2S();
         BooleanSyncValue backfill = new BooleanSyncValue(
             () -> ItemUniversalWand.isOreBackfillEnabled(expected),
             value -> ItemUniversalWand.setOreBackfillEnabled(player, expected, value)).allowC2S();
@@ -178,6 +185,7 @@ public final class UniversalWandGui {
         syncManager.syncValue("wand_max_mining_count", 0, max);
         syncManager.syncValue("wand_collect_items", 0, inventory);
         syncManager.syncValue("wand_ae_priority", 0, ae);
+        syncManager.syncValue("wand_ae_bound", 0, aeBound);
         syncManager.syncValue("wand_ore_backfill", 0, backfill);
         syncManager.syncValue("wand_crop_harvest", 0, crops);
         syncManager.syncValue("wand_crop_sticks", 0, cropSticks);
@@ -238,6 +246,7 @@ public final class UniversalWandGui {
                 fortune,
                 inventory,
                 ae,
+                aeBound,
                 protection,
                 crops,
                 aoeSize,
@@ -334,8 +343,8 @@ public final class UniversalWandGui {
     }
 
     private static Flow buildOverview(ItemStack stack, BooleanSyncValue fortune, BooleanSyncValue inventory,
-        BooleanSyncValue ae, BooleanSyncValue protection, BooleanSyncValue crops, IntSyncValue aoeSize,
-        BooleanSyncValue acceleration, IntSyncValue rate) {
+        BooleanSyncValue ae, BooleanSyncValue aeBound, BooleanSyncValue protection, BooleanSyncValue crops,
+        IntSyncValue aoeSize, BooleanSyncValue acceleration, IntSyncValue rate) {
         Flow overview = Flow.column()
             .crossAxisAlignment(Alignment.CrossAxis.CENTER)
             .left(LEFT + PAD)
@@ -365,16 +374,20 @@ public final class UniversalWandGui {
         // #tr gtnr.gui.universal_wand.drops_ae
         // # AE first
         // # zh_CN 掉落优先入 AE
+        // #tr gtnr.gui.universal_wand.drops_unbound
+        // # Inventory (no link)
+        // # zh_CN AE 未绑定，入背包
         // #tr gtnr.gui.universal_wand.drops_inventory
         // # To inventory
         // # zh_CN 掉落入背包
         // #tr gtnr.gui.universal_wand.drops_ground
         // # Drop on ground
         // # zh_CN 掉落在地面
-        overview.child(
-            statusLine(
-                () -> tr(
-                    ae.getBoolValue() ? "drops_ae" : inventory.getBoolValue() ? "drops_inventory" : "drops_ground")));
+        overview.child(statusLine(() -> {
+            if (!inventory.getBoolValue()) return tr("drops_ground");
+            if (!ae.getBoolValue()) return tr("drops_inventory");
+            return tr(aeBound.getBoolValue() ? "drops_ae" : "drops_unbound");
+        }));
         // #tr gtnr.gui.universal_wand.farming_paused
         // # Farming paused
         // # zh_CN 收菜已暂停
@@ -518,19 +531,20 @@ public final class UniversalWandGui {
         // # Item collection
         // # zh_CN 物品收集
         // #tr gtnr.gui.universal_wand.collect_items.tooltip
-        // # Collect harvest and kill drops into your inventory; drop any overflow.
-        // # zh_CN 采集与击杀掉落优先收入背包，满时掉落。
+        // # Collect harvest and kill drops. Turning this off also turns off AE priority.
+        // # zh_CN 自动拾取采集和击杀产生的掉落物。关闭此项会同时关闭 AE 优先存入。
         page.child(toggleRow("collect_items", inventory));
         // #tr gtnr.gui.universal_wand.ae_priority
         // # Store drops in AE first
         // # zh_CN AE 优先存入
         // #tr gtnr.gui.universal_wand.ae_priority.tooltip
-        // # Store drops in bound AE first, then your inventory. Enables item collection.
-        // # zh_CN 掉落优先存入已绑定 AE，剩余收入背包；开启时自动启用物品收集。
-        page.child(toggleRow("ae_priority", ae));
+        // # Requires item collection. Send drops to the bound ME network first. Only leftovers go to your inventory.
+        // # zh_CN 需要先开启物品收集。掉落优先存入绑定的 ME 网络，装不下的部分才进背包。
+        page.child(
+            toggleRow("ae_priority", ae).available(() -> inventory.getBoolValue() && controlAllowed("ae_priority")));
         // #tr gtnr.gui.universal_wand.collection_hint
-        // # AE priority turns on item collection. Turning collection off also turns AE priority off.
-        // # zh_CN 启用AE优先会自动开启物品收集。关闭物品收集也会关闭AE优先。
+        // # Sneak-right-click an ME Wireless Access Point to bind or unbind. Enable item collection before AE priority.
+        // # zh_CN 潜行右键 ME 无线访问点可绑定或解绑。 先开启物品收集，再开启 AE 优先存入。
         page.child(hint("collection_hint"));
         // #tr gtnr.gui.universal_wand.section.farming
         // # Automatic Farming
@@ -666,8 +680,8 @@ public final class UniversalWandGui {
         // # Time acceleration
         // # zh_CN 时间加速
         // #tr gtnr.gui.universal_wand.time_acceleration.tooltip
-        // # While enabled, sneak-right-click the target to apply the selected acceleration settings
-        // # zh_CN 开启后手持工具 Shift+右键目标，应用当前加速配置
+        // # Sneak-right-click to apply your settings to a target, including one accelerated by an NH teammate.
+        // # zh_CN 开启后手持工具 Shift+右键目标，应用当前设置。也可调整同一 NH 队伍成员设置的加速。
         page.child(toggleRow("time_acceleration", enabled));
         // #tr gtnr.gui.universal_wand.acceleration_engine
         // # Engine
@@ -783,12 +797,19 @@ public final class UniversalWandGui {
         panel.child(
             themedText(() -> tr("acceleration_history"), false).pos(10, 8)
                 .size(HISTORY_W - 32, 12));
-        // #tr gtnr.gui.universal_wand.history_subtitle
-        // # My Acceleration > Permanent
-        // # zh_CN 我的加速 > 永久加速
-        panel.child(
-            themedText(() -> tr("history_subtitle"), true).pos(10, 22)
-                .size(HISTORY_W - 24, 10));
+        panel.child(themedText(() -> {
+            String[] header = historyHeader(history);
+            if (header.length < 3) return "";
+            int own = ownHistoryCount(header);
+            return StatCollector.translateToLocalFormatted(
+                // #tr gtnr.gui.universal_wand.history_subtitle
+                // # Mine (%s) · NH teammates (%s)
+                // # zh_CN 我的 %s 项 · NH 队友 %s 项
+                "gtnr.gui.universal_wand.history_subtitle",
+                own,
+                Integer.parseInt(header[2]) - own);
+        }, true).pos(10, 22)
+            .size(HISTORY_W - 24, 10));
         panel.child(
             new Divider().pos(10, 35)
                 .size(HISTORY_W - 20, Divider.HEIGHT));
@@ -861,7 +882,8 @@ public final class UniversalWandGui {
                     Integer.parseInt(values[1]),
                     Integer.parseInt(values[2]),
                     Integer.parseInt(values[3]));
-            }).right(4)
+            }).name("history_clear_" + row)
+                .right(4)
                 .top(4)
                 .size(52, 18));
             if (i < UniversalWandAccelerationHandler.HISTORY_PAGE_SIZE - 1) {
@@ -924,14 +946,14 @@ public final class UniversalWandGui {
                 () -> UniversalWandNetwork.requestAccelerationManagement(4, 0, 0, 0, 0)).pos(130, barY)
                     .size(48, 20));
         // #tr gtnr.gui.universal_wand.history_clear_all
-        // # Clear All
-        // # zh_CN 清空全部
+        // # Clear Mine
+        // # zh_CN 清空我的
         // #tr gtnr.gui.universal_wand.history_clear_all.tooltip
-        // # Remove all permanent acceleration targets (asks for confirmation)
-        // # zh_CN 清理所有永久加速目标（点击后会二次确认）
+        // # Remove only your permanent targets. Clear teammates' targets individually.
+        // # zh_CN 只清理自己创建的永久加速。队友的加速可逐条清理。
         panel.child(
-            new AE2Button(() -> tr("history_clear_all"), confirmClearAll::openPanel)
-                .available(() -> !historyEntry(history, 0).isEmpty())
+            new AE2Button(() -> tr("history_clear_all"), confirmClearAll::openPanel).name("history_clear_mine")
+                .available(() -> ownHistoryCount(historyHeader(history)) > 0)
                 .addTooltipLine(IKey.lang("gtnr.gui.universal_wand.history_clear_all.tooltip"))
                 .pos(182, barY)
                 .size(70, 20));
@@ -948,8 +970,8 @@ public final class UniversalWandGui {
         ModularPanel dialog = new Dialog<>("gtneverreset_wand_confirm_clear_all").size(CONFIRM_W, CONFIRM_H);
         dialog.child(CloseButton.panelCorner());
         // #tr gtnr.gui.universal_wand.confirm_clear_all.title
-        // # Confirm Clear All
-        // # zh_CN 确认清空全部
+        // # Clear My Targets
+        // # zh_CN 清空我的永久加速
         dialog.child(
             themedText(() -> tr("confirm_clear_all.title"), false).pos(10, 8)
                 .size(CONFIRM_W - 28, 12));
@@ -957,8 +979,8 @@ public final class UniversalWandGui {
             new Divider().pos(10, 23)
                 .size(CONFIRM_W - 20, Divider.HEIGHT));
         // #tr gtnr.gui.universal_wand.confirm_clear_all.body
-        // # Remove every permanent acceleration target? This cannot be undone.
-        // # zh_CN 确定要清理全部永久加速目标吗？此操作无法撤销。
+        // # Remove all your permanent targets? This cannot be undone.
+        // # zh_CN 确定要清空你创建的永久加速吗？此操作无法撤销。
         dialog.child(
             themedText(() -> tr("confirm_clear_all.body"), false).pos(10, 31)
                 .size(CONFIRM_W - 20, 28));
@@ -968,7 +990,8 @@ public final class UniversalWandGui {
         dialog.child(new AE2Button(() -> tr("confirm_clear_all.confirm"), () -> {
             UniversalWandNetwork.requestAccelerationManagement(3, 0, 0, 0, 0);
             dialog.closeIfOpen();
-        }).pos(10, 64)
+        }).name("history_confirm_clear")
+            .pos(10, 64)
             .size(100, 20));
         // #tr gtnr.gui.universal_wand.confirm_clear_all.cancel
         // # Cancel
@@ -1101,6 +1124,11 @@ public final class UniversalWandGui {
         return header.length >= 2 && !header[1].isEmpty() ? Integer.parseInt(header[1]) : 1;
     }
 
+    private static int ownHistoryCount(String[] header) {
+        if (header.length < 3) return 0;
+        return Integer.parseInt(header.length >= 4 ? header[3] : header[2]);
+    }
+
     private static String historyName(String[] values) {
         String key = new String(
             Base64.getDecoder()
@@ -1110,11 +1138,17 @@ public final class UniversalWandGui {
             Base64.getDecoder()
                 .decode(values[7]),
             StandardCharsets.UTF_8);
-        return !key.isEmpty() && StatCollector.canTranslate(key) ? StatCollector.translateToLocal(key)
+        String label = !key.isEmpty() && StatCollector.canTranslate(key) ? StatCollector.translateToLocal(key)
             // #tr gtnr.gui.universal_wand.history_unknown
             // # Unknown block (unloaded)
             // # zh_CN 未知方块（未加载）
             : name.isEmpty() ? tr("history_unknown") : name;
+        // #tr gtnr.gui.universal_wand.history_teammate
+        // # [Teammate] %s
+        // # zh_CN [队友] %s
+        return values.length == 10
+            ? StatCollector.translateToLocalFormatted("gtnr.gui.universal_wand.history_teammate", label)
+            : label;
     }
 
     private static String historyEntry(StringSyncValue history, int row) {
@@ -1122,7 +1156,8 @@ public final class UniversalWandGui {
             .split(";");
         if (entries.length <= row + 1) return "";
         String entry = entries[row + 1];
-        return entry.split(",", -1).length == 9 ? entry : "";
+        String[] values = entry.split(",", -1);
+        return values.length == 9 || values.length == 10 && "team".equals(values[9]) ? entry : "";
     }
 
     private static boolean controlAllowed(String key) {

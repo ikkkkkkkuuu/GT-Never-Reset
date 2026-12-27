@@ -27,11 +27,15 @@ public final class BloodMagicCompat {
         PackagedCoreRegistry.register("blood_altar", new BloodAltarAdapter());
     }
 
+    public static ItemStack altarStack() {
+        return new ItemStack(ModBlocks.blockAltar);
+    }
+
     @SideOnly(Side.CLIENT)
     public static void registerRenderers() {
 
         MinecraftForgeClient.registerItemRenderer(
             GTNRItemList.BloodAltarCore.getItem(),
-            new PackagedCoreRenderer(() -> new ItemStack(ModBlocks.blockAltar)));
+            new PackagedCoreRenderer(BloodMagicCompat::altarStack));
     }
 }

@@ -71,7 +71,7 @@ public final class PatternRoutingPanel {
     private static final int GRIP = 10;
     /** How much of the way to the target the list moves per frame. */
     private static final float EASE = 0.35f;
-    /** Conflict row: machine with the old pattern and an Extract button. */
+    /** Height of a conflict row including its retrieval and replacement controls. */
     private static final int CONF_H = 26;
     private static final int CONF_ROWS = 3;
     private static final int HEADER = 27;
@@ -95,8 +95,10 @@ public final class PatternRoutingPanel {
     private final List<RowButton> rows = new ArrayList<>();
     private final List<ConflictRow> confRows = new ArrayList<>();
     private final List<GuiButton> extractButtons = new ArrayList<>();
+    private final List<GuiButton> replaceButtons = new ArrayList<>();
+    private GuiButton undo;
     private ScrollBar bar;
-    /** "Remove the duplicates?" over the list: the row clicked, null when closed. */
+    /** Candidate for duplicate retrieval, or conflict for replacement. */
     private PatternRoutingEntry dialogFor;
     private DialogBox dialog;
     private GuiButton dialogYes, dialogNo;
@@ -141,6 +143,7 @@ public final class PatternRoutingPanel {
     /** What the panel shows: {@link #received}, without full providers when they are hidden. */
     private List<PatternRoutingEntry> entries = Collections.emptyList();
     private List<PatternRoutingEntry> conflicts = Collections.emptyList();
+    private int conflictOffset;
     private Status note;
     /** List scroll in pixels: shown, and where the wheel/thumb wants it (the list eases toward it). */
     private float scrollPx, scrollTarget;
@@ -170,6 +173,19 @@ public final class PatternRoutingPanel {
         }
         if (gui != null && current == gui && settings().autoOpenPatternRouting) {
             receiveMatches();
+            Status result = terminal().consumePatternUndoResult();
+            if (result != null) {
+                actionSentAt = 0;
+                String message = switch (result) {
+                    case UNDONE -> "patternrouter.result.undone";
+                    case EXTRACT_FAILED -> "patternrouter.result.invfull";
+                    default -> "patternrouter.result.undo_failed";
+                };
+                setStatus(
+                    PatternRoutingText.translate(message),
+                    result == Status.UNDONE ? 0x1E7A1E : GUI_TEXT_BAD,
+                    4000);
+            }
             if (actionSentAt != 0 && System.currentTimeMillis() - actionSentAt >= REPLY_TIMEOUT_MS) {
                 actionSentAt = 0;
                 ItemStack pattern = findPattern();
@@ -240,6 +256,7 @@ public final class PatternRoutingPanel {
         rows.clear();
         confRows.clear();
         extractButtons.clear();
+        replaceButtons.clear();
         bg = new Background(BASE_ID);
         e.buttonList.add(bg);
         for (int i = 0; i <= MAX_ROWS; i++) {
@@ -258,7 +275,16 @@ public final class PatternRoutingPanel {
                 PatternRoutingText.translate("patternrouter.button.extract"));
             extractButtons.add(x);
             e.buttonList.add(x);
+            GuiButton replace = new PanelButton(
+                BASE_ID + 50 + i,
+                52,
+                12,
+                PatternRoutingText.translate("patternrouter.button.replace"));
+            replaceButtons.add(replace);
+            e.buttonList.add(replace);
         }
+        undo = new PanelButton(BASE_ID + 101, 46, 16, PatternRoutingText.translate("patternrouter.button.undo"));
+        e.buttonList.add(undo);
         search = new GuiTextField(Minecraft.getMinecraft().fontRenderer, 0, 0, 10, 10);
         search.setEnableBackgroundDrawing(false);
         search.setMaxStringLength(48);
@@ -323,6 +349,7 @@ public final class PatternRoutingPanel {
         if (pattern != null) currentPattern = pattern;
         visible = !dismissed
             && (pattern != null && !((QuickEncodingTerminalGui) gui).routesImportedPatternAutomatically()
+                || terminal().canUndoPatternUpload()
                 || System.currentTimeMillis() < statusUntil);
         if (dragging) drag(e.mouseX, e.mouseY);
         if (resizing) resize(e.mouseY);
@@ -377,6 +404,12 @@ public final class PatternRoutingPanel {
     public boolean onWheel(Object screen, int mx, int my, int dwheel) {
         if (screen != gui || gui == null || !visible || dwheel == 0) return false;
         if (mx < px || mx >= px + pw || my < py || my >= py + ph) return false;
+        if (dialogFor != null) return true;
+        if (conflicts.size() > confCap && my >= confY && my < confY + confHeight(confCap)) {
+            conflictOffset = clamp(conflictOffset - Integer.signum(dwheel), 0, conflicts.size() - confCap);
+            relayout();
+            return true;
+        }
         // A row per notch, always to a whole row: the list glides there and stops with no row cut by its edge.
         int row = Math.round(scrollTarget / ROW_H) - Integer.signum(dwheel);
         scrollTarget = Math.max(0, Math.min(maxScrollPx, row * ROW_H));
@@ -434,22 +467,42 @@ public final class PatternRoutingPanel {
             }
         }
         for (ConflictRow c : confRows) {
-            if (c.visible && c.mousePressed(Minecraft.getMinecraft(), e.mouseX, e.mouseY)) {
+            if (dialogFor == null && c.visible && c.mousePressed(Minecraft.getMinecraft(), e.mouseX, e.mouseY)) {
                 drawTooltip(
-                    Collections
-                        .singletonList("§7" + PatternRoutingText.translate("patternrouter.tip.highlight.conflict")),
+                    List.of(
+                        displayName(conflicts.get(conflictOffset + c.slot)),
+                        "§7" + PatternRoutingText.translate("patternrouter.tip.highlight.conflict")),
                     e.mouseX,
                     e.mouseY);
             }
         }
         for (int i = 0; i < extractButtons.size(); i++) {
             GuiButton extract = extractButtons.get(i);
-            if (extract.visible && AeStyle.isOver(extract, e.mouseX, e.mouseY)) {
+            GuiButton replace = replaceButtons.get(i);
+            if (replace.visible && dialogFor == null && AeStyle.isOver(replace, e.mouseX, e.mouseY)) {
+                var entry = conflicts.get(conflictOffset + i);
+                drawTooltip(
+                    List.of(
+                        displayName(entry),
+                        "§7" + PatternRoutingText.translate("patternrouter.tip.replace", entry.patternSlot + 1)),
+                    e.mouseX,
+                    e.mouseY);
+            }
+            if (extract.visible && dialogFor == null && AeStyle.isOver(extract, e.mouseX, e.mouseY)) {
                 List<String> tip = new ArrayList<>();
-                tip.add(displayName(conflicts.get(i)));
+                tip.add(displayName(conflicts.get(conflictOffset + i)));
                 tip.add("§7" + PatternRoutingText.translate("patternrouter.tip.extract"));
                 drawTooltip(tip, e.mouseX, e.mouseY);
             }
+        }
+        if (undo != null && undo.visible && dialogFor == null && AeStyle.isOver(undo, e.mouseX, e.mouseY)) {
+            List<String> tip = new ArrayList<>();
+            for (String key : List.of("patternrouter.tip.undo", "patternrouter.tip.undo_old")) {
+                tip.addAll(
+                    Minecraft.getMinecraft().fontRenderer
+                        .listFormattedStringToWidth("§7" + PatternRoutingText.translate(key), 215));
+            }
+            drawTooltip(tip, e.mouseX, e.mouseY);
         }
         if (side != null && side.visible && AeStyle.isOver(side, e.mouseX, e.mouseY)) {
             drawTooltip(
@@ -483,7 +536,12 @@ public final class PatternRoutingPanel {
             return;
         }
         if (dialogFor != null) return;
-        if (e.button == side) {
+        if (e.button == undo) {
+            if (terminal().canUndoPatternUpload()) {
+                actionSentAt = System.currentTimeMillis();
+                terminal().requestUndoPatternUpload();
+            }
+        } else if (e.button == side) {
             settings().routingPreferLeft = onRight;
             settings().routingPanelDocked = true;
             ConfigLoader.saveClient();
@@ -494,8 +552,11 @@ public final class PatternRoutingPanel {
             ConfigLoader.saveClient();
             applyFilter();
             scrollPx = scrollTarget = 0;
+        } else if (replaceButtons.contains(e.button)) {
+            int i = conflictOffset + replaceButtons.indexOf(e.button);
+            if (i < conflicts.size() && conflicts.get(i).available) dialogFor = conflicts.get(i);
         } else if (e.button instanceof ConflictRow) {
-            int i = ((ConflictRow) e.button).slot;
+            int i = conflictOffset + ((ConflictRow) e.button).slot;
             if (i < conflicts.size()) highlight(conflicts.get(i));
         } else if (e.button instanceof RowButton && GuiScreen.isShiftKeyDown()) {
             int index = rowIndex(((RowButton) e.button).slot);
@@ -508,9 +569,9 @@ public final class PatternRoutingPanel {
                 if (duplicateCount() > 0) dialogFor = picked;
                 else upload(picked, false);
             }
-        } else {
-            int i = extractButtons.indexOf(e.button);
-            if (i >= 0 && i < conflicts.size() && terminal().requestExtractRecipePoolConflict(i)) {
+        } else if (extractButtons.contains(e.button)) {
+            int i = conflictOffset + extractButtons.indexOf(e.button);
+            if (i < conflicts.size() && terminal().requestExtractRecipePoolConflict(i)) {
                 lastActionName = displayName(conflicts.get(i));
                 actionSentAt = System.currentTimeMillis();
                 setStatus(PatternRoutingText.translate("patternrouter.status.extracting"), GUI_TEXT_DIM, 3000);
@@ -518,11 +579,18 @@ public final class PatternRoutingPanel {
         }
     }
 
-    /** Yes: upload and take the matching duplicates in this list. No: upload only. */
-    private void answerDialog(boolean removeDupes) {
+    /** Only the original duplicate prompt permits an upload when the player chooses No. */
+    private void answerDialog(boolean yes) {
         PatternRoutingEntry picked = dialogFor;
         dialogFor = null;
-        if (picked != null) upload(picked, removeDupes);
+        if (picked == null) return;
+        if (conflicts.contains(picked)) {
+            if (yes && terminal().requestReplaceRecipePoolConflict(picked.index)) {
+                lastActionName = picked.name;
+                actionSentAt = System.currentTimeMillis();
+                setStatus(PatternRoutingText.translate("patternrouter.status.uploading"), GUI_TEXT_DIM, 3000);
+            }
+        } else if (entries.contains(picked)) upload(picked, yes);
     }
 
     private void upload(PatternRoutingEntry picked, boolean removeDupes) {
@@ -579,11 +647,14 @@ public final class PatternRoutingPanel {
             entry.icon = conflict.icon();
             entry.name = resolveName(conflict.name(), conflict.icon());
             entry.samePattern = conflict.samePattern();
+            entry.available = conflict.replaceable();
+            entry.patternSlot = conflict.slot();
             entry.suffix = PatternRoutingText.translate(
                 entry.samePattern ? "patternrouter.conflict.duplicate" : "patternrouter.conflict.alternative");
             conflictEntries.add(entry);
         }
         conflicts = conflictEntries;
+        conflictOffset = 0;
         note = result.status();
         scrollPx = scrollTarget = 0;
         waiting = false;
@@ -591,6 +662,10 @@ public final class PatternRoutingPanel {
         if (actionSentAt != 0 || note.isUploaded()) {
             actionSentAt = 0;
             switch (note) {
+                case REPLACED -> setStatus(
+                    PatternRoutingText.translate("patternrouter.result.replaced", lastActionName),
+                    0x1E7A1E,
+                    4000);
                 case UPLOADED -> setStatus(
                     PatternRoutingText.translate("patternrouter.result.ok", lastActionName),
                     0x1E7A1E,
@@ -739,7 +814,7 @@ public final class PatternRoutingPanel {
         if (System.currentTimeMillis() >= statusUntil || status.isEmpty()) return FOOTER;
         int lines = fr.listFormattedStringToWidth(status, statusWidth(panelWidth))
             .size();
-        return Math.max(FOOTER, lines * 10 + 10);
+        return Math.max(FOOTER, lines * 10 + 10) + (terminal().canUndoPatternUpload() ? 19 : 0);
     }
 
     private static int statusWidth(int panelWidth) {
@@ -767,6 +842,7 @@ public final class PatternRoutingPanel {
         scrollPx = Math.max(0, Math.min(scrollPx, maxScrollPx));
         boolean scrollable = maxScrollPx > 0;
         int confShown = Math.min(conflicts.size(), confCap);
+        conflictOffset = Math.min(conflictOffset, conflicts.size() - confShown);
         int confBlock = confHeight(confCap);
 
         int listBlock = listHeight(rowsCap);
@@ -814,16 +890,26 @@ public final class PatternRoutingPanel {
         for (int i = 0; i < CONF_ROWS; i++) {
             ConflictRow c = confRows.get(i);
             GuiButton x = extractButtons.get(i);
+            GuiButton replace = replaceButtons.get(i);
             boolean on = visible && i < confShown;
             c.xPosition = px + 5;
             c.yPosition = confY + 14 + i * CONF_H;
             c.width = pw - 10;
             c.height = CONF_H - 1;
             c.visible = on;
-            x.xPosition = px + pw - 5 - 54;
-            x.yPosition = c.yPosition + (CONF_H - 1 - 16) / 2;
+            replace.visible = on && conflicts.get(conflictOffset + i).available;
+            int labelWidth = Math.max(fr.getStringWidth(x.displayString), fr.getStringWidth(replace.displayString));
+            x.width = replace.width = clamp(labelWidth + 10, 29, 52);
+            x.xPosition = px + pw - 7 - x.width;
+            x.height = replace.visible ? 12 : 16;
+            x.yPosition = c.yPosition + (replace.visible ? 0 : (CONF_H - 1 - x.height) / 2);
             x.visible = on;
+            replace.xPosition = x.xPosition;
+            replace.yPosition = c.yPosition + 13;
         }
+        undo.xPosition = px + 6;
+        undo.yPosition = py + ph - 20;
+        undo.visible = visible && terminal().canUndoPatternUpload();
         side.xPosition = px + pw - 5 - side.width;
         side.yPosition = py + 6;
         side.displayString = onRight ? "◀" : "▶";
@@ -838,6 +924,8 @@ public final class PatternRoutingPanel {
         for (GuiButton b : rows) park(b);
         for (GuiButton b : confRows) park(b);
         for (GuiButton b : extractButtons) park(b);
+        for (GuiButton b : replaceButtons) park(b);
+        park(undo);
         park(bar);
         layoutDialog();
         park(side);
@@ -1035,7 +1123,11 @@ public final class PatternRoutingPanel {
                 drawInset(xPosition + 4, confY + 13, width - 8, confShown * CONF_H + 1);
                 if (conflicts.size() > confCap) {
                     fr.drawString(
-                        PatternRoutingText.translate("patternrouter.conflict.more", conflicts.size() - confCap),
+                        PatternRoutingText.translate(
+                            "patternrouter.conflict.more",
+                            conflictOffset + 1,
+                            conflictOffset + confShown,
+                            conflicts.size()),
                         xPosition + 8,
                         confY + 15 + confShown * CONF_H,
                         GUI_TEXT_DIM);
@@ -1186,7 +1278,8 @@ public final class PatternRoutingPanel {
      */
     private void layoutDialog() {
         if (dialog == null) return;
-        if (dialogFor != null && (!visible || !entries.contains(dialogFor))) dialogFor = null; // list changed
+        if (dialogFor != null && (!visible || !entries.contains(dialogFor) && !conflicts.contains(dialogFor)))
+            dialogFor = null;
         boolean on = visible && dialogFor != null;
         FontRenderer fr = Minecraft.getMinecraft().fontRenderer;
         int w = pw - 16;
@@ -1198,6 +1291,7 @@ public final class PatternRoutingPanel {
         dialog.height = h;
         dialog.yPosition = Math.max(py + HEADER, Math.min(listY + 6, py + ph - footer - h));
         dialog.visible = on;
+        dialogYes.width = dialogNo.width = Math.min(44, (w - 18) / 2);
         dialogYes.yPosition = dialogNo.yPosition = dialog.yPosition + h - 16 - 6;
         dialogYes.xPosition = dialog.xPosition + w / 2 - dialogYes.width - 3;
         dialogNo.xPosition = dialog.xPosition + w / 2 + 3;
@@ -1208,6 +1302,10 @@ public final class PatternRoutingPanel {
     }
 
     private String dialogText() {
+        if (conflicts.contains(dialogFor)) return PatternRoutingText.translate(
+            "patternrouter.replace.ask",
+            ellipsize(Minecraft.getMinecraft().fontRenderer, dialogFor.name, pw - 30),
+            dialogFor.patternSlot + 1);
         return PatternRoutingText.translate("patternrouter.dupes.ask", duplicateCount()) + "\n§8"
             + PatternRoutingText.translate("patternrouter.dupes.hint");
     }
@@ -1298,8 +1396,8 @@ public final class PatternRoutingPanel {
 
         @Override
         public void drawButton(Minecraft mc, int mx, int my) {
-            if (!visible || slot >= conflicts.size()) return;
-            PatternRoutingEntry e = conflicts.get(slot);
+            if (!visible || conflictOffset + slot >= conflicts.size()) return;
+            PatternRoutingEntry e = conflicts.get(conflictOffset + slot);
             drawRaised(xPosition + 1, yPosition + 1, width - 2, height - 2, 0xFFD9CDB8, false);
             drawRect(
                 xPosition + 2,
@@ -1307,15 +1405,20 @@ public final class PatternRoutingPanel {
                 xPosition + 5,
                 yPosition + height - 2,
                 e.samePattern ? 0xFFBC4232 : 0xFFD08A1E);
-            int sy = yPosition + (height - 18) / 2;
-            drawSlot(xPosition + 7, sy);
-            drawItem(mc, e.icon, xPosition + 8, sy + 1);
-            FontRenderer fr = mc.fontRenderer;
-            int tx = xPosition + 29, tw = width - 29 - 60;
-            fr.drawString(ellipsize(fr, e.name, tw), tx, yPosition + 4, GUI_TEXT);
-            if (e.suffix != null && !e.suffix.isEmpty()) {
-                fr.drawString(ellipsize(fr, e.suffix, tw), tx, yPosition + 14, GUI_TEXT_DIM);
+            int end = extractButtons.get(slot).xPosition - 3;
+            int tx = xPosition + 8;
+            if (end - tx >= 55) {
+                int sy = yPosition + (height - 18) / 2;
+                drawSlot(xPosition + 7, sy);
+                drawItem(mc, e.icon, xPosition + 8, sy + 1);
+                tx += 21;
             }
+            FontRenderer fr = mc.fontRenderer;
+            int tw = end - tx;
+            fr.drawString(ellipsize(fr, e.name, tw), tx, yPosition + 4, GUI_TEXT);
+            String number = "#" + (e.patternSlot + 1);
+            String detail = number + " " + e.suffix;
+            fr.drawString(fr.getStringWidth(detail) <= tw ? detail : number, tx, yPosition + 14, GUI_TEXT_DIM);
         }
 
         /** A click on the row (the Extract button is a separate button) highlights the old pattern's interface. */
@@ -1323,7 +1426,7 @@ public final class PatternRoutingPanel {
         public boolean mousePressed(Minecraft mc, int mx, int my) {
             return visible && mx >= xPosition
                 && my >= yPosition
-                && mx < xPosition + width - 58
+                && mx < extractButtons.get(slot).xPosition
                 && my < yPosition + height;
         }
 

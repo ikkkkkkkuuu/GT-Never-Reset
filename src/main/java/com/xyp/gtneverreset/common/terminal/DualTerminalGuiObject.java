@@ -138,7 +138,7 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         if (!encodingPattern && pattern != null) setRecipeMapName(PatternRecipeMap.name(pattern));
     }
 
-    /** Remembers the recipe type while quantities change or unwanted byproducts are removed. */
+    /** Remembers the recipe type across quantity edits, equivalent inputs and removal of byproducts. */
     public void setRecipeMapName(String name) {
         NBTTagCompound data = Platform.openNbtData(getItemStack());
         if (name == null) {
@@ -156,9 +156,14 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         NBTTagCompound data = Platform.openNbtData(getItemStack());
         if (!data.hasKey(QUICK_RECIPE_MAP, 10)) return null;
         NBTTagCompound draft = data.getCompoundTag(QUICK_RECIPE_MAP);
-        if (!recipeMapSnapshot(StorageName.CRAFTING_INPUT).equals(draft.getTag("Inputs"))
-            || !matchesRecipeMapOutputs(draft.getTagList("Outputs", 10))) return null;
-        return draft.getString("Name");
+        NBTTagList outputs = draft.getTagList("Outputs", 10);
+        if (!matchesRecipeMapOutputs(outputs)) return null;
+        String name = draft.getString("Name");
+        NBTTagList inputs = recipeMapSnapshot(StorageName.CRAFTING_INPUT);
+        NBTTagList original = draft.getTagList("Inputs", 10);
+        return inputs.equals(original)
+            || TerminalIngredientEdits.matches(name, original, inputs, outputs, shouldKeepNonConsumables()) ? name
+                : null;
     }
 
     private boolean matchesRecipeMapOutputs(NBTTagList original) {

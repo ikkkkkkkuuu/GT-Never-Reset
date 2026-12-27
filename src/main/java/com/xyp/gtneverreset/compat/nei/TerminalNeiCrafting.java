@@ -54,17 +54,21 @@ public final class TerminalNeiCrafting {
     }
 
     public static boolean isCraftable(GuiMEMonitorable gui, IAEStack<?> stack) {
-        if (stack == null || ITEM_REPO == null || ITEM_REPO_LIST == null) return false;
+        if (stack == null) return false;
+        IItemList<IAEStack<?>> items = networkStacks(gui);
+        IAEStack<?> available = items == null ? null : items.findPrecise(stack);
+        return available != null && available.isCraftable();
+    }
+
+    /** The full synchronized ME list, independent of the terminal's current search, page and filters. */
+    @SuppressWarnings("unchecked")
+    static IItemList<IAEStack<?>> networkStacks(GuiMEMonitorable gui) {
+        if (ITEM_REPO == null || ITEM_REPO_LIST == null) return null;
         try {
             ItemRepo repo = (ItemRepo) ITEM_REPO.get(gui);
-            if (repo == null) return false;
-            // Query the full network list so search and view filters do not hide craftable items.
-            @SuppressWarnings("unchecked")
-            IItemList<IAEStack<?>> items = (IItemList<IAEStack<?>>) ITEM_REPO_LIST.get(repo);
-            IAEStack<?> available = items == null ? null : items.findPrecise(stack);
-            return available != null && available.isCraftable();
+            return repo == null ? null : (IItemList<IAEStack<?>>) ITEM_REPO_LIST.get(repo);
         } catch (IllegalAccessException ignored) {
-            return false;
+            return null;
         }
     }
 

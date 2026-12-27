@@ -14,10 +14,13 @@ import com.gtnewhorizon.structurelib.structure.AutoPlaceEnvironment;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.IStructureElement.BlocksToPlace;
 import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
+import com.xyp.gtneverreset.common.machine.multiblock.RoadOfHeaven;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.HatchSlot;
 
+import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gtnhintergalactic.tile.multi.elevatormodules.TileEntityModuleBase;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 
@@ -63,6 +66,13 @@ public class ProjectorHatchProbe {
         ItemStack casing = null;
         if (blocks != null) {
             IntArrayList manualModules = new IntArrayList();
+            // Space Elevator modules are controllers, so the normal hatch registry omits them.
+            if (simulation.machine instanceof RoadOfHeaven && spotKinds.contains(RoadOfHeaven.MODULE_KEY)) {
+                simulation.elevatorModuleSlot = element;
+                for (int id = 1; id < GregTechAPI.METATILEENTITIES.length; id++) {
+                    if (ProjectorMachines.prototype(id) instanceof TileEntityModuleBase) manualModules.add(id);
+                }
+            }
             Predicate<ItemStack> predicate = blocks.getPredicate();
             for (int id : ProjectorMachines.hatches()) {
                 if (accepts(predicate, ProjectorMachines.stackOf(id))) candidates.add(id);

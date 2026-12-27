@@ -12,8 +12,9 @@ import io.netty.buffer.ByteBuf;
 
 public final class CraftingMonitorRequestPacket extends ServerboundPacket {
 
-    // STATUS has no target row. A nonzero value opts in to the extended reply.
+    // STATUS has no target row. Negotiate extensions because older readers reject trailing bytes.
     public static final int STATUS_WITH_DETAILS = 1;
+    public static final int STATUS_WITH_BATCH_LIMIT = 2;
 
     private static final int MAX_REQUEST_BYTES = 8_192;
 

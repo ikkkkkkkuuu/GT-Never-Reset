@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -20,8 +21,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.oredict.OreDictionary;
 
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
@@ -30,9 +34,13 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessin
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
+import com.xyp.gtneverreset.common.me.PatternRecipeOutputs;
+import com.xyp.gtneverreset.common.me.routing.RoutingItems;
+import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
 import com.xyp.gtneverreset.common.packet.RecipeIngredientReplacement;
 import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
+import com.xyp.gtneverreset.compat.nei.QuickTerminalRecipeTransferHandler;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
@@ -42,6 +50,8 @@ import appeng.api.implementations.tiles.IWirelessAccessPoint;
 import appeng.api.storage.StorageName;
 import appeng.api.storage.data.IAEStack;
 import appeng.client.gui.implementations.GuiInterfaceTerminal;
+import appeng.client.gui.implementations.GuiPatternTerm;
+import appeng.client.gui.slots.VirtualMESlot;
 import appeng.container.implementations.ContainerInterfaceTerminal;
 import appeng.core.sync.packets.PacketInterfaceTerminalUpdate;
 import appeng.helpers.WirelessTerminalGuiObject;
@@ -58,7 +68,9 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.util.GTModHandler;
 import gregtech.api.util.GTRecipe;
+import gregtech.nei.GTNEIDefaultHandler;
 
 @Mod(
     modid = "terminalrecipeqa",
@@ -74,6 +86,12 @@ public final class TerminalRecipeChecks {
     private volatile Throwable failure;
     private volatile int transportStage;
     private int transportTicks;
+    private ItemStack manualInput;
+    private int manualStep;
+    private int gravelStep;
+    private int gravelPreviewTicks;
+    private boolean chanceTooltipPending;
+    private volatile boolean gravelProcessingPending;
     private DualTerminalGuiObject transportTerminal;
     private QuickEncodingTerminalContainer transportContainer;
     private QuickEncodingTerminalGui transportGui;
@@ -83,6 +101,7 @@ public final class TerminalRecipeChecks {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        MinecraftForge.EVENT_BUS.register(this);
         FMLCommonHandler.instance()
             .bus()
             .register(this);
@@ -107,6 +126,8 @@ public final class TerminalRecipeChecks {
             }
             if (transportStage == 0) {
                 verifyEncoding(player);
+                verifyHiddenCircuit(player);
+                verifyChanceAmounts();
                 verifyCuttingEncoding(player, ItemList.Circuit_Silicon_Ingot.get(1));
                 verifyCuttingEncoding(player, ItemList.Circuit_Wafer_NOR.get(1));
                 preview = verifyInterfaceDiscovery(player);
@@ -116,6 +137,9 @@ public final class TerminalRecipeChecks {
                 transportContainer.addCraftingToCrafters(player);
                 transportContainer.detectAndSendChanges();
                 transportStage = 3;
+            } else if (transportStage == 3 && gravelProcessingPending && encoded(transportTerminal) != null) {
+                verifyGravelProcessing(encoded(transportTerminal));
+                gravelProcessingPending = false;
             } else if (transportStage == 4 && transportTerminal.getRecipeMapName() != null) {
                 require(
                     RecipeMaps.cutterRecipes.unlocalizedName.equals(transportTerminal.getRecipeMapName()),
@@ -252,7 +276,10 @@ public final class TerminalRecipeChecks {
             mc.thePlayer.openContainer = transportGui.inventorySlots;
             transportStage = 2;
         } else if (transportStage == 3 && ++transportTicks >= 10) {
+            if (manualStep == 0 && manualInput == null && !verifyGravelRecipes(mc)) return true;
+            if (!verifyManualInput(mc)) return true;
             transportGui.transferRecipe(transportRecipe, null);
+            require(outputChance(0) == null, "ordinary transfer clears the previous chance overlay");
             transportStage = 4;
         } else if (transportStage == 5) {
             var container = (QuickEncodingTerminalContainer) transportGui.inventorySlots;
@@ -289,6 +316,90 @@ public final class TerminalRecipeChecks {
             return false;
         }
         return true;
+    }
+
+    private boolean verifyManualInput(Minecraft mc) throws Exception {
+        var container = (QuickEncodingTerminalContainer) transportGui.inventorySlots;
+        var encoded = container.getEncodedPatternOutput();
+        if (manualStep == 2) return encoded == null;
+        var map = RecipeMaps.assemblerRecipes;
+        boolean pollen = manualStep == 0;
+        String name = pollen ? "pollen" : "fence";
+        int amount = pollen ? 1 : 2;
+        if (manualInput == null) {
+            if (encoded != null) return false;
+            ItemStack output = pollen ? GTModHandler.getModItem("Forestry", "alveary", 1, 7)
+                : GTModHandler.getModItem("Forestry", "apiculture", 1, 0);
+            var handler = new GTNEIDefaultHandler(map.getDefaultRecipeCategory());
+            handler.loadCraftingRecipes(output);
+            require(handler.numRecipes() > 0, "live Forestry assembler recipe for " + name);
+            QuickTerminalRecipeTransferHandler.INSTANCE.overlayRecipe(transportGui, handler, 0, false);
+            for (var input : handler.getIngredientStacks(0)) {
+                if (input.item == null || input.item.stackSize != amount || input.items.length < 2) continue;
+                if (pollen ? input.item.getItem() != GTModHandler.getModItem("Forestry", "pollenFertile", 1, 0)
+                    .getItem()
+                    : java.util.Arrays.stream(OreDictionary.getOreIDs(input.item))
+                        .noneMatch(id -> id == OreDictionary.getOreID("fenceWood")))
+                    continue;
+                for (var slot : transportGui.getCraftingSlots()) {
+                    var current = slot.getAEStack();
+                    if (current == null || current.getStackSize() != amount) continue;
+                    ItemStack original = current.getItemStackForNEI();
+                    if (java.util.Arrays.stream(input.items)
+                        .noneMatch(s -> RoutingItems.sameItem(s, original))) continue;
+                    for (ItemStack alternative : input.items) {
+                        if (alternative == null || RoutingItems.sameItem(alternative, original)) continue;
+                        manualInput = alternative.copy();
+                        manualInput.stackSize = pollen ? 8 : 1;
+                        var click = QuickEncodingTerminalGui.class.getDeclaredMethod(
+                            pollen ? "handleVirtualSlotClick" : "handleDragVirtualSlot",
+                            VirtualMESlot.class,
+                            int.class);
+                        click.setAccessible(true);
+                        mc.thePlayer.inventory.setItemStack(manualInput);
+                        try {
+                            click.invoke(transportGui, slot, 0);
+                            var edited = slot.getAEStack();
+                            require(
+                                edited.getStackSize() == amount
+                                    && RoutingItems.sameItem(manualInput, edited.getItemStackForNEI())
+                                    && manualInput.stackSize == (pollen ? 8 : 1),
+                                "manual placement preserves slot and cursor quantities for " + name);
+                        } finally {
+                            mc.thePlayer.inventory.setItemStack(null);
+                        }
+                        container.quickEncodeAction.send();
+                        return false;
+                    }
+                }
+            }
+            throw new AssertionError("missing Forestry alternatives for " + name);
+        }
+        if (encoded == null) return false;
+        var contents = PatternContents.of(encoded, mc.theWorld);
+        require(contents.explicitMap() == map, "manual " + name + " preserves the assembler map");
+        require(
+            java.util.Arrays.stream(
+                CircuitPatternCodec.decode(encoded, mc.theWorld)
+                    .getCondensedAEInputs())
+                .anyMatch(
+                    s -> s.getStackSize() == amount && RoutingItems.sameItem(manualInput, s.getItemStackForNEI())),
+            "server encodes the selected " + name + " variant at the recipe quantity");
+        require(
+            contents.withVirtualSetup()
+                .recipeIn(map, List.of()) != null,
+            "manual " + name + " matches assembler route");
+        ScreenShotHelper.saveScreenshot(
+            new File("."),
+            "terminal-manual-" + name + ".png",
+            mc.displayWidth,
+            mc.displayHeight,
+            mc.getFramebuffer());
+        manualStep++;
+        manualInput = null;
+        container.requestRecipeTransfer(new RecipeTransferPayload(false, false, 4, false, null, null));
+        container.requestTakeEncodedPattern(true);
+        return false;
     }
 
     private static RecipeTransferPayload recipe(String map, boolean encode) {
@@ -397,6 +508,233 @@ public final class TerminalRecipeChecks {
             .setInventorySlotContents(1, untyped);
         encode(terminal, player, null, "reopening untyped pattern clears recipe type");
         container.onContainerClosed(player);
+    }
+
+    private static void verifyHiddenCircuit(EntityPlayerMP player) throws Exception {
+        var terminal = terminal(player);
+        terminal.setKeepNonConsumables(false);
+        var container = new QuickEncodingTerminalContainer(player.inventory, terminal);
+        var assembler = RecipeMaps.assemblerRecipes.unlocalizedName;
+        var inputs = new IAEStack<?>[] { AEItemStack.create(new ItemStack(Blocks.log, 8, 0)),
+            AEFluidStack.create(Materials.SeedOil.getFluid(250)) };
+        var outputs = new IAEStack<?>[] { AEItemStack.create(ItemList.FR_Casing_Impregnated.get(1L)) };
+        transfer(container, new RecipeTransferPayload(false, false, 4, false, inputs, outputs, null, assembler));
+        var replacement = AEItemStack.create(new ItemStack(Blocks.log, 8, 1));
+        container.updateVirtualSlot(StorageName.CRAFTING_INPUT, 0, replacement);
+        encode(terminal, player, assembler, "manual log edit with circuit 8 omitted");
+        require(
+            CircuitPatternCodec.decode(encoded(terminal), player.worldObj)
+                .getCondensedAEInputs().length == 2,
+            "lookup-only circuit stays out of the encoded pattern");
+        container.updateVirtualSlot(StorageName.CRAFTING_INPUT, 0, AEItemStack.create(new ItemStack(Items.stick, 8)));
+        require(terminal.getRecipeMapName() == null, "unrelated material cannot borrow an omitted circuit");
+        container.onContainerClosed(player);
+    }
+
+    private static void verifyChanceAmounts() {
+        var recipe = RecipeMaps.sifterRecipes.findRecipeQuery()
+            .items(new ItemStack(Blocks.gravel))
+            .find()
+            .copy();
+        recipe.mOutputs = new ItemStack[] { new ItemStack(Items.flint), new ItemStack(Items.flint, 3) };
+        recipe.mFluidOutputs = new FluidStack[] { Materials.Water.getFluid(100), Materials.Water.getFluid(50) };
+        recipe.setOutputChances(10000, 5000);
+        recipe.setFluidOutputChances(10000, 5000);
+        var pattern = new PatternRecipeOutputs();
+        pattern.add(new ItemStack(Items.flint), 2);
+        pattern.add(Materials.Water.getFluid(100), 200);
+        require(pattern.matches(recipe, k -> k == 2), "two batches can omit both matching chance slots");
+        require(!pattern.matches(recipe, k -> k == 1), "chance deletion cannot change the input multiplier");
+        pattern.add(Materials.Water.getFluid(100), 150);
+        require(!pattern.matches(recipe, k -> true), "item and fluid batches must agree");
+        pattern.add(new ItemStack(Items.flint), 4);
+        require(pattern.matches(recipe, k -> k == 1), "legacy full-output pattern still fits");
+        pattern.add(new ItemStack(Items.flint), 3);
+        require(!pattern.matches(recipe, k -> true), "a chance slot cannot be partially retained");
+    }
+
+    private String outputChance(int index) throws Exception {
+        var slots = (VirtualMESlot[]) field(GuiPatternTerm.class, "outputSlots").get(transportGui);
+        var get = QuickEncodingTerminalGui.class.getDeclaredMethod("validateOutputChance", VirtualMESlot.class);
+        get.setAccessible(true);
+        var chance = get.invoke(transportGui, slots[index]);
+        return chance == null ? null : (String) field(chance.getClass(), "label").get(chance);
+    }
+
+    @SubscribeEvent
+    public void drawChanceTooltip(GuiScreenEvent.DrawScreenEvent.Pre event) {
+        if (!chanceTooltipPending || event.gui != transportGui) return;
+        chanceTooltipPending = false;
+        event.setCanceled(true);
+        try {
+            var slots = (VirtualMESlot[]) field(GuiPatternTerm.class, "outputSlots").get(transportGui);
+            verifyChanceTooltip(Minecraft.getMinecraft(), slots[1]);
+        } catch (Throwable error) {
+            finish(error);
+        }
+    }
+
+    private void verifyChanceTooltip(Minecraft mc, VirtualMESlot slot) throws Exception {
+        var panel = field(QuickEncodingTerminalGui.class, "patternPanel").get(transportGui);
+        Method screenX = panel.getClass()
+            .getDeclaredMethod("screenX", int.class);
+        Method screenY = panel.getClass()
+            .getDeclaredMethod("screenY", int.class);
+        screenX.setAccessible(true);
+        screenY.setAccessible(true);
+        int x = (int) screenX.invoke(panel, transportGui.getGuiLeft() + slot.getX() + 8);
+        int y = (int) screenY.invoke(panel, transportGui.getGuiTop() + slot.getY() + 8);
+        transportGui.drawScreen(x, y, 0);
+        require(transportGui.getVirtualMESlotUnderMouse() == slot, "hover selects the second flint");
+        List<String> tooltip = transportGui
+            .handleItemTooltip(new ItemStack(Items.flint), x, y, new java.util.ArrayList<>());
+        require(
+            tooltip.stream()
+                .anyMatch(line -> line.contains("产出概率 90%")),
+            "hover shows the chance for this flint");
+        ScreenShotHelper.saveScreenshot(
+            new File("."),
+            "terminal-sifting-chance-tooltip.png",
+            mc.displayWidth,
+            mc.displayHeight,
+            mc.getFramebuffer());
+    }
+
+    private boolean verifyGravelRecipes(Minecraft mc) throws Exception {
+        var container = (QuickEncodingTerminalContainer) transportGui.inventorySlots;
+        ItemStack encoded = container.getEncodedPatternOutput();
+        boolean sifting = gravelStep >= 2;
+        var map = sifting ? RecipeMaps.sifterRecipes : RecipeMaps.maceratorRecipes;
+        int slots = sifting ? 6 : 2;
+        int retained = sifting ? 3 : 1;
+        ItemStack primary = sifting ? new ItemStack(Items.flint) : Materials.Stone.getDust(1);
+        if (chanceTooltipPending) return false;
+        if (gravelPreviewTicks > 0) {
+            if (--gravelPreviewTicks > 1) return false;
+            if (gravelPreviewTicks == 1) {
+                ScreenShotHelper.saveScreenshot(
+                    new File("."),
+                    sifting ? "terminal-sifting-chances.png" : "terminal-macerator-chances.png",
+                    mc.displayWidth,
+                    mc.displayHeight,
+                    mc.getFramebuffer());
+                chanceTooltipPending = sifting;
+                return false;
+            }
+            var outputSlots = (VirtualMESlot[]) field(GuiPatternTerm.class, "outputSlots").get(transportGui);
+            if (sifting) {
+                var scroll = QuickEncodingTerminalGui.class.getDeclaredMethod("setPatternScroll", int.class, int.class);
+                scroll.setAccessible(true);
+                scroll.invoke(transportGui, 1, 1);
+                require(
+                    outputChance(0) == null && "33%".equals(outputChance(4)),
+                    "chance follows logical slot on scroll");
+                scroll.invoke(transportGui, 1, 0);
+            }
+            Method click = QuickEncodingTerminalGui.class
+                .getDeclaredMethod("handleVirtualSlotClick", VirtualMESlot.class, int.class);
+            click.setAccessible(true);
+            for (int i : sifting ? new int[] { 1, 2, 4 } : new int[] { 1 }) {
+                click.invoke(transportGui, outputSlots[i], 0);
+                if (sifting && i == 1) {
+                    mc.thePlayer.inventory.setItemStack(new ItemStack(Items.flint));
+                    try {
+                        click.invoke(transportGui, outputSlots[i], 0);
+                        require(
+                            outputSlots[i].getAEStack() != null && outputChance(i) == null,
+                            "placing flint back does not revive the old chance");
+                    } finally {
+                        mc.thePlayer.inventory.setItemStack(null);
+                    }
+                    click.invoke(transportGui, outputSlots[i], 0);
+                }
+                require(outputChance(i) == null, "deleted output drops its chance");
+            }
+            if (sifting) require(
+                "60%".equals(outputChance(3)) && "25%".equals(outputChance(5)),
+                "retained flint slots keep their individual chances");
+            gravelProcessingPending = true;
+            container.quickEncodeAction.send();
+            gravelStep++;
+            return false;
+        }
+        if (gravelStep == 0 || gravelStep == 2) {
+            if (encoded != null) return false;
+            container.requestCombine(true);
+            require(transportGui.shouldCombine(), "gravel check has combine enabled");
+            var handler = new GTNEIDefaultHandler(map.getDefaultRecipeCategory());
+            handler.loadUsageRecipes(new ItemStack(Blocks.gravel));
+            int index = 0;
+            while (index < handler.numRecipes() && handler.getResultStacks(index)
+                .size() != slots) index++;
+            require(index < handler.numRecipes(), "live gravel recipe in " + map.unlocalizedName);
+            QuickTerminalRecipeTransferHandler.INSTANCE.overlayRecipe(transportGui, handler, index, false);
+            var outputs = container.outputsSync.get();
+            var expected = sifting ? List.of("100%", "90%", "80%", "60%", "33%", "25%") : List.of("100%", "10%");
+            for (int i = 0; i < slots; i++) {
+                require(
+                    expected.get(i)
+                        .equals(outputChance(i)),
+                    "chance in slot " + i + " is " + expected.get(i));
+                var stack = outputs.getAEStackInSlot(i);
+                require(
+                    stack != null && stack.getStackSize() == 1
+                        && (i == 0 ? primary : new ItemStack(Items.flint)).isItemEqual(stack.getItemStackForNEI()),
+                    "combine keeps gravel output slot " + i + " separate in " + map.unlocalizedName);
+            }
+            require(outputs.getAEStackInSlot(slots) == null, "no extra gravel outputs");
+            gravelPreviewTicks = 5;
+            return false;
+        }
+        if (gravelStep == 4) return encoded == null;
+        if (encoded == null || gravelProcessingPending) return false;
+        var contents = PatternContents.of(encoded, mc.theWorld);
+        var outputs = CircuitPatternCodec.decode(encoded, mc.theWorld)
+            .getCondensedAEOutputs();
+        require(
+            contents.explicitMap() == map && contents.hasItemInput(new ItemStack(Blocks.gravel))
+                && outputs.length == 1
+                && outputs[0].getStackSize() == retained
+                && primary.isItemEqual(outputs[0].getItemStackForNEI()),
+            "server encoded exactly the retained gravel outputs in " + map.unlocalizedName);
+        require(contents.recipeIn(map, List.of()) != null, "edited gravel pattern matches " + map.unlocalizedName);
+        ScreenShotHelper.saveScreenshot(
+            new File("."),
+            sifting ? "terminal-gravel-sifting.png" : "terminal-gravel-maceration.png",
+            mc.displayWidth,
+            mc.displayHeight,
+            mc.getFramebuffer());
+        // Clear the draft before taking the result so the cutter check cannot observe the previous recipe map.
+        container.requestRecipeTransfer(new RecipeTransferPayload(false, false, 4, false, null, null));
+        container.requestTakeEncodedPattern(true);
+        gravelStep++;
+        return false;
+    }
+
+    private static void verifyGravelProcessing(ItemStack pattern) {
+        String map = PatternRecipeMap.name(pattern);
+        provider.onPatternChange(0, pattern.copy());
+        var factory = new UniversalJointFactory("qa.gravel.transport");
+        factory.setMachineMode(UniversalJointFactory.RECIPE_MAPS.indexOf(RecipeMaps.extractorRecipes));
+        var logic = new CrossRecipeProcessingLogic(factory);
+        logic.setMachine(factory)
+            .setRecipeMapSupplier(factory::getRecipeMap)
+            .setAvailableVoltage(512)
+            .setAvailableAmperage(1)
+            .setMaxParallel(1)
+            .setVoidProtection(false, false);
+        require(
+            logic.tryCachePossibleRecipesFromPattern(
+                provider.inventories()
+                    .next()),
+            "edited gravel pattern enters cross-recipe assembly for " + map);
+        var gravel = new ItemStack(Blocks.gravel);
+        logic.setInputItems(gravel)
+            .setInputFluids();
+        require(
+            logic.process()
+                .wasSuccessful() && gravel.stackSize == 0,
+            "edited gravel pattern runs and consumes one gravel in " + map);
     }
 
     private static void verifyCuttingEncoding(EntityPlayerMP player, ItemStack input) throws Exception {
@@ -537,7 +875,10 @@ public final class TerminalRecipeChecks {
         if (event.phase != TickEvent.Phase.END || finished) return;
         Minecraft mc = Minecraft.getMinecraft();
         try {
-            if (!launched && mc.currentScreen instanceof GuiMainMenu) {
+            if (!launched && mc.currentScreen != null
+                && (mc.currentScreen instanceof GuiMainMenu || mc.currentScreen.getClass()
+                    .getName()
+                    .equals("galaxyspace.core.gui.GSGuiMainMenu"))) {
                 launched = true;
                 mc.launchIntegratedServer(
                     "terminal-" + System.currentTimeMillis(),

@@ -185,15 +185,15 @@ public abstract class MixinCraftingCPUCluster {
         if (strategy == MediumStrategy.Native) return expandedInputs;
 
         boolean physicalHatch = !(details instanceof DireCraftingPatternDetails);
-        long requestedCrafts = context.taskValue();
-        if (physicalHatch && strategy != MediumStrategy.CircuitBuffer) {
-            requestedCrafts = CraftingBatchPlannerImpl.limitPhysicalInputs(requestedCrafts, expandedInputs);
-            if (!(cluster instanceof QuantumCraftingCpuCluster)) {
-                requestedCrafts = Math.min(requestedCrafts, this.remainingOperations);
-            }
-        }
+        boolean physicalSlots = physicalHatch && strategy != MediumStrategy.CircuitBuffer;
+        long physicalLimit = physicalSlots
+            ? CraftingBatchPlannerImpl.limitPhysicalInputs(context.taskValue(), expandedInputs)
+            : context.taskValue();
+        long requestedCrafts = physicalSlots && !(cluster instanceof QuantumCraftingCpuCluster)
+            ? Math.min(physicalLimit, this.remainingOperations)
+            : physicalLimit;
         boolean freeDispatch = cluster instanceof QuantumCraftingCpuCluster || !physicalHatch;
-        BatchPlan plan = cluster instanceof QuantumCraftingCpuCluster quantum && quantum.hasVariantBudget(details)
+        BatchPlan plan = cluster instanceof QuantumCraftingCpuCluster quantum && quantum.hasInputLimits(details)
             ? GTNR$BATCH_PLANNER.plan(
                 requestedCrafts,
                 context.mediumStrategy(),
@@ -209,7 +209,7 @@ public abstract class MixinCraftingCPUCluster {
                 this.inventory,
                 requested -> freeDispatch ? requested
                     : eg.extractAEPower(requested, Actionable.SIMULATE, PowerMultiplier.CONFIG));
-        context.resetForPlan(plan);
+        context.resetForPlan(plan, physicalLimit, requestedCrafts);
         if (!plan.isBatched()) return expandedInputs;
 
         try {
@@ -407,7 +407,7 @@ public abstract class MixinCraftingCPUCluster {
         Dispatch dispatch = dispatchRef.get();
         CraftingCPUCluster cpu = (CraftingCPUCluster) (Object) this;
         if (dispatch != null) CraftingMachineMonitor.record(cpu, dispatch, outputs);
-        CraftingDispatchDiagnostics.recordAcceptance(cpu, outputs);
+        CraftingDispatchDiagnostics.recordAcceptance(cpu, outputs, context == null ? null : context.acceptedLimit());
         return outputs;
     }
 
@@ -451,7 +451,9 @@ public abstract class MixinCraftingCPUCluster {
 
     @Inject(method = "recordReturnedOutputs", at = @At("RETURN"), require = 1)
     private void gtnr$forgetReturnedOutput(IAEStack<?> stack, CallbackInfo ci) {
-        CraftingMachineMonitor.returned((CraftingCPUCluster) (Object) this, stack);
+        CraftingCPUCluster cpu = (CraftingCPUCluster) (Object) this;
+        CraftingMachineMonitor.returned(cpu, stack);
+        CraftingDispatchDiagnostics.returned(cpu, stack);
     }
 
     @Inject(method = { "cancel", "destroy" }, at = @At("RETURN"), require = 1)

@@ -29,6 +29,7 @@ import com.xyp.gtneverreset.compat.betterquesting.QuestSkipMenu;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodMagicCompat;
 import com.xyp.gtneverreset.compat.botania.BotaniaCompat;
 import com.xyp.gtneverreset.compat.nei.NEIWirelessTerminalConfig;
+import com.xyp.gtneverreset.compat.nei.ProductionLineImport;
 import com.xyp.gtneverreset.compat.nei.WildcardRecipeImport;
 import com.xyp.gtneverreset.compat.neoecoae.NeoEcoPatternUploadCompat;
 import com.xyp.gtneverreset.compat.thaumcraft.ThaumcraftCompat;
@@ -87,6 +88,7 @@ public final class ClientLoader {
             .bus()
             .register(WirelessMonitorHud.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new WildcardRecipeImport());
+        MinecraftForge.EVENT_BUS.register(new ProductionLineImport());
         if (ModList.NeoEcoAEExtension.isModLoaded()) {
             MinecraftForge.EVENT_BUS.register(new NeoEcoPatternUploadCompat());
         }

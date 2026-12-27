@@ -15,6 +15,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
+import com.xyp.gtnrlib.compat.cosmeticarmorreworked.CosmeticArmorCompat;
 import com.xyp.gtnrlib.compat.draconicevolution.DraconicArmorArms;
 import com.xyp.gtnrlib.compat.ysmu.YsmuArmRenderer;
 import com.xyp.gtnrlib.mod.ModList;
@@ -25,6 +26,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 public final class FirstPersonArmRenderer {
 
+    private static final int CHEST_SLOT = 2;
     private static final int CHEST_PASS = 1;
     private static final float MODEL_UNIT = 1f / 16;
     private static final int ARM_ATTRIBUTES = GL11.GL_CURRENT_BIT | GL11.GL_TEXTURE_BIT
@@ -52,7 +54,7 @@ public final class FirstPersonArmRenderer {
             GL11.glEnable(GL11.GL_ALPHA_TEST);
             GL11.glAlphaFunc(GL11.GL_GREATER, .1f);
             drawAtShoulder(arm, MODEL_UNIT);
-            renderChestplate(player, left);
+            renderChestplate(player, visibleChestplate(player), left);
         } finally {
             GL11.glPopAttrib();
             GL11.glPopMatrix();
@@ -88,23 +90,31 @@ public final class FirstPersonArmRenderer {
     }
 
     public static void renderOverVanillaArm(EntityPlayer player, RenderPlayer renderer, boolean renderArmor) {
-        if (!renderArmor || player.getCurrentArmor(2) == null) return;
+        if (!renderArmor) return;
         var arm = renderer.modelBipedMain.bipedRightArm;
         if (!arm.showModel || arm.isHidden) return;
+        ItemStack chest = visibleChestplate(player);
+        if (chest == null) return;
         GL11.glPushMatrix();
         GL11.glPushAttrib(ARM_ATTRIBUTES);
         try {
             GL11.glTranslatef(arm.offsetX, arm.offsetY, arm.offsetZ);
             arm.postRender(MODEL_UNIT);
-            renderChestplate(player, false);
+            renderChestplate(player, chest, false);
         } finally {
             GL11.glPopAttrib();
             GL11.glPopMatrix();
         }
     }
 
-    private static void renderChestplate(EntityPlayer player, boolean left) {
-        ItemStack chest = player.getCurrentArmor(2);
+    private static ItemStack visibleChestplate(EntityPlayer player) {
+        ItemStack equipped = player.getCurrentArmor(CHEST_SLOT);
+        return ModList.CosmeticArmorReworked.isModLoaded()
+            ? CosmeticArmorCompat.visibleArmor(player, CHEST_SLOT, equipped)
+            : equipped;
+    }
+
+    private static void renderChestplate(EntityPlayer player, ItemStack chest, boolean left) {
         if (chest == null || !(chest.getItem() instanceof ItemArmor armor)) return;
         if (defaultChestplate == null) defaultChestplate = new ModelBiped(1);
         var model = ForgeHooksClient.getArmorModel(player, chest, CHEST_PASS, defaultChestplate);

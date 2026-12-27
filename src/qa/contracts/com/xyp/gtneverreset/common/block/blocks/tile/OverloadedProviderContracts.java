@@ -7,10 +7,12 @@ import java.net.URL;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
@@ -24,6 +26,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProviderSurface;
 import net.minecraft.world.WorldSettings;
@@ -31,6 +35,7 @@ import net.minecraft.world.WorldType;
 import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.mojang.authlib.GameProfile;
 import com.xyp.gtneverreset.api.packaged.PackagedCoreRegistry;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.BatchRequirement;
@@ -41,7 +46,9 @@ import com.xyp.gtneverreset.common.me.overloaded.OverloadedMachineBuffer;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternCache;
 import com.xyp.gtneverreset.utils.enums.PackagedCraftingLock;
 
+import appeng.api.config.SecurityPermissions;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
+import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.me.helpers.AENetworkProxy;
@@ -76,9 +83,51 @@ public final class OverloadedProviderContracts {
         checkOverflowPersistence(Items.stick);
         checkRecoveryQuantities(Items.stick);
         checkServiceLatency();
+        checkConfiguration(new TileEntityPackagedProvider());
+        checkConfiguration(new TileEntityOverloadedProvider());
         checkOverloadedReturns();
         checkPackagedDispatch();
         System.out.println("Overloaded and packaged provider contracts passed");
+    }
+
+    private static void checkConfiguration(TileEntityAENetworkBase tile) throws Exception {
+        var world = new ProviderWorld();
+        attach(tile, world);
+        world.providerTile = tile;
+        tile.yCoord = 64;
+        if (tile instanceof TileEntityPackagedProvider packaged) {
+            require(packaged.getCraftingPlayer() == null, "an unowned provider has no research identity");
+        }
+        tile.setOwnerName("Placer");
+        var player = new EntityPlayer(world, new GameProfile(new UUID(0, 1), "Teammate")) {
+            @Override
+            public void addChatMessage(IChatComponent message) {}
+
+            @Override
+            public boolean canCommandSenderUseCommand(int level, String command) {
+                return false;
+            }
+
+            @Override
+            public ChunkCoordinates getPlayerCoordinates() {
+                return worldObj.getSpawnPoint();
+            }
+        };
+        var grid = (TestGrid) tile.gridProxy;
+        grid.builder = player;
+        require(!tile.canConfigure(null), "reject a missing player");
+        require(tile.canConfigure(player) && tile.isUseableByPlayer(player), "allow a nearby teammate with BUILD");
+        world.protectedBlock = true;
+        require(!tile.canConfigure(player), "BUILD cannot override block protection");
+        world.protectedBlock = false;
+        grid.builder = null;
+        require(!tile.canConfigure(player) && !tile.isUseableByPlayer(player), "revoking BUILD also closes access");
+        grid.builder = player;
+        player.worldObj = new ProviderWorld();
+        require(!tile.canConfigure(player), "BUILD cannot authorize a player in another world");
+        player.worldObj = world;
+        world.providerTile = null;
+        require(!tile.isUseableByPlayer(player), "a replaced provider cannot keep its inventory accessible");
     }
 
     private static void checkRecoveryQuantities(Item item) throws Exception {
@@ -322,6 +371,8 @@ public final class OverloadedProviderContracts {
 
     private static final class TestGrid extends AENetworkProxy {
 
+        private EntityPlayer builder;
+
         private TestGrid() {
             super(null, "provider", null, false);
         }
@@ -329,6 +380,15 @@ public final class OverloadedProviderContracts {
         @Override
         public boolean isActive() {
             return true;
+        }
+
+        @Override
+        public ISecurityGrid getSecurity() {
+            return stub(ISecurityGrid.class, (proxy, method, args) -> switch (method.getName()) {
+                case "isAvailable" -> true;
+                case "hasPermission" -> builder != null && args[0] == builder && args[1] == SecurityPermissions.BUILD;
+                default -> throw new AssertionError(method);
+            });
         }
 
         @Override
@@ -374,6 +434,8 @@ public final class OverloadedProviderContracts {
 
         private final TileEntityChest chest = new TileEntityChest();
         private final PackagedTarget target = new PackagedTarget(provider.dimensionId, 3, 65, 0, 1);
+        private boolean protectedBlock;
+        private TileEntity providerTile;
         private long tick;
 
         private ProviderWorld() {
@@ -420,7 +482,18 @@ public final class OverloadedProviderContracts {
         }
 
         @Override
+        public boolean canMineBlock(EntityPlayer player, int x, int y, int z) {
+            return !protectedBlock;
+        }
+
+        @Override
+        public ChunkCoordinates getSpawnPoint() {
+            return new ChunkCoordinates(0, 64, 0);
+        }
+
+        @Override
         public TileEntity getTileEntity(int x, int y, int z) {
+            if (providerTile != null && x == 0 && y == 64 && z == 0) return providerTile;
             return chest;
         }
 

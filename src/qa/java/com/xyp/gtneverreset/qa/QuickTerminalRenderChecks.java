@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Future;
 
 import javax.imageio.ImageIO;
@@ -31,6 +32,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.nbt.NBTTagCompound;
@@ -55,6 +57,7 @@ import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
 import com.xyp.gtneverreset.client.gui.QuickTerminalButtonTextures;
+import com.xyp.gtneverreset.client.terminal.WirelessTerminalInputHandler;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
@@ -77,15 +80,19 @@ import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.common.terminal.RecipePoolMatches;
+import com.xyp.gtneverreset.common.terminal.TerminalPatternUpload;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
 import com.xyp.gtneverreset.compat.nei.TerminalNeiCrafting;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
+import com.xyp.gtnrlib.client.input.KeyInjector;
 
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
+import appeng.api.config.SearchBoxMode;
+import appeng.api.config.Settings;
 import appeng.api.features.IWirelessTermHandler;
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.implementations.items.IAEItemPowerStorage;
@@ -128,12 +135,18 @@ import appeng.tile.networking.TileWireless;
 import appeng.tile.storage.TileDrive;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
+import codechicken.nei.BookmarkContainerInfo;
+import codechicken.nei.ItemPanels;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.PositionedStack;
+import codechicken.nei.bookmark.BookmarkItem;
+import codechicken.nei.bookmark.BookmarkItem.BookmarkItemType;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiOverlayButton;
 import codechicken.nei.recipe.GuiRecipe;
+import codechicken.nei.recipe.Recipe;
 import codechicken.nei.recipe.RecipePageManager;
+import codechicken.nei.recipe.chain.RecipeChainMath;
 import codechicken.nei.recipe.widget.RecipeWidget;
 import codechicken.nei.scroll.ScrollContainer;
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -176,6 +189,9 @@ public final class QuickTerminalRenderChecks {
     private static final int NEI_RECIPE_BADGE_MODE = 12;
     private static final int FURNACE_PROVIDER_MODE = 13;
     private static final int PIN_SYNC_MODE = 14;
+    private static final int PATTERN_REPLACEMENT_MODE = 15;
+    private static final int BOOKMARK_MODE = 16;
+    private static final int SEARCH_FOCUS_MODE = 17;
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -284,11 +300,13 @@ public final class QuickTerminalRenderChecks {
                 checkFluidProviderServer(player);
                 return;
             }
-            if (mode == FURNACE_PROVIDER_MODE) {
+            if (mode == FURNACE_PROVIDER_MODE || mode == PATTERN_REPLACEMENT_MODE) {
                 checkFurnaceProviderServer(player);
                 return;
             }
-            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE) {
+            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE
+                || mode == BOOKMARK_MODE
+                || mode == SEARCH_FOCUS_MODE) {
                 checkPanelLayoutServer(player);
                 return;
             }
@@ -478,10 +496,18 @@ public final class QuickTerminalRenderChecks {
                 checkFurnaceProviderClient(mc);
                 return;
             }
-            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE) {
+            if (mode == PATTERN_REPLACEMENT_MODE) {
+                checkPatternReplacementClient(mc);
+                return;
+            }
+            if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE
+                || mode == BOOKMARK_MODE
+                || mode == SEARCH_FOCUS_MODE) {
                 if (++frames >= 8) {
                     frames = 0;
                     if (mode == PIN_SYNC_MODE) checkPinSyncClient(mc);
+                    else if (mode == BOOKMARK_MODE) checkBookmarkClient(mc);
+                    else if (mode == SEARCH_FOCUS_MODE) checkSearchFocusClient(mc);
                     else checkPanelLayoutClient(mc);
                 }
                 return;
@@ -1064,8 +1090,13 @@ public final class QuickTerminalRenderChecks {
             spareProvider.setCustomName("拆解机");
             var container = openFixtureTerminal(player, "Furnace provider QA");
             encodedPatterns(container).setInventorySlotContents(1, expectedUploadedPattern.copy());
+            if (mode == PATTERN_REPLACEMENT_MODE) preparePatternReplacement(player, container);
             container.detectAndSendChanges();
             recipePoolFixtureStep = 1;
+            return;
+        }
+        if (mode == PATTERN_REPLACEMENT_MODE) {
+            checkPatternReplacementServer(player);
             return;
         }
         if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)
@@ -1141,6 +1172,172 @@ public final class QuickTerminalRenderChecks {
             .isEmpty()) {
             throw new AssertionError("a short name must not match part of a different recipe pool");
         }
+    }
+
+    private void preparePatternReplacement(EntityPlayerMP player, QuickEncodingTerminalContainer container)
+        throws Exception {
+        var inventory = overloadedProvider.getPatterns();
+        var grid = recipePoolAccess.getGrid();
+        var output = (net.minecraft.inventory.Slot) field(QuickEncodingTerminalContainer.class, "encodedPatternSlot")
+            .get(container);
+        expectedExtractedPattern = processingPattern(
+            Materials.Copper.getIngots(1),
+            AEItemStack.create(Materials.Copper.getDust(1)));
+        PatternRecipeMap.write(expectedExtractedPattern, RecipeMaps.furnaceRecipes.unlocalizedName);
+        inventory.setInventorySlotContents(7, expectedExtractedPattern.copy());
+        var conflict = RecipeRoutingSearch.find(player, grid, expectedUploadedPattern, "")
+            .conflicts()
+            .get(0);
+        if (!conflict.replaceable() || conflict.slot() != 7) throw new AssertionError("missing replacement target");
+        for (int i = 1; i < player.inventory.mainInventory.length; i++)
+            player.inventory.setInventorySlotContents(i, new ItemStack(Blocks.dirt, 64));
+        if (TerminalPatternUpload.replace(player, grid, conflict, output) != null)
+            throw new AssertionError("replacement with a full backpack was accepted");
+        var full = TerminalPatternUpload.uploaded(player, grid, overloadedProvider, 7, inventory.getStackInSlot(7));
+        if (full.undo(player, grid) != RecipePoolMatches.Status.EXTRACT_FAILED)
+            throw new AssertionError("undo with a full backpack was accepted");
+        player.inventory.setInventorySlotContents(1, null);
+        field(TerminalPatternUpload.class, "expires").setLong(full, player.worldObj.getTotalWorldTime());
+        if (full.undo(player, grid) != RecipePoolMatches.Status.TARGET_UNAVAILABLE)
+            throw new AssertionError("expired undo was accepted");
+        inventory.setInventorySlotContents(7, expectedExtractedPattern.copy());
+        if (TerminalPatternUpload.replace(player, grid, conflict, output) != null)
+            throw new AssertionError("replacement overwrote a different stack with identical NBT");
+        var stale = TerminalPatternUpload.uploaded(player, grid, overloadedProvider, 7, inventory.getStackInSlot(7));
+        inventory.setInventorySlotContents(7, expectedExtractedPattern.copy());
+        if (stale.undo(player, grid) != RecipePoolMatches.Status.TARGET_UNAVAILABLE)
+            throw new AssertionError("undo took another player's equivalent pattern");
+        var live = RecipeRoutingSearch.find(player, grid, expectedUploadedPattern, "")
+            .conflicts()
+            .get(0);
+        var replaced = TerminalPatternUpload.replace(player, grid, live, output);
+        if (replaced == null) throw new AssertionError("valid replacement failed");
+        ItemStack returned = player.inventory.getStackInSlot(1);
+        player.inventory.setInventorySlotContents(1, returned.copy());
+        if (replaced.undo(player, grid) != RecipePoolMatches.Status.TARGET_UNAVAILABLE)
+            throw new AssertionError("undo took a changed backpack slot");
+        player.inventory.setInventorySlotContents(1, returned);
+        if (replaced.undo(player, grid) != RecipePoolMatches.Status.UNDONE
+            || replaced.undo(player, grid) != RecipePoolMatches.Status.TARGET_UNAVAILABLE)
+            throw new AssertionError("undo must transfer exactly once");
+        output.putStack(player.inventory.decrStackSize(1, 1));
+        if (!ItemStack.areItemStacksEqual(output.getStack(), expectedUploadedPattern)
+            || player.inventory.getStackInSlot(1) != null)
+            throw new AssertionError("rejected action changed inventory");
+        assertPatternInventory(inventory, expectedExtractedPattern, "unchanged slot");
+        player.inventoryContainer.detectAndSendChanges();
+    }
+
+    private void checkPatternReplacementServer(EntityPlayerMP player) {
+        if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) return;
+        IInventory inventory = overloadedProvider.getPatterns();
+        ItemStack inBag = player.inventory.getStackInSlot(1);
+        switch (recipePoolFixtureStep) {
+            case 1 -> {
+                if (container.getEncodedPatternOutput() != null) return;
+                assertPatternInventory(inventory, expectedUploadedPattern, "replacement");
+                if (!ItemStack.areItemStacksEqual(inventory.getStackInSlot(7), expectedUploadedPattern)
+                    || !ItemStack.areItemStacksEqual(inBag, expectedExtractedPattern))
+                    throw new AssertionError("replacement did not swap slot 8 into the last empty backpack slot");
+                recipePoolFixtureStep = 2;
+            }
+            case 2 -> {
+                if (container.canUndoPatternUpload()) return;
+                assertPatternInventory(inventory, expectedExtractedPattern, "undo replacement");
+                if (!ItemStack.areItemStacksEqual(inventory.getStackInSlot(7), expectedExtractedPattern)
+                    || !ItemStack.areItemStacksEqual(inBag, expectedUploadedPattern))
+                    throw new AssertionError("undo did not restore the old pattern and return the new one");
+                recipePoolFixtureStep = 3;
+            }
+            case 4 -> {
+                inventory.setInventorySlotContents(7, null);
+                encodedPatterns(container).setInventorySlotContents(1, player.inventory.decrStackSize(1, 1));
+                player.inventoryContainer.detectAndSendChanges();
+                container.detectAndSendChanges();
+                recipePoolFixtureStep = 5;
+            }
+            case 5 -> {
+                if (container.getEncodedPatternOutput() != null) return;
+                assertPatternInventory(inventory, expectedUploadedPattern, "ordinary upload");
+                recipePoolFixtureStep = 6;
+            }
+            case 6 -> {
+                if (container.canUndoPatternUpload()) return;
+                assertPatternInventory(inventory, null, "undo ordinary upload");
+                if (!ItemStack.areItemStacksEqual(inBag, expectedUploadedPattern))
+                    throw new AssertionError("undo did not return the uploaded pattern");
+                recipePoolFixtureStep = 7;
+            }
+        }
+    }
+
+    private void checkPatternReplacementClient(Minecraft minecraft) throws Exception {
+        ClientConfig.wirelessTerminal.autoOpenPatternRouting = true;
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal) || ++frames < 6) return;
+        frames = 0;
+        var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+        var results = container.getRecipePoolMatches();
+        PatternRoutingPanel panel = PatternRoutingPanel.INSTANCE;
+        Method click = method(QuickEncodingTerminalGui.class, "mouseClicked", int.class, int.class, int.class);
+        GuiButton undo = (GuiButton) field(PatternRoutingPanel.class, "undo").get(panel);
+        switch (step) {
+            case 0 -> {
+                if (results == null || field(PatternRoutingPanel.class, "observedResult").get(panel) != results) return;
+                if (results.conflicts()
+                    .size() != 1
+                    || !results.conflicts()
+                        .get(0)
+                        .replaceable())
+                    throw new AssertionError("missing replace action for alternate pattern");
+                // The client tick can see the new snapshot before the first layout using it.
+                GuiButton replace = panelButtons(panel, "replaceButtons").get(0);
+                if (!replace.visible) return;
+                screenshot("pattern-replace");
+                clickButton(terminal, replace, click);
+            }
+            case 1 -> {
+                var confirm = (GuiButton) field(PatternRoutingPanel.class, "dialogYes").get(panel);
+                if (!confirm.visible) return;
+                screenshot("pattern-replace-confirm");
+                clickButton(terminal, confirm, click);
+            }
+            case 2, 5 -> {
+                if (recipePoolFixtureStep != (step == 2 ? 2 : 6) || !undo.visible || results == null) return;
+                assertRecipePoolStatus(
+                    results,
+                    step == 2 ? RecipePoolMatches.Status.REPLACED : RecipePoolMatches.Status.UPLOADED);
+                screenshot(step == 2 ? "pattern-replaced" : "pattern-upload-undo");
+                clickButton(terminal, undo, click);
+            }
+            case 3 -> {
+                if (recipePoolFixtureStep != 3 || undo.visible) return;
+                screenshot("pattern-restored");
+                recipePoolFixtureStep = 4;
+            }
+            case 4 -> {
+                if (recipePoolFixtureStep != 5 || results == null
+                    || results.status() != RecipePoolMatches.Status.READY
+                    || field(PatternRoutingPanel.class, "observedResult").get(panel) != results) return;
+                if (!panelButtons(panel, "rows").get(0).visible) return;
+                clickPanelRow(
+                    terminal,
+                    panel,
+                    click,
+                    machineIndexAt(
+                        results,
+                        overloadedProvider.xCoord,
+                        overloadedProvider.yCoord,
+                        overloadedProvider.zCoord));
+            }
+            case 6 -> {
+                if (recipePoolFixtureStep != 7 || undo.visible) return;
+                System.out.println(
+                    "[quick-terminal-render-qa] PASS replacement, both undo paths, full inventory, "
+                        + "stale provider and backpack slots, expiry and repeated undo");
+                finish(null);
+            }
+        }
+        step++;
     }
 
     private void checkFurnaceProviderClient(Minecraft minecraft) throws Exception {
@@ -1252,6 +1449,10 @@ public final class QuickTerminalRenderChecks {
             checkPinSyncServer(player);
             return;
         }
+        if (mode == BOOKMARK_MODE && panelLayoutFixtureStep != 0) {
+            checkBookmarkServer(player);
+            return;
+        }
         if (panelLayoutFixtureStep == 0) {
             if (++networkTicks > 240) throw new AssertionError("panel layout fixture network did not activate");
             if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
@@ -1260,6 +1461,11 @@ public final class QuickTerminalRenderChecks {
                 || !panelLayoutInterface.getProxy()
                     .isActive())
                 return;
+            if (mode == SEARCH_FOCUS_MODE) {
+                giveFixtureTerminal(player, "Search focus QA");
+                checked = true;
+                return;
+            }
             var storage = recipePoolAccess.getGrid()
                 .<IStorageGrid>getCache(IStorageGrid.class)
                 .getItemInventory();
@@ -1272,6 +1478,16 @@ public final class QuickTerminalRenderChecks {
                 .getPatterns()
                 .setInventorySlotContents(0, pattern(7));
             player.inventory.setInventorySlotContents(2, new ItemStack(Items.flint, 3));
+            if (mode == BOOKMARK_MODE) {
+                for (var item : List
+                    .of(new ItemStack(Items.stick), new ItemStack(Items.flint, 5), new ItemStack(Items.paper, 210))) {
+                    if (storage.injectItems(AEItemStack.create(item), Actionable.MODULATE, source) != null)
+                        throw new AssertionError("bookmark stock rejected");
+                }
+                openFixtureTerminal(player, "Bookmark QA");
+                panelLayoutFixtureStep = 1;
+                return;
+            }
             if (mode == PIN_SYNC_MODE) {
                 panelLayoutInterface.getInterfaceDuality()
                     .updateCraftingList();
@@ -1316,6 +1532,90 @@ public final class QuickTerminalRenderChecks {
                 panelLayoutFixtureStep = 9;
             }
         }
+    }
+
+    private void checkBookmarkClient(Minecraft minecraft) {
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal) || panelLayoutFixtureStep < 1)
+            return;
+        if (step == 0) {
+            var handler = BookmarkContainerInfo.getBookmarkContainerHandler(terminal);
+            if (handler == null) throw new AssertionError("missing quick terminal bookmark handler");
+            if (handler.getStorageStacks(terminal)
+                .stream()
+                .noneMatch(stack -> stack.getItem() == Items.paper && stack.stackSize == 210)) return;
+            var iron = new ItemStack(Items.iron_ingot, 2);
+            var stick = new ItemStack(Items.stick);
+            var flint = new ItemStack(Items.flint);
+            var frame = new ItemStack(Items.item_frame);
+            var first = Recipe.of(List.of(stick), "crafting", List.of(iron));
+            var second = Recipe.of(List.of(frame), "crafting", List.of(new ItemStack(Items.stick, 2), flint));
+            var chain = RecipeChainMath.of(
+                List.of(
+                    BookmarkItem.builder(0, iron, first, BookmarkItemType.INGREDIENT)
+                        .build(),
+                    BookmarkItem.builder(0, stick, first, BookmarkItemType.RESULT)
+                        .build(),
+                    BookmarkItem.builder(0, stick, second, BookmarkItemType.INGREDIENT)
+                        .build(),
+                    BookmarkItem.builder(0, flint, second, BookmarkItemType.INGREDIENT)
+                        .build(),
+                    BookmarkItem.builder(0, frame, second, BookmarkItemType.RESULT)
+                        .multiplier(2)
+                        .build()),
+                Set.of());
+            if (!ItemPanels.bookmarkPanel.pullBookmarkItems(chain, true))
+                throw new AssertionError("NEI did not pull the two-stage chain");
+            var paper = BookmarkItem.builder(0, new ItemStack(Items.paper))
+                .multiplier(130)
+                .build();
+            if (!ItemPanels.bookmarkPanel.pullBookmarkItems(RecipeChainMath.of(List.of(paper), Set.of()), false))
+                throw new AssertionError("NEI did not pull a multi-stack bookmark");
+            step++;
+        } else if (panelLayoutFixtureStep == 1 && inventoryCount(minecraft.thePlayer, Items.paper) > 0) {
+            screenshot("bookmarks");
+            panelLayoutFixtureStep = 2;
+        } else if (panelLayoutFixtureStep == 3 && inventoryCount(minecraft.thePlayer, Items.paper) == 192) {
+            System.out
+                .println("[quick-terminal-render-qa] PASS chain, held stock, multi-stack, stale window, capacity");
+            finish(null);
+        }
+    }
+
+    private void checkBookmarkServer(EntityPlayerMP player) {
+        if (panelLayoutFixtureStep != 2) return;
+        // Four sticks needed. One is stocked, so only three batches of two iron should be withdrawn.
+        if (inventoryCount(player, Items.paper) != 130 || inventoryCount(player, Items.stick) != 1
+            || inventoryCount(player, Items.iron_ingot) != 6
+            || inventoryCount(player, Items.flint) != 3)
+            throw new AssertionError("unexpected NEI withdrawal " + Arrays.toString(player.inventory.mainInventory));
+        int window = player.openContainer.windowId;
+        WirelessTerminalSession.pullBookmarks(player, window + 1, List.of(new ItemStack(Items.iron_ingot)));
+        if (inventoryCount(player, Items.iron_ingot) != 6) throw new AssertionError("stale window withdrew iron");
+        for (int i = 0; i < player.inventory.mainInventory.length; i++) {
+            if (player.inventory.mainInventory[i] == null)
+                player.inventory.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        }
+        var request = List.of(new ItemStack(Items.paper, 128));
+        WirelessTerminalSession.pullBookmarks(player, window, request);
+        WirelessTerminalSession.pullBookmarks(player, window, request);
+        var remaining = recipePoolAccess.getGrid()
+            .<IStorageGrid>getCache(IStorageGrid.class)
+            .getItemInventory()
+            .extractItems(
+                AEItemStack.create(new ItemStack(Items.paper, 210)),
+                Actionable.SIMULATE,
+                new PlayerSource(player, recipePoolAccess));
+        if (inventoryCount(player, Items.paper) != 192 || remaining == null || remaining.getStackSize() != 18)
+            throw new AssertionError("partially filled or full inventory lost stock");
+        panelLayoutFixtureStep = 3;
+    }
+
+    private static int inventoryCount(EntityPlayer player, Item item) {
+        int count = 0;
+        for (ItemStack stack : player.inventory.mainInventory) {
+            if (stack != null && stack.getItem() == item) count += stack.stackSize;
+        }
+        return count;
     }
 
     private void checkPinSyncServer(EntityPlayerMP player) throws Exception {
@@ -1501,6 +1801,78 @@ public final class QuickTerminalRenderChecks {
             || !ItemStack.areItemStacksEqual(legacyViewCell(4), cells[4].getStack())) {
             throw new AssertionError("quick transfer wrote into a legacy view cell slot");
         }
+    }
+
+    private enum SearchCheck {
+        CLOSE_WITH_INVENTORY_KEY,
+        AUTO_FOCUS,
+        DISABLED_AUTO_FOCUS,
+        CLICK_TO_TYPE
+    }
+
+    private record SearchCase(SearchBoxMode mode, SearchCheck check) {}
+
+    private static final List<SearchCase> SEARCH_CASES = List.of(
+        new SearchCase(SearchBoxMode.MANUAL_SEARCH, SearchCheck.CLOSE_WITH_INVENTORY_KEY),
+        new SearchCase(SearchBoxMode.NEI_MANUAL_SEARCH, SearchCheck.CLOSE_WITH_INVENTORY_KEY),
+        new SearchCase(SearchBoxMode.AUTOSEARCH, SearchCheck.AUTO_FOCUS),
+        new SearchCase(SearchBoxMode.NEI_AUTOSEARCH, SearchCheck.AUTO_FOCUS),
+        new SearchCase(SearchBoxMode.AUTOSEARCH, SearchCheck.DISABLED_AUTO_FOCUS),
+        new SearchCase(SearchBoxMode.MANUAL_SEARCH, SearchCheck.CLICK_TO_TYPE));
+
+    private void checkSearchFocusClient(Minecraft minecraft) throws Exception {
+        if (!checked) return;
+        var test = SEARCH_CASES.get(step / 2);
+        if (step % 2 == 0) {
+            if (minecraft.currentScreen != null) return;
+            AEConfig.instance.settings.putSetting(Settings.SEARCH_MODE, test.mode());
+            AEConfig.instance.autoFocusInterfaceTerminalSearch = test.check() != SearchCheck.DISABLED_AUTO_FOCUS;
+            var open = WirelessTerminalInputHandler.OPEN_TERMINAL;
+            KeyInjector.press(open, false);
+            try {
+                KeyInjector.fireInputEvent();
+            } finally {
+                KeyInjector.release(open);
+            }
+            step++;
+            return;
+        }
+        if (gui != null && minecraft.currentScreen != gui) throw new AssertionError("typing e closed the terminal");
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var type = QuickEncodingTerminalGui.class;
+        var embedded = field(type, "interfaceTerminal").get(terminal);
+        var name = (MEGuiTextField) field(GuiInterfaceTerminal.class, "searchFieldNames").get(embedded);
+        var item = (MEGuiTextField) field(GuiMEMonitorable.class, "searchField").get(terminal);
+        var key = method(type, "keyTyped", char.class, int.class);
+        if (gui == null) {
+            screenshot("search-" + test.mode() + "-" + test.check());
+            if (item.isFocused() || name.isFocused() != (test.check() == SearchCheck.AUTO_FOCUS)) {
+                throw new AssertionError("unexpected focus after opening via hotkey for " + test);
+            }
+        }
+        if (gui != null) {
+            if (!name.isFocused() || !"e".equals(name.getText())) {
+                throw new AssertionError("clicking the interface name search did not allow typing e");
+            }
+            screenshot("search-typed-e");
+            gui = null;
+            minecraft.thePlayer.closeScreen();
+        } else if (test.check() == SearchCheck.CLICK_TO_TYPE) {
+            var panel = field(type, "interfacePanel").get(terminal);
+            clickAt(terminal, mapPanelPoint(panel, name.x + 8, name.y + name.h / 2));
+            typeRecipePoolSearch(terminal, key, "e");
+            gui = terminal;
+            return;
+        } else if (test.check() == SearchCheck.CLOSE_WITH_INVENTORY_KEY) {
+            key.invoke(terminal, 'e', minecraft.gameSettings.keyBindInventory.getKeyCode());
+            if (minecraft.currentScreen != null) throw new AssertionError("inventory key did not close " + test);
+        } else {
+            terminal.setWorldAndResolution(minecraft, terminal.width, terminal.height);
+            if (name.isFocused() || item.isFocused()) throw new AssertionError("reinit stole focus for " + test);
+            minecraft.thePlayer.closeScreen();
+        }
+        System.out.println("[quick-terminal-render-qa] PASS " + test);
+        if (++step == SEARCH_CASES.size() * 2) finish(null);
     }
 
     private void checkPanelLayoutClient(Minecraft minecraft) throws Exception {
@@ -2603,13 +2975,17 @@ public final class QuickTerminalRenderChecks {
         }
     }
 
-    private QuickEncodingTerminalContainer openFixtureTerminal(EntityPlayerMP player, String name) {
+    private void giveFixtureTerminal(EntityPlayerMP player, String name) {
         ItemStack stack = GTNRItemList.WirelessDualInterfaceTerminal.get(1);
         ((IWirelessTermHandler) stack.getItem())
             .setEncryptionKey(stack, String.valueOf(recipePoolAccess.getLocatableSerial()), name);
         ((IAEItemPowerStorage) stack.getItem()).injectAEPower(stack, 100000);
         player.inventory.setInventorySlotContents(0, stack);
         player.inventoryContainer.detectAndSendChanges();
+    }
+
+    private QuickEncodingTerminalContainer openFixtureTerminal(EntityPlayerMP player, String name) {
+        giveFixtureTerminal(player, name);
         WirelessTerminalSession.open(player, 0, WirelessTerminalGuiType.WirelessDualInterfaceTerminal);
         if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) {
             throw new AssertionError("linked wireless terminal did not open");

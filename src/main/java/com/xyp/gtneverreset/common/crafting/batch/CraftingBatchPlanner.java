@@ -63,7 +63,24 @@ public interface CraftingBatchPlanner {
         Energy,
 
         /** No constraint below the requested task count was encountered. */
-        Requested
+        Requested,
+
+        /** A physical input slot must still fit the scaled stack. */
+        PhysicalInput,
+
+        /** This CPU has fewer operations left in the current tick than the task requested. */
+        Operations
+    }
+
+    /** Quantities are pattern executions, independent of the number of items each execution produces. */
+    record BatchLimit(long crafts, long requested, LimitingFactor factor) {
+
+        public BatchLimit {
+            if (crafts < 1 || crafts >= requested
+                || factor == null
+                || factor == LimitingFactor.Task
+                || factor == LimitingFactor.Requested) throw new IllegalArgumentException("Invalid dispatch limit");
+        }
     }
 
     /**

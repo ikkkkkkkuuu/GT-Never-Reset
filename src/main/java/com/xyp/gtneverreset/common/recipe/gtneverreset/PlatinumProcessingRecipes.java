@@ -48,6 +48,7 @@ import static gregtech.api.enums.OrePrefixes.ingot;
 import static gregtech.api.enums.OrePrefixes.ingotHot;
 import static gregtech.api.enums.OrePrefixes.milled;
 import static gregtech.api.enums.OrePrefixes.shard;
+import static gregtech.api.recipe.RecipeMaps.arcFurnaceRecipes;
 import static gregtech.api.recipe.RecipeMaps.autoclaveRecipes;
 import static gregtech.api.recipe.RecipeMaps.blastFurnaceRecipes;
 import static gregtech.api.recipe.RecipeMaps.centrifugeRecipes;
@@ -125,7 +126,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -134,6 +137,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.crafting.line.LinePlan;
+import com.xyp.gtneverreset.common.crafting.line.LineRecipe;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.utils.recipes.FuelRefiningRecipeSource;
 import com.xyp.gtneverreset.utils.recipes.FuelRefiningRecipeSource.RefiningRecipe;
@@ -215,7 +220,57 @@ public final class PlatinumProcessingRecipes {
         }
     }
 
+    public static LinePlan platinumPlan() {
+        return preset(PlatinumProcessingRecipes::platinumRoute);
+    }
+
+    public static LinePlan prismaticAcidPlan() {
+        return preset(PlatinumProcessingRecipes::prismaticAcidRoute);
+    }
+
+    public static LinePlan netheritePlan() {
+        if (!Mods.EtFuturumRequiem.isModLoaded()) return null;
+        return preset(() -> {
+            Route route = netheriteRoute();
+            route.consume(
+                arcFurnaceRecipes,
+                -1,
+                ItemList.Intensely_Bonded_Netherite_Nanoparticles.get(1),
+                Materials.Netherite.getIngots(1));
+            return route;
+        });
+    }
+
+    private static LinePlan preset(Supplier<Route> factory) {
+        try {
+            Route route = factory.get();
+            List<LinePlan.Step> steps = new ArrayList<>();
+            for (var entry : route.batch.integralRuns()
+                .entrySet()) {
+                String pool = route.pools.get(entry.getKey()).unlocalizedName;
+                LineRecipe recipe = LineRecipe.resolve(pool, LineRecipe.key(entry.getKey()));
+                if (recipe == null) return null;
+                steps.add(new LinePlan.Step(recipe, entry.getValue()));
+            }
+            LinePlan result = LinePlan.of(steps);
+            return result != null && result.executable() ? result : null;
+        } catch (IllegalStateException | ArithmeticException exception) {
+            GTNeverReset.LOG.warn("cannot prepare native production line: {}", exception.getMessage());
+            return null;
+        }
+    }
+
     private static GTRecipeBuilder platinum() {
+        return platinumRoute().build(
+            Materials.Platinum.getDust(1),
+            Materials.Palladium.getDust(1),
+            Rhodium.get(dust),
+            Ruthenium.get(dust),
+            Materials.Osmium.getDust(1),
+            Materials.Iridium.getDust(1));
+    }
+
+    private static Route platinumRoute() {
         Route route = new Route();
         route.add(
             multiblockChemicalReactorRecipes,
@@ -271,14 +326,7 @@ public final class PlatinumProcessingRecipes {
         route.consume(multiblockChemicalReactorRecipes, -1, fluid(AcidicIridiumSolution), IridiumChloride.get(dust));
         route.consume(multiblockChemicalReactorRecipes, -1, IridiumChloride.get(dust), Materials.Iridium.getDust(1));
         recoverPlatinumReagents(route);
-
-        return route.build(
-            Materials.Platinum.getDust(1),
-            Materials.Palladium.getDust(1),
-            Rhodium.get(dust),
-            Ruthenium.get(dust),
-            Materials.Osmium.getDust(1),
-            Materials.Iridium.getDust(1));
+        return route;
     }
 
     private static void recoverPlatinumReagents(Route route) {
@@ -590,6 +638,14 @@ public final class PlatinumProcessingRecipes {
     }
 
     private static GTRecipeBuilder prismaticAcid() {
+        return prismaticAcidRoute().build(
+            new FluidStack[] { Materials.PrismaticAcid.getFluid(1),
+                Materials.PrismarineContaminatedHydrogenPeroxide.getFluid(1) },
+            Materials.NetherQuartz.getDust(1),
+            Materials.Strontium.getIngots(1));
+    }
+
+    private static Route prismaticAcidRoute() {
         Route route = new Route();
         FluidStack richSolution = Materials.PrismarineRichNitrobenzeneSolution.getFluid(1);
         ItemStack precipitate = ItemList.Prismarine_Precipitate.get(1);
@@ -620,10 +676,14 @@ public final class PlatinumProcessingRecipes {
         route.replenish(multiblockChemicalReactorRecipes, -1, strontium, STRONTIUM_HYDROXIDE.getDust(1));
         route.consume(fluidSolidifierRecipes, -1, Materials.Strontium.getMolten(1), strontiumIngot);
         route.replenish(maceratorRecipes, -1, strontiumIngot, strontium);
-        return route.build(new FluidStack[] { acid, peroxide }, Materials.NetherQuartz.getDust(1), strontiumIngot);
+        return route;
     }
 
     private static GTRecipeBuilder netherite() {
+        return netheriteRoute().build(ItemList.Intensely_Bonded_Netherite_Nanoparticles.get(1));
+    }
+
+    private static Route netheriteRoute() {
         Route route = new Route();
         ItemStack scrap = getModItem(Mods.EtFuturumRequiem.ID, "netherite_scrap", 1);
         if (scrap == null) throw new IllegalStateException("missing Et Futurum netherite scrap");
@@ -648,7 +708,7 @@ public final class PlatinumProcessingRecipes {
                 route.batch.replenish(synthesis, hellishMetalBlock);
             }
         }
-        return route.build(bondedNanoparticles);
+        return route;
     }
 
     private static void prepareNetheriteBathReagents(Route route) {
@@ -703,6 +763,7 @@ public final class PlatinumProcessingRecipes {
     private static final class Route {
 
         private final PlatinumGateBatch batch = new PlatinumGateBatch();
+        private final Map<GTRecipe, RecipeMap<?>> pools = new IdentityHashMap<>();
         private int furnaceHeat;
         private int digesterHeat;
 
@@ -754,6 +815,7 @@ public final class PlatinumProcessingRecipes {
                     + "), found "
                     + candidates.size());
             GTRecipe source = candidates.get(0);
+            pools.put(source, map);
             if (map == laserEngraverRecipes) batch.requireTools(source);
             if (map == blastFurnaceRecipes || map == vacuumFurnaceRecipes)
                 furnaceHeat = Math.max(furnaceHeat, source.getMetadataOrDefault(COIL_HEAT, source.mSpecialValue));

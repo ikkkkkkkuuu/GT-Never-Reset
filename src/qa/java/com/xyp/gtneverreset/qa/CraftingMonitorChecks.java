@@ -30,6 +30,12 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.xyp.gtneverreset.api.mixinHelper.CraftingMonitorScreen;
 import com.xyp.gtneverreset.client.gui.crafting.CraftingMonitorTooltip;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
+import com.xyp.gtneverreset.common.crafting.batch.BatchDispatchState;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.BatchLimit;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.BatchRequirement;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.LimitingFactor;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlanner.MediumStrategy;
+import com.xyp.gtneverreset.common.crafting.batch.CraftingBatchPlannerImpl;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
@@ -92,6 +98,7 @@ public final class CraftingMonitorChecks {
 
     private static final int YIELD = 6;
     private static final int DURATION = 1_200;
+    private static final int ASSEMBLY_CRAFTS = 16;
 
     private volatile Phase phase = Phase.PREPARE;
     private volatile Throwable failure;
@@ -115,6 +122,7 @@ public final class CraftingMonitorChecks {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         if (!Boolean.getBoolean("gtnr.crafting.monitor.qa")) return;
+        checkBatchLimits();
         checkSnapshotCodec();
         FMLCommonHandler.instance()
             .bus()
@@ -215,12 +223,20 @@ public final class CraftingMonitorChecks {
             }
             if (drawing == Phase.ASSEMBLY_BLOCKED) {
                 if (status == null || status.dispatchReason() != Reason.PROVIDER_DISABLED) return;
+                require(status.batchLimit() == null, "a refused handoff must not report a batch");
                 screenshot(assemblyScreenshot("disabled"));
                 phase = Phase.ENABLE_ASSEMBLY;
                 return;
             }
             if (drawing == Phase.ASSEMBLY_ACCEPTED) {
                 if (status == null || status.dispatchReason() != null) return;
+                if (assembly == Assembly.SUPER) {
+                    if (status.batchLimit() == null) return;
+                    require(
+                        status.batchLimit()
+                            .equals(new BatchLimit(1, ASSEMBLY_CRAFTS, LimitingFactor.Medium)),
+                        "one native handoff must include all requested crafts");
+                } else require(status.batchLimit() == null, "a one-craft job has no batch constraint");
                 for (Object value : (List<?>) field(monitor, CraftingMonitorTooltip.class, "machines")) {
                     if (!(value instanceof Machine row) || row.provider() == null
                         || row.provider()
@@ -430,9 +446,13 @@ public final class CraftingMonitorChecks {
             return;
         }
         assemblyTile.disableWorking();
+        IAEItemStack input = AEItemStack.create(assemblyInput());
+        if (assembly == Assembly.SUPER) {
+            input.setStackSize(ASSEMBLY_CRAFTS);
+            output.setStackSize(ASSEMBLY_CRAFTS);
+        }
         require(
-            storage.injectItems(AEItemStack.create(assemblyInput()), Actionable.MODULATE, new MachineSource(provider))
-                == null,
+            storage.injectItems(input, Actionable.MODULATE, new MachineSource(provider)) == null,
             "real storage accepted the assembly pattern input");
         plan = crafting.beginCraftingJob(
             player.worldObj,
@@ -497,6 +517,17 @@ public final class CraftingMonitorChecks {
         }
         if (cluster.getStackAmount(output, CraftingItemList.ACTIVE) == 0) return;
         require(CraftingDispatchDiagnostics.find(cluster, output) == null, "assembly acceptance clears rejection");
+        if (assembly == Assembly.SUPER) {
+            // Keep the first real handoff visible until the client's next status request.
+            cluster.setSuspended(true);
+            require(
+                new BatchLimit(1, ASSEMBLY_CRAFTS, LimitingFactor.Medium)
+                    .equals(CraftingDispatchDiagnostics.findLimit(cluster, output)),
+                "single-copy dispatch uses the original pending quantity");
+            require(
+                CraftingDispatchDiagnostics.findLimit(cluster, AEItemStack.create(assemblyInput())) == null,
+                "another item cannot inherit the output's batch limit");
+        }
         ItemStack expected = assemblyInput();
         int buffered = 0;
         var inventories = ((IDualInputHatch) assemblyTile.getMetaTileEntity()).inventories();
@@ -537,7 +568,10 @@ public final class CraftingMonitorChecks {
     }
 
     private void switchAssembly() {
-        ((CraftingCPUCluster) cpu).cancel();
+        var cluster = (CraftingCPUCluster) cpu;
+        cluster.cancel();
+        require(CraftingDispatchDiagnostics.findLimit(cluster, assemblyOutput()) == null, "cancel clears batch hints");
+        cluster.setSuspended(false);
         assemblyTile.getWorldObj()
             .setBlockToAir(assemblyTile.xCoord, assemblyTile.yCoord, assemblyTile.zCoord);
         assembly = Assembly.values()[assembly.ordinal() + 1];
@@ -629,6 +663,46 @@ public final class CraftingMonitorChecks {
         require(Files.isRegularFile(Path.of("screenshots", name)), "monitor screenshot was written");
     }
 
+    private static void checkBatchLimits() {
+        checkBatch(16, 16, 16, 16, null);
+        checkBatch(4, 4, 16, 16, new BatchLimit(4, 16, LimitingFactor.PhysicalInput));
+        checkBatch(4, 1, 16, 16, new BatchLimit(1, 16, LimitingFactor.Operations));
+        checkBatch(12, 10, 3, 8, new BatchLimit(3, 16, LimitingFactor.Material));
+        checkBatch(12, 10, 8, 2, new BatchLimit(2, 16, LimitingFactor.Energy));
+        long[] remaining = { 2 };
+        var nativeState = new BatchDispatchState(null, () -> remaining[0], null, MediumStrategy.Native);
+        require(
+            new BatchLimit(1, 2, LimitingFactor.Medium).equals(nativeState.acceptedLimit()),
+            "native dispatch without expanded inputs");
+        remaining[0]--;
+        require(nativeState.acceptedLimit() == null, "the last native craft has no limitation");
+    }
+
+    private static void checkBatch(long physical, int operations, long stock, int power, BatchLimit expected) {
+        long[] remaining = { 16 };
+        var planner = new CraftingBatchPlannerImpl();
+        var state = new BatchDispatchState(
+            null,
+            () -> remaining[0],
+            value -> remaining[0] = value,
+            MediumStrategy.Batch);
+        long requested = Math.min(physical, operations);
+        var plan = planner.planRequirements(
+            requested,
+            MediumStrategy.Batch,
+            List.of(new BatchRequirement("test", 1, stock, 1)),
+            new long[] { 6 },
+            amount -> Math.min(amount, power));
+        state.resetForPlan(plan, physical, requested);
+        if (plan.isBatched()) {
+            require(state.acceptedLimit() == null, "cannot report an uncommitted batch");
+            state.complete(planner.commit(plan, true, remaining[0], operations));
+        }
+        require(java.util.Objects.equals(expected, state.acceptedLimit()), "batch reason " + expected);
+        state.reject();
+        require(state.acceptedLimit() == null, "cannot report a rejected batch");
+    }
+
     private static void checkSnapshotCodec() {
         Position location = new Position(0, 1, 2, 3);
         Machine old = new Machine("Machine", location, location, 30, 90, 3, "", true, true, true);
@@ -658,6 +732,20 @@ public final class CraftingMonitorChecks {
                 status.equals(decoded.details()) && decoded.machines()
                     .equals(List.of(modern)),
                 "extended snapshot round trip with huge quantities, machine states and dispatch cause");
+            buffer.clear();
+            var both = new StatusDetails(
+                75,
+                Reason.WORK_QUEUE_FULL,
+                new BatchLimit(31, Long.MAX_VALUE, LimitingFactor.Energy));
+            new CraftingMonitorSnapshotPacket(5, 9, List.of(), both).toBytes(buffer);
+            decoded.fromBytes(buffer);
+            require(both.equals(decoded.details()), "a later rejection and the last accepted batch can coexist");
+            buffer.setLong(buffer.writerIndex() - Long.BYTES, 31);
+            buffer.readerIndex(0);
+            try {
+                decoded.fromBytes(buffer);
+                throw new AssertionError("accepted an invalid batch size");
+            } catch (IllegalArgumentException expected) {}
         } finally {
             buffer.release();
         }

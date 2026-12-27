@@ -31,10 +31,12 @@ public record RecipePoolMatches(String poolId, List<Machine> machines, List<Conf
         UPLOADED,
         TARGET_UNAVAILABLE,
         EXTRACT_FAILED,
-        UPLOADED_WITH_EXTRACTION_FAILURE;
+        UPLOADED_WITH_EXTRACTION_FAILURE,
+        REPLACED,
+        UNDONE;
 
         public boolean isUploaded() {
-            return this == UPLOADED || this == UPLOADED_WITH_EXTRACTION_FAILURE;
+            return this == UPLOADED || this == UPLOADED_WITH_EXTRACTION_FAILURE || this == REPLACED;
         }
     }
 
@@ -42,7 +44,7 @@ public record RecipePoolMatches(String poolId, List<Machine> machines, List<Conf
     public record Machine(String name, String providerName, ItemStack icon, long voltage, int dimension, int x, int y,
         int z, boolean available, boolean full, int freeSlots, int flags, String reason, List<ItemStack> setup) {}
 
-    public record Conflict(String name, ItemStack icon, boolean samePattern) {}
+    public record Conflict(String name, ItemStack icon, boolean samePattern, boolean replaceable, int slot) {}
 
     public record Query(int requestId, String poolId, String localizedCategory) {
 
@@ -117,6 +119,8 @@ public record RecipePoolMatches(String poolId, List<Machine> machines, List<Conf
                     .write(buffer, conflict.name());
                 writeIcon(buffer, conflict.icon());
                 buffer.writeBoolean(conflict.samePattern());
+                buffer.writeBoolean(conflict.replaceable());
+                buffer.writeInt(conflict.slot());
             }
         }
 
@@ -177,7 +181,9 @@ public record RecipePoolMatches(String poolId, List<Machine> machines, List<Conf
                     StreamCodecs.string()
                         .read(buffer),
                     readIcon(buffer),
-                    buffer.readBoolean()));
+                    buffer.readBoolean(),
+                    buffer.readBoolean(),
+                    buffer.readInt()));
             return new Batch(
                 requestId,
                 snapshotId,

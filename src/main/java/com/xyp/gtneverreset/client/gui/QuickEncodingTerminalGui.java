@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.client.gui;
 import java.awt.Color;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -84,6 +85,7 @@ import appeng.api.config.SearchBoxMode;
 import appeng.api.config.Settings;
 import appeng.api.config.StringOrder;
 import appeng.api.config.TerminalStyle;
+import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.storage.ITerminalHost;
 import appeng.api.storage.data.AEStackTypeRegistry;
 import appeng.api.storage.data.IAEItemStack;
@@ -110,6 +112,7 @@ import appeng.container.AEBaseContainer;
 import appeng.container.slot.AppEngSlot;
 import appeng.container.slot.SlotPatternTerm;
 import appeng.container.slot.SlotRestrictedInput;
+import appeng.container.sync.deltas.AEStackInventoryDelta;
 import appeng.core.AEConfig;
 import appeng.core.localization.GuiText;
 import appeng.core.sync.GuiBridge;
@@ -125,6 +128,7 @@ import appeng.helpers.MonitorableAction;
 import appeng.items.contents.PinList;
 import appeng.util.Platform;
 import appeng.util.item.AEFluidStack;
+import codechicken.nei.PositionedStack;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
@@ -257,6 +261,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private boolean initializedOnce;
     private boolean pendingPinRefresh;
     private String pendingInterfaceSearch;
+    private List<PositionedStack> recipeInputs = List.of();
+    private OutputChance[] outputChances = new OutputChance[0];
     private int pendingTargetSelectionTicks;
     private boolean pendingAutoPlace;
     private int suppressExtensionButton = -1;
@@ -433,16 +439,13 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
         pendingPinRefresh = true;
 
-        // Returning from NEI or another GUI calls initGui again on the same
-        // screen. Focus only the first initialization so recipe hotkeys such as
-        // R and A are not consumed when the player comes back.
-        searchField.setFocused(false);
-        if (initializedOnce) {
+        // AE2 applies the search mode to the item field and focuses the interface name independently.
+        // Keep the name focus only on first open in an auto-search mode, never on return from NEI.
+        if (initializedOnce || !searchField.isFocused()) {
             interfaceTerminal.clearSearchFocus();
-        } else {
-            initializedOnce = true;
-            interfaceTerminal.focusNameSearch();
         }
+        searchField.setFocused(false);
+        initializedOnce = true;
     }
 
     private void layoutInterfacePanel() {
@@ -915,6 +918,23 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     public void transferRecipe(RecipeTransferPayload payload, String interfaceSearch) {
+        transferRecipe(payload, interfaceSearch, List.of());
+    }
+
+    public void transferRecipe(RecipeTransferPayload payload, String interfaceSearch,
+        List<PositionedStack> ingredients) {
+        transferRecipe(payload, interfaceSearch, ingredients, null);
+    }
+
+    public void transferRecipe(RecipeTransferPayload payload, String interfaceSearch, List<PositionedStack> ingredients,
+        int[] chances) {
+        recipeInputs = new ArrayList<>(ingredients);
+        outputChances = new OutputChance[chances == null ? 0
+            : Math.min(chances.length, RecipeTransferPayload.SLOT_COUNT)];
+        for (int i = 0; i < outputChances.length; i++) {
+            var output = payload.getOutput(i);
+            if (output != null) outputChances[i] = new OutputChance(output, chances[i]);
+        }
         // NEI invokes the overlay while its recipe screen is current, then
         // reinitializes this terminal when returning. Defer all interface-list
         // work until drawScreen runs on the restored terminal; otherwise AE2's
@@ -934,6 +954,11 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         layoutPatternPanel();
         layoutPatternSlots();
         layoutContainerSlots();
+    }
+
+    private void forgetRecipeTransfer() {
+        recipeInputs = List.of();
+        outputChances = new OutputChance[0];
     }
 
     public boolean shouldCombine() {
@@ -1421,6 +1446,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 int slotMouseY = panel == hovered && !handleHovered ? localMouseY - guiTop + 1 : -9000;
                 if (slot.drawStackAndOverlay(mc, slotMouseX, slotMouseY)) drawnPanelHover = slot;
             }
+            if (!storage && outputChances.length > 0 && !isWorkbenchView()) drawOutputChances();
         } finally {
             GL11.glPopMatrix();
             GL11.glPopAttrib();
@@ -1444,6 +1470,67 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 }
             }
         }
+    }
+
+    private void drawOutputChances() {
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glColor4f(1, 1, 1, 1);
+        // Keep the digits readable when the floating panel shrinks to fit a narrow screen.
+        float textScale = MathHelper.clamp_float(0.5F / patternPanel.scale(), 0.5F, 0.65F);
+        for (int i = 0; i < outputChances.length && i < outputSlots.length; i++) {
+            VirtualMEPatternSlot slot = outputSlots[i];
+            OutputChance chance = validateOutputChance(slot);
+            if (chance == null) continue;
+            int width = mc.fontRenderer.getStringWidth(chance.label);
+            float scale = Math.min(textScale, 16F / (width + 2));
+            GL11.glPushMatrix();
+            try {
+                GL11.glTranslatef(slot.getX(), slot.getY(), 0);
+                GL11.glScalef(scale, scale, 1);
+                drawRect(0, 0, width + 2, mc.fontRenderer.FONT_HEIGHT + 1, 0xD0101018);
+                mc.fontRenderer.drawString(chance.label, 1, 1, chance.guaranteed ? 0x99FF99 : 0xFFDA66);
+            } finally {
+                GL11.glPopMatrix();
+            }
+        }
+    }
+
+    // A newly placed stack must not inherit the deleted slot's probability, even if it is the same item.
+    private OutputChance validateOutputChance(VirtualMESlot slot) {
+        if (outputChances.length == 0 || !(slot instanceof VirtualMEPatternSlot)
+            || slot.isHidden()
+            || outputSlots == null
+            || isWorkbenchView()) return null;
+        int index = slot.getSlotIndex();
+        if (index < 0 || index >= outputChances.length || index >= outputSlots.length || outputSlots[index] != slot)
+            return null;
+        OutputChance chance = outputChances[index];
+        if (chance == null) return null;
+        IAEStack<?> current = slot.getAEStack();
+        if (current == null || current.getStackType() != chance.output.getStackType()
+            || !current.isSameType((Object) chance.output)) {
+            outputChances[index] = null;
+            return null;
+        }
+        return chance;
+    }
+
+    @Override
+    public List<String> handleItemTooltip(ItemStack stack, int mouseX, int mouseY, List<String> lines) {
+        lines = super.handleItemTooltip(stack, mouseX, mouseY, lines);
+        if (outputChances.length == 0) return lines;
+        OutputChance chance = validateOutputChance(getVirtualMESlotUnderMouse());
+        if (chance != null) {
+            // #tr gtnr.terminal.quick.output_chance
+            // # Output chance %s
+            // # zh_CN 产出概率 %s
+            String text = StatCollector.translateToLocalFormatted("gtnr.terminal.quick.output_chance", chance.label);
+            lines.add(
+                Math.min(1, lines.size()),
+                (chance.guaranteed ? EnumChatFormatting.GREEN : EnumChatFormatting.GOLD) + text);
+        }
+        return lines;
     }
 
     private void drawPanelTooltip(ITooltip tip, int logicalX, int logicalY, int mouseX, int mouseY) {
@@ -1611,6 +1698,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             layoutPatternSlots();
             return;
         }
+        if (button == clearBtn) forgetRecipeTransfer();
         super.actionPerformed(button);
     }
 
@@ -1708,6 +1796,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 if (logicalX >= x && logicalX < x + 16 && logicalY >= y && logicalY < y + 16) {
                     int action = button | (isShiftKeyDown() ? 2 : 0);
                     if (slot.getItemType() == SlotRestrictedInput.PlacableItemType.ENCODED_PATTERN) {
+                        if (mc.thePlayer.inventory.getItemStack() != null && !isShiftKeyDown()) forgetRecipeTransfer();
                         suppressExtensionVanillaClick(button);
                         patternContainer.takeEncodedPatternAction.send(action);
                         return;
@@ -1822,8 +1911,34 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             && mouseY < button.yPosition + 8;
     }
 
+    private boolean replaceProcessingInput(VirtualMESlot slot, int mouseButton) {
+        if (!(slot instanceof VirtualMEPatternSlot input) || input.isHidden()
+            || recipeInputs.isEmpty()
+            || mouseButton != 0 && mouseButton != 1
+            || isCtrlKeyDown()
+            || isWorkbenchView()) return false;
+        int index = input.getSlotIndex();
+        if (craftingSlots == null || index < 0 || index >= craftingSlots.length || craftingSlots[index] != input)
+            return false;
+        var replacement = QuickTerminalRecipeTransferHandler
+            .manualAlternative(recipeInputs, input.getAEStack(), getStackFromHand());
+        if (replacement == null) return false;
+        patternContainer.inputsSync.applyAndQueueDelta(new AEStackInventoryDelta(index, replacement));
+        return true;
+    }
+
+    @Override
+    protected void handleDragVirtualSlot(VirtualMESlot slot, int mouseButton) {
+        if (!replaceProcessingInput(slot, mouseButton)) super.handleDragVirtualSlot(slot, mouseButton);
+        validateOutputChance(slot);
+    }
+
     @Override
     protected boolean handleVirtualSlotClick(VirtualMESlot slot, int mouseButton) {
+        if (replaceProcessingInput(slot, mouseButton)) {
+            suppressExtensionVanillaClick(mouseButton);
+            return true;
+        }
         IAEStack<?> monitorTarget = slot instanceof VirtualMEMonitorableSlot ? slot.getAEStack() : null;
         if (monitorTarget instanceof IAEItemStack item) monitorTarget = Platform.convertStack(item);
         if (mouseButton == 0 && !isShiftKeyDown()
@@ -1857,6 +1972,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             draggedStorageSlots.add(monitorable);
         }
         if (slot instanceof VirtualMEPatternSlot) {
+            validateOutputChance(slot);
             // AEBaseGui applies phantom pattern-slot clicks but returns false.
             // The encoder sits outside the native container rectangle, so the
             // same click must not continue as an outside-slot (-999) drop.
@@ -1879,6 +1995,14 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         if (extensionDuplicate && clickedButton == suppressExtensionButton) {
             return;
         }
+        if (clickType == 1 && slot instanceof AppEngSlot playerSlot
+            && playerSlot.isPlayerSide()
+            && playerSlot.getHasStack()
+            && playerSlot.getStack()
+                .getItem() instanceof ICraftingPatternItem
+            && patternContainer.getEncodedPatternOutput() == null) forgetRecipeTransfer();
+        if (clickType == 2 && slot instanceof SlotRestrictedInput target
+            && target.getItemType() == SlotRestrictedInput.PlacableItemType.ENCODED_PATTERN) forgetRecipeTransfer();
         super.handleMouseClick(slot, slotIdx, clickedButton, clickType);
     }
 
@@ -2018,7 +2142,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return true;
         }
         if (ModList.AE2ConvenienceFeatures.isModLoaded()) layoutItemPanelSlots();
-        if (isShiftKeyDown() && QuickTerminalRecipeTransferHandler.cycleRecipeIngredient(this, wheel)) return true;
+        if (isShiftKeyDown() && QuickTerminalRecipeTransferHandler.cycleRecipeIngredient(this, recipeInputs, wheel))
+            return true;
         int patternSide = patternScrollSide(mouseX, mouseY, false);
         if (patternSide >= 0 && !isCtrlKeyDown() && !isShiftKeyDown()) {
             setPatternScroll(patternSide, patternScrollRows[patternSide] - Integer.signum(wheel));
@@ -3005,6 +3130,18 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
     }
 
+    private record OutputChance(IAEStack<?> output, String label, boolean guaranteed) {
+
+        private OutputChance(IAEStack<?> output, int chance) {
+            this(
+                output,
+                BigDecimal.valueOf(chance, 2)
+                    .stripTrailingZeros()
+                    .toPlainString() + "%",
+                chance >= PositionedStack.CHANCE_FULL);
+        }
+    }
+
     private final class CraftableIngredientOverlaySlot extends VirtualMESlot {
 
         private final VirtualMEPatternSlot ingredientSlot;
@@ -3875,12 +4012,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 MEGuiTextField field = textField(search);
                 if (field != null) field.setFocused(false);
             }
-        }
-
-        private void focusNameSearch() {
-            clearSearchFocus();
-            MEGuiTextField field = textField(NAME_SEARCH);
-            if (field != null) field.setFocused(true);
         }
 
         private void setNameSearchText(String text) {

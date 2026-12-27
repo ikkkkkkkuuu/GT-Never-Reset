@@ -24,6 +24,7 @@ import com.xyp.gtneverreset.common.gui.WirelessTerminalMagnetGui;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalMagnet;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
+import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.implementations.guiobjects.IGuiItem;
 import appeng.api.implementations.guiobjects.IGuiItemObject;
@@ -33,6 +34,8 @@ import appeng.helpers.ICustomButtonSource;
 import appeng.items.contents.WirelessCraftingTerminalGuiObject;
 import appeng.items.tools.powered.ToolWirelessTerminal;
 import baubles.api.expanded.BaubleExpandedSlots;
+import codechicken.nei.KeyManager;
+import codechicken.nei.NEIClientUtils;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
@@ -155,6 +158,19 @@ public final class ItemWirelessDualInterfaceTerminal extends ToolWirelessTermina
             // # §7Shift/Ctrl+middle-click an NEI item to request it from the ME network
             // # zh_CN §7Shift/Ctrl+中键点击 NEI 物品，从 ME 网络提取到物品栏
             lines.add(I18n.format("gtnr.tooltip.wireless_dual_interface_terminal.nei_to_inv"));
+            if (ModList.NotEnoughItems.isModLoaded()) {
+                String pull = KeyManager.getKeyName("bookmark.pull_items");
+                if (pull != null) {
+                    // #tr gtnr.tooltip.wireless_dual_interface_terminal.bookmarks
+                    // # §7On an NEI bookmark group, press §b%s§7 to pull from ME or §b%s§7 to fill only missing amounts
+                    // # zh_CN §7在 NEI 书签组上按 §b%s§7 从 ME 取料，按 §b%s§7 仅补齐背包缺少的材料
+                    lines.add(
+                        I18n.format(
+                            "gtnr.tooltip.wireless_dual_interface_terminal.bookmarks",
+                            pull,
+                            KeyManager.getKeyName("bookmark.pull_items", NEIClientUtils.SHIFT_HASH)));
+                }
+            }
         } else {
             // #tr gtnr.tooltip.shift_for_more
             // # §7Hold §bShift§7 for controls and functions

@@ -89,7 +89,7 @@ import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.util.GTUtility;
 import gregtech.common.modularui2.widget.SlotLikeButtonWidget;
 
-public final class LargeCropBreederGui extends BreederGui<LargeCropBreeder> {
+public final class LargeCropBreederGui extends RightTabbedMachineGui<LargeCropBreeder> {
 
     private static final int WIDTH = BODY_WIDTH, BODY_HEIGHT = 230, SPECIES_PER_PAGE = 30;
     private static final int ROUTE_WIDTH = ROUTE_VIEWPORT_WIDTH - 4, ROUTE_HEIGHT = BODY_HEIGHT - 18;
@@ -131,7 +131,7 @@ public final class LargeCropBreederGui extends BreederGui<LargeCropBreeder> {
     private List<NBTTagCompound> archiveSnapshot = Collections.emptyList();
 
     public LargeCropBreederGui(LargeCropBreeder machine) {
-        super(machine, BODY_HEIGHT);
+        super(machine, BODY_HEIGHT, "breeder", 3, true);
         draftText = machine.getTargetCrop();
     }
 

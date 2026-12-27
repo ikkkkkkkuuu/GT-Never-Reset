@@ -22,6 +22,8 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.Textures;
+import gregtech.api.interfaces.ITexture;
+import gregtech.api.render.TextureFactory;
 
 public final class BlockMaterialCasings extends Block {
 
@@ -33,6 +35,10 @@ public final class BlockMaterialCasings extends Block {
     public static final int TITANIUM_LITHIUM_PRASEODYMIUM_META = 2;
     public static final int ALKYL_PALLADIUM_NITROGEN_META = 3;
     public static final int MAGNESIUM_EUROPIUM_LEAD_META = 4;
+    public static final int PIKYONIUM_META = 5;
+    // 6 is reserved for the stellar plasma core.
+    public static final int LAFIUM_META = 7;
+    public static final int EXTREME_STRENGTH_TRITANIUM_META = 8;
     private static final Variant[] VARIANTS = Variant.values();
     private static final Variant[] VARIANTS_BY_METADATA = new Variant[16];
     private static final int MACHINE_METADATA_MASK;
@@ -176,7 +182,20 @@ public final class BlockMaterialCasings extends Block {
         // # Magnesium Europium Lead Machine Casing
         // # zh_CN 镁铕铅机器外壳
         MAGNESIUM_EUROPIUM_LEAD(MAGNESIUM_EUROPIUM_LEAD_META, "magnesium_europium_lead_casing",
-            MaterialLoader.MAGNESIUM_EUROPIUM_LEAD_COLOR, GTNRItemList.MagnesiumEuropiumLeadCasing);
+            MaterialLoader.MAGNESIUM_EUROPIUM_LEAD_COLOR, GTNRItemList.MagnesiumEuropiumLeadCasing),
+        // #tr tile.gtneverreset.pikyonium_casing.name
+        // # Pikyonium Machine Casing
+        // # zh_CN 皮卡优机器外壳
+        PIKYONIUM(PIKYONIUM_META, "pikyonium_casing", 0x609FEF, GTNRItemList.PikyoniumCasing),
+        // #tr tile.gtneverreset.lafium_casing.name
+        // # Lafium Machine Casing
+        // # zh_CN 路菲恩机器外壳
+        LAFIUM(LAFIUM_META, "lafium_casing", 0x6568C8, GTNRItemList.LafiumCasing),
+        // #tr tile.gtneverreset.extreme_strength_tritanium_casing.name
+        // # Extreme Strength Tritanium Machine Casing
+        // # zh_CN 极限强度三钛合金机械方块
+        EXTREME_STRENGTH_TRITANIUM(EXTREME_STRENGTH_TRITANIUM_META, "extreme_strength_tritanium_casing", 0xEC7375,
+            GTNRItemList.ExtremeStrengthTritaniumCasing);
 
         private final int metadata;
         private final String blockName;
@@ -196,6 +215,12 @@ public final class BlockMaterialCasings extends Block {
 
         public GTNRItemList item() {
             return item;
+        }
+
+        public ITexture createCasingTexture() {
+            return TextureFactory.of(
+                Textures.BlockIcons.MACHINE_CASING_SOLID_STEEL,
+                new short[] { (short) (color >> 16 & 255), (short) (color >> 8 & 255), (short) (color & 255), 0 });
         }
     }
 }

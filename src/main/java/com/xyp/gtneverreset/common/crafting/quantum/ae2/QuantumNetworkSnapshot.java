@@ -20,9 +20,12 @@ import com.xyp.gtneverreset.common.crafting.quantum.api.stacks.AEKey;
 import com.xyp.gtneverreset.common.crafting.quantum.api.stacks.KeyCounter;
 import com.xyp.gtneverreset.common.crafting.quantum.crafting.graph.CraftingGraph;
 
+import appeng.api.config.Actionable;
 import appeng.api.config.FuzzyMode;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
+import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.storage.IStorageGrid;
+import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.AEStackTypeRegistry;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
@@ -43,13 +46,20 @@ public final class QuantumNetworkSnapshot implements ICraftingService, IStorageS
     private final QuantumCraftingCache.Revision revision;
     private final StackKeyFactory keyFactory;
     private final ImmutableMap<IAEStack<?>, ImmutableList<ICraftingPatternDetails>> patterns;
+    private final Map<IAEStack<?>, Long> extractable;
 
     // Filled by the calculation thread
     private final Map<AEKey, List<IPatternDetails>> patternsByOutput = new Object2ObjectOpenHashMap<>();
     private final Map<AEKey, List<StackKey>> fuzzyItemVariants = new Object2ObjectOpenHashMap<>();
 
     public QuantumNetworkSnapshot(IStorageGrid storageGrid, CraftingGridCache craftingGrid, World world) {
+        this(storageGrid, craftingGrid, world, Map.of());
+    }
+
+    QuantumNetworkSnapshot(IStorageGrid storageGrid, CraftingGridCache craftingGrid, World world,
+        Map<IAEStack<?>, Long> extractable) {
         this.storageGrid = storageGrid;
+        this.extractable = extractable;
         this.craftingGrid = craftingGrid;
         this.world = world;
         this.revision = QuantumCraftingCache.revisionOf(craftingGrid);
@@ -59,6 +69,22 @@ public final class QuantumNetworkSnapshot implements ICraftingService, IStorageS
 
     public StackKeyFactory getKeyFactory() {
         return this.keyFactory;
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    long simulateExtraction(StackKey key, long amount, BaseActionSource source) {
+        var request = key.toStack(amount);
+        IMEMonitor monitor = this.storageGrid.getMEMonitor(request.getStackType());
+        IAEStack<?> result = monitor.extractItems(request, Actionable.SIMULATE, source);
+        return result == null ? 0 : Math.max(0, result.getStackSize());
+    }
+
+    private KeyCounter applyLimits(KeyCounter inventory) {
+        this.extractable.forEach((stack, limit) -> {
+            var key = this.keyFactory.of(stack);
+            if (key != null && inventory.get(key) > limit) inventory.set(key, limit);
+        });
+        return inventory;
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
@@ -89,7 +115,7 @@ public final class QuantumNetworkSnapshot implements ICraftingService, IStorageS
                 }
             }
         }
-        return result;
+        return applyLimits(result);
     }
 
     @Override
@@ -116,7 +142,7 @@ public final class QuantumNetworkSnapshot implements ICraftingService, IStorageS
                 }
             }
         }
-        return result;
+        return applyLimits(result);
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
@@ -128,7 +154,8 @@ public final class QuantumNetworkSnapshot implements ICraftingService, IStorageS
                 key.getStack()
                     .getStackType()).findPrecise((IAEStack) key.getStack());
             if (stored != null && stored.getStackSize() > 0) {
-                view.injectItems(stored.copy(), appeng.api.config.Actionable.MODULATE);
+                long available = Math.min(stored.getStackSize(), this.extractable.getOrDefault(stored, Long.MAX_VALUE));
+                if (available > 0) view.injectItems(key.toStack(available), Actionable.MODULATE);
             }
         }
         return view;

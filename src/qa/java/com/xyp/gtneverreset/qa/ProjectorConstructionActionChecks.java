@@ -28,16 +28,21 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.BlockEvent;
 
 import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
+import com.gtnewhorizon.structurelib.StructureEvent.StructureElementVisitedEvent;
+import com.gtnewhorizon.structurelib.StructureLibAPI;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
+import com.gtnewhorizon.structurelib.structure.StructureUtility;
 import com.xyp.gtneverreset.common.command.ProjectorSimulationCommand;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
+import com.xyp.gtneverreset.common.projector.ProjectorBlockRemoval;
 import com.xyp.gtneverreset.common.projector.ProjectorBuildLedger;
 import com.xyp.gtneverreset.common.projector.ProjectorBuilder;
 import com.xyp.gtneverreset.common.projector.ProjectorMachines;
 import com.xyp.gtneverreset.common.projector.ProjectorPlan;
 import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure;
+import com.xyp.gtneverreset.config.ProjectorConfig;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -49,6 +54,7 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.enums.ItemList;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.common.tileentities.machines.multi.MTEElectricBlastFurnace;
 import io.netty.buffer.Unpooled;
 
 @Mod(
@@ -72,12 +78,18 @@ public final class ProjectorConstructionActionChecks {
     private ProjectorStructure assembled;
     private Set<Long> liveFootprint;
     private Cell decoy, actualOnly, alternateTier, unrelated;
+    private Cell hiddenCell, visibleCell;
+    private int restoredBreaks;
+    private boolean deniedTurn;
 
     @Mod.EventHandler
     public void ready(FMLServerStartedEvent event) throws Exception {
         server = MinecraftServer.getServer();
         try {
             world = server.worldServerForDimension(0);
+            ProjectorConfig.partialBuild = false;
+            ProjectorConfig.placeLimit = 8;
+            ProjectorConfig.removalLimit = 8;
             player = FakePlayerFactory.getMinecraft(world);
             new NetHandlerPlayServer(server, new NetworkManager(false) {
 
@@ -107,6 +119,11 @@ public final class ProjectorConstructionActionChecks {
             casings = casingPositions();
             place(casings.get(0));
             Cell obstructed = casings.get(1);
+            world.setBlock(obstructed.x, obstructed.y, obstructed.z, Blocks.noteblock, 0, 3);
+            require(
+                world.getTileEntity(obstructed.x, obstructed.y, obstructed.z) != null
+                    && !ProjectorBlockRemoval.canClear(world, obstructed.x, obstructed.y, obstructed.z),
+                "non-inventory tile was considered a removable obstacle");
             world.setBlock(obstructed.x, obstructed.y, obstructed.z, Blocks.dirt, 0, 3);
             FMLCommonHandler.instance()
                 .bus()
@@ -217,6 +234,51 @@ public final class ProjectorConstructionActionChecks {
                         blockAt(alternateTier) == Blocks.air,
                         "incomplete dismantle missed an accepted channel tier");
                     require(matches(unrelated), "incomplete dismantle removed a block the slot does not accept");
+                    plan.x += 16;
+                    setMode(GameType.CREATIVE);
+                    plan.write(player.getCurrentEquippedItem());
+                    casings = casingPositions();
+                    hiddenCell = casings.get(0);
+                    visibleCell = casings.get(1);
+                    ProjectorBuilder.request(player, 0, false);
+                    transition(Phase.VIRTUAL_CONTROLLER);
+                }
+                case VIRTUAL_CONTROLLER -> {
+                    if (elapsed < 60) return;
+                    var controller = (IGregTechTileEntity) world.getTileEntity(plan.x, Y, plan.z);
+                    require(controller != null && matches(hiddenCell), "virtual controller setup failed");
+                    controller.setFrontFacing(ForgeDirection.SOUTH);
+                    transition(Phase.TURN_GUARD);
+                    ProjectorBuilder.request(player, 0, false);
+                }
+                case TURN_GUARD -> {
+                    if (elapsed < 60) return;
+                    var controller = (IGregTechTileEntity) world.getTileEntity(plan.x, Y, plan.z);
+                    require(
+                        deniedTurn && controller.getFrontFacing() == ForgeDirection.SOUTH,
+                        "a protected controller turned without permission");
+                    controller.setFrontFacing(ForgeDirection.NORTH);
+                    world.setBlockToAir(hiddenCell.x, hiddenCell.y, hiddenCell.z);
+                    var renderer = new RenderingController(
+                        controller.getMetaTileEntity()
+                            .getMetaName());
+                    renderer.setBaseMetaTileEntity(controller);
+                    renderer.mMachine = true;
+                    transition(Phase.RECHECK_VIRTUAL);
+                    ProjectorBuilder.request(player, 0, false);
+                }
+                case RECHECK_VIRTUAL -> {
+                    if (elapsed < 60) return;
+                    require(blockAt(hiddenCell) == Blocks.air, "builder replaced a controller-owned empty cell");
+                    transition(Phase.RELEASE_VIRTUAL);
+                    action(Action.DISMANTLE);
+                }
+                case RELEASE_VIRTUAL -> {
+                    if (elapsed < 60) return;
+                    require(
+                        controllerIsAir() && blockAt(visibleCell) == Blocks.air && blockAt(hiddenCell) == Blocks.air,
+                        "dismantle left part of a rendering controller");
+                    require(restoredBreaks == 1, "a controller's restored casing was not removed exactly once");
                     finish(null);
                 }
             }
@@ -234,6 +296,12 @@ public final class ProjectorConstructionActionChecks {
     @SubscribeEvent
     public void observeRemoval(BlockEvent.BreakEvent event) {
         if (event.getPlayer() != player) return;
+        if (phase == Phase.TURN_GUARD && event.x == plan.x && event.y == Y && event.z == plan.z) {
+            deniedTurn = true;
+            event.setCanceled(true);
+        }
+        if (phase == Phase.RELEASE_VIRTUAL && CoordinatePacker.pack(event.x, event.y, event.z) == pack(hiddenCell))
+            restoredBreaks++;
         if (phase == Phase.UNDOING || phase == Phase.FORMED_DISMANTLING)
             removalOrder.add(CoordinatePacker.pack(event.x, event.y, event.z));
         if (phase != Phase.DISMANTLING) return;
@@ -464,7 +532,44 @@ public final class ProjectorConstructionActionChecks {
         DISMANTLING,
         FORMING,
         FORMED_DISMANTLING,
-        INCOMPLETE_DISMANTLING
+        INCOMPLETE_DISMANTLING,
+        VIRTUAL_CONTROLLER,
+        TURN_GUARD,
+        RECHECK_VIRTUAL,
+        RELEASE_VIRTUAL
+    }
+
+    // Emulate a controller that replaces a casing with a render effect until the controller leaves the world.
+    private final class RenderingController extends MTEElectricBlastFurnace {
+
+        private RenderingController(String name) {
+            super(name);
+        }
+
+        @Override
+        public boolean checkStructure(boolean force, IGregTechTileEntity base) {
+            if (StructureLibAPI.isInstrumentEnabled()) {
+                StructureElementVisitedEvent
+                    .fireEvent(world, hiddenCell.x, hiddenCell.y, hiddenCell.z, 0, 0, 0, StructureUtility.isAir());
+                StructureElementVisitedEvent.fireEvent(
+                    world,
+                    visibleCell.x,
+                    visibleCell.y,
+                    visibleCell.z,
+                    0,
+                    0,
+                    0,
+                    StructureUtility.ofBlock(visibleCell.block, visibleCell.meta));
+            }
+            mMachine = matches(visibleCell) && blockAt(hiddenCell) == Blocks.air;
+            return mMachine;
+        }
+
+        @Override
+        public void onRemoval() {
+            place(hiddenCell);
+            super.onRemoval();
+        }
     }
 
     private static final class Cell {

@@ -1,7 +1,14 @@
 // Run with: gradlew.bat -I src/qa/resources/run-machine-stress.init.gradle :runServer25 --no-configuration-cache
+// For EcoMatrixOrderChecks / MatrixDispatchChecks add -PbenchEcoJar=<neoecoae-7.3.18-dev.jar>.
+// Use a separate -PbenchOutput per mod set. -PbenchGtnlMods=<directory containing the GTNL, GTNLLib and
+// BloodArsenal dev jars> tests the three-mod case. -PbenchEcoFast=false uses AE's normal planner on ECO.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     def output = root.file(root.findProperty('benchOutput') ?: 'build/run-machine-stress')
+    def eco = root.findProperty('benchEcoJar')?.with { root.file(it) }
+    def gtnl = root.findProperty('benchGtnlMods')?.with { root.file(it) }
+    if (eco && !eco.isFile()) throw new GradleException("Missing Neo ECO dev jar: ${eco}")
+    if (gtnl && !gtnl.isDirectory()) throw new GradleException("Missing GTNL dev mods: ${gtnl}")
     def budgetMicros = root.findProperty('benchThreadBudgetMicros')?.toString()?.toInteger()
     if (budgetMicros != null && budgetMicros < 1) throw new GradleException('benchThreadBudgetMicros must be positive')
     def fixture = root.tasks.register('compileRunMachineStressQA', JavaCompile) {
@@ -10,10 +17,15 @@ gradle.projectsEvaluated {
             ['MachineRoutingBench', 'MachinePerformanceChecks', 'RoutingPerformanceChecks'].each { name ->
                 source root.file("src/qa/java/com/xyp/gtneverreset/qa/${name}.java")
             }
+        } else if (root.findProperty('benchFixture') == 'production-line') {
+            source root.fileTree('src/qa/java/com/xyp/gtneverreset/qa') {
+                include 'ProductionLine*Checks.java'
+                exclude 'ProductionLineClientChecks.java'
+            }
         } else {
             source root.file(root.findProperty('benchFixture') ?: 'src/qa/java/com/xyp/gtneverreset/qa/RunMachineStressChecks.java')
         }
-        classpath = root.sourceSets.test.compileClasspath
+        classpath = (eco ? root.files(eco) : root.files()) + root.sourceSets.test.compileClasspath
         destinationDirectory.set(new File(output, 'classes'))
         javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
         options.compilerArgs += ['-proc:none']
@@ -24,6 +36,10 @@ gradle.projectsEvaluated {
         classpath += root.files(new File(output, 'classes'))
         workingDir new File(output, 'run')
         systemProperty 'gtnr.bench.output', output.absolutePath
+        if (eco) {
+            systemProperty 'matrix.qa.fast', root.findProperty('benchEcoFast') ?: 'true'
+            systemProperty 'matrix.qa.gtnl', gtnl != null
+        }
         systemProperty 'gtnr.bench.slots', root.findProperty('benchSlots') ?: '16'
         systemProperty 'gtnr.bench.shortSlots', root.findProperty('benchShortSlots') ?: 'true'
         if (budgetMicros != null) systemProperty 'gtnr.bench.threadBudgetMicros', budgetMicros.toString()
@@ -35,6 +51,13 @@ gradle.projectsEvaluated {
         notCompatibleWithConfigurationCache('isolated dedicated-server regression')
         doFirst {
             workingDir.mkdirs()
+            if (eco) {
+                root.copy {
+                    from eco
+                    if (gtnl) from root.fileTree(gtnl) { include '*.jar' }
+                    into new File(workingDir, 'mods')
+                }
+            }
             if (budgetMicros != null) {
                 def config = new File(workingDir, 'config/GTNeverReset/machine.cfg')
                 config.parentFile.mkdirs()
@@ -54,8 +77,19 @@ gradle.projectsEvaluated {
             }
             java.nio.file.Files.deleteIfExists(new File(output, 'result.txt').toPath())
             new File(workingDir, 'eula.txt').setText('eula=true\n', 'UTF-8')
+            // Village roads can place gravel on distant blocks of large multiblocks.
+            def fixturePath = root.findProperty('benchFixture')?.toString()
+            def roadOfHeaven = fixturePath?.endsWith('RoadOfHeavenServerChecks.java')
+            def noVillages = roadOfHeaven || fixturePath?.endsWith('ThreeRingColliderServerChecks.java')
+            if (roadOfHeaven) {
+                // The projector registers its StructureLib visit listener only when enabled at startup.
+                def config = new File(workingDir, 'config/GTNeverReset/item.cfg')
+                config.parentFile.mkdirs()
+                config.setText('tools {\n    B:enableMultiblockProjector=true\n}\n', 'UTF-8')
+            }
             new File(workingDir, 'server.properties').setText(
-                'server-ip=127.0.0.1\nserver-port=0\nlevel-type=FLAT\nlevel-seed=20261123\nview-distance=2\n', 'UTF-8')
+                'server-ip=127.0.0.1\nserver-port=0\nlevel-type=FLAT\nlevel-seed=20261123\nview-distance=2\n' +
+                (noVillages ? 'generate-structures=false\n' : ''), 'UTF-8')
         }
         doLast {
             def result = new File(output, 'result.txt')

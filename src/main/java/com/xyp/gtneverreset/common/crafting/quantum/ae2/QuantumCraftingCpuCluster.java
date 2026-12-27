@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.common.crafting.quantum.ae2;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.nbt.NBTTagCompound;
@@ -12,7 +13,11 @@ import net.minecraftforge.common.util.Constants;
 import org.jetbrains.annotations.Nullable;
 
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.common.crafting.quantum.api.crafting.IPatternDetails;
+import com.xyp.gtneverreset.common.crafting.quantum.crafting.CraftingSeedReservations;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
+import com.xyp.gtneverreset.mixins.late.appliedenergistics2.compact.AccessorTaskProgress;
+import com.xyp.gtnrlib.utils.LongMath;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.FuzzyMode;
@@ -35,6 +40,7 @@ import appeng.api.util.WorldCoord;
 import appeng.me.cache.CraftingGridCache;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.tile.crafting.TileCraftingTile;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 
 /**
  * A {@link CraftingCPUCluster} that is driven by a {@link QuantumComputer} instead of physical crafting tiles.
@@ -49,6 +55,9 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
     private static final String NBT_VARIANT_BUDGETS = "gtng:variantBudgets";
     private final VariantBudgets variantBudgets = new VariantBudgets();
     private final VariantBudgets stagedVariantBudgets = new VariantBudgets();
+    private boolean seedsDirty;
+    @Nullable
+    private DispatchSeeds dispatchSeeds;
     private long lastOperationTick = Long.MIN_VALUE;
     private boolean removing;
 
@@ -169,6 +178,35 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
         this.variantBudgets.consume(details, table, inputs);
     }
 
+    @Override
+    public void addCrafting(ICraftingPatternDetails details, long crafts) {
+        super.addCrafting(details, crafts);
+        this.seedsDirty = true;
+    }
+
+    // Build once on a new or merged task set. The remaining counts come from the live CPU, including after reload.
+    private void refreshSeeds(CraftingGridCache grid) {
+        this.seedsDirty = false;
+        this.dispatchSeeds = null;
+        if (this.tasks.size() < 2) return;
+        var revision = QuantumCraftingCache.revisionOf(grid);
+        Map<ICraftingPatternDetails, IPatternDetails> patterns = new Reference2ObjectOpenHashMap<>();
+        for (var details : this.tasks.keySet()) {
+            var shape = revision.shapeOf(details, grid, getWorld());
+            if (shape.isUsable()) patterns.put(details, shape.instanceFor(null));
+        }
+        var seeds = new CraftingSeedReservations(patterns.values(), pattern -> {
+            var task = this.tasks.get(((QuantumPattern) pattern).getDetails());
+            return task == null ? 0 : ((AccessorTaskProgress) task).getValue();
+        });
+        if (seeds.hasCycles()) this.dispatchSeeds = new DispatchSeeds(patterns, revision.getKeys(), seeds);
+    }
+
+    private long availableFor(ICraftingPatternDetails details, IAEStack<?> input, long stored) {
+        if (this.dispatchSeeds == null || stored <= 0) return stored;
+        return Math.max(0, stored - this.dispatchSeeds.reserved(details, input));
+    }
+
     // Falls back to AE2's choice once the budget is used up, so an unforeseen inventory never stalls the job
     @Override
     protected ArrayList<IAEStack<?>> getExtractItems(IAEStack ingredient, ICraftingPatternDetails patternDetails) {
@@ -184,16 +222,26 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
             // The planned variants are still to be crafted: taking another one now could leave a later input short
             if (VariantBudgets.total(budget) >= ingredient.getStackSize()) return planned;
         }
+        if (this.dispatchSeeds != null) {
+            if (patternDetails.canSubstitute() && ingredient instanceof IAEItemStack item) {
+                return getBudgetedExtractItems(item, patternDetails, null);
+            }
+            if (this.dispatchSeeds.reserved(patternDetails, ingredient) > 0
+                && getBudgetedAvailable(patternDetails, ingredient) < ingredient.getStackSize())
+                return new ArrayList<>();
+        }
         return super.getExtractItems(ingredient, patternDetails);
     }
 
     private ArrayList<IAEStack<?>> getBudgetedExtractItems(final IAEItemStack ingredient,
-        final ICraftingPatternDetails details, final IItemList<IAEStack<?>> budget) {
+        final ICraftingPatternDetails details, @Nullable final IItemList<IAEStack<?>> budget) {
         final ArrayList<IAEStack<?>> list = new ArrayList<>();
         long needed = ingredient.getStackSize();
         for (IAEItemStack fuzz : this.inventory.findFuzzy(ingredient, FuzzyMode.IGNORE_ALL)) {
             if (fuzz.getStackSize() <= 0) continue;
-            final long allowed = VariantBudgets.left(budget, fuzz);
+            final long allowed = Math.min(
+                availableFor(details, fuzz, fuzz.getStackSize()),
+                budget == null ? Long.MAX_VALUE : VariantBudgets.left(budget, fuzz));
             // The CPU never splits the input of a processing craft between variants
             if (allowed <= 0 || !details.isCraftable() && allowed < needed) continue;
             if (details.isCraftable() && !isValidForSlot(details, ingredient, fuzz)) continue;
@@ -230,22 +278,29 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
         return details.canSubstitute() && this.variantBudgets.has(details);
     }
 
+    public boolean hasInputLimits(ICraftingPatternDetails details) {
+        return this.dispatchSeeds != null || hasVariantBudget(details);
+    }
+
     public long getBudgetedAvailable(final ICraftingPatternDetails details, final IAEStack<?> input) {
         final IItemList<IAEStack<?>> budget = input instanceof IAEItemStack ? this.variantBudgets.get(details, input)
             : null;
-        if (budget == null) {
+        if (budget == null
+            && !(this.dispatchSeeds != null && details.canSubstitute() && input instanceof IAEItemStack)) {
             final IAEStack<?> available = this.inventory.getAvailableItem(
                 input.copy()
                     .setStackSize(1));
-            return available == null ? 0 : available.getStackSize();
+            return available == null ? 0 : availableFor(details, input, available.getStackSize());
         }
         final IAEItemStack item = (IAEItemStack) input;
         long result = 0;
         for (IAEItemStack fuzz : this.inventory.findFuzzy(item, FuzzyMode.IGNORE_ALL)) {
             if (fuzz.getStackSize() <= 0) continue;
             if (details.isCraftable() && !isValidForSlot(details, item, fuzz)) continue;
-            final long usable = Math.min(fuzz.getStackSize(), VariantBudgets.left(budget, fuzz));
-            result = details.isCraftable() ? result + usable : Math.max(result, usable);
+            final long usable = Math.min(
+                availableFor(details, fuzz, fuzz.getStackSize()),
+                budget == null ? Long.MAX_VALUE : VariantBudgets.left(budget, fuzz));
+            result = details.isCraftable() ? LongMath.saturatedAdd(result, usable) : Math.max(result, usable);
         }
         return result;
     }
@@ -253,7 +308,10 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
     @Override
     protected void completeJob() {
         super.completeJob();
-        if (this.isComplete) this.variantBudgets.clear();
+        if (this.isComplete) {
+            this.variantBudgets.clear();
+            this.dispatchSeeds = null;
+        }
     }
 
     @Override
@@ -265,6 +323,8 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
     @Override
     public void readFromNBT(final NBTTagCompound data) {
         super.readFromNBT(data);
+        this.seedsDirty = true;
+        this.dispatchSeeds = null;
         this.variantBudgets.readFromNBT(data.getTagList(NBT_VARIANT_BUDGETS, Constants.NBT.TAG_COMPOUND));
     }
 
@@ -272,6 +332,7 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
     public void cancel() {
         super.cancel();
         this.variantBudgets.clear();
+        this.dispatchSeeds = null;
         if (this.virtualCPUOwner == null) return;
         if (isInventoryEmpty()) destroy();
     }
@@ -328,6 +389,7 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
                 MAX_DISPATCHES_PER_TICK,
                 (long) this.accelerator + 1L - ((long) this.usedOps[0] + this.usedOps[1] + this.usedOps[2])));
         final int started = this.remainingOperations;
+        if (this.seedsDirty) refreshSeeds(cc);
 
         // Shallow copy tasks so we may remove them after visiting
         this.workableTasks.clear();
@@ -417,5 +479,13 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
 
     private boolean isInventoryEmpty() {
         return this.inventory.isEmpty();
+    }
+
+    private record DispatchSeeds(Map<ICraftingPatternDetails, IPatternDetails> patterns, StackKeyFactory keys,
+        CraftingSeedReservations seeds) {
+
+        long reserved(ICraftingPatternDetails details, IAEStack<?> input) {
+            return seeds.reserved(patterns.get(details), keys.of(input));
+        }
     }
 }

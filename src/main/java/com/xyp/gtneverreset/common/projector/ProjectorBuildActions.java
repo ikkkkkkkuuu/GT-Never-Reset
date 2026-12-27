@@ -24,17 +24,23 @@ import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.packet.ProjectorBuildActionPacket.Action;
 import com.xyp.gtneverreset.common.projector.ProjectorBuildLedger.BlockState;
+import com.xyp.gtneverreset.compat.forestry.AlvearySafety;
+import com.xyp.gtneverreset.compat.thaumcraft.InfusionAltarSafety;
 import com.xyp.gtneverreset.config.ProjectorConfig;
 import com.xyp.gtneverreset.config.ToolsConfig;
 import com.xyp.gtnrlib.animation.StructureDeploymentStyle;
+import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.config.SecurityPermissions;
+import gregtech.GTMod;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongBidirectionalIterator;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 
 public final class ProjectorBuildActions {
@@ -56,7 +62,8 @@ public final class ProjectorBuildActions {
             return;
         }
         if (!ProjectorConfig.buildEnabled || !player.capabilities.allowEdit) return;
-        if (INSTANCE.busy(player) || ProjectorBuilder.isBuilding(player)) {
+        if (INSTANCE.busy(player) || ProjectorBuilder.isBuilding(player)
+            || ProjectorMaterialCrafting.awaitingBuild(player)) {
             player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.build.busy"));
             return;
         }
@@ -73,6 +80,11 @@ public final class ProjectorBuildActions {
         INSTANCE.lastRequests.values()
             .removeIf(previous -> tick - previous >= REQUEST_COOLDOWN_TICKS);
         if (INSTANCE.lastRequests.putIfAbsent(owner, tick) != null) return;
+        if (action == Action.SUPPLY) {
+            if (plan.state == ProjectorPlan.State.LOCKED && plan.batchProjection == batch
+                && !player.capabilities.isCreativeMode) ProjectorMaterialCrafting.request(player, plan, location);
+            return;
+        }
         ProjectorBuildLedger.Build build = action == Action.UNDO ? ProjectorBuildLedger.latest(player, plan) : null;
         if (action == Action.UNDO && build == null) {
             // #tr gtneverreset.projector.removal.no_undo
@@ -127,7 +139,7 @@ public final class ProjectorBuildActions {
     private void cancel(EntityPlayerMP player) {
         Removal job = jobs.remove(player.getUniqueID());
         if (job == null) {
-            if (ProjectorBuilder.cancel(player)) return;
+            if (ProjectorBuilder.cancel(player) || ProjectorMaterialCrafting.cancel(player)) return;
             // #tr gtneverreset.projector.removal.no_task
             // # No projector construction task is running.
             // # zh_CN 当前没有进行中的投影施工任务。
@@ -157,9 +169,17 @@ public final class ProjectorBuildActions {
         private final Long2ObjectOpenHashMap<BlockState> projectedTargets;
         private final ObjectOpenHashSet<BlockState> targetStates;
         private final LongArrayList targets = new LongArrayList();
+        private final ProjectorPlacementUpdates.MachineChanges changed = new ProjectorPlacementUpdates.MachineChanges();
+        private final Long2ObjectOpenHashMap<LongSet> hidden = new Long2ObjectOpenHashMap<>();
+        private final LongOpenHashSet virtual = new LongOpenHashSet();
+        private final LongArrayList restored = new LongArrayList();
+        private LongBidirectionalIterator historyControllers;
+        private boolean unsafeLiquid;
         private final Set<MTEMultiBlockBase> controllers = Collections.newSetFromMap(new IdentityHashMap<>());
         private final List<MTEMultiBlockBase> heldControllers = new ArrayList<>();
         private final LongBidirectionalIterator history;
+        private final InfusionAltarSafety altar;
+        private final AlvearySafety alveary;
         private ProjectorSimulation simulation;
         private ProjectorBuildSite site;
         private ProjectorSiteChunks chunks;
@@ -179,6 +199,8 @@ public final class ProjectorBuildActions {
             this.build = build;
             this.world = (WorldServer) player.worldObj;
             this.creative = player.capabilities.isCreativeMode;
+            altar = ProjectorMachines.isInfusion(plan.machine) ? new InfusionAltarSafety() : null;
+            alveary = ProjectorMachines.isAlveary(plan.machine) ? new AlvearySafety() : null;
             layers = new LongArrayList[ProjectorPlacementOrder.values().length * world.getHeight()];
             layer = layers.length - 1;
             if (build == null) {
@@ -191,6 +213,9 @@ public final class ProjectorBuildActions {
                 history = null;
             } else {
                 history = build.newestFirst();
+                historyControllers = build.newestFirst();
+                if (altar != null) altar.watch(plan.x, plan.y, plan.z);
+                if (alveary != null) alveary.watch(plan.x, plan.y, plan.z);
                 siteHistory = List.of();
                 projectedTargets = null;
                 targetStates = null;
@@ -204,7 +229,8 @@ public final class ProjectorBuildActions {
                 || player.capabilities.isCreativeMode != creative
                 || ProjectorServer.projectorAt(player, location) != projector) return report();
 
-            if (!ready) {
+            boolean preparing = !ready;
+            if (preparing) {
                 if (build == null) {
                     if (!prepareSite(deadline)) return false;
                     if (!ready) return true;
@@ -212,30 +238,46 @@ public final class ProjectorBuildActions {
                     if (!prepareUndo(deadline)) return false;
                     ready = true;
                 }
-                beginAnimation();
             }
+            if (altar != null && !altar.canWork(player)) return report();
+            if (alveary != null && !alveary.canWork(player)) return report();
+            if (preparing) beginAnimation();
+            if (unsafeLiquid) return preserveWalls();
             int allowed = animation == null ? targets.size() : animation.allowedTargetCount(targetIndex);
             Collection<ProjectorWirelessAccess.Link> networks = null;
+            int initial = removed;
+            var updateManager = GTMod.proxy.getRunnableUpdateManager();
+            boolean machineUpdates = updateManager.isCurrentThreadEnabled();
+            updateManager.setCurrentThreadEnabled(false);
+            ProjectorLighting.begin(world);
             try {
                 while (System.nanoTime() < deadline) {
                     if (ProjectorRemovedItems.pending(player)) {
-                        if (networks == null)
-                            networks = ProjectorWirelessAccess.find(player, SecurityPermissions.INJECT)
-                                .values();
+                        if (networks == null) networks = ProjectorWirelessAccess
+                            .find(player, ProjectorWirelessAccess.binding(projector), SecurityPermissions.INJECT)
+                            .values();
                         if (ProjectorRemovedItems.deliver(player, networks)) return pause();
                     }
                     pauseReported = false;
-                    if (targetIndex >= targets.size()) {
+                    if (targetIndex >= targets.size() && restored.isEmpty()) {
+                        if (!changed.dispatch(world, deadline)) return false;
                         completed = true;
                         return report();
                     }
-                    if (targetIndex >= allowed) break;
-                    long position = targets.getLong(targetIndex++);
+                    if (ProjectorConfig.removalLimit > 0 && removed - initial >= ProjectorConfig.removalLimit) break;
+                    if (targetIndex >= allowed && restored.isEmpty()) break;
+                    long position = restored.isEmpty() ? targets.getLong(targetIndex++)
+                        : restored.removeLong(restored.size() - 1);
+                    BlockState expected = build == null ? projectedTargets.get(position) : build.stateAt(position);
+                    int before = removed;
                     if (build == null) dismantle(position);
                     else undo(position);
+                    if (removed == before && ProjectorFluids.fluidOf(expected.block()) != null) return preserveWalls();
                 }
                 return false;
             } finally {
+                updateManager.setCurrentThreadEnabled(machineUpdates);
+                ProjectorLighting.end();
                 if (animation != null) animation.progress(targetIndex);
             }
         }
@@ -253,7 +295,7 @@ public final class ProjectorBuildActions {
             int range = ProjectorConfig.buildRange;
             if (!site.valid() || range > 0 && site.distanceSq(player) > (double) range * range) return report();
             if (chunks == null) {
-                chunks = new ProjectorSiteChunks(world, site.bounds());
+                chunks = new ProjectorSiteChunks(world, site);
                 formedCopies = new boolean[site.copies()];
             }
             if (!chunksLoaded) {
@@ -282,8 +324,16 @@ public final class ProjectorBuildActions {
                 captured = null;
                 var placement = site.placement(copy);
                 int x = plan.x + placement.x(), y = plan.y + placement.y(), z = plan.z + placement.z();
-                var blocks = ProjectorStructureCapture.formedBlocks(world, x, y, z, plan.machine);
+                if (altar != null) altar.watch(x, y, z);
+                if (alveary != null) alveary.watch(x, y, z);
+                var dormant = new LongOpenHashSet();
+                var blocks = ProjectorStructureCapture.formedBlocks(world, x, y, z, plan.machine, dormant);
                 if (blocks != null) {
+                    if (!dormant.isEmpty()) {
+                        var facing = ProjectorMachines.directionOf(world.getTileEntity(x, y, z));
+                        dormant.removeIf((long position) -> !site.projectedSolid(facing, x, y, z, position));
+                        if (!dormant.isEmpty()) hidden.put(CoordinatePacker.pack(x, y, z), dormant);
+                    }
                     formedCopies[copy] = true;
                     captured = blocks.iterator();
                     if (blocks.isEmpty() && !reportedUnreadable) {
@@ -311,10 +361,11 @@ public final class ProjectorBuildActions {
             }
             BlockState state = BlockState.capture(world, x, y, z, null);
             if (!canRemove(state, x, y, z)) {
+                if (ProjectorFluids.fluidOf(state.block()) != null) unsafeLiquid = true;
                 skipped++;
                 return;
             }
-            if (projectedTargets.size() >= ProjectorBuildSite.MAX_CELLS) {
+            if (projectedTargets.size() >= ProjectorConfig.maxBuildCells) {
                 overflow = true;
                 return;
             }
@@ -323,7 +374,8 @@ public final class ProjectorBuildActions {
         }
 
         private void addTarget(long position, BlockState state, int x, int y, int z) {
-            int category = ProjectorPlacementOrder.of(state.block(), false)
+            // A rendering controller can put its shell back. Take it before the casing, after draining.
+            int category = ProjectorPlacementOrder.of(state.block(), hidden.containsKey(position))
                 .ordinal();
             int targetLayer = category * world.getHeight() + y;
             if (layers[targetLayer] == null) layers[targetLayer] = new LongArrayList();
@@ -358,22 +410,47 @@ public final class ProjectorBuildActions {
         }
 
         private boolean prepareUndo(long deadline) {
+            while (historyControllers.hasPrevious()) {
+                if (System.nanoTime() >= deadline) return false;
+                long origin = historyControllers.previousLong();
+                BlockState state = build.stateAt(origin);
+                if (altar != null) altar.watchRecorded(origin, state.block(), state.meta());
+                if (alveary != null) alveary.watchRecorded(origin, state.block());
+                if (state.machine() != plan.machine) continue;
+                int x = CoordinatePacker.unpackX(origin), y = CoordinatePacker.unpackY(origin),
+                    z = CoordinatePacker.unpackZ(origin);
+                if (!reachableForUndo(x, y, z)) continue;
+                LongSet dormant = ProjectorStructureCapture.inactive(world, x, y, z, plan.machine);
+                if (!dormant.isEmpty()) {
+                    dormant.removeIf((long position) -> build.stateAt(position) == null);
+                    if (dormant.isEmpty()) continue;
+                    hidden.put(origin, dormant);
+                    virtual.addAll(dormant);
+                }
+            }
             while (history.hasPrevious() && System.nanoTime() < deadline) {
                 long position = history.previousLong();
+                if (virtual.contains(position)) continue;
                 int x = CoordinatePacker.unpackX(position), y = CoordinatePacker.unpackY(position),
                     z = CoordinatePacker.unpackZ(position);
                 if (!reachableForUndo(x, y, z)) {
+                    if (ProjectorFluids.fluidOf(
+                        build.stateAt(position)
+                            .block())
+                        != null) unsafeLiquid = true;
                     skipped++;
                     continue;
                 }
                 BlockState state = build.stateAt(position);
                 if (!state.matches(world, x, y, z)) {
+                    if (ProjectorFluids.fluidOf(world.getBlock(x, y, z)) != null) unsafeLiquid = true;
                     skipped++;
                     history.remove();
                     build.changed();
                 } else if (canRemove(state, x, y, z)) {
                     addTarget(position, state, x, y, z);
                 } else {
+                    if (ProjectorFluids.fluidOf(state.block()) != null) unsafeLiquid = true;
                     skipped++;
                 }
             }
@@ -480,11 +557,16 @@ public final class ProjectorBuildActions {
         }
 
         private boolean canRemove(BlockState state, int x, int y, int z) {
+            // Candle supports are checked at removal time, after the layer above has been processed.
+            if (ModList.Thaumcraft.isModLoaded() && InfusionAltarSafety.protectedDevice(world, x, y, z, state.block()))
+                return false;
             return ProjectorBlockRemoval.breakable(world, state.block(), x, y, z)
                 && ProjectorBlockRemoval.canEdit(player, x, y, z, player.getCurrentEquippedItem());
         }
 
         private boolean remove(int x, int y, int z, ItemStack drop) {
+            LongSet released = hidden.remove(CoordinatePacker.pack(x, y, z));
+            if (released != null) released.removeIf((long position) -> !dormantAt(position));
             if (ProjectorBlockRemoval
                 .remove(player, x, y, z, false, drop, stack -> ProjectorRemovedItems.save(player, stack))
                 != ProjectorBlockRemoval.Result.REMOVED) {
@@ -492,7 +574,46 @@ public final class ProjectorBuildActions {
                 return false;
             }
             removed++;
+            changed.touch(x, y, z);
+            if (released != null) collectReleased(released);
             return true;
+        }
+
+        private boolean dormantAt(long position) {
+            int x = CoordinatePacker.unpackX(position), y = CoordinatePacker.unpackY(position),
+                z = CoordinatePacker.unpackZ(position);
+            if (!ProjectorBuildSite.loaded(world, x, y, z)) return false;
+            return world.isAirBlock(x, y, z)
+                || !ProjectorBlockRemoval.breakable(world, world.getBlock(x, y, z), x, y, z);
+        }
+
+        // Only positions that changed during this controller's own removal are eligible. Respect the normal removal
+        // checks again when processing each queued block, even if recovery has been paused for inventory space.
+        private void collectReleased(LongSet released) {
+            for (LongIterator positions = released.iterator(); positions.hasNext();) {
+                long position = positions.nextLong();
+                int x = CoordinatePacker.unpackX(position), y = CoordinatePacker.unpackY(position),
+                    z = CoordinatePacker.unpackZ(position);
+                if (!ProjectorBuildSite.loaded(world, x, y, z) || !ProjectorBlockRemoval.canClear(world, x, y, z)
+                    || world.isAirBlock(x, y, z)) continue;
+                if (build == null) {
+                    if (projectedTargets.containsKey(position)
+                        || projectedTargets.size() >= ProjectorConfig.maxBuildCells) continue;
+                    projectedTargets.put(position, targetStates.addOrGet(BlockState.capture(world, x, y, z, null)));
+                } else if (!virtual.remove(position) || build.stateAt(position) == null
+                    || !build.stateAt(position)
+                        .matches(world, x, y, z))
+                    continue;
+                restored.add(position);
+            }
+        }
+
+        private boolean preserveWalls() {
+            // #tr gtneverreset.projector.removal.fluid_guard
+            // # A liquid could not be removed safely. The surrounding blocks have been kept.
+            // # zh_CN 无法安全移除流体，已保留周围的方块。
+            player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.removal.fluid_guard"));
+            return report();
         }
 
         private boolean report() {
@@ -508,7 +629,11 @@ public final class ProjectorBuildActions {
             try {
                 endAnimation(!completed || removed == 0);
             } finally {
-                if (chunks != null) chunks.close();
+                try {
+                    changed.dispatch(world, Long.MAX_VALUE);
+                } finally {
+                    if (chunks != null) chunks.close();
+                }
                 if (build != null) build.finishUndo();
                 for (var record : siteHistory) record.finishUndo();
             }

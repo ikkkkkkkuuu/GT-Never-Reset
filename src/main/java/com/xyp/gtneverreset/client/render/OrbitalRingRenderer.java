@@ -12,7 +12,7 @@ import net.minecraftforge.event.world.WorldEvent;
 import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
-import com.xyp.gtnrlib.client.fx.world.FxRotatingStructure;
+import com.xyp.gtnrlib.client.fx.world.FxOrbitalStructure;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.relauncher.Side;
@@ -33,7 +33,7 @@ public final class OrbitalRingRenderer {
     private static final int PLANET_PERIOD = 20 * 20;
     private static final int DISK_PERIOD = -12 * 20;
     private static final int CYLINDER_PERIOD = 16 * 20;
-    private final Map<OrbitalRingController, FxRotatingStructure> animations = new IdentityHashMap<>();
+    private final Map<OrbitalRingController, FxOrbitalStructure> animations = new IdentityHashMap<>();
 
     private OrbitalRingRenderer() {}
 
@@ -57,7 +57,7 @@ public final class OrbitalRingRenderer {
             var entry = iterator.next();
             OrbitalRingController controller = entry.getKey();
             IGregTechTileEntity tile = controller.getBaseMetaTileEntity();
-            FxRotatingStructure animation = entry.getValue();
+            FxOrbitalStructure animation = entry.getValue();
             if (!controller.isRotating() || tile == null
                 || tile.isDead()
                 || tile.getWorld() != minecraft.theWorld
@@ -135,13 +135,13 @@ public final class OrbitalRingRenderer {
             }
         }
 
-        private static FxRotatingStructure create(IGregTechTileEntity tile, ExtendedFacing facing) {
+        private static FxOrbitalStructure create(IGregTechTileEntity tile, ExtendedFacing facing) {
             int[] pivot = new int[3];
             facing.getWorldOffset(PIVOT, pivot);
             pivot[0] += tile.getXCoord();
             pivot[1] += tile.getYCoord();
             pivot[2] += tile.getZCoord();
-            FxRotatingStructure structure = new FxRotatingStructure(tile.getWorld(), pivot[0], pivot[1], pivot[2]);
+            FxOrbitalStructure structure = new FxOrbitalStructure(tile.getWorld(), pivot[0], pivot[1], pivot[2]);
             // StructureLib's local Y axis points down. The disk normal follows the tilt of the built ring.
             double[] forward = { 0, 0, 1 };
             add(structure, facing, pivot, ARMOR, forward, ARMOR_PERIOD);
@@ -155,13 +155,13 @@ public final class OrbitalRingRenderer {
             return structure;
         }
 
-        private static double[] add(FxRotatingStructure structure, ExtendedFacing facing, int[] pivot,
-            IntArrayList part, double[] localAxis, int periodTicks) {
+        private static double[] add(FxOrbitalStructure structure, ExtendedFacing facing, int[] pivot, IntArrayList part,
+            double[] localAxis, int periodTicks) {
             return add(structure, facing, pivot, part, localAxis, periodTicks, 0, 0);
         }
 
-        private static double[] add(FxRotatingStructure structure, ExtendedFacing facing, int[] pivot,
-            IntArrayList part, double[] localAxis, int periodTicks, int dx, int dy) {
+        private static double[] add(FxOrbitalStructure structure, ExtendedFacing facing, int[] pivot, IntArrayList part,
+            double[] localAxis, int periodTicks, int dx, int dy) {
             int count = part.size() / 3;
             int[] xs = new int[count], ys = new int[count], zs = new int[count];
             int[] local = new int[3], offset = new int[3];

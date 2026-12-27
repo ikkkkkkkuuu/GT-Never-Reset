@@ -86,8 +86,8 @@ public final class ArcaneWorkbenchPatterns {
     }
 
     /**
-     * Server-only target-row action. Requires ownership, research, an idle target, a free provider slot and a blank
-     * pattern in the player's main inventory. The example ingredients and wand remain on the table.
+     * Match the provider's research just as dispatch does, but check the operator's permissions and spend
+     * their blank pattern. The example ingredients and wand remain on the table.
      */
     public static void capture(TileEntityPackagedProvider provider, EntityPlayer player, int index) {
         if (!provider.isServerSide() || !provider.canConfigure(player)
@@ -100,7 +100,9 @@ public final class ArcaneWorkbenchPatterns {
         PackagedTarget target = provider.connections()
             .get(index);
         if (provider.busy(target) || !(target.resolve(provider.getWorldObj()) instanceof TileArcaneWorkbench workbench)
-            || !player.worldObj.canMineBlock(player, target.x, target.y, target.z)) return;
+            || !provider.canEdit(player, target.x, target.y, target.z)) return;
+        EntityPlayer owner = provider.getCraftingPlayer();
+        if (!provider.canEdit(owner, target.x, target.y, target.z)) return;
         TileMagicWorkbench example = new TileMagicWorkbench();
         example.setWorldObj(player.worldObj);
         example.xCoord = workbench.xCoord;
@@ -116,7 +118,7 @@ public final class ArcaneWorkbenchPatterns {
                 example.setInventorySlotContentsSoftly(i, input);
             }
         }
-        ItemStack result = ThaumcraftCraftingManager.findMatchingArcaneRecipe(example, player);
+        ItemStack result = ThaumcraftCraftingManager.findMatchingArcaneRecipe(example, owner);
         int destination = -1, blankSlot = -1;
         for (int i = 0; i < TileEntityPackagedProvider.PATTERNS; i++) {
             if (provider.getStackInSlot(i) == null) {

@@ -9,10 +9,12 @@ import com.xyp.gtneverreset.client.GTNRCreativeTabs;
 import com.xyp.gtneverreset.common.block.blocks.BlockEddingtonCasing;
 import com.xyp.gtneverreset.common.block.blocks.BlockFluxConnector;
 import com.xyp.gtneverreset.common.block.blocks.BlockLifeGeneratorCell;
+import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.block.blocks.BlockOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockStockIOInterface;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockFluxConnector;
+import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockLineModule;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockStockIOInterface;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityFluxPlug;
@@ -34,11 +36,14 @@ import cpw.mods.fml.common.registry.GameRegistry;
 public final class BlockLoader {
 
     public static BlockEddingtonCasing eddingtonWallCasing;
+    public static BlockLineModule lineModule;
     public static BlockLifeGeneratorCell lifeGeneratorCell;
 
     public static void registerBlocks() {
         BlockIcons.registerIcons();
         CasingLoader.register();
+        lineModule = new BlockLineModule();
+        GameRegistry.registerBlock(lineModule, ItemBlockLineModule.class, BlockLineModule.NAME);
         BlockStockIOInterface stockInterface = new BlockStockIOInterface();
         GameRegistry
             .registerBlock(stockInterface, ItemBlockStockIOInterface.class, BlockStockIOInterface.REGISTRY_NAME);

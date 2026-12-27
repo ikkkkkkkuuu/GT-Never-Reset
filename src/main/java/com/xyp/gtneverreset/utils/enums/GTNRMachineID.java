@@ -44,8 +44,27 @@ public enum GTNRMachineID {
     Sunwell(29438),
     BloodMeteorHarvester(29439),
     PrimitiveMobFarm(29440),
-    OrbitalRing(29441),
-    // 预留：29442–29499（58 个）。
+    ProductionLine(29441),
+    MegaGasTurbine(29442),
+    IntegratedAssembler(29443),
+    ThreeRingCollider(29444),
+    GtlPcbFactory(29445),
+    HydrothermalLeachingComplex(29446),
+    RoadOfHeaven(29447),
+    SuperBlastSmelter(29448),
+    MineralLiberationFlotationComplex(29449),
+    HolySeparator(29450),
+    // 29451、29452 留给巨型提取机和恒星锻炉。
+    MegaDistillery(29453),
+    MicrobialDominator(29454),
+    FieldExtruderFactory(29455),
+    MegaPresser(29456),
+    MegaCanner(29457),
+    SuperconductingElectromagnetism(29458),
+    MegaWiremill(29459),
+    CrystallineInfinity(29460),
+    OrbitalRing(29461),
+    // 预留：29462–29499（38 个）。
     // endregion
 
     // region 舱室

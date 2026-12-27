@@ -1,7 +1,10 @@
 package com.xyp.gtneverreset.common.projector;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -16,8 +19,10 @@ import net.minecraftforge.fluids.FluidRegistry;
 import com.gtnewhorizon.gtnhlib.util.CoordinatePacker;
 import com.gtnewhorizon.gtnhlib.util.map.ItemStackMap;
 import com.gtnewhorizon.structurelib.util.InventoryUtility;
+import com.xyp.gtneverreset.common.projector.ProjectorStructure.Material;
 import com.xyp.gtneverreset.common.projector.ProjectorWirelessAccess.Link;
 import com.xyp.gtneverreset.common.wireless.WirelessCardInventory;
+import com.xyp.gtneverreset.config.ProjectorConfig;
 
 import appeng.api.config.SecurityPermissions;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -31,19 +36,29 @@ public final class ProjectorBuildMaterials {
     public static final Refunds REFUNDS = new Refunds();
 
     private final EntityPlayerMP player;
+    private final ItemStack projector;
+    private final String binding;
+    private final ProjectorMaterialCrafting.Batch delivery;
     private final LongOpenHashSet missingPositions = new LongOpenHashSet();
     private final Map<ItemStack, Integer> required = new ItemStackMap<>(true);
     private final Map<ItemStack, NBTTagCompound> balances = new ItemStackMap<>(true);
 
-    ProjectorBuildMaterials(EntityPlayerMP player) {
+    ProjectorBuildMaterials(EntityPlayerMP player, ItemStack projector, ProjectorMaterialCrafting.Batch delivery) {
         this.player = player;
+        this.projector = projector;
+        this.binding = ProjectorWirelessAccess.binding(projector);
+        this.delivery = delivery;
     }
 
     void require(int x, int y, int z, ItemStack item) {
         if (missingPositions.add(CoordinatePacker.pack(x, y, z))) required.merge(item, 1, Integer::sum);
     }
 
-    boolean reserve() {
+    boolean reserve(ProjectorPlan plan, boolean batch) {
+        if (delivery != null && (!delivery.matches(projector) || player.capabilities.isCreativeMode)) return false;
+        if ((delivery != null || binding != null)
+            && WirelessCardInventory.location(player, projector) == Integer.MIN_VALUE) return false;
+        if (!Objects.equals(binding, ProjectorWirelessAccess.binding(projector))) return false;
         if (required.isEmpty()) return true;
         NBTTagCompound persisted = player.getEntityData()
             .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
@@ -53,21 +68,42 @@ public final class ProjectorBuildMaterials {
             ItemStack item = ItemStack.loadItemStackFromNBT(entry);
             if (item != null) balances.put(item, entry);
         }
-        boolean enough = true;
+        List<Material> shortages = new ArrayList<>();
+        boolean supplied = false;
         for (var need : required.entrySet()) {
             ItemStack item = need.getKey();
             int amount = unreserved(item, need.getValue());
-            int shortage = amount - available(player, item, amount);
-            if (shortage > 0) {
-                if (enough) reportShortage();
-                reportItem(item, shortage);
-                enough = false;
-            }
+            int held = delivery == null ? 0 : delivery.held(item, amount, false);
+            int shortage = amount - held - extract(player, binding, item, amount - held, true);
+            if (shortage > 0) shortages.add(new Material(item, shortage));
+            if (shortage < need.getValue()) supplied = true;
         }
-        if (!enough) return false;
+        boolean partial = delivery == null ? ProjectorConfig.partialBuild : delivery.allowsPartial();
+        if (!shortages.isEmpty()) {
+            if (delivery == null && plan.writeToNBT()
+                .equals(
+                    ProjectorPlan.read(projector)
+                        .writeToNBT())) {
+                List<Material> demand = new ArrayList<>();
+                for (Material missing : shortages) {
+                    ItemStack stack = missing.stack();
+                    demand.add(new Material(stack, required.get(stack)));
+                }
+                if (ProjectorMaterialCrafting.supply(player, plan, projector, batch, demand)) return false;
+            }
+            if (partial && supplied) {
+                // #tr gtneverreset.projector.build.partial
+                // # Some materials are missing. Placing only the blocks that can be supplied.
+                // # zh_CN 缺少部分材料，本次仅放置已有材料对应的方块。
+                player.addChatMessage(new ChatComponentTranslation("gtneverreset.projector.build.partial"));
+            } else reportShortage();
+            for (Material missing : shortages) reportItem(missing.stack(), missing.count());
+            if (!partial || !supplied) return false;
+        }
 
         // Multiple terminals may expose the same grid, and simulated extraction need
         // not test the terminal's charge. Commit every reservation before any placement.
+        if (delivery != null) delivery.handedOver();
         player.getEntityData()
             .setTag(EntityPlayer.PERSISTED_NBT_TAG, persisted);
         persisted.setTag(ESCROW, escrow);
@@ -75,26 +111,30 @@ public final class ProjectorBuildMaterials {
             ItemStack item = need.getKey();
             int amount = unreserved(item, need.getValue());
             if (amount == 0) continue;
-            int actual = extract(player, item, amount, false);
-            if (actual > 0) {
-                NBTTagCompound entry = balances.get(item);
-                if (entry == null) {
-                    entry = new NBTTagCompound();
-                    ItemStack unit = item.copy();
-                    unit.stackSize = 1;
-                    unit.writeToNBT(entry);
-                    escrow.appendTag(entry);
-                    balances.put(item, entry);
-                }
-                entry.setInteger("Remaining", entry.getInteger("Remaining") + actual);
-            }
-            if (actual != amount) {
+            int held = delivery == null ? 0 : delivery.held(item, amount, true);
+            if (held > 0) credit(escrow, item, held);
+            int taken = extract(player, binding, item, amount - held, false);
+            if (taken > 0) credit(escrow, item, taken);
+            if (held + taken != amount && !partial) {
                 reportShortage();
-                reportItem(item, amount - actual);
+                reportItem(item, amount - held - taken);
                 return false;
             }
         }
         return true;
+    }
+
+    private void credit(NBTTagList escrow, ItemStack item, int amount) {
+        NBTTagCompound entry = balances.get(item);
+        if (entry == null) {
+            entry = new NBTTagCompound();
+            ItemStack unit = item.copy();
+            unit.stackSize = 1;
+            unit.writeToNBT(entry);
+            escrow.appendTag(entry);
+            balances.put(item, entry);
+        }
+        entry.setInteger("Remaining", entry.getInteger("Remaining") + amount);
     }
 
     private int unreserved(ItemStack item, int amount) {
@@ -103,11 +143,57 @@ public final class ProjectorBuildMaterials {
     }
 
     public static int available(EntityPlayerMP player, ItemStack item, int amount) {
-        return extract(player, item, amount, true);
+        return available(player, ProjectorServer.projectorAt(player, 0), item, amount);
     }
 
-    private static int extract(EntityPlayerMP player, ItemStack item, int amount, boolean simulate) {
+    public static int available(EntityPlayerMP player, ItemStack projector, ItemStack item, int amount) {
+        return availableForOrder(player, ProjectorWirelessAccess.binding(projector), item, amount);
+    }
+
+    static int availableForOrder(EntityPlayerMP player, String binding, ItemStack item, int amount) {
+        // A previous reservation can move back to the backpack between planning and dispatch.
+        // Only count unclaimed escrow, never supplies still committed to a running build.
+        int reserved = 0;
+        if (!ProjectorBuilder.isBuilding(player)) {
+            var balances = player.getEntityData()
+                .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
+                .getTagList(ESCROW, Constants.NBT.TAG_COMPOUND);
+            for (int i = 0; i < balances.tagCount() && reserved < amount; i++) {
+                NBTTagCompound entry = balances.getCompoundTagAt(i);
+                ItemStack stored = ItemStack.loadItemStackFromNBT(entry);
+                if (stored != null && item.isItemEqual(stored) && ItemStack.areItemStackTagsEqual(item, stored))
+                    reserved += Math.max(0, Math.min(amount - reserved, entry.getInteger("Remaining")));
+            }
+        }
+        return reserved + extract(player, binding, item, amount - reserved, true);
+    }
+
+    static int extract(EntityPlayerMP player, String binding, ItemStack item, int amount, boolean simulate) {
         if (amount == 0) return 0;
+        if (binding != null) {
+            // StructureLib can recurse into terminals which may expose this same grid a second time.
+            int taken = 0;
+            for (ItemStack candidate : WirelessCardInventory.carried(player)) {
+                if (!candidate.isItemEqual(item) || !ItemStack.areItemStackTagsEqual(candidate, item)) continue;
+                int count = Math.min(candidate.stackSize, amount - taken);
+                if (!simulate) {
+                    var slot = WirelessCardInventory.resolve(player, WirelessCardInventory.location(player, candidate));
+                    if (slot == null) continue;
+                    var removed = slot.inventory()
+                        .decrStackSize(slot.index(), count);
+                    if (removed == null) continue;
+                    count = removed.stackSize;
+                    slot.inventory()
+                        .markDirty();
+                }
+                taken += count;
+                if (taken == amount) break;
+            }
+            if (taken < amount)
+                for (Link link : ProjectorWirelessAccess.find(player, binding, SecurityPermissions.EXTRACT)
+                    .values()) taken += link.extract(item, amount - taken, simulate);
+            return taken;
+        }
         ItemStack request = item.copy();
         request.stackSize = amount;
         // Same exact-stack inventory and terminal extractors as IItemSource.fromPlayer.
@@ -194,10 +280,7 @@ public final class ProjectorBuildMaterials {
                     if (rest == amount) continue;
                     amount = rest;
                     balances.setLong(name, amount);
-                    WirelessCardInventory.sync(
-                        player,
-                        network.host()
-                            .getItemStack());
+                    network.sync(player);
                 }
                 blocked |= amount > 0;
             }

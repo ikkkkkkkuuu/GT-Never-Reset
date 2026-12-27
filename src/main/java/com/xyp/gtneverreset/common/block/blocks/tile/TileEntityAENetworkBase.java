@@ -3,16 +3,21 @@ package com.xyp.gtneverreset.common.block.blocks.tile;
 import java.util.EnumSet;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.xyp.gtneverreset.compat.serverutilities.ServerUtilitiesClaims;
+
+import appeng.api.config.SecurityPermissions;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
+import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
 
@@ -176,5 +181,37 @@ public abstract class TileEntityAENetworkBase extends TileEntity implements IGri
     public EntityPlayer getOwnerPlayer() {
         if (worldObj == null || ownerName == null || ownerName.isEmpty()) return null;
         return worldObj.getPlayerEntityByName(ownerName);
+    }
+
+    /** Local GUI and remote connector actions both require the current operator's BUILD permission. */
+    public boolean canConfigure(EntityPlayer player) {
+        if (player == null || worldObj == null || player.worldObj != worldObj) return false;
+        if (worldObj.isRemote) return true;
+        if (!canEdit(player, xCoord, yCoord, zCoord)) return false;
+        try {
+            return getProxy().getSecurity()
+                .hasPermission(player, SecurityPermissions.BUILD);
+        } catch (GridAccessException ignored) {
+            return false;
+        }
+    }
+
+    public boolean isUseableByPlayer(EntityPlayer player) {
+        return player != null && worldObj != null
+            && player.worldObj == worldObj
+            && player.getDistanceSq(xCoord + .5, yCoord + .5, zCoord + .5) <= 64
+            && worldObj.getTileEntity(xCoord, yCoord, zCoord) == this
+            && canConfigure(player);
+    }
+
+    /** Check only loaded blocks. ServerUtilities applies the team's fake-player policy to offline automation. */
+    public boolean canEdit(EntityPlayer player, int x, int y, int z) {
+        return player != null && isServerSide()
+            && player.worldObj == worldObj
+            && worldObj.getChunkProvider()
+                .chunkExists(x >> 4, z >> 4)
+            && worldObj.canMineBlock(player, x, y, z)
+            && (!(player instanceof EntityPlayerMP serverPlayer)
+                || !ServerUtilitiesClaims.isBlockEditDenied(serverPlayer, x, y, z));
     }
 }

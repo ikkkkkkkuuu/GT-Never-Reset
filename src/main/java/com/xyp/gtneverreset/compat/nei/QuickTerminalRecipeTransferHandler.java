@@ -20,11 +20,13 @@ import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
+import com.xyp.gtneverreset.common.terminal.TerminalIngredientEdits;
 import com.xyp.gtneverreset.compat.nei.TerminalRecipeIngredients.Ingredient;
 import com.xyp.gtneverreset.config.ClientConfig;
 
 import appeng.api.AEApi;
 import appeng.api.storage.data.AEStackTypeRegistry;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IAEStackType;
 import appeng.core.AELog;
@@ -48,8 +50,6 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
     private static final int CRAFTING_RECIPE_X = 25;
     private static final int CRAFTING_RECIPE_Y = 6;
     private static final int RECIPE_SLOT_SIZE = 18;
-
-    private static List<PositionedStack> lastRecipeInputs = List.of();
 
     private QuickTerminalRecipeTransferHandler() {}
 
@@ -118,8 +118,9 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
             // transferred as 4x4, while crafting recipes keep their shaped 3x3 positions.
             terminal.transferRecipe(
                 new RecipeTransferPayload(crafting, encode, 4, false, inputs, outputs, arcaneLayout, recipeMap),
-                interfaceSearch);
-            lastRecipeInputs = new ArrayList<>(recipeInputs);
+                interfaceSearch,
+                recipeInputs,
+                crafting ? null : outputChances(transferOutputs));
         } catch (RuntimeException | LinkageError failure) {
             AELog.warn(failure, "Failed to transfer an NEI recipe to the GT-Never-Reset quick terminal");
         }
@@ -201,6 +202,15 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
         return result;
     }
 
+    // Use the final slot order after combining and removing empty stacks. Identical items can have different odds.
+    private static int[] outputChances(List<Ingredient<?>> outputs) {
+        if (outputs.stream()
+            .noneMatch(output -> output.getOutputChance() < PositionedStack.CHANCE_FULL)) return null;
+        int[] chances = new int[outputs.size()];
+        for (Ingredient<?> output : outputs) chances[output.getIndex()] = output.getOutputChance();
+        return chances;
+    }
+
     private static IAEStack<?> toAEStack(Object stack) {
         if (stack instanceof ItemStack item) return toProcessingStack(item);
         if (stack instanceof FluidStack fluid) return AEFluidStack.create(fluid.copy());
@@ -237,13 +247,29 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
         return Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
     }
 
-    public static boolean cycleRecipeIngredient(QuickEncodingTerminalGui terminal, int wheel) {
+    public static IAEStack<?> manualAlternative(List<PositionedStack> ingredients, IAEStack<?> current,
+        ItemStack held) {
+        if (held == null || !(current instanceof IAEItemStack item) || current.getStackSize() <= 0) return null;
+        IAEStack<?> replacement = toAlternativeStack(held, false);
+        if (replacement == null || !replacement.isItem() || sameIngredientType(current, replacement)) return null;
+        for (PositionedStack ingredient : ingredients) {
+            if (ingredient instanceof GTNEIDefaultHandler.FixedPositionedStack gt && gt.recipe != null) {
+                return TerminalIngredientEdits.interchangeable(gt.recipe.mRecipe, item.getItemStack(), held)
+                    ? replacement.setStackSize(current.getStackSize())
+                    : null;
+            }
+        }
+        return null;
+    }
+
+    public static boolean cycleRecipeIngredient(QuickEncodingTerminalGui terminal, List<PositionedStack> ingredients,
+        int wheel) {
 
         IAEStack<?> current = terminal.getHoveredRecipeInput();
         if (current == null || current.getStackSize() <= 0) return false;
 
         int direction = wheel < 0 ? 1 : -1;
-        for (PositionedStack ingredient : lastRecipeInputs) {
+        for (PositionedStack ingredient : ingredients) {
             IAEStack<?> replacement = findAdjacentAlternative(
                 ingredient,
                 current,

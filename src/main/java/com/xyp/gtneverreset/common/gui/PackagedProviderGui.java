@@ -6,18 +6,21 @@ import javax.annotation.Nonnull;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.StatCollector;
 
 import com.cleanroommc.modularui.api.GuiAxis;
 import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.drawable.ItemDrawable;
 import com.cleanroommc.modularui.drawable.UITexture;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.item.InvWrapper;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.DoubleSyncValue;
+import com.cleanroommc.modularui.value.sync.GenericSyncValue;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.InteractionSyncHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
@@ -30,6 +33,7 @@ import com.cleanroommc.modularui.widgets.layout.Grid;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtnewhorizon.gtnhlib.util.ServerThreadUtil;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.item.items.ItemPackagedCore;
@@ -477,7 +481,13 @@ public final class PackagedProviderGui {
             .background(texture("wireless_overloaded_list", 256, 256, 0, 0, 195, 157));
         addReturnTab(panel, tile, 173);
         final int[] page = { 0 };
-        IntSyncValue pageValue = new IntSyncValue(() -> page[0]);
+        IntSyncValue pageValue = new IntSyncValue(
+            () -> page[0] = Math.min(
+                page[0],
+                Math.max(
+                    0,
+                    tile.connections()
+                        .size() - 5)));
         IntSyncValue pages = new IntSyncValue(
             () -> tile.connections()
                 .size());
@@ -494,15 +504,27 @@ public final class PackagedProviderGui {
                 .pos(9, 9));
         for (int row = 0; row < 5; row++) {
             final int offset = row;
-            StringSyncValue label = new StringSyncValue(() -> {
-                int index = page[0] + offset;
-                if (index >= tile.connections()
-                    .size()) return "";
-                PackagedTarget target = tile.connections()
-                    .get(index);
-                return target.x + ", " + target.y + ", " + target.z + (tile.busy(target) ? " *" : "");
+            var target = GenericSyncValue.builder(TargetRow.class)
+                .getter(() -> TargetRow.at(tile, page[0] + offset))
+                .serializer((buffer, value) -> value.write(buffer))
+                .deserializer(TargetRow::read)
+                .nullable()
+                .copyImmutable()
+                .build();
+            sync.syncValue("target" + row, target);
+            String action = "targetClick" + row;
+            sync.registerSyncedAction(action, false, true, buffer -> {
+                if (buffer.readableBytes() != TargetRow.CLICK_BYTES) return;
+                TargetRow clicked = TargetRow.read(buffer);
+                boolean right = buffer.readBoolean();
+                boolean shift = buffer.readBoolean();
+                ServerThreadUtil.addScheduledTask(() -> {
+                    if (!target.isValid()) return;
+                    EntityPlayer player = sync.getPlayer();
+                    if (player.openContainer != sync.getContainer() || !tile.isUseableByPlayer(player)) return;
+                    clicked.apply(tile, page[0] + offset, player, right, shift);
+                });
             });
-            sync.syncValue("target" + row, label);
             panel.child(
                 new ButtonWidget<>().name("target_row_" + row)
                     .pos(9, 38 + row * 21)
@@ -510,12 +532,13 @@ public final class PackagedProviderGui {
                     .background(texture("wireless_overloaded_list", 256, 256, 0, 158, 160, 20))
                     .hoverBackground(texture("wireless_overloaded_list", 256, 256, 0, 180, 160, 20))
                     .overlay(
-                        IKey.dynamic(label::getValue)
+                        IKey.dynamic(
+                            () -> target.getValue() == null ? ""
+                                : target.getValue()
+                                    .label())
                             .color(0xff404040)
                             .shadow(false))
-                    .setEnabledIf(
-                        widget -> !label.getValue()
-                            .isEmpty())
+                    .setEnabledIf(widget -> target.getValue() != null)
                     .tooltip(t -> {
                         // #tr gtnr.gui.packaged.remove_target
                         // # {\\YELLOW}R-click{\\RESET}: unlink | {\\RED}Shift+R-click{\\RESET}: force-stop stuck job
@@ -534,30 +557,16 @@ public final class PackagedProviderGui {
                         // # zh_CN 强停不会返还已消耗的原料，重新派单前请先清理机器内残留物品
                         t.addLine(IKey.lang("gtnr.gui.packaged.interrupt_materials"));
                     })
-                    .syncHandler(new InteractionSyncHandler().setOnMousePressed(mouse -> {
-                        if (!mouse.isClient() && mouse.mouseButton == 0
-                            && tile.canConfigure(sync.getPlayer())
-                            && ModList.Thaumcraft.isModLoaded()) {
-                            ArcaneWorkbenchPatterns.capture(tile, sync.getPlayer(), page[0] + offset);
-                        }
-                        if (!mouse.isClient() && mouse.mouseButton == 1 && tile.canConfigure(sync.getPlayer())) {
-                            if (mouse.shift) {
-                                boolean released = tile.releaseInterrupted(page[0] + offset);
-                                // #tr gtnr.gui.packaged.recovery_result
-                                // # Released: %s. Check leftovers and cancel the AE request.
-                                // # zh_CN 任务已释放：%s。请检查剩余材料并取消对应的 AE 订单。
-                                sync.getPlayer()
-                                    .addChatMessage(
-                                        new ChatComponentTranslation("gtnr.gui.packaged.recovery_result", released));
-                            } else tile.removeTarget(page[0] + offset);
-                            page[0] = Math.min(
-                                page[0],
-                                Math.max(
-                                    0,
-                                    tile.connections()
-                                        .size() - 5));
-                        }
-                    })));
+                    .onMousePressed(mouse -> {
+                        TargetRow clicked = target.getValue();
+                        if (clicked == null || mouse != 0 && mouse != 1) return false;
+                        sync.callSyncedAction(action, buffer -> {
+                            clicked.write(buffer);
+                            buffer.writeBoolean(mouse == 1);
+                            buffer.writeBoolean(Interactable.hasShiftDown());
+                        });
+                        return true;
+                    }));
         }
         var scroll = new DoubleSyncValue(
             () -> page[0],
@@ -603,6 +612,55 @@ public final class PackagedProviderGui {
                 .asWidget()
                 .pos(70, 144));
         return panel;
+    }
+
+    /** The click echoes the row as displayed, so another player changing the list cannot redirect the action. */
+    private record TargetRow(int x, int y, int z, int face, boolean busy) {
+
+        private static final int CLICK_BYTES = 3 * Integer.BYTES + 4; // x, y, z, face, busy, right, shift
+
+        private static TargetRow at(TileEntityPackagedProvider tile, int index) {
+            if (index < 0 || index >= tile.connections()
+                .size()) return null;
+            PackagedTarget target = tile.connections()
+                .get(index);
+            return new TargetRow(target.x, target.y, target.z, target.face, tile.busy(target));
+        }
+
+        private String label() {
+            return x + ", " + y + ", " + z + (busy ? " *" : "");
+        }
+
+        private void apply(TileEntityPackagedProvider tile, int index, EntityPlayer player, boolean right,
+            boolean shift) {
+            if (!equals(at(tile, index))) return;
+            if (!right) {
+                if (ModList.Thaumcraft.isModLoaded()) ArcaneWorkbenchPatterns.capture(tile, player, index);
+            } else if (shift) {
+                boolean released = tile.releaseInterrupted(index);
+                // #tr gtnr.gui.packaged.recovery_result
+                // # Released: %s. Check leftovers and cancel the AE request.
+                // # zh_CN 任务已释放：%s。请检查剩余材料并取消对应的 AE 订单。
+                player.addChatMessage(new ChatComponentTranslation("gtnr.gui.packaged.recovery_result", released));
+            } else tile.removeTarget(index);
+        }
+
+        private void write(PacketBuffer buffer) {
+            buffer.writeInt(x);
+            buffer.writeInt(y);
+            buffer.writeInt(z);
+            buffer.writeByte(face);
+            buffer.writeBoolean(busy);
+        }
+
+        private static TargetRow read(PacketBuffer buffer) {
+            return new TargetRow(
+                buffer.readInt(),
+                buffer.readInt(),
+                buffer.readInt(),
+                buffer.readUnsignedByte(),
+                buffer.readBoolean());
+        }
     }
 
     /** Original parent-item tab; changing pages hides the main screen instead of stacking its art underneath. */

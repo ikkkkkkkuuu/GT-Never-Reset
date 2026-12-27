@@ -1288,6 +1288,9 @@ public final class AnimationClientChecks {
             require(
                 changed > skin.length / 1000,
                 pose + " chestplate appears and clears on removal: " + changed + "px");
+            if (Boolean.getBoolean("gtnrlib.animation.qa.cosmeticArmor")) {
+                AnimationCosmeticArmorChecks.verify(this, mc, hand, pose, chest, skin, equipped);
+            }
         } finally {
             armor[2] = previous;
         }

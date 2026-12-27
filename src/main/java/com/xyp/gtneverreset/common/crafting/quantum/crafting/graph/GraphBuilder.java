@@ -20,6 +20,8 @@ import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 public class GraphBuilder {
 
     private final CraftingCalculation calc;
+    private final Map<AEKey, List<IPatternDetails>> frozenPatterns;
+    private final Set<AEKey> frozenEmitters;
     private final boolean trackPerformance;
     private long patternLookupNanos;
     private long emitLookupNanos;
@@ -34,8 +36,27 @@ public class GraphBuilder {
     // Builds the graph with the given pattern of each key instead of the one of highest priority
     public GraphBuilder(CraftingCalculation calc, Map<AEKey, IPatternDetails> choices) {
         this.calc = calc;
+        this.frozenPatterns = null;
+        this.frozenEmitters = null;
         this.trackPerformance = calc.isPerformanceTrackingEnabled();
         this.choices = choices;
+    }
+
+    private GraphBuilder(Map<AEKey, List<IPatternDetails>> patterns, Set<AEKey> emitters) {
+        this.calc = null;
+        this.frozenPatterns = patterns;
+        this.frozenEmitters = emitters;
+        this.trackPerformance = false;
+        this.choices = Map.of();
+    }
+
+    /** The caller has already expanded tunnels and excluded inventory-dependent and crafting-table inputs. */
+    public static CraftingGraph prebuild(AEKey output, Map<AEKey, List<IPatternDetails>> patterns, Set<AEKey> emitters)
+        throws InterruptedException {
+        var graph = new GraphBuilder(patterns, emitters).buildGraph(output, 1);
+        graph.getTopology();
+        graph.getSnapshotKeys();
+        return graph;
     }
 
     /**
@@ -120,7 +141,7 @@ public class GraphBuilder {
     private CraftingGraphNode buildNodeRecursive(AEKey what, CraftingGraph graph, Set<AEKey> requestStack, boolean root,
         boolean substitutable) throws InterruptedException {
         long emitStart = this.trackPerformance ? System.nanoTime() : 0;
-        boolean canEmit = calc.canEmitFor(what);
+        boolean canEmit = this.calc == null ? this.frozenEmitters.contains(what) : calc.canEmitFor(what);
         if (this.trackPerformance) {
             this.emitLookupNanos += System.nanoTime() - emitStart;
         }
@@ -137,7 +158,8 @@ public class GraphBuilder {
         }
 
         long patternStart = this.trackPerformance ? System.nanoTime() : 0;
-        var patterns = calc.getCraftingFor(what);
+        var patterns = this.calc == null ? this.frozenPatterns.getOrDefault(what, List.of())
+            : calc.getCraftingFor(what);
         if (this.trackPerformance) {
             this.patternLookupNanos += System.nanoTime() - patternStart;
         }
@@ -190,7 +212,7 @@ public class GraphBuilder {
         if (outputAmount <= 0) {
             throw invalidPattern("mismatched pattern outputs");
         }
-        if (!localUnit && !isNativePattern(primaryPattern)) {
+        if (!localUnit && this.calc != null && !isNativePattern(primaryPattern)) {
             localUnit = true;
             localReason = "unsupported-pattern-semantics";
         }
@@ -210,7 +232,9 @@ public class GraphBuilder {
         this.nodeCount++;
 
         requestStack.add(what);
-        calc.handlePausing();
+        if (this.calc != null) calc.handlePausing();
+        else if (Thread.currentThread()
+            .isInterrupted()) throw new InterruptedException();
 
         var graphInputs = new Object2LongLinkedOpenHashMap<AEKey>();
         var patternsToScan = localUnit ? patterns : List.of(primaryPattern);
@@ -221,7 +245,7 @@ public class GraphBuilder {
                 if (possibleInputs.length == 0 || inputEntry.getMultiplier() <= 0) continue;
                 // Fuzzy variants are only consumed by ingredient substitution, an assembler-pattern feature, so gate
                 // on the pattern type instead of inferring it from the input list.
-                boolean inputSubstitutable = pattern.canSubstitute();
+                boolean inputSubstitutable = this.calc != null && pattern.canSubstitute();
                 int possibleInputIndex = 0;
                 while (possibleInputIndex < possibleInputs.length) {
                     var possible = possibleInputs[possibleInputIndex++];
@@ -249,7 +273,12 @@ public class GraphBuilder {
             var inputKey = graphInput.getKey();
             long inputAmount = graphInput.getLongValue();
 
-            var childNode = buildNodeRecursive(inputKey, graph, requestStack, false, primaryPattern.canSubstitute());
+            var childNode = buildNodeRecursive(
+                inputKey,
+                graph,
+                requestStack,
+                false,
+                this.calc != null && primaryPattern.canSubstitute());
 
             var edge = new CraftingGraphEdge(inputKey, inputAmount, childNode);
             node.addInput(edge);
