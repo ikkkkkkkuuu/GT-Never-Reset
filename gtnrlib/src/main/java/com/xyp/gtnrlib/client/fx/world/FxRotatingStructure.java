@@ -26,20 +26,21 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 /** Rigid rotors baked from actual world blocks. Collision, inventories and structure checks stay in the world. */
 @SideOnly(Side.CLIENT)
-public final class FxRotatingStructure {
+public class FxRotatingStructure {
 
     private static final long COMPILE_BUDGET_NS = 4_000_000L;
     private static final int STOP_TICKS = 16;
     private static final Map<TileEntity, FxRotatingStructure> ACTIVE = new IdentityHashMap<>();
     // Chunk workers only read completed, immutable masks. They never touch a world or an OpenGL list here.
-    private static volatile Rotor[] visible = new Rotor[0];
+    private static volatile Long2ObjectOpenHashMap<Rotor> visible = new Long2ObjectOpenHashMap<>();
 
     private final Object orientation;
-    private final List<Rotor> rotors;
-    private long start = -1, stopping = -1;
+    final List<Rotor> rotors;
+    long start = -1, stopping = -1;
+    float load;
     private long retryAfter;
 
-    private FxRotatingStructure(Object orientation, List<Rotor> rotors) {
+    FxRotatingStructure(Object orientation, List<Rotor> rotors) {
         this.orientation = orientation;
         this.rotors = rotors;
     }
@@ -81,16 +82,23 @@ public final class FxRotatingStructure {
 
     /** Call from the owner's client tick. Layout and meshes are built only when the owner starts or turns. */
     public static void update(TileEntity owner, Object orientation, boolean running, Supplier<List<Rotor>> layout) {
+        track(owner, orientation, running, 1, () -> new FxRotatingStructure(orientation, layout.get()));
+    }
+
+    static void track(TileEntity owner, Object orientation, boolean running, float load,
+        Supplier<? extends FxRotatingStructure> layout) {
         FxRotatingStructure effect = ACTIVE.get(owner);
         if (effect != null && effect.orientation != orientation) {
             remove(owner);
             effect = null;
         }
         if (effect == null) {
-            if (running) ACTIVE.put(owner, new FxRotatingStructure(orientation, layout.get()));
-            return;
+            if (!running) return;
+            effect = layout.get();
+            ACTIVE.put(owner, effect);
         }
         if (running) {
+            effect.load = load;
             effect.stopping = -1;
         } else if (effect.stopping < 0) {
             effect.stopping = owner.getWorldObj()
@@ -104,15 +112,16 @@ public final class FxRotatingStructure {
     }
 
     public static boolean hidden(IBlockAccess view, Block block, int x, int y, int z) {
-        for (Rotor rotor : visible) {
-            if (!rotor.contains(x, y, z) || rotor.mask.get(pack(x, y, z)) != block) continue;
-            // Keep independent block views (previews and the rotating mesh itself) intact.
-            return view instanceof ChunkCache || view == rotor.mesh.view.source
-                || view != null && view.getClass()
-                    .getName()
-                    .endsWith(".WorldSlice");
-        }
-        return false;
+        var masks = visible;
+        if (masks.isEmpty()) return false;
+        long key = pack(x, y, z);
+        Rotor rotor = masks.get(key);
+        if (rotor == null || rotor.mask.get(key) != block) return false;
+        // Keep independent block views (previews and the rotating mesh itself) intact.
+        return view instanceof ChunkCache || view == rotor.mesh.view.source
+            || view != null && view.getClass()
+                .getName()
+                .endsWith(".WorldSlice");
     }
 
     private static long pack(int x, int y, int z) {
@@ -120,17 +129,21 @@ public final class FxRotatingStructure {
     }
 
     private static void publish() {
-        List<Rotor> masks = new ArrayList<>();
+        var masks = new Long2ObjectOpenHashMap<Rotor>();
         for (FxRotatingStructure effect : ACTIVE.values()) {
-            if (effect.start >= 0) masks.addAll(effect.rotors);
+            if (effect.start < 0) continue;
+            for (Rotor rotor : effect.rotors) {
+                for (var it = rotor.mask.keySet()
+                    .iterator(); it.hasNext();) masks.put(it.nextLong(), rotor);
+            }
         }
-        visible = masks.toArray(new Rotor[0]);
+        visible = masks;
     }
 
     static void clear() {
         var effects = new IdentityHashMap<>(ACTIVE);
         ACTIVE.clear();
-        visible = new Rotor[0];
+        visible = new Long2ObjectOpenHashMap<>();
         effects.forEach((owner, effect) -> effect.release(owner.getWorldObj()));
     }
 
@@ -169,7 +182,7 @@ public final class FxRotatingStructure {
                 FxRotatingStructure effect = entry.getValue();
                 if (owner.isInvalid() || owner.getWorldObj() != world
                     || world.getTileEntity(owner.xCoord, owner.yCoord, owner.zCoord) != owner
-                    || effect.stopping >= 0 && (effect.start < 0 || tick - effect.stopping >= STOP_TICKS)) {
+                    || effect.stopping >= 0 && tick - effect.stopping >= effect.stopTicks()) {
                     it.remove();
                     effect.release(owner.getWorldObj());
                     continue;
@@ -178,9 +191,7 @@ public final class FxRotatingStructure {
                 FxStructureDeployment.prepareStructureRendering(mc);
                 GL11.glEnable(GL11.GL_BLEND);
                 GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-                for (var rotor : effect.rotors) {
-                    rotor.draw(x, y, z, effect.angle(now, rotor.degreesPerTick));
-                }
+                effect.draw(x, y, z, now);
             }
         } finally {
             GL11.glPopAttrib();
@@ -202,6 +213,14 @@ public final class FxRotatingStructure {
         publish();
         for (var rotor : rotors) rotor.refresh(world);
         return true;
+    }
+
+    int stopTicks() {
+        return start < 0 ? 0 : STOP_TICKS;
+    }
+
+    void draw(double x, double y, double z, double now) {
+        for (var rotor : rotors) rotor.draw(x, y, z, angle(now, rotor.degreesPerTick));
     }
 
     private float angle(double now, float speed) {
@@ -229,7 +248,7 @@ public final class FxRotatingStructure {
         private int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
         private int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
 
-        private Rotor(int x, int y, int z, int[] axis, float degreesPerTick) {
+        Rotor(int x, int y, int z, int[] axis, float degreesPerTick) {
             cx = x;
             cy = y;
             cz = z;
@@ -239,7 +258,7 @@ public final class FxRotatingStructure {
             this.degreesPerTick = degreesPerTick;
         }
 
-        private void add(int x, int y, int z) {
+        void add(int x, int y, int z) {
             xs.add(x);
             ys.add(y);
             zs.add(z);
@@ -249,10 +268,6 @@ public final class FxRotatingStructure {
             maxX = Math.max(x, maxX);
             maxY = Math.max(y, maxY);
             maxZ = Math.max(z, maxZ);
-        }
-
-        private boolean contains(int x, int y, int z) {
-            return x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
         }
 
         private boolean prepare(World world) {
@@ -274,11 +289,19 @@ public final class FxRotatingStructure {
             world.markBlockRangeForRenderUpdate(minX, minY, minZ, maxX, maxY, maxZ);
         }
 
-        private void draw(double x, double y, double z, float angle) {
+        void draw(double x, double y, double z, float angle) {
+            draw(x, y, z, angle, 0, 0, 1);
+        }
+
+        void draw(double x, double y, double z, float angle, double armX, double armZ, double extension) {
             GL11.glPushMatrix();
             try {
                 GL11.glTranslated(cx + .5 - x, cy + .5 - y, cz + .5 - z);
                 GL11.glRotatef(angle, ax, ay, az);
+                if (extension != 1) {
+                    GL11.glTranslated(armX * (1 - extension), 0, armZ * (1 - extension));
+                    GL11.glScaled(armX == 0 ? 1 : extension, 1, armZ == 0 ? 1 : extension);
+                }
                 GL11.glTranslated(-.5, -.5, -.5);
                 mesh.draw();
             } finally {

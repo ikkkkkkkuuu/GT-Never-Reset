@@ -47,7 +47,11 @@ public abstract class UhvFactoryBase<T extends UhvFactoryBase<T>> extends CrossR
     private static final double EUT_PER_TIER = 0.9;
 
     protected static <M extends UhvFactoryBase<M>> IStructureElement<M> factoryPort(Class<M> type) {
-        int texture = CASING.getTextureId();
+        return factoryPort(type, CASING.getTextureId(), CASING.asElement());
+    }
+
+    protected static <M extends UhvFactoryBase<M>> IStructureElement<M> factoryPort(Class<M> type, int texture,
+        IStructureElement<M> casing) {
         return ofChain(
             StructureTooltipHooks.describeAsHatch(
                 ofHatchAdder(M::addParameterModuleToMachineList, texture, 1),
@@ -56,7 +60,7 @@ public abstract class UhvFactoryBase<T extends UhvFactoryBase<T>> extends CrossR
                 .atLeast(InputBus, InputHatch, OutputBus, OutputHatch, Energy.or(ExoticEnergy), Maintenance)
                 .casingIndex(texture)
                 .hint(1)
-                .buildAndChain(CASING.asElement()));
+                .buildAndChain(casing));
     }
 
     protected UhvFactoryBase(int id, String name, String regionalName) {
