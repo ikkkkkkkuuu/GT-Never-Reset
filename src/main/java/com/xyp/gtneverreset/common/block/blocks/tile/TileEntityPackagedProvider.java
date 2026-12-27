@@ -68,7 +68,7 @@ import cpw.mods.fml.relauncher.SideOnly;
  * A missing chunk pauses a lane rather than deleting its binding or loading the chunk.
  */
 public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
-    implements IInventory, ICraftingProvider, IGuiHolder<PosGuiData>, IInterfaceViewable, ICustomNameObject {
+    implements ICraftingProvider, IGuiHolder<PosGuiData>, IInterfaceViewable, ICustomNameObject {
 
     public static final int PATTERN_ROWS = 80;
     public static final int PATTERN_COLUMNS = 9;

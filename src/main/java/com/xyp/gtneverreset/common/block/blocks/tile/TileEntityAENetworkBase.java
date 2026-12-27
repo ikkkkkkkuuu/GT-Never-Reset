@@ -4,6 +4,7 @@ import java.util.EnumSet;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
@@ -17,12 +18,13 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
+import appeng.container.implementations.ContainerRenamer;
 import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
 
 /** Owns the local AE node, its owner and its chunk lifecycle. */
-public abstract class TileEntityAENetworkBase extends TileEntity implements IGridProxyable, IActionHost {
+public abstract class TileEntityAENetworkBase extends TileEntity implements IGridProxyable, IActionHost, IInventory {
 
     private static final int CONNECT_RETRY_LIMIT = 5;
 
@@ -196,12 +198,21 @@ public abstract class TileEntityAENetworkBase extends TileEntity implements IGri
         }
     }
 
+    @Override
     public boolean isUseableByPlayer(EntityPlayer player) {
         return player != null && worldObj != null
             && player.worldObj == worldObj
-            && player.getDistanceSq(xCoord + .5, yCoord + .5, zCoord + .5) <= 64
-            && worldObj.getTileEntity(xCoord, yCoord, zCoord) == this
-            && canConfigure(player);
+            && !isInvalid()
+            && (player.getDistanceSq(xCoord + .5, yCoord + .5, zCoord + .5) <= 64 || isRemoteRename(player))
+            && canConfigure(player)
+            && worldObj.getTileEntity(xCoord, yCoord, zCoord) == this;
+    }
+
+    private boolean isRemoteRename(EntityPlayer player) {
+        // AE2 attaches the original terminal as the primary GUI after opening the renamer.
+        return player.openContainer instanceof ContainerRenamer renamer && renamer.getTarget() == this
+            && renamer.getPlayerInv() == player.inventory
+            && renamer.getPrimaryGui() != null;
     }
 
     /** Check only loaded blocks. ServerUtilities applies the team's fake-player policy to offline automation. */

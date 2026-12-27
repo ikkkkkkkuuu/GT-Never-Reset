@@ -51,6 +51,9 @@ import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
+import appeng.container.PrimaryGui;
+import appeng.container.implementations.ContainerRenamer;
+import appeng.helpers.ICustomNameObject;
 import appeng.me.helpers.AENetworkProxy;
 import cpw.mods.fml.common.Loader;
 
@@ -128,6 +131,43 @@ public final class OverloadedProviderContracts {
         player.worldObj = world;
         world.providerTile = null;
         require(!tile.isUseableByPlayer(player), "a replaced provider cannot keep its inventory accessible");
+        world.providerTile = tile;
+        checkRemoteRename(tile, world, player, grid);
+    }
+
+    private static void checkRemoteRename(TileEntityAENetworkBase tile, ProviderWorld world, EntityPlayer player,
+        TestGrid grid) {
+        var renamer = new ContainerRenamer(player.inventory, (ICustomNameObject) tile);
+        player.openContainer = renamer;
+        require(renamer.canInteractWith(player), "AE2 can open the nearby provider through IInventory");
+        player.setPosition(24, 64, 0);
+        require(!renamer.canInteractWith(player), "a local renamer still requires proximity");
+        renamer.setPrimaryGui(new PrimaryGui(null, null, null, ForgeDirection.UNKNOWN));
+        require(renamer.canInteractWith(player), "a terminal can rename its provider beyond eight blocks");
+        var other = new ContainerRenamer(player.inventory, new TileEntityOverloadedProvider());
+        other.setPrimaryGui(renamer.getPrimaryGui());
+        player.openContainer = other;
+        require(!renamer.canInteractWith(player), "a different provider's renamer cannot grant remote access");
+        player.openContainer = renamer;
+        renamer.setNewName("Remote provider");
+        require("Remote provider".equals(tile.getInventoryName()), "AE2 rename updates the provider");
+        world.protectedBlock = true;
+        require(!renamer.canInteractWith(player), "remote rename respects block protection");
+        world.protectedBlock = false;
+        grid.builder = null;
+        require(!renamer.canInteractWith(player), "remote rename respects BUILD revocation");
+        grid.builder = player;
+        player.worldObj = new ProviderWorld();
+        require(!renamer.canInteractWith(player), "remote rename closes on dimension change");
+        player.worldObj = world;
+        world.loaded = false;
+        require(!renamer.canInteractWith(player), "remote rename cannot load the provider chunk");
+        world.loaded = true;
+        world.providerTile = null;
+        require(!renamer.canInteractWith(player), "remote rename closes when the provider is replaced");
+        world.providerTile = tile;
+        player.openContainer = player.inventoryContainer;
+        require(!tile.isUseableByPlayer(player), "closing the renamer restores the normal distance limit");
     }
 
     private static void checkRecoveryQuantities(Item item) throws Exception {
@@ -435,6 +475,7 @@ public final class OverloadedProviderContracts {
         private final TileEntityChest chest = new TileEntityChest();
         private final PackagedTarget target = new PackagedTarget(provider.dimensionId, 3, 65, 0, 1);
         private boolean protectedBlock;
+        private boolean loaded = true;
         private TileEntity providerTile;
         private long tick;
 
@@ -451,7 +492,7 @@ public final class OverloadedProviderContracts {
         protected IChunkProvider createChunkProvider() {
             return stub(
                 IChunkProvider.class,
-                (proxy, method, args) -> method.getName()
+                (proxy, method, args) -> loaded && method.getName()
                     .equals("chunkExists"));
         }
 
@@ -493,6 +534,7 @@ public final class OverloadedProviderContracts {
 
         @Override
         public TileEntity getTileEntity(int x, int y, int z) {
+            require(loaded, "provider access must check the chunk before looking up the tile");
             if (providerTile != null && x == 0 && y == 64 && z == 0) return providerTile;
             return chest;
         }

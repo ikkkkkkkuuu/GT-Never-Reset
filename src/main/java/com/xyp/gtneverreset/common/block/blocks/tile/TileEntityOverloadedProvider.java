@@ -75,8 +75,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 
-public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase implements IInventory,
-    ICraftingProvider, IGuiHolder<PosGuiData>, IInterfaceViewable, ITerminalVisibilityToggle, ICustomNameObject {
+public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase implements ICraftingProvider,
+    IGuiHolder<PosGuiData>, IInterfaceViewable, ITerminalVisibilityToggle, ICustomNameObject {
 
     public static final int PATTERNS = 450;
     public static final int MAX_TARGETS = 1024;
