@@ -87,6 +87,7 @@ public final class MegaPresserChecks {
             Files.writeString(
                 result,
                 "PASS\nUHV assembly and research, 79 x 74 x 64, 52232 blocks, 24 ports and 504 coils\n"
+                    + "No moving ports or controller, hatch rejection and repair on both press heads\n"
                     + "All eight coil tiers, rejection of missing, mixed and low coils, repair and tooltip\n"
                     + "Three concurrent native recipes, circuit and mold preserved, item and fluid delivery\n"
                     + "128 x 32768 one-tick operations, exact power and input accounting, 129th start refused\n");
@@ -130,8 +131,10 @@ public final class MegaPresserChecks {
         var shape = MultiblockStructureLoader.load("mega_presser");
         require(shape.length == 74 && shape[68][17].charAt(64) == '~', "controller origin");
         int blocks = 0;
+        ChunkCoordinates mainHead = null, sideHead = null;
         for (int row = 0; row < shape.length; row++) {
             require(shape[row].length == 64, "depth");
+            int y = shape.length - 1 - row;
             for (int z = 0; z < shape[row].length; z++) {
                 String line = shape[row][z];
                 require(line.length() == 79, "width");
@@ -139,6 +142,17 @@ public final class MegaPresserChecks {
                     char symbol = line.charAt(x);
                     if (symbol == ' ') continue;
                     blocks++;
+                    boolean main = x >= 21 && x <= 59 && y >= 23 && y <= 32 && z >= 31 && z <= 50;
+                    boolean side = x >= 6 && x <= 14 && y >= 20 && y <= 25 && z >= 14 && z <= 22;
+                    if (symbol == 'X' || symbol == '~') {
+                        boolean mainRod = x >= 34 && x <= 46 && y >= 33 && y <= 41 && z >= 35 && z <= 47;
+                        boolean sideRod = x >= 7 && x <= 13 && y >= 26 && y <= 28 && z >= 16 && z <= 22;
+                        require(!main && !side && !mainRod && !sideRod, "port or controller on moving part");
+                    }
+                    if (main && symbol == 'F' && mainHead == null)
+                        mainHead = new ChunkCoordinates(64 - x, Y + 68 - row, z - 17);
+                    if (side && symbol == 'E' && sideHead == null)
+                        sideHead = new ChunkCoordinates(64 - x, Y + 68 - row, z - 17);
                     if (symbol == 'X') ports.add(new ChunkCoordinates(64 - x, Y + 68 - row, z - 17));
                     if (symbol == 'B') coils.add(new ChunkCoordinates(64 - x, Y + 68 - row, z - 17));
                 }
@@ -162,6 +176,9 @@ public final class MegaPresserChecks {
         place(world, ports.get(4), ItemList.Hatch_Input_IV.get(1));
         place(world, ports.get(5), ItemList.Hatch_Output_IV.get(1));
         form();
+        require(mainHead != null && sideHead != null, "missing press head casings");
+        verifyHatchRejection(world, mainHead);
+        verifyHatchRejection(world, sideHead);
         var structure = StructureTooltipReader.readStructure(machine);
         var stats = MultiblockPerformanceReader.readPerformance(machine, structure)
             .stats();
@@ -173,6 +190,16 @@ public final class MegaPresserChecks {
                 && stats.energyUsage() == 0.4
                 && stats.perfectOverclock(),
             "tooltip " + stats);
+    }
+
+    private void verifyHatchRejection(World world, ChunkCoordinates pos) {
+        int x = pos.posX, y = pos.posY, z = pos.posZ;
+        var block = world.getBlock(x, y, z);
+        int meta = world.getBlockMetadata(x, y, z);
+        place(world, pos, ItemList.Hatch_Input_IV.get(1));
+        require(!machine.checkStructure(true, controller), "accepted input hatch on press head at " + pos);
+        world.setBlock(x, y, z, block, meta, 3);
+        form();
     }
 
     private static BaseMetaTileEntity place(World world, ChunkCoordinates pos, ItemStack stack) {

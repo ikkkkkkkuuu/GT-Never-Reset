@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -32,7 +33,11 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessin
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
+import com.xyp.gtnrlib.client.fx.world.FxPressStructure;
+import com.xyp.gtnrlib.client.fx.world.FxPressStructure.Region;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.HeatingCoilLevel;
 import gregtech.api.enums.Textures;
@@ -94,6 +99,37 @@ public final class MegaPresser extends CrossRecipeMultiblockBase<MegaPresser>
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity tile) {
         return new MegaPresser(mName);
+    }
+
+    @Override
+    public boolean needsClientTick() {
+        return true;
+    }
+
+    @Override
+    public void onPostTick(IGregTechTileEntity tile, long tick) {
+        super.onPostTick(tile, tick);
+        if (tile.isClientSide()) updatePresses(tile);
+    }
+
+    @SideOnly(Side.CLIENT)
+    private void updatePresses(IGregTechTileEntity tile) {
+        FxPressStructure.update((TileEntity) tile, getExtendedFacing(), tile.isActive(), this::createPresses);
+    }
+
+    @SideOnly(Side.CLIENT)
+    private List<FxPressStructure> createPresses() {
+        return FxPressStructure.twinPress(
+            (TileEntity) getBaseMetaTileEntity(),
+            MultiblockStructureLoader.load("mega_presser"),
+            HORIZONTAL_OFFSET,
+            VERTICAL_OFFSET,
+            DEPTH_OFFSET,
+            getExtendedFacing()::getWorldOffset,
+            new Region(21, 23, 31, 59, 32, 50),
+            new Region(34, 33, 35, 46, 41, 47),
+            new Region(6, 20, 14, 14, 25, 22),
+            new Region(7, 26, 16, 13, 28, 22));
     }
 
     @Override
