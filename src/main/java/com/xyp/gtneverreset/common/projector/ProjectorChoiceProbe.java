@@ -112,8 +112,15 @@ public class ProjectorChoiceProbe {
         List<ItemStack> blocks = new ArrayList<>();
         IntArrayList tiers = new IntArrayList();
         IntOpenHashSet seen = new IntOpenHashSet();
-        for (int tier = 1, misses = 0; tier <= MAX_CHANNEL_PROBE && misses < CHANNEL_PROBE_MISSES
+        var definition = simulation.channelDefinition(channel);
+        int first = definition == null ? 1 : definition.getMinimumValue();
+        int last = definition == null ? Integer.MAX_VALUE : definition.getMaximumValue();
+        // Repeated placements are common below a machine's minimum or between declared tiers.
+        // Keep the early exit for unbounded channels and the same per-element probe budget.
+        int limit = Math.min(last, ProjectorPlan.MAX_CHANNEL_VALUE);
+        for (int tier = first, misses = 0; tier <= limit && tier - first < MAX_CHANNEL_PROBE
             && blocks.size() < MAX_OPTIONS; tier++) {
+            if (definition != null && !definition.isValueValid(tier)) continue;
             ItemStack probe = simulation.trigger.copy();
             ChannelDataAccessor.setChannelData(probe, channel, tier);
             boolean found = false;
@@ -124,6 +131,7 @@ public class ProjectorChoiceProbe {
                 found = true;
             }
             misses = found ? 0 : misses + 1;
+            if (last == Integer.MAX_VALUE && misses >= CHANNEL_PROBE_MISSES) break;
         }
         return Choice.of(base, blocks, air, channel, tiers.toIntArray());
     }

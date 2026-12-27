@@ -30,6 +30,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import org.apache.commons.lang3.tuple.Pair;
 
+import com.gtnewhorizon.structurelib.structure.IChannelDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.GTNRMultiBlockBaseGui;
@@ -87,6 +88,12 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     private static final int FIRST_HEAT_PROBE = 127;
     private static final int SECOND_HEAT_PROBE = 997;
     private static final int NO_CASING_UNLOCK = -1;
+
+    protected static IChannelDefinition heatingCoilChannel(HeatingCoilLevel minimum) {
+        // The repeated minimum in the placement list prevents previews from inferring the full one-based range.
+        return IChannelDefinition
+            .bounded(GTStructureChannels.HEATING_COIL.get(), minimum.getTier() + 1, HeatingCoilLevel.getMaxTier() + 1);
+    }
 
     protected static <M extends GTNRMultiBlockBase<M>> IStructureElement<M> heatingCoilsFrom(HeatingCoilLevel minimum) {
         // Keep the standard GT coil channel indices, with an unconfigured trigger placing the minimum tier.

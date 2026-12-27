@@ -69,6 +69,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         if (loadedMods.contains(ModList.ModIds.GREGTECH)) {
             if (FMLLaunchHandler.side()
                 .isClient() && loadedMods.contains("blockrenderer6343")) {
+                mixins.add("blockrenderer.HeatingCoilScanMixin");
                 mixins.add("blockrenderer.PlatinumGatePreviewSliderMixin");
             }
             PatternRecipeCallTransformer.register();

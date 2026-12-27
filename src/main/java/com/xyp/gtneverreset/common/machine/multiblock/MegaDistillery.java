@@ -67,6 +67,7 @@ public final class MegaDistillery extends CrossRecipeMultiblockBase<MegaDistille
         int texture = CASING.getTextureId();
         return StructureDefinition.<MegaDistillery>builder()
             .addShape(STRUCTURE_PIECE, transpose(MultiblockStructureLoader.load("mega_distillery")))
+            .addChannel(heatingCoilChannel(MIN_COIL))
             .addElement(
                 '#',
                 ofChain(

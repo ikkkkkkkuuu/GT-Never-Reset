@@ -89,6 +89,18 @@ public class ProjectorChannels {
         return ProjectorIndicators.tiers(choice);
     }
 
+    static int displayedTier(ProjectorPlan plan, String channel, TreeMap<Integer, ItemStack> tiers) {
+        int value = plan.channels.getOrDefault(channel, 0);
+        if (value == 0 || tiers.isEmpty() || tiers.containsKey(value)) return value;
+        // Older plans may explicitly select coil 1. Mirror the coil element's bounds without rewriting the plan.
+        if (GTStructureChannels.HEATING_COIL.get()
+            .equals(channel)) {
+            if (value < tiers.firstKey()) return tiers.firstKey();
+            if (value > tiers.lastKey()) return tiers.lastKey();
+        }
+        return 0;
+    }
+
     public static int max(String channel) {
         int max = 0;
         if (ChannelDescription.has(channel)) {

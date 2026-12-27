@@ -329,7 +329,7 @@ public class ProjectorParameterTab {
                 .optionMenu(
                     "channel_" + Math.min(index, CHANNEL_MENUS - 1),
                     Integer.class,
-                    () -> working.channels.getOrDefault(channel, 0),
+                    () -> ProjectorChannels.displayedTier(working, channel, tiers),
                     value -> working.setChannel(channel, value == null ? 0 : value),
                     value -> value == null || value == 0 ? CycleDropdown.iconOption(null, fallback)
                         : CycleDropdown.iconOption(tiers.get(value), ProjectorChannels.name(tiers.get(value))))

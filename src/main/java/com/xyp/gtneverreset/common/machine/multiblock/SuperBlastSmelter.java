@@ -90,6 +90,7 @@ public final class SuperBlastSmelter extends CrossRecipeMultiblockBase<SuperBlas
             : null;
         return StructureDefinition.<SuperBlastSmelter>builder()
             .addShape(STRUCTURE_PIECE, transpose(MultiblockStructureLoader.load("super_blast_smelter")))
+            .addChannel(heatingCoilChannel(MIN_COIL))
             .addElement(
                 '#',
                 ofChain(
