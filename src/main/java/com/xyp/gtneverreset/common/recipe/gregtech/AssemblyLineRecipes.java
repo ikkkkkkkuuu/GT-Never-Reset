@@ -63,6 +63,7 @@ public final class AssemblyLineRecipes {
         registerGtlPcbFactory();
         registerHydrothermalLeachingComplex();
         registerMineralLiberationFlotationComplex();
+        registerHolySeparator();
         registerCrossRecipeElementReplicator();
         registerLineComponents();
         registerLineModules();
@@ -937,6 +938,33 @@ public final class AssemblyLineRecipes {
             .duration(2_400)
             .eut(TierEU.RECIPE_UHV)
             .addTo(GTRecipeConstants.AssemblyLine);
+    }
+
+    private static void registerHolySeparator() {
+        research(
+            ItemList.IndustrialCuttingMachine.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UEV,
+            1,
+            GTNRItemList.HolySeparator.get(1),
+            TierEU.RECIPE_UEV,
+            1_000,
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(1440),
+                Materials.Dysprosium.getMolten(2880), WerkstoffLoader.Rhodium.getMolten(2880),
+                Materials.Flerovium.getMolten(2880) },
+            GTNRItemList.UniversalJointFactory.get(16),
+            ItemList.MaceratorUHV.get(4),
+            ItemList.CuttingMachineUHV.get(4),
+            ItemList.LatheUHV.get(4),
+            ItemList.CentrifugeUHV.get(4),
+            ItemList.Robot_Arm_UEV.get(16),
+            new Object[] { OrePrefixes.circuit.get(Materials.UIV), 8 },
+            GTOreDictUnificator.get(OrePrefixes.gearGt, Materials.Neutronium, 8),
+            WerkstoffLoader.RhodiumPlatedPalladium.get(OrePrefixes.gearGtSmall, 64),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.Orichalcum, 32),
+            GTOreDictUnificator.get(OrePrefixes.pipeRestrictiveHuge, Materials.Osmium, 16),
+            GTOreDictUnificator.get(OrePrefixes.plate, Materials.Naquadria, 16));
     }
 
     private static void registerCrossRecipeElementReplicator() {

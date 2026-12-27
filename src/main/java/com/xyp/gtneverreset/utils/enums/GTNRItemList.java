@@ -82,6 +82,7 @@ public enum GTNRItemList implements IItemContainer {
     ThreeRingCollider,
     HydrothermalLeachingComplex,
     MineralLiberationFlotationComplex,
+    HolySeparator,
     QuantumComputer,
     AssemblerMatrix,
     SingularityDataHub,

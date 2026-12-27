@@ -53,7 +53,8 @@ public enum GTNRMachineID {
     RoadOfHeaven(29447),
     // 29448 留给超级冶炼炉。
     MineralLiberationFlotationComplex(29449),
-    // 预留：29450–29499（50 个）。
+    HolySeparator(29450),
+    // 预留：29451–29499（49 个）。
     // endregion
 
     // region 舱室

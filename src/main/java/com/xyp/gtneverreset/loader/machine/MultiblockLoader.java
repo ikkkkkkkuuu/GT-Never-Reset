@@ -16,6 +16,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.CrossRecipeElementReplicat
 import com.xyp.gtneverreset.common.machine.multiblock.GtlPcbFactoryController;
 import com.xyp.gtneverreset.common.machine.multiblock.GtlQuantumComputerController;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
+import com.xyp.gtneverreset.common.machine.multiblock.HolySeparator;
 import com.xyp.gtneverreset.common.machine.multiblock.HydrothermalLeachingComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeBeeBreeder;
@@ -198,6 +199,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.MineralLiberationFlotationComplex.id,
                 "gtneverreset.mineral_liberation_flotation_complex",
                 StatCollector.translateToLocal("gtnr.machine.mineral_liberation_flotation_complex.name")));
+        // #tr gtnr.machine.holy_separator.name
+        // # Holy Separator
+        // # zh_CN 神圣分离者
+        register(
+            GTNRItemList.HolySeparator,
+            new HolySeparator(
+                GTNRMachineID.HolySeparator.id,
+                "gtneverreset.holy_separator",
+                StatCollector.translateToLocal("gtnr.machine.holy_separator.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂
