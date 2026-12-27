@@ -9,6 +9,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
 
 public final class ModuleArtifactContracts {
 
@@ -47,6 +48,7 @@ public final class ModuleArtifactContracts {
                 require(library.getEntry(resource) != null, "Missing framework resource: " + resource);
         }
         try (JarFile host = new JarFile(args[0])) {
+            checkProviderInventory(host);
             for (String resource : new String[] { "multiblock/orbital_ring.mbs", "textures/blocks/iconsets/orbital_ring_front.png",
                 "lang/en_US/tooltip/orbital-ring.md", "lang/zh_CN/tooltip/orbital-ring.md" }) {
                 require(host.getEntry("assets/gtneverreset/" + resource) != null, "Missing orbital ring asset: " + resource);
@@ -73,6 +75,22 @@ public final class ModuleArtifactContracts {
             }
         }
         System.out.println("Module metadata, mixin resources, bytecode and ownership contracts passed");
+    }
+
+    private static void checkProviderInventory(JarFile host) throws Exception {
+        // The dev names also link without IInventory on the base class. AE2 calls the SRG name in production.
+        String base = "com/xyp/gtneverreset/common/block/blocks/tile/TileEntityAENetworkBase.class";
+        try (var input = host.getInputStream(host.getJarEntry(base))) {
+            var node = new ClassNode();
+            new ClassReader(input).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            require(
+                node.methods.stream()
+                    .anyMatch(method -> method.name.equals("func_70300_a")
+                        && method.desc.equals("(Lnet/minecraft/entity/player/EntityPlayer;)Z")
+                        && (method.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT))
+                            == Opcodes.ACC_PUBLIC),
+                "Missing reobfuscated IInventory.isUseableByPlayer for AE2 provider renaming");
+        }
     }
 
     private static void checkArchive(String path, String modId, String forbiddenPackage) throws Exception {
