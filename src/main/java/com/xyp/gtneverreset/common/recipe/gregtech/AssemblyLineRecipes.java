@@ -59,6 +59,7 @@ public final class AssemblyLineRecipes {
         registerArcaneStarChart();
         registerSuperBlastSmelter();
         registerMegaDistillery();
+        registerMegaPresser();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
@@ -837,6 +838,34 @@ public final class AssemblyLineRecipes {
             new Object[] { OrePrefixes.circuit.get(Materials.UHV), 4 },
             GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.AnnealedCopper, 32),
             MaterialsAlloy.AQUATIC_STEEL.getPlate(32));
+    }
+
+    private static void registerMegaPresser() {
+        research(
+            ItemList.IndustrialFormingPress.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.MegaPresser.get(1),
+            TierEU.RECIPE_UHV,
+            1_200,
+            new FluidStack[] { MaterialsAlloy.INDALLOY_140.getFluidStack(9_216), Materials.Neutronium.getMolten(5_760),
+                Materials.NaquadahAlloy.getMolten(5_760), Materials.Lubricant.getFluid(32_000) },
+            GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.Neutronium, 16),
+            ItemList.IndustrialFormingPress.get(16),
+            ItemList.BendingMachineUHV.get(16),
+            ItemList.ForgeHammerUHV.get(16),
+            ItemList.FormingPressUHV.get(16),
+            ItemList.Robot_Arm_UHV.get(16),
+            ItemList.Electric_Piston_UHV.get(64),
+            ItemList.Electric_Motor_UHV.get(32),
+            new Object[] { OrePrefixes.circuit.get(Materials.UEV), 16 },
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.Neutronium, 16),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.NaquadahAlloy, 16),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.TungstenCarbide, 64),
+            GTOreDictUnificator.get(OrePrefixes.screw, Materials.NaquadahAlloy, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.SuperconductorUHV, 16));
     }
 
     private static void registerMegaElectricBlastFurnace() {

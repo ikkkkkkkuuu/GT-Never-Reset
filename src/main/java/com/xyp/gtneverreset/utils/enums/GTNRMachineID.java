@@ -56,7 +56,9 @@ public enum GTNRMachineID {
     HolySeparator(29450),
     // 29451、29452 留给巨型提取机和恒星锻炉。
     MegaDistillery(29453),
-    // 预留：29454–29499（46 个）。
+    // 29454、29455 留给微生物支配者和力场压模工厂。
+    MegaPresser(29456),
+    // 预留：29457–29499（43 个）。
     // endregion
 
     // region 舱室
