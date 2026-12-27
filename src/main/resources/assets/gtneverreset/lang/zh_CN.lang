@@ -2681,6 +2681,7 @@ gtnr.machine.production_line.name=集成产线矩阵
 gtnr.machine.integrated_assembler.name=综合组装车间
 gtnr.machine.gtl_pcb_factory.name=大型 PCB 工厂
 gtnr.machine.hadron_catalytic_refinery.name=强子流态催化精炼塔
+gtnr.machine.mega_canner.name=特大装罐机
 gtnr.machine.three_ring_collider.name=三环大型强子对撞机
 gtnr.machine.hydrothermal_leaching_complex.name=热压浸解联合体
 gtnr.machine.mineral_liberation_flotation_complex.name=澄渊研浮联合机

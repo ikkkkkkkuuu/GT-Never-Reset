@@ -2681,6 +2681,7 @@ gtnr.machine.production_line.name=Integrated Production Matrix
 gtnr.machine.integrated_assembler.name=Integrated Assembler
 gtnr.machine.gtl_pcb_factory.name=Large PCB Factory
 gtnr.machine.hadron_catalytic_refinery.name=Hadron Catalytic Refinery
+gtnr.machine.mega_canner.name=Mega Canner
 gtnr.machine.three_ring_collider.name=Three-Ring Large Hadron Collider
 gtnr.machine.hydrothermal_leaching_complex.name=Hydrothermal Leaching Complex
 gtnr.machine.mineral_liberation_flotation_complex.name=Mineral Liberation and Flotation Complex
