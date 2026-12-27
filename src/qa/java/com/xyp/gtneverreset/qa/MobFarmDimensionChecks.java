@@ -189,6 +189,10 @@ public final class MobFarmDimensionChecks {
                 var test = recipe.copy();
                 test.mOutputs.clear();
                 test.mOutputs.add(MobDrop.create(new ItemStack(Items.paper).setStackDisplayName(name)));
+                if (name.equals("Blaze")) {
+                    test.mOutputs.add(MobDrop.create(Items.name_tag));
+                    test.mOutputs.add(MobDrop.create(new ItemStack(Items.name_tag).setStackDisplayName("Twinkie")));
+                }
                 if (name.equals("witherSkeleton")) {
                     var skull = recipe.mOutputs.stream()
                         .filter(
@@ -210,10 +214,22 @@ public final class MobFarmDimensionChecks {
                 }
                 MobRecipe.MobNameToRecipeMap.put(name, test);
             }
+            for (boolean discardEquipment : new boolean[] { false, true }) {
+                farm.setDiscardEquipment(discardEquipment);
+                require(
+                    farm.checkProcessing()
+                        .wasSuccessful(),
+                    "controlled roll with discardEquipment=" + discardEquipment);
+                require(
+                    Arrays.stream(farm.mOutputItems)
+                        .noneMatch(s -> s.getItem() == Items.name_tag),
+                    "plain and renamed name tags excluded with discardEquipment=" + discardEquipment);
+            }
             require(
-                farm.checkProcessing()
-                    .wasSuccessful(),
-                "controlled roll");
+                MobRecipe.getRecipeByEntityName("Blaze").mOutputs.stream()
+                    .filter(d -> d.stack.getItem() == Items.name_tag)
+                    .count() == 2,
+                "shared Blaze recipe retains both name tags");
             require(
                 Arrays.stream(farm.mOutputItems)
                     .anyMatch(s -> s.getItem() == Items.skull && s.getItemDamage() == 1),
