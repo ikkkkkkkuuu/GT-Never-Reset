@@ -8,6 +8,7 @@ import com.cleanroommc.modularui.widgets.ProgressWidget;
 import com.gtnewhorizons.modularui.common.widget.ProgressBar;
 import com.xyp.gtneverreset.common.gui.recipe.ColliderCondensateFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.FragmentWorldCollectionFrontend;
+import com.xyp.gtneverreset.common.gui.recipe.MineralLiberationFlotationFrontend;
 import com.xyp.gtneverreset.common.gui.recipe.PlatinumGateRecipeFrontend;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.ColliderRecipes;
 import com.xyp.gtneverreset.common.recipe.gtneverreset.CrossRecipeElementReplicatorRecipes;
@@ -95,6 +96,17 @@ public final class GTNRRecipeMaps {
         .maxIO(6, 1, 6, 1)
         .minInputs(0, 1)
         .neiHandlerInfo(b -> b.setDisplayStack(GTNRItemList.AssemblySatelliteMkI.get(1)))
+        .build();
+
+    public static final RecipeMap<RecipeMapBackend> mineralLiberationFlotationRecipes = RecipeMapBuilder
+        // #tr gtnr.recipe.mineral_liberation_flotation
+        // # Mineral Liberation and Flotation
+        // # zh_CN 澄渊研浮联合处理
+        .of("gtnr.recipe.mineral_liberation_flotation")
+        .maxIO(2, 0, 1, 1)
+        .minInputs(1, 1)
+        .frontend(MineralLiberationFlotationFrontend::new)
+        .neiHandlerInfo(builder -> builder.setDisplayStack(GTNRItemList.MineralLiberationFlotationComplex.get(1)))
         .build();
 
     public static final RecipeMap<RecipeMapBackend> PLATINUM_PROCESSING = RecipeMapBuilder
