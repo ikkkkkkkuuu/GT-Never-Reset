@@ -51,7 +51,8 @@ public enum GTNRMachineID {
     GtlPcbFactory(29445),
     HydrothermalLeachingComplex(29446),
     RoadOfHeaven(29447),
-    // 预留：29448–29499（52 个）。
+    SuperBlastSmelter(29448),
+    // 预留：29449–29499（51 个）。
     // endregion
 
     // region 舱室

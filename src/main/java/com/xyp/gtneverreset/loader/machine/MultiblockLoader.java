@@ -35,6 +35,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
 import com.xyp.gtneverreset.common.machine.multiblock.RoadOfHeaven;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.machine.multiblock.SunwellController;
+import com.xyp.gtneverreset.common.machine.multiblock.SuperBlastSmelter;
 import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
@@ -317,6 +318,15 @@ public final class MultiblockLoader {
                     StatCollector.translateToLocal("gtnr.machine.large_bee_breeder.name")),
                 AnimatedText.ORIGINAL_GT_NOT_LEISURE);
         }
+        // #tr gtnr.machine.super_blast_smelter.name
+        // # Super Blast Smelter
+        // # zh_CN 超级冶炼炉
+        register(
+            GTNRItemList.SuperBlastSmelter,
+            new SuperBlastSmelter(
+                GTNRMachineID.SuperBlastSmelter.id,
+                "gtneverreset.super_blast_smelter",
+                StatCollector.translateToLocal("gtnr.machine.super_blast_smelter.name")));
         // #tr gtnr.machine.mega_electric_blast_furnace.name
         // # Entrodynamically Phase Changer
         // # zh_CN 熵动力学相变发生器

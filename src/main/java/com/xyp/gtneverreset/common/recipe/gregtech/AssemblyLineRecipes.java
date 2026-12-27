@@ -57,6 +57,7 @@ public final class AssemblyLineRecipes {
         registerSatelliteUpgrades();
         if (GTNRItemList.RoadOfHeaven.hasBeenSet()) registerRoadOfHeaven();
         registerArcaneStarChart();
+        registerSuperBlastSmelter();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
@@ -779,6 +780,37 @@ public final class AssemblyLineRecipes {
             .duration(20 * 60 * 4)
             .eut(TierEU.RECIPE_UEV)
             .addTo(GTRecipeConstants.AssemblyLine);
+    }
+
+    private static void registerSuperBlastSmelter() {
+        research(
+            ItemList.Machine_Multi_Furnace.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.SuperBlastSmelter.get(1),
+            TierEU.RECIPE_UHV,
+            1_200,
+            new FluidStack[] { Materials.Cobalt.getMolten(5_760), Materials.Niobium.getMolten(5_760),
+                MaterialsElements.getInstance().POLONIUM.getFluidStack(5_760),
+                MaterialsElements.getInstance().PROTACTINIUM.getFluidStack(5_760) },
+            GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.TungstenCarbide, 64),
+            GregtechItemList.Machine_Adv_BlastFurnace.get(64),
+            GregtechItemList.Industrial_AlloyBlastSmelter.get(64),
+            ItemList.Field_Generator_UV.get(64),
+            ItemList.FluidRegulator_IV.get(64),
+            new Object[] { OrePrefixes.circuit.get(Materials.UEV), 64 },
+            Materials.Carbon.getNanite(64),
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.SuperconductorUHV, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.TungstenSteel, 14),
+            WerkstoffLoader.RhodiumPlatedPalladium.get(OrePrefixes.plateDense, 14),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.NaquadahAlloy, 14),
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.Neutronium, 14),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Gallium, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Chrome, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Cobalt, 64),
+            GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.SuperconductorUHVBase, 64));
     }
 
     private static void registerMegaElectricBlastFurnace() {
