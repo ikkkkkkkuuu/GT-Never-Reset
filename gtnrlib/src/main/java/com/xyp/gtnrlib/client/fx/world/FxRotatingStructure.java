@@ -80,6 +80,45 @@ public class FxRotatingStructure {
         return rotors;
     }
 
+    /** Cylinders parallel to the depth axis. The same facing transform positions both the hubs and their shells. */
+    public static List<Rotor> depthRollers(TileEntity owner, String[][] layout, int controllerX, int controllerY,
+        int controllerZ, BiConsumer<int[], int[]> transform, Roller... rollers) {
+        int[] offset = new int[3], axis = new int[3], local = new int[3];
+        transform.accept(new int[] { 0, 0, 1 }, axis);
+        List<Rotor> rotors = new ArrayList<>(rollers.length);
+        for (Roller roller : rollers) {
+            int row = layout.length - 1 - roller.centerY;
+            local[0] = roller.centerX - controllerX;
+            local[1] = row - controllerY;
+            local[2] = roller.firstZ - controllerZ;
+            transform.accept(local, offset);
+            Rotor rotor = new Rotor(
+                owner.xCoord + offset[0],
+                owner.yCoord + offset[1],
+                owner.zCoord + offset[2],
+                axis,
+                roller.degreesPerTick);
+            rotors.add(rotor);
+            int radius = (int) Math.sqrt(roller.radiusSquared);
+            for (int dy = -radius; dy <= radius; dy++) {
+                local[1] = row + dy - controllerY;
+                for (int z = roller.firstZ; z <= roller.lastZ; z++) {
+                    local[2] = z - controllerZ;
+                    String line = layout[row + dy][z];
+                    for (int dx = -radius; dx <= radius; dx++) {
+                        if (dx * dx + dy * dy > roller.radiusSquared) continue;
+                        char cell = line.charAt(roller.centerX + dx);
+                        if (cell == ' ' || cell == '~') continue;
+                        local[0] = roller.centerX + dx - controllerX;
+                        transform.accept(local, offset);
+                        rotor.add(owner.xCoord + offset[0], owner.yCoord + offset[1], owner.zCoord + offset[2]);
+                    }
+                }
+            }
+        }
+        return rotors;
+    }
+
     /** Call from the owner's client tick. Layout and meshes are built only when the owner starts or turns. */
     public static void update(TileEntity owner, Object orientation, boolean running, Supplier<List<Rotor>> layout) {
         track(owner, orientation, running, 1, () -> new FxRotatingStructure(orientation, layout.get()));
@@ -235,6 +274,9 @@ public class FxRotatingStructure {
 
     /** Inclusive axial distances and the minimum radius of the shell, in blocks. */
     public record Band(int first, int last, int innerRadius, float degreesPerTick) {}
+
+    /** Zero-based layout coordinates with Y measured from the bottom. Both depth limits are inclusive. */
+    public record Roller(int centerX, int centerY, int firstZ, int lastZ, int radiusSquared, float degreesPerTick) {}
 
     /** World-space block coordinates. The pivot passes through the center of the supplied hub block. */
     @SideOnly(Side.CLIENT)

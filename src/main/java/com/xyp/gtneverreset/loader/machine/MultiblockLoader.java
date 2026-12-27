@@ -34,6 +34,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.MegaDistillery;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaGasTurbineController;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaPresser;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaWiremill;
 import com.xyp.gtneverreset.common.machine.multiblock.MicrobialDominator;
 import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
@@ -438,6 +439,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.MegaPresser.id,
                 "gtneverreset.mega_presser",
                 StatCollector.translateToLocal("gtnr.machine.mega_presser.name")));
+        // #tr gtnr.machine.mega_wiremill.name
+        // # Mega Wiremill
+        // # zh_CN 特大线材轧机
+        register(
+            GTNRItemList.MegaWiremill,
+            new MegaWiremill(
+                GTNRMachineID.MegaWiremill.id,
+                "gtneverreset.mega_wiremill",
+                StatCollector.translateToLocal("gtnr.machine.mega_wiremill.name")));
         // #tr gtnr.machine.mega_electric_blast_furnace.name
         // # Entrodynamically Phase Changer
         // # zh_CN 熵动力学相变发生器

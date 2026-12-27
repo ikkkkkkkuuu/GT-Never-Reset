@@ -61,7 +61,7 @@ public enum GTNRMachineID {
     MegaPresser(29456),
     MegaCanner(29457),
     SuperconductingElectromagnetism(29458),
-    // 29459 留给特大线材轧机。
+    MegaWiremill(29459),
     CrystallineInfinity(29460),
     // 预留：29461–29499（39 个）。
     // endregion
