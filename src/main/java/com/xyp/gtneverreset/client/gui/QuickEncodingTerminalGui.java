@@ -110,6 +110,7 @@ import appeng.container.AEBaseContainer;
 import appeng.container.slot.AppEngSlot;
 import appeng.container.slot.SlotPatternTerm;
 import appeng.container.slot.SlotRestrictedInput;
+import appeng.container.sync.deltas.AEStackInventoryDelta;
 import appeng.core.AEConfig;
 import appeng.core.localization.GuiText;
 import appeng.core.sync.GuiBridge;
@@ -125,6 +126,7 @@ import appeng.helpers.MonitorableAction;
 import appeng.items.contents.PinList;
 import appeng.util.Platform;
 import appeng.util.item.AEFluidStack;
+import codechicken.nei.PositionedStack;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
@@ -257,6 +259,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private boolean initializedOnce;
     private boolean pendingPinRefresh;
     private String pendingInterfaceSearch;
+    private List<PositionedStack> recipeInputs = List.of();
     private int pendingTargetSelectionTicks;
     private boolean pendingAutoPlace;
     private int suppressExtensionButton = -1;
@@ -912,6 +915,12 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     }
 
     public void transferRecipe(RecipeTransferPayload payload, String interfaceSearch) {
+        transferRecipe(payload, interfaceSearch, List.of());
+    }
+
+    public void transferRecipe(RecipeTransferPayload payload, String interfaceSearch,
+        List<PositionedStack> ingredients) {
+        recipeInputs = new ArrayList<>(ingredients);
         // NEI invokes the overlay while its recipe screen is current, then
         // reinitializes this terminal when returning. Defer all interface-list
         // work until drawScreen runs on the restored terminal; otherwise AE2's
@@ -1608,6 +1617,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             layoutPatternSlots();
             return;
         }
+        if (button == clearBtn) recipeInputs = List.of();
         super.actionPerformed(button);
     }
 
@@ -1705,6 +1715,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 if (logicalX >= x && logicalX < x + 16 && logicalY >= y && logicalY < y + 16) {
                     int action = button | (isShiftKeyDown() ? 2 : 0);
                     if (slot.getItemType() == SlotRestrictedInput.PlacableItemType.ENCODED_PATTERN) {
+                        if (mc.thePlayer.inventory.getItemStack() != null && !isShiftKeyDown())
+                            recipeInputs = List.of();
                         suppressExtensionVanillaClick(button);
                         patternContainer.takeEncodedPatternAction.send(action);
                         return;
@@ -1819,8 +1831,33 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             && mouseY < button.yPosition + 8;
     }
 
+    private boolean replaceProcessingInput(VirtualMESlot slot, int mouseButton) {
+        if (!(slot instanceof VirtualMEPatternSlot input) || input.isHidden()
+            || recipeInputs.isEmpty()
+            || mouseButton != 0 && mouseButton != 1
+            || isCtrlKeyDown()
+            || isWorkbenchView()) return false;
+        int index = input.getSlotIndex();
+        if (craftingSlots == null || index < 0 || index >= craftingSlots.length || craftingSlots[index] != input)
+            return false;
+        var replacement = QuickTerminalRecipeTransferHandler
+            .manualAlternative(recipeInputs, input.getAEStack(), getStackFromHand());
+        if (replacement == null) return false;
+        patternContainer.inputsSync.applyAndQueueDelta(new AEStackInventoryDelta(index, replacement));
+        return true;
+    }
+
+    @Override
+    protected void handleDragVirtualSlot(VirtualMESlot slot, int mouseButton) {
+        if (!replaceProcessingInput(slot, mouseButton)) super.handleDragVirtualSlot(slot, mouseButton);
+    }
+
     @Override
     protected boolean handleVirtualSlotClick(VirtualMESlot slot, int mouseButton) {
+        if (replaceProcessingInput(slot, mouseButton)) {
+            suppressExtensionVanillaClick(mouseButton);
+            return true;
+        }
         IAEStack<?> monitorTarget = slot instanceof VirtualMEMonitorableSlot ? slot.getAEStack() : null;
         if (monitorTarget instanceof IAEItemStack item) monitorTarget = Platform.convertStack(item);
         if (mouseButton == 0 && !isShiftKeyDown()
@@ -2015,7 +2052,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return true;
         }
         if (ModList.AE2ConvenienceFeatures.isModLoaded()) layoutItemPanelSlots();
-        if (isShiftKeyDown() && QuickTerminalRecipeTransferHandler.cycleRecipeIngredient(this, wheel)) return true;
+        if (isShiftKeyDown() && QuickTerminalRecipeTransferHandler.cycleRecipeIngredient(this, recipeInputs, wheel))
+            return true;
         int patternSide = patternScrollSide(mouseX, mouseY, false);
         if (patternSide >= 0 && !isCtrlKeyDown() && !isShiftKeyDown()) {
             setPatternScroll(patternSide, patternScrollRows[patternSide] - Integer.signum(wheel));
