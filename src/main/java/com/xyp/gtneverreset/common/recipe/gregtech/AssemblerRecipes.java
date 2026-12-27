@@ -94,6 +94,16 @@ public final class AssemblerRecipes {
 
         GTRecipeBuilder.builder()
             .itemInputs(
+                MaterialsAlloy.PIKYONIUM.getFrameBox(1),
+                MaterialsAlloy.PIKYONIUM.getPlate(6),
+                GTUtility.getIntegratedCircuit(6))
+            .itemOutputs(GTNRItemList.PikyoniumCasing.get(2))
+            .duration(50)
+            .eut(TierEU.RECIPE_LV)
+            .addTo(assemblerRecipes);
+
+        GTRecipeBuilder.builder()
+            .itemInputs(
                 GTOreDictUnificator.get(OrePrefixes.wireFine, Materials.Copper, 32),
                 ItemList.GalliumArsenideCrystal.get(1))
             .circuit(4)

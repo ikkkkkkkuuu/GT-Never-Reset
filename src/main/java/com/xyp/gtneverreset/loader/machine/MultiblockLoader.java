@@ -8,6 +8,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
+import com.xyp.gtneverreset.common.block.blocks.BlockMaterialCasings;
 import com.xyp.gtneverreset.common.machine.multiblock.ArcaneStarChartController;
 import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.BloodMeteorHarvester;
@@ -26,6 +27,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.LargeSteelKilnController;
 import com.xyp.gtneverreset.common.machine.multiblock.LifeGeneratorController;
 import com.xyp.gtneverreset.common.machine.multiblock.LightHunterSpaceStation;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
+import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
 import com.xyp.gtneverreset.common.machine.multiblock.PlatinumProcessingPlantController;
@@ -183,6 +185,19 @@ public final class MultiblockLoader {
                 GTNRMachineID.HydrothermalLeachingComplex.id,
                 "gtneverreset.hydrothermal_leaching_complex",
                 StatCollector.translateToLocal("gtnr.machine.hydrothermal_leaching_complex.name")));
+        GTUtility.addTexturePage((byte) (MineralLiberationFlotationComplex.CASING_TEXTURE_ID >> 7));
+        Textures.BlockIcons.setCasingTextureForId(
+            MineralLiberationFlotationComplex.CASING_TEXTURE_ID,
+            BlockMaterialCasings.Variant.PIKYONIUM.createCasingTexture());
+        // #tr gtnr.machine.mineral_liberation_flotation_complex.name
+        // # Mineral Liberation and Flotation Complex
+        // # zh_CN 澄渊研浮联合机
+        register(
+            GTNRItemList.MineralLiberationFlotationComplex,
+            new MineralLiberationFlotationComplex(
+                GTNRMachineID.MineralLiberationFlotationComplex.id,
+                "gtneverreset.mineral_liberation_flotation_complex",
+                StatCollector.translateToLocal("gtnr.machine.mineral_liberation_flotation_complex.name")));
         // #tr gtnr.machine.petrochemical_plant.name
         // # Petrochemical Plant
         // # zh_CN 石化工厂
