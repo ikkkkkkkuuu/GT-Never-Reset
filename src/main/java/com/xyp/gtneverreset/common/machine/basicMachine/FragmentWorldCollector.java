@@ -67,6 +67,12 @@ public final class FragmentWorldCollector extends MTEBasicMachine {
     }
 
     @Override
+    public long maxEUStore() {
+        // GT discharges below one third capacity and needs more than 800 EU free for one redstone dust.
+        return 1_200L;
+    }
+
+    @Override
     public int getCapacity() {
         return Integer.MAX_VALUE;
     }
