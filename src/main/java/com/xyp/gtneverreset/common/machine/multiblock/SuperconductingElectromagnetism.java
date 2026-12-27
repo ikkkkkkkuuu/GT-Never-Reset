@@ -1,21 +1,11 @@
 package com.xyp.gtneverreset.common.machine.multiblock;
 
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
-import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofChain;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
-import static gregtech.api.enums.HatchElement.Energy;
-import static gregtech.api.enums.HatchElement.ExoticEnergy;
-import static gregtech.api.enums.HatchElement.InputBus;
-import static gregtech.api.enums.HatchElement.InputHatch;
-import static gregtech.api.enums.HatchElement.Maintenance;
-import static gregtech.api.enums.HatchElement.OutputBus;
-import static gregtech.api.enums.HatchElement.OutputHatch;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_EMS;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_EMS_ACTIVE;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_EMS_ACTIVE_GLOW;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_EMS_GLOW;
-import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
-import static gregtech.api.util.GTStructureUtility.ofHatchAdder;
 
 import java.util.List;
 
@@ -26,20 +16,12 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import com.gtnewhorizon.structurelib.alignment.IAlignmentLimits;
-import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
-import com.gtnewhorizon.structurelib.alignment.enumerable.Flip;
-import com.gtnewhorizon.structurelib.alignment.enumerable.Rotation;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.common.block.blocks.BlockLightHunterCasing.Variant;
 import com.xyp.gtneverreset.common.block.blocks.BlockMaterialCasings;
-import com.xyp.gtneverreset.common.machine.hatch.ParameterModuleHatch;
-import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeMultiblockBase;
-import com.xyp.gtneverreset.common.machine.multiMachineBase.CrossRecipeProcessingLogic;
-import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
-import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.UhvFactoryBase;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 import com.xyp.gtnrlib.client.fx.world.FxInductionStack;
@@ -52,19 +34,15 @@ import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Textures;
-import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
-import gregtech.api.interfaces.tileentity.ICasingTextureProvider;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.structure.error.StructureError;
-import gregtech.api.util.GTUtility;
 
 @IMetaTileEntity.SkipGenerateDescription
-public final class SuperconductingElectromagnetism extends CrossRecipeMultiblockBase<SuperconductingElectromagnetism>
-    implements ISurvivalConstructable, ICasingTextureProvider {
+public final class SuperconductingElectromagnetism extends UhvFactoryBase<SuperconductingElectromagnetism> {
 
     public static final int CASING_TEXTURE_ID = (126 << 7) | 123;
     private static final String STRUCTURE_PIECE = "main";
@@ -104,18 +82,10 @@ public final class SuperconductingElectromagnetism extends CrossRecipeMultiblock
             .addElement('O', Casings.ShieldedAcceleratorCasing.asElement())
             .addElement(
                 'X',
-                ofChain(
-                    StructureTooltipHooks.describeAsHatch(
-                        ofHatchAdder(
-                            SuperconductingElectromagnetism::addParameterModuleToMachineList,
-                            CASING_TEXTURE_ID,
-                            1),
-                        ParameterModuleHatch.NAME_KEY),
-                    buildHatchAdder(SuperconductingElectromagnetism.class)
-                        .atLeast(InputBus, InputHatch, OutputBus, OutputHatch, Energy.or(ExoticEnergy), Maintenance)
-                        .casingIndex(CASING_TEXTURE_ID)
-                        .hint(1)
-                        .buildAndChain(ofBlock(casing, BlockMaterialCasings.LAFIUM_META))))
+                factoryPort(
+                    SuperconductingElectromagnetism.class,
+                    CASING_TEXTURE_ID,
+                    ofBlock(casing, BlockMaterialCasings.LAFIUM_META)))
             .build();
     }
 
@@ -210,21 +180,8 @@ public final class SuperconductingElectromagnetism extends CrossRecipeMultiblock
     }
 
     @Override
-    protected void checkMachineHatches(List<StructureError> errors) {
-        checkHatchMin(errors, InputBus.or(InputHatch), 1);
-        checkHatchMin(errors, OutputBus.or(OutputHatch), 1);
-        checkHatchMin(errors, Energy.or(ExoticEnergy), 1);
-        checkHatchRange(errors, Maintenance, shouldCheckMaintenance() ? 1 : 0, 1);
-    }
-
-    @Override
     public List<RecipeMap<?>> getAvailableRecipeMaps() {
         return RECIPE_MAPS;
-    }
-
-    @Override
-    protected RecipeThreadProcessingLogic createRecipeThreadProcessingLogic() {
-        return CrossRecipeProcessingLogic.withOneTickLimit(this);
     }
 
     @Override
@@ -265,17 +222,6 @@ public final class SuperconductingElectromagnetism extends CrossRecipeMultiblock
     }
 
     @Override
-    public List<TieredPart> getTooltipTieredParts() {
-        return List.of(TieredPart.VOLTAGE);
-    }
-
-    @Override
-    public TierRange getTooltipTierRange(TieredPart part) {
-        return part == TieredPart.VOLTAGE ? new TierRange(VoltageIndex.UHV, VoltageIndex.MAX)
-            : super.getTooltipTierRange(part);
-    }
-
-    @Override
     public byte getUpdateData() {
         return windingLoad;
     }
@@ -283,13 +229,6 @@ public final class SuperconductingElectromagnetism extends CrossRecipeMultiblock
     @Override
     public void onValueUpdate(byte value) {
         windingLoad = (byte) (value & 15);
-    }
-
-    @Override
-    protected IAlignmentLimits getInitialAlignmentLimits() {
-        return (direction, rotation, flip) -> direction != ForgeDirection.UNKNOWN && direction.offsetY == 0
-            && rotation == Rotation.NORMAL
-            && flip == Flip.NONE;
     }
 
     @Override
@@ -305,11 +244,6 @@ public final class SuperconductingElectromagnetism extends CrossRecipeMultiblock
     @Override
     public String getMachineModeKey() {
         return getLocalNameKey();
-    }
-
-    @Override
-    protected boolean hasPerfectOverclock() {
-        return true;
     }
 
     @Override
@@ -330,10 +264,6 @@ public final class SuperconductingElectromagnetism extends CrossRecipeMultiblock
     @Override
     protected double getBaseEUtMultiplier() {
         return BASE_EUT * Math.pow(EUT_PER_TIER, voltageUpgrades());
-    }
-
-    private int voltageUpgrades() {
-        return Math.max(0, Math.min(VoltageIndex.MAX, GTUtility.getTier(getMaxInputVoltage())) - VoltageIndex.UHV);
     }
 
     private static final class StructureHolder {
