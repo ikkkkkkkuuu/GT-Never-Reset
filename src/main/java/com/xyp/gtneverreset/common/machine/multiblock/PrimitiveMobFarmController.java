@@ -159,7 +159,7 @@ public final class PrimitiveMobFarmController extends MTEEnhancedMultiBlockBase<
         ItemStack weapon = mInventory[WEAPON_SLOT];
         int looting = isWeapon(weapon) ? EnchantmentHelper.getEnchantmentLevel(Enchantment.looting.effectId, weapon)
             : 0;
-        ItemStack[] drops = MobFarmDrops.roll(tile.getWorld(), tile.getXCoord(), tile.getZCoord(), looting);
+        ItemStack[] drops = MobFarmDrops.roll(tile.getWorld(), looting);
         if (drops == null) return CheckRecipeResultRegistry.NO_RECIPE;
 
         mOutputItems = discardEquipment ? Arrays.stream(drops)
