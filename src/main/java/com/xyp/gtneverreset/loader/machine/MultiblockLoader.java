@@ -31,6 +31,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.LightHunterSpaceStation;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaCanner;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaDistillery;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaElectricBlastFurnace;
+import com.xyp.gtneverreset.common.machine.multiblock.MicrobialDominator;
 import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
@@ -221,6 +222,15 @@ public final class MultiblockLoader {
                 GTNRMachineID.HolySeparator.id,
                 "gtneverreset.holy_separator",
                 StatCollector.translateToLocal("gtnr.machine.holy_separator.name")));
+        // #tr gtnr.machine.microbial_dominator.name
+        // # Microbial Dominator
+        // # zh_CN 微生物支配者
+        register(
+            GTNRItemList.MicrobialDominator,
+            new MicrobialDominator(
+                GTNRMachineID.MicrobialDominator.id,
+                "gtneverreset.microbial_dominator",
+                StatCollector.translateToLocal("gtnr.machine.microbial_dominator.name")));
         // #tr gtnr.machine.field_extruder_factory.name
         // # Field Extruder Factory
         // # zh_CN 力场压模工厂
