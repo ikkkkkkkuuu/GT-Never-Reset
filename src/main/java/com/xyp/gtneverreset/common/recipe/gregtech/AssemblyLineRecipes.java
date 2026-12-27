@@ -60,6 +60,7 @@ public final class AssemblyLineRecipes {
         registerSuperBlastSmelter();
         registerMegaDistillery();
         registerMegaPresser();
+        registerMegaWiremill();
         registerMegaElectricBlastFurnace();
         registerGtlQuantumComputer();
         registerIntegratedAssembler();
@@ -869,6 +870,30 @@ public final class AssemblyLineRecipes {
             GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.NaquadahAlloy, 16),
             GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.TungstenCarbide, 64),
             GTOreDictUnificator.get(OrePrefixes.screw, Materials.NaquadahAlloy, 64),
+            GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.SuperconductorUHV, 16));
+    }
+
+    private static void registerMegaWiremill() {
+        research(
+            ItemList.IndustrialWireFactory.get(1),
+            1_024_000,
+            256,
+            (int) TierEU.RECIPE_UHV,
+            1,
+            GTNRItemList.MegaWiremill.get(1),
+            TierEU.RECIPE_UHV,
+            1_200,
+            new FluidStack[] { MaterialsAlloy.INDALLOY_140.getFluidStack(9_216), Materials.Neutronium.getMolten(5_760),
+                Materials.NaquadahAlloy.getMolten(5_760), Materials.Lubricant.getFluid(32_000) },
+            GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.Neutronium, 16),
+            ItemList.IndustrialWireFactory.get(16),
+            ItemList.WiremillUHV.get(16),
+            ItemList.Electric_Motor_UHV.get(32),
+            ItemList.Conveyor_Module_UHV.get(16),
+            ItemList.Robot_Arm_UHV.get(8),
+            new Object[] { OrePrefixes.circuit.get(Materials.UHV), 16 },
+            GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.NaquadahAlloy, 16),
+            GTOreDictUnificator.get(OrePrefixes.stickLong, Materials.TungstenCarbide, 64),
             GTOreDictUnificator.get(OrePrefixes.wireGt16, Materials.SuperconductorUHV, 16));
     }
 

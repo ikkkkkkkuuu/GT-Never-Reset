@@ -28,7 +28,10 @@ import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaPresser;
+import com.xyp.gtneverreset.common.machine.multiblock.MegaWiremill;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 import com.xyp.gtnrlib.client.fx.world.FxRotatingStructure;
@@ -49,7 +52,12 @@ import gregtech.api.util.GTRecipeBuilder;
 @Mod(modid = "megapressermotionqa", name = "Mega Presser Motion QA", version = "1", dependencies = "required-after:gtneverreset")
 public final class MegaPresserMotionChecks {
 
-    private static final int Y = 80, PERIOD = 48;
+    private static final boolean WIREMILL = Boolean.getBoolean("gtnr.motion.wiremill");
+    private static final String STRUCTURE = WIREMILL ? "mega_wiremill" : "mega_presser";
+    private static final int BLOCKS = WIREMILL ? 46_100 : 52_232;
+    private static final int Y = 80, PERIOD = WIREMILL ? 160 : 48;
+    private static final int FRAME_INTERVAL = WIREMILL ? 2 : 1;
+    private static final int FRAME_COUNT = PERIOD / FRAME_INTERVAL;
     private static final Path REPORT = Path.of("report.txt");
     private static final Camera CAMERA = Camera.configured();
     private static final Field ACTIVE = field("ACTIVE"), START = field("start");
@@ -57,11 +65,11 @@ public final class MegaPresserMotionChecks {
     private volatile boolean formed, startRequested, completed, finished;
     private volatile Throwable failure;
     private BaseMetaTileEntity controller, power, input;
-    private MegaPresser machine;
+    private GTNRMultiBlockBase<?> machine;
     private int serverTicks;
     private boolean fed, worked;
     private long consumed;
-    private final BitSet frames = new BitSet(PERIOD);
+    private final BitSet frames = new BitSet(FRAME_COUNT);
     private boolean launched, loaded, ready;
     private int ticks, stableTicks, stoppedTicks;
     private long firstStart = -1;
@@ -95,7 +103,11 @@ public final class MegaPresserMotionChecks {
                     CAMERA.x, CAMERA.y - 1.62, CAMERA.z, CAMERA.yaw(), CAMERA.pitch());
             }
             if (serverTicks <= 5) {
-                for (int cx = -1; cx <= 4; cx++) world.getChunkFromChunkCoords(cx, serverTicks - 3);
+                if (WIREMILL) {
+                    for (int cx = -5; cx <= 2; cx++) world.getChunkFromChunkCoords(cx, serverTicks - 1);
+                } else {
+                    for (int cx = -1; cx <= 4; cx++) world.getChunkFromChunkCoords(cx, serverTicks - 3);
+                }
                 return;
             }
             if (!formed) {
@@ -105,7 +117,7 @@ public final class MegaPresserMotionChecks {
             if (fed) consumed += Math.max(0, power.getEUCapacity() - power.getStoredEU());
             power.setStoredEU(power.getEUCapacity());
             if (!startRequested || controller.getTimer() < 140) return;
-            require(machine.mMachine, "Lost structure before or during pressing");
+            require(machine.mMachine, "Lost structure before or during processing");
             if (!fed) {
                 input.setInventorySlotContents(0, new ItemStack(Blocks.command_block));
                 controller.enableWorking();
@@ -131,23 +143,23 @@ public final class MegaPresserMotionChecks {
     }
 
     private void construct(EntityPlayerMP player) {
-        controller = place(player, 0, GTNRItemList.MegaPresser.get(1));
+        controller = place(player, 0, (WIREMILL ? GTNRItemList.MegaWiremill : GTNRItemList.MegaPresser).get(1));
         controller.disableWorking();
-        machine = (MegaPresser) controller.getMetaTileEntity();
-        machine.construct(new ItemStack(Items.stick), false);
+        machine = (GTNRMultiBlockBase<?>) controller.getMetaTileEntity();
+        ((ISurvivalConstructable) machine).construct(new ItemStack(Items.stick), false);
         input = place(player, -1, ItemList.Hatch_Input_Bus_IV.get(1));
         place(player, 1, ItemList.Hatch_Output_Bus_IV.get(1));
         power = place(player, 2, ItemList.Hatch_Energy_UHV.get(1));
         place(player, -2, ItemList.Hatch_Maintenance.get(1));
         machine.fixAllIssues();
-        require(machine.checkStructure(true, controller), "Unformed Mega Presser");
+        require(machine.checkStructure(true, controller), "Unformed " + STRUCTURE);
         // The high voltage prevents a one-tick overclock. This recipe exists only in this isolated JVM.
         GTRecipeBuilder.builder()
             .itemInputs(new ItemStack(Blocks.command_block))
             .itemOutputs(new ItemStack(Items.emerald))
-            .duration(3_600)
+            .duration(WIREMILL ? 9_600 : 3_600)
             .eut((int) TierEU.RECIPE_UHV)
-            .addTo(RecipeMaps.hammerRecipes);
+            .addTo(WIREMILL ? RecipeMaps.wiremillRecipes : RecipeMaps.hammerRecipes);
     }
 
     private static BaseMetaTileEntity place(EntityPlayerMP player, int x, ItemStack item) {
@@ -183,19 +195,20 @@ public final class MegaPresserMotionChecks {
                 && (mc.currentScreen instanceof GuiMainMenu || mc.currentScreen.getClass().getSimpleName().equals("GSGuiMainMenu"))) {
                 launched = true;
                 mc.launchIntegratedServer(
-                    "mega-presser-motion-" + System.currentTimeMillis(),
-                    "Mega Presser Motion QA",
+                    (WIREMILL ? "mega-wiremill-motion-" : "mega-presser-motion-") + System.currentTimeMillis(),
+                    WIREMILL ? "Mega Wiremill Motion QA" : "Mega Presser Motion QA",
                     new WorldSettings(894L, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT));
                 return;
             }
             if (!formed || mc.thePlayer == null || mc.theWorld == null) return;
             if (!(mc.theWorld.getTileEntity(0, Y, 0) instanceof BaseMetaTileEntity tile)
-                || !(tile.getMetaTileEntity() instanceof MegaPresser)) return;
+                || !(WIREMILL ? tile.getMetaTileEntity() instanceof MegaWiremill
+                    : tile.getMetaTileEntity() instanceof MegaPresser)) return;
             if (!loaded) {
                 if (ticks % 10 != 0 || mc.thePlayer.getDistanceSq(CAMERA.x, CAMERA.y, CAMERA.z) > 9) return;
-                if (!allBlocksPresent(mc.theWorld)) return;
+                if (!allBlocksPresent(mc.theWorld, false)) return;
                 loaded = true;
-                report("All 52,232 blocks synchronized. " + CAMERA);
+                report("All " + BLOCKS + " blocks synchronized. " + CAMERA);
             }
             if (mc.currentScreen != null) mc.displayGuiScreen(null);
             CAMERA.look(mc);
@@ -207,21 +220,38 @@ public final class MegaPresserMotionChecks {
         }
     }
 
-    private static boolean allBlocksPresent(World world) {
-        String[][] shape = MultiblockStructureLoader.load("mega_presser");
-        int count = 0;
+    private static boolean allBlocksPresent(World world, boolean moving) {
+        String[][] shape = MultiblockStructureLoader.load(STRUCTURE);
+        int count = 0, masked = 0;
         for (int row = 0; row < shape.length; row++) {
             for (int z = 0; z < shape[row].length; z++) {
                 String line = shape[row][z];
                 for (int x = 0; x < line.length(); x++) {
                     if (line.charAt(x) == ' ') continue;
-                    if (world.isAirBlock(64 - x, Y + 68 - row, z - 17)) return false;
+                    if (WIREMILL) {
+                        int wx = 35 - x, wy = Y + 49 - row;
+                        if (world.isAirBlock(wx, wy, z)) return false;
+                        boolean expected = moving && rotating(x, shape.length - 1 - row, z);
+                        if (hidden(world, wx, wy, z) != expected)
+                            throw new AssertionError("Unexpected wiremill mask at " + wx + ", " + wy + ", " + z);
+                        if (expected) masked++;
+                    } else if (world.isAirBlock(64 - x, Y + 68 - row, z - 17)) return false;
                     count++;
                 }
             }
         }
-        require(count == 52_232, "Unexpected block count " + count);
+        require(count == BLOCKS, "Unexpected block count " + count);
+        if (WIREMILL && moving) require(masked == 8_426, "Unexpected moving block count " + masked);
         return true;
+    }
+
+    private static boolean rotating(int x, int y, int z) {
+        // Layout coordinates start at the bottom. Include the drum shells and both work rolls, not their supports.
+        if (((z >= 20 && z <= 35) || (z >= 53 && z <= 68))
+            && (x - 87) * (x - 87) + (y - 18) * (y - 18) <= 109) return true;
+        if (z < 30 || z > 58) return false;
+        int dy = Math.min(Math.abs(y - 19), Math.abs(y - 27));
+        return (x - 37) * (x - 37) + dy * dy <= 11;
     }
 
     @SubscribeEvent
@@ -237,32 +267,33 @@ public final class MegaPresserMotionChecks {
                 require(!tile.isActive() && effect == null, "Unexpected motion before input");
                 checkMasks(world, false);
                 capture(mc, "idle.png");
-                report("Idle state. Requesting one powered hammer recipe");
+                report("Idle state. Requesting one powered " + (WIREMILL ? "wiremill" : "hammer") + " recipe");
                 startRequested = true;
             } else if (completed) {
-                require(frames.cardinality() == PERIOD, "Recipe ended before complete capture " + frames);
+                require(frames.cardinality() == FRAME_COUNT, "Recipe ended before complete capture " + frames);
                 if (stoppedTicks < 80) return;
                 checkMasks(world, false);
-                require(allBlocksPresent(world), "Structure damaged after stop");
+                if (!WIREMILL) require(allBlocksPresent(world, false), "Structure damaged after stop");
                 capture(mc, "stopped.png");
-                report("One emerald delivered, " + consumed + " EU consumed, no remaining effect or press masks");
+                report("One emerald delivered, " + consumed + " EU consumed, no remaining effect or masks");
                 compare();
                 finish(null);
-            } else if (tile.isActive() && effect != null && frames.cardinality() < PERIOD) {
+            } else if (tile.isActive() && effect != null && frames.cardinality() < FRAME_COUNT) {
                 long start = START.getLong(effect);
                 if (start < 0) return;
                 long age = world.getTotalWorldTime() - start;
-                // Wait for the static chunk meshes to rebuild after both replacement meshes are published.
-                if (age < 2 * PERIOD) return;
-                checkMasks(world, true);
+                // Wait for the static chunk meshes to rebuild after the replacement meshes are published.
+                if (age < 96) return;
+                if (!WIREMILL || !ready) checkMasks(world, true);
                 if (!ready) {
                     firstStart = start;
                     ready = true;
-                    report("Active press, both heads masked, back support visible. Motion start " + start);
+                    report("Active " + STRUCTURE + ", moving blocks masked and supports visible. Motion start " + start);
                 }
                 require(start == firstStart, "Client animation restarted during the recipe");
                 // PNG encoding can skip render ticks. Fill gaps at the same phase of subsequent cycles.
-                int phase = Math.floorMod(age, PERIOD);
+                if (age % FRAME_INTERVAL != 0) return;
+                int phase = Math.floorMod(age, PERIOD) / FRAME_INTERVAL;
                 if (frames.get(phase)) return;
                 capture(mc, filename(phase));
                 frames.set(phase);
@@ -288,6 +319,10 @@ public final class MegaPresserMotionChecks {
     }
 
     private static void checkMasks(World world, boolean moving) {
+        if (WIREMILL) {
+            require(allBlocksPresent(world, moving), "Incomplete wiremill geometry");
+            return;
+        }
         require(hidden(world, 24, 103, 14) == moving, "Main head mask");
         require(hidden(world, 54, 98, -3) == moving, "Side head mask");
         require(hidden(world, 24, 112, 23) == moving, "Main shaft mask");
@@ -303,7 +338,7 @@ public final class MegaPresserMotionChecks {
     }
 
     private static String filename(int phase) {
-        return String.format(Locale.ROOT, "press-%02d.png", phase);
+        return String.format(Locale.ROOT, WIREMILL ? "wiremill-%02d.png" : "press-%02d.png", phase);
     }
 
     private static void capture(Minecraft mc, String name) throws Exception {
@@ -318,9 +353,9 @@ public final class MegaPresserMotionChecks {
         BufferedImage stopped = image("stopped.png");
         int residual = changes(idle, stopped);
         int stroke = changes(image(filename(14)), image(filename(25)));
-        require(stroke > 500, "Active geometry did not move between lift and impact");
+        require(stroke > 500, "Active geometry did not move between frames");
         int peak = 0;
-        for (int phase = 0; phase < PERIOD; phase += 4) {
+        for (int phase = 0; phase < FRAME_COUNT; phase += 4) {
             BufferedImage frame = image(filename(phase));
             peak = Math.max(peak, changes(idle, frame));
             frame.flush();
@@ -368,7 +403,8 @@ public final class MegaPresserMotionChecks {
     private record Camera(double x, double y, double z, double targetX, double targetY, double targetZ, double fov) {
 
         static Camera configured() {
-            double[] v = Arrays.stream(System.getProperty("gtnr.presser.view", "30,109,-49,34,99,16,37").split(","))
+            String view = WIREMILL ? "-121,138,-39,-24,91,44,38" : "30,109,-49,34,99,16,37";
+            double[] v = Arrays.stream(System.getProperty("gtnr.presser.view", view).split(","))
                 .mapToDouble(Double::parseDouble)
                 .toArray();
             require(v.length == 7, "Expected eye XYZ, target XYZ and vertical FOV");

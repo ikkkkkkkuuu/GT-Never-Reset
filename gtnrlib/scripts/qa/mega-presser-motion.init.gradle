@@ -1,10 +1,13 @@
 // gradlew.bat -I gtnrlib/scripts/qa/mega-presser-motion.init.gradle :runClient25 --no-configuration-cache
+// Add -PwiremillMotion to exercise the Mega Wiremill instead. Override camera with -PwiremillView=x,y,z,tx,ty,tz,fov.
 // -PpresserFalsePatternDir=<cache directory> can supply the FalsePattern dependency jars for a fresh worktree.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
-    def output = root.file('build/mega-presser-motion-qa')
+    def wiremill = root.hasProperty('wiremillMotion')
+    def name = wiremill ? 'wiremill' : 'presser'
+    def output = root.file("build/mega-${name}-motion-qa")
     def marker = 'gtnr.presser.motion.qa'
-    def cacheDir = root.file(root.findProperty('presserFalsePatternDir') ?: 'build/mega-presser-qa/run/falsepattern')
+    def cacheDir = root.file(root.findProperty('presserFalsePatternDir') ?: "build/mega-${name}-qa/run/falsepattern")
     def fixture = root.tasks.register('compileMegaPresserMotionQA', JavaCompile) {
         dependsOn root.tasks.named('classes')
         source root.file('gtnrlib/scripts/qa/MegaPresserMotionChecks.java')
@@ -19,7 +22,8 @@ gradle.projectsEvaluated {
         classpath += root.files(new File(output, 'classes'))
         workingDir new File(output, 'run')
         systemProperty marker, 'true'
-        systemProperty 'gtnr.presser.view', root.findProperty('presserView') ?: '30,109,-49,34,99,16,37'
+        systemProperty 'gtnr.motion.wiremill', wiremill
+        if (root.hasProperty(name + 'View')) systemProperty 'gtnr.presser.view', root.property(name + 'View')
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
         args '--width', '1920', '--height', '1000'
@@ -49,7 +53,7 @@ gradle.projectsEvaluated {
             def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
                 '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
                 '-Workspace', root.projectDir.absolutePath, '-Marker', '-Dgtnr.presser.motion.qa=true',
-                '-ReadyFile', 'build/mega-presser-motion-qa/window-helper.ready')
+                '-ReadyFile', "build/mega-${name}-motion-qa/window-helper.ready".toString())
                 .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
             for (int i = 0; i < 100 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
             if (!ready.exists() || !helper.isAlive()) throw new GradleException('Background window guard did not start')
@@ -57,7 +61,7 @@ gradle.projectsEvaluated {
         doLast {
             def result = new File(workingDir, 'result.txt')
             if (!result.isFile() || result.text.trim() != 'PASS') {
-                throw new GradleException('Mega Presser motion QA failed. See build/mega-presser-motion-qa/run.')
+                throw new GradleException("Motion QA failed. See ${workingDir}.")
             }
         }
     }
