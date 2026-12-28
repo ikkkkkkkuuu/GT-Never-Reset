@@ -62,6 +62,7 @@ final class AnimationEquipChecks {
                 new Vector3f(0, -.046f, .083f),
                 new Vector3f(0, .419f, -.114f));
 
+            checkSword(qa, mc);
             for (int damage : new int[] { 0, 1 }) {
                 qa.equip(mc, new ItemStack(Items.fish, 1, damage));
                 qa.tickPlayer();
@@ -156,6 +157,64 @@ final class AnimationEquipChecks {
                     && !player.isUsingItem(),
                 "arrival is a single visual action with no tool use");
         }
+    }
+
+    private static void checkSword(AnimationClientChecks qa, Minecraft mc) throws Exception {
+        var player = mc.thePlayer;
+        var actions = FirstPersonItemActions.INSTANCE;
+        var hmi = HmiFirstPerson.INSTANCE;
+        var stack = new ItemStack(Items.diamond_sword);
+        var saved = stack.copy();
+        var model = ((RenderPlayer) RenderManager.instance.getEntityRenderObject(player)).modelBipedMain;
+        qa.equip(mc, stack);
+        qa.tickPlayer();
+        qa.require(actions.playing("equip"), "sword equip starts automatically");
+        float maxSlip = 0;
+        var blade = new Vector3f[66];
+        var separation = new float[blade.length];
+        try (var arm = new AnimationBlockInspectChecks.ArmProbe(model, false)) {
+            for (int i = 0; i < blade.length; i++) {
+                if (i > 0 && i % 3 == 0) {
+                    player.ticksExisted++;
+                    qa.advanceHands(mc, 1);
+                }
+                drawEquip(qa, mc, String.format(Locale.ROOT, "sword-equip-%02d", i), i % 3 / 3f);
+                var fist = arm.hand()
+                    .add(.4f * Math.max(0, 16f / 9 - (float) mc.displayWidth / mc.displayHeight), 0, .1f);
+                // The mounted sword handle crosses the fist near sprite texel (13, 3).
+                var grip = hmi.item.transformPosition(new Vector3f(.0393f, -.1208f, .1066f));
+                separation[i] = grip.distance(fist);
+                blade[i] = hmi.item.transformDirection(new Vector3f(0, .9848078f, -.1736482f))
+                    .normalize();
+                if (i >= 21) maxSlip = Math.max(maxSlip, separation[i]);
+            }
+        }
+        qa.require(separation[12] > .4f && separation[18] > .2f, "blade spins freely before the catch");
+        qa.require(maxSlip < .04f, "sword hilt stays in the fist throughout the flourish, maximum slip " + maxSlip);
+        qa.require(
+            blade[21].x < -.4f && blade[33].x > .4f && blade[39].y < -.25f && blade[42].x < -.45f && blade[48].y > .7f,
+            "caught blade circles the wrist and recovers point up");
+        qa.require(
+            !actions.playing("equip") && player.getHeldItem() == stack
+                && ItemStack.areItemStacksEqual(stack, saved)
+                && !player.isSwingInProgress
+                && !player.isUsingItem(),
+            "sword draw finishes without a gameplay swing or block");
+        var iron = new ItemStack(Items.iron_sword);
+        qa.equip(mc, iron);
+        qa.tickPlayer();
+        player.ticksExisted += 17;
+        qa.tickPlayer();
+        qa.require(actions.playing("equip"), "iron sword shares the extended sword flourish");
+        player.setItemInUse(iron, iron.getMaxItemUseDuration());
+        qa.tickPlayer();
+        qa.require(!actions.playing("equip") && player.isUsingItem(), "blocking interrupts the flourish");
+        player.clearItemInUse();
+        qa.equip(mc, stack);
+        qa.tickPlayer();
+        qa.require(actions.playing("equip"), "switching back replays the sword draw");
+        hmi.swing();
+        qa.require(!actions.playing("equip"), "attack interrupts the sword draw");
     }
 
     private static void drawEquip(AnimationClientChecks qa, Minecraft mc, String name, float partial) throws Exception {

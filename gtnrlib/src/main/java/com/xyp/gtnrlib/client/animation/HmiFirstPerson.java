@@ -36,6 +36,7 @@ import org.luaj.vm2.LuaValue;
 
 import com.xyp.gtnrlib.GTNRLib;
 import com.xyp.gtnrlib.client.render.animation.DefaultItemModels;
+import com.xyp.gtnrlib.compat.animation.ToolAnimationCompat;
 import com.xyp.gtnrlib.compat.hmi.HmiPoseProgram;
 import com.xyp.gtnrlib.config.GTNRLibConfig;
 
@@ -287,6 +288,8 @@ public final class HmiFirstPerson {
             lastDamage = damage;
             var frame = program.frame;
             boolean customEquip = actions.playing(FirstPersonActionBindings.EQUIP) && actions.controls(p, stack);
+            // The previous tool's visual swing can outlast the player's swing flag.
+            if (customEquip && changed) swingStart = Double.NEGATIVE_INFINITY;
             frame.set("customEquip", LuaValue.valueOf(customEquip));
             frame.set("age", p.ticksExisted);
             boolean using = stack != null && p.getItemInUse() != null
@@ -379,10 +382,14 @@ public final class HmiFirstPerson {
             || HmiItemBindings.resolve(stack) != null
             || hasItemModel(stack, null)) return null;
         var renderer = MinecraftForgeClient.getItemRenderer(stack, ItemRenderType.EQUIPPED_FIRST_PERSON);
-        if (HmiItemBindings.tool(stack, renderer) != null || renderer != null && !OreGrip.isMaterial(stack))
-            return null;
+        var adapter = HmiItemBindings.tool(stack, renderer);
+        if (adapter != null) return adapter.equipGroup();
+        var grip = ToolGrip.resolve(stack);
+        if (grip == ToolGrip.SWORD && (renderer == null || ToolAnimationCompat.usesSwordSprite(stack, renderer)))
+            return "#sword";
+        if (renderer != null && !OreGrip.isMaterial(stack)) return null;
         if (held instanceof ItemBlock) return "#block";
-        if (displayGrip(held, ToolGrip.resolve(stack)) != null) return "#handheld";
+        if (displayGrip(held, grip) != null) return "#handheld";
         return "#item";
     }
 

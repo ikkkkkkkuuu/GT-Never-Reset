@@ -18,6 +18,7 @@
     {"item": "#item", "trigger": "equip", "clip": "gtnrlib:item_equip", "fadeIn": 0, "fadeOut": 0.04},
     {"item": "#block", "trigger": "equip", "clip": "gtnrlib:block_equip", "fadeIn": 0, "fadeOut": 0.04},
     {"item": "#handheld", "trigger": "equip", "clip": "gtnrlib:wrench_equip", "fadeIn": 0, "fadeOut": 0.04},
+    {"item": "#sword", "trigger": "equip", "clip": "gtnrlib:sword_equip", "fadeIn": 0, "fadeOut": 0.04},
     {"item": "gregtech:gt.metatool.01", "damage": 16, "trigger": "equip", "clip": "gtnrlib:wrench_equip", "fadeIn": 0, "fadeOut": 0.04},
     {"item": "gregtech:gt.metatool.01", "damage": 16, "trigger": "gtnrlib:wrench_inspect", "clip": "gtnrlib:wrench_inspect", "rotationBlend": "shortest"},
     {"item": "gregtech:gt.metatool.01", "damage": 26, "trigger": "gtnrlib:wire_cutter_inspect", "clip": "gtnrlib:wire_cutter_inspect"},

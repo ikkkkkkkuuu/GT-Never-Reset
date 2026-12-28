@@ -109,11 +109,68 @@ public final class AnimationToolChecks {
         movingTool.setItemDamage(IDMetaTool01.CHAINSAW_LV.ID);
         qa.require(ToolGrip.resolve(movingTool) == ToolGrip.AXE, "same-slot GT metadata changes the grip immediately");
         if (hmi.enabled()) {
-            if (Boolean.getBoolean("gtnrlib.animation.qa.defaults")) AnimationSpecialToolInspectChecks.verify(qa, mc);
+            if (Boolean.getBoolean("gtnrlib.animation.qa.defaults")) {
+                checkSwordEquip(qa, mc);
+                AnimationSpecialToolInspectChecks.verify(qa, mc);
+            }
             AnimationCrossbowChecks.check(qa, mc);
             checkWand(qa, mc);
             checkCutter(qa, mc);
             checkScrewdriver(qa, mc);
+        }
+    }
+
+    private static void checkSwordEquip(AnimationClientChecks qa, Minecraft mc) throws Exception {
+        var player = mc.thePlayer;
+        int tick = player.ticksExisted;
+        var saved = player.getHeldItem();
+        var actions = FirstPersonItemActions.INSTANCE;
+        try {
+            var knife = MetaGeneratedTool01.INSTANCE
+                .getToolWithStats(IDMetaTool01.KNIFE.ID, 1, Materials.Steel, Materials.Steel, null);
+            var cleaver = MetaGeneratedTool01.INSTANCE
+                .getToolWithStats(IDMetaTool01.BUTCHERYKNIFE.ID, 1, Materials.Steel, Materials.Wood, null);
+            var pocket = MetaGeneratedTool01.INSTANCE
+                .getToolWithStats(IDMetaTool01.POCKET_KNIFE.ID, 1, Materials.Steel, Materials.Wood, null);
+            for (var blade : List
+                .of(knife, cleaver, pocket, tinkers(TinkerTools.longsword), IC2Items.getItem("nanoSaber"))) {
+                qa.equip(mc, blade);
+                qa.tickPlayer();
+                String name = blade.getUnlocalizedName();
+                qa.require(
+                    ToolGrip.resolve(blade) == ToolGrip.SWORD && actions.playing("equip"),
+                    "sword draw applies to " + name);
+                player.ticksExisted += 7;
+                qa.draw(mc, "sword-catch-" + name, 0);
+                var direction = HmiFirstPerson.INSTANCE.item.transformDirection(new Vector3f(0, .9848078f, -.1736482f))
+                    .normalize();
+                qa.require(direction.x < -.4f && direction.y > .5f, "blade points up and inward on catch for " + name);
+                if (blade.getItem() == MetaGeneratedTool01.INSTANCE) {
+                    qa.require(
+                        HmiFirstPerson.INSTANCE.handheldTool() != null && HmiFirstPerson.INSTANCE.handheldTool()
+                            .spriteMount() != null,
+                        "mounted GT blade " + name);
+                }
+                qa.require(
+                    HmiFirstPerson.INSTANCE.forgeRenderer()
+                        == MinecraftForgeClient.getItemRenderer(blade, ItemRenderType.EQUIPPED_FIRST_PERSON),
+                    "sword draw keeps the renderer for " + name);
+                player.ticksExisted += 10;
+                qa.tickPlayer();
+                qa.require(actions.playing("equip"), "sword flourish continues after the ordinary toss for " + name);
+                player.ticksExisted += 5;
+                qa.tickPlayer();
+                qa.draw(mc, "sword-ready-" + name, 0);
+            }
+            qa.equip(mc, tinkers(TinkerTools.battlesign));
+            qa.tickPlayer();
+            qa.require(!actions.playing("equip"), "battle sign does not inherit the weapon flourish");
+        } finally {
+            qa.equip(mc, saved);
+            qa.tickPlayer();
+            qa.settleEquip(mc);
+            player.ticksExisted = tick;
+            HmiFirstPerson.INSTANCE.detach();
         }
     }
 
