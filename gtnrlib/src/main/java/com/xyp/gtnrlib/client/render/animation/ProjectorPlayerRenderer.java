@@ -8,6 +8,7 @@ import net.minecraftforge.client.IItemRenderer;
 import net.minecraftforge.client.MinecraftForgeClient;
 import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.world.WorldEvent;
 
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -70,6 +71,12 @@ public final class ProjectorPlayerRenderer implements IItemRenderer {
         }
     }
 
+    @SubscribeEvent
+    public void unload(WorldEvent.Unload event) {
+        if (event.world.isRemote && event.world == net.minecraft.client.Minecraft.getMinecraft().theWorld)
+            ProjectorMotion.clear();
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void renderWrist(RenderPlayerEvent.Specials.Pre event) {
         var player = event.entityPlayer;
@@ -86,9 +93,8 @@ public final class ProjectorPlayerRenderer implements IItemRenderer {
             arm.postRender(MODEL_UNIT);
             ProjectorModel.renderOnArm(
                 ProjectorModel.coversWrist(player, FirstPersonArmRenderer.visibleChestplate(player)),
-                motion.deploy(partial),
-                motion.lock(partial),
-                motion.time(partial));
+                motion,
+                partial);
         } finally {
             GL11.glPopMatrix();
         }
@@ -113,7 +119,7 @@ public final class ProjectorPlayerRenderer implements IItemRenderer {
             GL11.glTranslatef(0, .36f, 0);
             GL11.glScalef(scale, scale, scale);
             GL11.glRotatef(15, 1, 0, 0);
-            ProjectorModel.render(false, 0, 0, 0);
+            ProjectorModel.render(false, null, 0);
         } finally {
             GL11.glPopMatrix();
         }

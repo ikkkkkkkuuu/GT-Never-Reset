@@ -78,11 +78,7 @@ public final class FirstPersonArmRenderer {
             }
             if (projector != null) {
                 GL11.glTranslatef(arm.offsetX, arm.offsetY, arm.offsetZ);
-                ProjectorModel.renderOnArm(
-                    ProjectorModel.coversWrist(player, chest),
-                    projector.deploy(partial),
-                    projector.lock(partial),
-                    projector.time(partial));
+                ProjectorModel.renderOnArm(ProjectorModel.coversWrist(player, chest), projector, partial);
             }
         } finally {
             GL11.glPopAttrib();

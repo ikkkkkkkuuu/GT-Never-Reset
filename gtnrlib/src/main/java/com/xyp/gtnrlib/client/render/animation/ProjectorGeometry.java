@@ -27,7 +27,6 @@ final class ProjectorGeometry {
             case ROTOR -> mesh.rotor();
             case LOCK -> mesh.lock();
             case BEAM -> mesh.beam();
-            case HOLOGRAM -> mesh.hologram();
             case SCAN -> mesh.scan();
         }
     }
@@ -262,36 +261,6 @@ final class ProjectorGeometry {
         ring(.932, .972, 1.24, .038, CYAN);
     }
 
-    private void hologram() {
-        // Floating multiblock schematic with a hollow coil stack, separate hatches and a scanning plane.
-        for (int i = 0; i < 4; i++) {
-            arc(1.409, 1.46, -1.16, .038, 90 * i + 6, 78, 6, LIGHT);
-            arc(1.38, 1.562, -1.16, .042, 90 * i - 2, 4, 1, ICE);
-        }
-        for (int s : new int[] { -1, 1 }) {
-            for (int j : new int[] { -1, 1 }) {
-                box(.83 * s, 0, .83 * j, .066, 1.542, .066, 0xb772efff);
-                for (int k : new int[] { -1, 1 }) {
-                    box(.785 * s, .905 * k, .785 * j, .323, .303, .323, 0x825fdaff);
-                    box(.792 * s, 1.061 * k, .791 * j, .339, .035, .338, ICE);
-                    box(.924 * s, .93 * k, .592 * j, .043, .277, .386, LIGHT);
-                    box(.598 * s, .93 * k, .924 * j, .386, .277, .043, LIGHT);
-                }
-            }
-            box(0, .857 * s, 0, 1.672, .263, 1.672, 0x30008de5);
-            for (int i = 0; i < 4; i++) {
-                double a = Math.PI * i / 2;
-                arc(.669, .808, .848 * s, .263, 90 * i - 19, 38, 2, 0x951fc2e7);
-                box(.86 * Math.cos(a), .918 * s, .86 * Math.sin(a), .147, .164, .147, LIGHT);
-            }
-        }
-        box(0, 0, 0, .342, .568, .342, ICE);
-        for (int i = -2; i <= 2; i++) {
-            ring(.466, .754, .252 * i, .099, 0x6754cdff);
-            ring(.712, .759, .252 * i + .072, .04, 0xc154eaff);
-        }
-    }
-
     private void scan() {
         for (int i = 0; i < 4; i++) {
             arc(1.366, 1.416, 0, .033, i * 90 + 16, 58, 5, ICE);
@@ -419,7 +388,6 @@ final class ProjectorGeometry {
         ROTOR,
         LOCK,
         BEAM,
-        HOLOGRAM,
         SCAN
     }
 

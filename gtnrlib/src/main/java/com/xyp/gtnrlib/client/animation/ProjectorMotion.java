@@ -10,7 +10,9 @@ import net.minecraft.item.ItemStack;
 
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.gtnewhorizon.gtnhlib.compat.BaublesCompat;
+import com.xyp.gtnrlib.client.render.animation.ProjectorMiniature;
 import com.xyp.gtnrlib.client.render.animation.ProjectorPlayerRenderer;
+import com.xyp.gtnrlib.compat.gtneverreset.ProjectorSelection;
 import com.xyp.gtnrlib.config.GTNRLibConfig;
 
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -29,12 +31,23 @@ public final class ProjectorMotion {
         twist = new Channel();
     private int tick = -1, inspectStart = -INSPECT_TICKS, hotbarSlot;
     private boolean present, held;
+    private ProjectorSelection selection;
+    private ProjectorMiniature preview;
+    private int previewStart;
 
     private ProjectorMotion() {}
 
     public static void register() {
         projector = GameRegistry.findItem("gtneverreset", "multiblock_projector");
-        if (projector != null) ProjectorPlayerRenderer.register(projector);
+        if (projector != null) {
+            ProjectorSelection.register();
+            ProjectorPlayerRenderer.register(projector);
+        }
+    }
+
+    public static void clear() {
+        POSES.clear();
+        ProjectorSelection.clear();
     }
 
     public static boolean matches(ItemStack stack) {
@@ -90,6 +103,8 @@ public final class ProjectorMotion {
             deploy.reset();
             lock.reset();
             twist.reset();
+            selection = null;
+            preview = null;
             elapsed = 1;
         }
         if (nextHeld != held || nextSlot != hotbarSlot) inspectStart = -INSPECT_TICKS;
@@ -117,6 +132,32 @@ public final class ProjectorMotion {
             elapsed,
             9);
         lock.advance(locked ? 1 : 0, elapsed, 6);
+        if (open || following || locked || inspectAge < INSPECT_TICKS || deploy.value > 0) {
+            if (selection == null) selection = new ProjectorSelection();
+            var next = selection.update(stack, local, open);
+            if (next != preview) previewStart = tick;
+            preview = next;
+        } else {
+            preview = null;
+            selection = null;
+        }
+    }
+
+    public ProjectorMiniature preview() {
+        return preview;
+    }
+
+    public float previewYaw(float partial) {
+        // Begin at a three-quarter view, so a short inspection also shows the long side of a machine.
+        return -36 - ((tick - previewStart) % 300 + partial) * 1.2f;
+    }
+
+    public int previewMachine() {
+        return preview == null ? 0 : preview.machine();
+    }
+
+    public int previewBlocks() {
+        return preview == null ? 0 : preview.blocks();
     }
 
     public float lift(float partial) {
