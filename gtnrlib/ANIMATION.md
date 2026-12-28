@@ -8,6 +8,22 @@
 
 空手出拳、剑的地面连击和空中挥砍、镐和其他采掘工具、双手拉弓与松弦、进食、饮用和换物都使用同一个播放器。它分别求主手、物品和辅助手的姿势，再按当前握点合成呼吸、步态、转头滞后和垂直惯性。起跳后仍能挥剑、挖掘或拉弓，收招时回到角色当时的移动姿势。同一帧重复绘制不会重复推进运动。辅助手可参与持弓及双手工具动作，默认持物来自 1.7.10 的主手槽。
 
+### 腕臂式全息投影终端
+
+安装并启用 GTNR 的投影终端后，主手选中它，或将它放入万能饰品槽。空出主手时也能检视佩戴的终端。按默认检视键 `I`，右臂会抬起翻腕，左手空闲时会轻触腕侧。两侧导轨打开，夹爪滑开，晶体上方投出微型线圈示意图。按键沿用 GTNRLib 的“检视手持物品”设置。
+
+右键仍直接请求打开原界面。跟随时前伸，锁定和锚定时收腕并亮起琥珀色标记。腕上的线圈图案只表示投影状态，实际方案仍在原有的世界投影及预览界面显示。其他客户端按可见物品的同步状态绘制。开屏和检视是本机动作，无新增网络包。背包保留原图标，关闭第一人称手臂动画会同时停用终端的自定义外观。
+
+下载并用支持 WebGL 2 的浏览器打开[离线模型预览](docs/wrist-projector.html)。预览的网格由游戏模型导出，手臂使用示例衣袖。修改 `ProjectorGeometry` 后，在仓库根目录运行以下命令更新内嵌网格并检查游戏内动作。
+
+```powershell
+javac -encoding UTF-8 -d gtnrlib/build/export gtnrlib/src/main/java/com/xyp/gtnrlib/client/render/animation/ProjectorGeometry.java gtnrlib/scripts/ExportProjector.java
+java -cp gtnrlib/build/export com.xyp.gtnrlib.client.render.animation.ExportProjector
+.\gradlew.bat -I gtnrlib/scripts/projector-arm-qa.init.gradle :runClient25 --no-configuration-cache
+```
+
+### 检视与物品动作
+
 第一人称主手拿着方块时，按一次 `I` 可以检视。右臂绕肩部抬起，把方块托到面前翻面。左手空闲时，右手把方块抛给左手，左手接稳后再抛回右手，随后回到握持姿势。可在“选项 → 控制 → GTNRLib”修改“检视手持物品”按键。动作在本机播放，切换物品、打开界面或开始挥动时会中断。
 
 主手拿普通 GT 手动扳手时，同一按键会抬起扳手转动，展示扳口两侧。左手空闲时，右手将柄交给左手，左手稳住后抛回右手。抛接沿用手中扳手的材质和既有握点。
