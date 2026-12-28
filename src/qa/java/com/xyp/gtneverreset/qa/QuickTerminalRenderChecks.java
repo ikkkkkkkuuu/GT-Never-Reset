@@ -1172,6 +1172,44 @@ public final class QuickTerminalRenderChecks {
             .isEmpty()) {
             throw new AssertionError("a short name must not match part of a different recipe pool");
         }
+        checkDirectFluidProviderNames(player, pattern);
+    }
+
+    private void checkDirectFluidProviderNames(EntityPlayerMP player, ItemStack pattern) throws Exception {
+        var grid = recipePoolAccess.getGrid();
+        var machines = Map.of(
+            GTNRRecipeMaps.MODERN_CHEMICAL_RECIPES,
+            List.of("小型化学反应釜", "Small Chemical Reactor"),
+            GTNRRecipeMaps.MODERN_MIXER_RECIPES,
+            List.of("小型搅拌机", "Small Mixer"),
+            GTNRRecipeMaps.MODERN_ELECTROLYZER_RECIPES,
+            List.of("小型电解机", "Small Electrolyzer"),
+            GTNRRecipeMaps.MODERN_CENTRIFUGE_RECIPES,
+            List.of("小型离心机", "Small Centrifuge"));
+        for (var machine : machines.entrySet()) {
+            ItemStack tagged = pattern.copy();
+            PatternRecipeMap.write(tagged, machine.getKey().unlocalizedName);
+            for (int language = 0; language < 2; language++) {
+                String suffix = language == 0 ? "（直接流体）" : " (Direct Fluids)";
+                String title = machine.getValue()
+                    .get(language) + suffix;
+                for (var candidate : machines.entrySet()) {
+                    String base = candidate.getValue()
+                        .get(language);
+                    for (String name : List.of(base + suffix, "HV §a" + base + " §r#2")) {
+                        spareProvider.setCustomName(name);
+                        boolean found = RecipeRoutingSearch.find(player, grid, tagged, title)
+                            .rows()
+                            .stream()
+                            .anyMatch(row -> row.provider() == spareProvider);
+                        if (found != (candidate.getKey() == machine.getKey())) {
+                            throw new AssertionError("unexpected name match for " + title + " -> " + name);
+                        }
+                    }
+                }
+            }
+        }
+        System.out.println("[quick-terminal-render-qa] PASS direct fluid provider names in Chinese and English");
     }
 
     private void preparePatternReplacement(EntityPlayerMP player, QuickEncodingTerminalContainer container)
