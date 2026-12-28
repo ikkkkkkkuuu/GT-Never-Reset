@@ -95,7 +95,10 @@ public final class ProjectorModel {
 
     static void register() {
         ((IReloadableResourceManager) Minecraft.getMinecraft()
-            .getResourceManager()).registerReloadListener(manager -> SLEEVES.clear());
+            .getResourceManager()).registerReloadListener(manager -> {
+                SLEEVES.clear();
+                ProjectorHologram.invalidate();
+            });
     }
 
     static boolean coversWrist(EntityPlayer player, ItemStack chest) {
@@ -121,19 +124,21 @@ public final class ProjectorModel {
         }
     }
 
-    static void renderOnArm(boolean armored, float deploy, float lock, float time) {
+    static void renderOnArm(boolean armored, ProjectorMotion motion, float partial) {
         GL11.glPushMatrix();
         try {
             GL11.glTranslatef(-UNIT, WRIST * UNIT, 0);
             GL11.glRotatef(-90, 1, 0, 0);
             GL11.glScalef(UNIT, UNIT, UNIT);
-            render(armored, deploy, lock, time);
+            render(armored, motion, partial);
         } finally {
             GL11.glPopMatrix();
         }
     }
 
-    static void render(boolean armored, float deploy, float lock, float time) {
+    static void render(boolean armored, ProjectorMotion motion, float partial) {
+        float deploy = motion == null ? 0 : motion.deploy(partial);
+        float lock = motion == null ? 0 : motion.lock(partial);
         GL11.glPushAttrib(ATTRIBUTES);
         GL11.glPushMatrix();
         try {
@@ -179,13 +184,14 @@ public final class ProjectorModel {
                 draw(Part.LOCK);
                 GL11.glPopMatrix();
             }
+            float time = motion == null ? 0 : motion.time(partial);
             GL11.glPushMatrix();
             GL11.glRotatef(52 * deploy + (float) Math.sin(time * 2) * 9 * deploy, 0, 1, 0);
             draw(Part.ROTOR);
             GL11.glPopMatrix();
 
             float show = smooth((deploy - .47f) / .53f);
-            if (show > .001f) {
+            if (motion != null && show > .001f) {
                 GL11.glDisable(GL11.GL_TEXTURE_2D);
                 OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
                 GL11.glDisable(GL11.GL_TEXTURE_2D);
@@ -196,11 +202,14 @@ public final class ProjectorModel {
                 GL11.glTranslatef(0, 2.8f, 0);
                 float size = (.65f - .12f * lock) * show;
                 GL11.glScalef(size, size, size);
-                draw(Part.BEAM);
-                GL11.glTranslated(0, 2.99 + .065 * Math.sin(3 * time), 0);
-                GL11.glRotatef(time * 24 + 40 * lock, 0, 1, 0);
-                draw(Part.HOLOGRAM);
-                GL11.glTranslated(0, Math.sin(time * 4.1), 0);
+                var preview = motion.preview();
+                if (preview != null && !preview.isEmpty()) {
+                    draw(Part.BEAM);
+                    GL11.glTranslated(0, 2.01 + .065 * Math.sin(3 * time) + preview.height() * .5, 0);
+                    GL11.glRotatef(motion.previewYaw(partial), 0, 1, 0);
+                    ProjectorHologram.draw(preview);
+                    GL11.glTranslated(0, Math.sin(time * 4.1) * preview.height() * .5, 0);
+                } else GL11.glTranslatef(0, .32f, 0);
                 draw(Part.SCAN);
             }
         } finally {

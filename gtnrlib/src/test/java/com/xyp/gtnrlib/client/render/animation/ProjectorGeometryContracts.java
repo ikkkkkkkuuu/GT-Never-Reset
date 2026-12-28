@@ -2,6 +2,7 @@ package com.xyp.gtnrlib.client.render.animation;
 
 import java.util.DoubleSummaryStatistics;
 
+import com.xyp.gtnrlib.client.fx.world.FxVoxelOutline;
 import com.xyp.gtnrlib.client.render.animation.ProjectorGeometry.Part;
 import com.xyp.gtnrlib.client.render.animation.ProjectorGeometry.Point;
 
@@ -15,6 +16,50 @@ public final class ProjectorGeometryContracts {
             ProjectorGeometry.build(part, mesh);
             mesh.verify();
         }
+        checkOrientation(1);
+        checkOrientation(-1);
+        checkHollowStructure();
+        checkSparseStructure();
+    }
+
+    private static void checkOrientation(int mirror) {
+        // A quarter turn maps (a,b,c) to (c,b,-a), then optionally mirror the horizontal axis.
+        int[] bounds = mirror > 0 ? new int[] { -8, 10, -6, -5, 11, -4 } : new int[] { 5, 10, -6, 8, 11, -4 };
+        var model = new ProjectorMiniature(7, 2, bounds, new int[] { 3 * mirror, 2, -1 });
+        model.put(7, 10, -8);
+        check(model.isEmpty(), "out-of-bounds cell");
+        model.put(6, 10, -8);
+        model.put(4, 11, -5);
+        check(
+            near(model.width(), 2.4f) && near(model.height(), 1.2f) && near(model.depth(), 1.8f),
+            "4 by 2 by 3 miniature aspect ratio");
+        check(
+            model.cells.contains(FxVoxelOutline.pack(mirror > 0 ? 0 : 3, 0, 0))
+                && model.cells.contains(FxVoxelOutline.pack(mirror > 0 ? 3 : 0, 1, 2)),
+            "rotated and mirrored corners");
+    }
+
+    private static void checkHollowStructure() {
+        var model = new ProjectorMiniature(8, 8, new int[] { -1, 0, -1, 1, 0, 1 }, new int[] { 1, 2, 3 });
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            if (x != 0 || z != 0) model.put(x, 0, z);
+        }
+        check(model.cells.size() == 8 && !model.cells.contains(FxVoxelOutline.pack(1, 0, 1)), "retain ring opening");
+        int lines = FxVoxelOutline.mergedLines(model.cells).length / 6;
+        check(lines == 40, "only the outer and inner rim edges remain");
+    }
+
+    private static void checkSparseStructure() {
+        var model = new ProjectorMiniature(9, 4096, new int[] { -2048, 7, 0, 2047, 7, 0 }, new int[] { 1, 2, 3 });
+        for (int i = -2048; i < 2048; i++) model.put(i, 7, 0);
+        check(
+            model.cells.size() == ProjectorMiniature.RESOLUTION && model.rows() == 1 && model.slices() == 1,
+            "bounded grid");
+        check(near(model.height(), 2.4f / 4096) && near(model.width(), 2.4f), "retain thin axes");
+    }
+
+    private static boolean near(float a, float b) {
+        return Math.abs(a - b) < .00001f;
     }
 
     private static void check(boolean condition, String message) {
@@ -47,7 +92,7 @@ public final class ProjectorGeometryContracts {
 
         Mesh(Part part) {
             this.part = part;
-            housing = part != Part.BEAM && part != Part.HOLOGRAM && part != Part.SCAN;
+            housing = part != Part.BEAM && part != Part.SCAN;
         }
 
         @Override
@@ -102,7 +147,6 @@ public final class ProjectorGeometryContracts {
                 case ROTOR -> check(radius.getMin() > 1 && radius.getMax() < ProjectorGeometry.HINGE, "rotor bore");
                 case LOCK -> check(radius.getMin() > .4 && radius.getMax() < 1, "lock leaves lens center open");
                 case BEAM -> check(y.getMin() == 0 && y.getMax() > 1, "beam extends from the lens");
-                case HOLOGRAM -> check(y.getMin() < -.5 && y.getMax() > .5, "volumetric hologram");
                 case SCAN -> check(radius.getMin() > 1 && y.getMin() < 0 && y.getMax() > 0, "centered scan ring");
             }
         }
