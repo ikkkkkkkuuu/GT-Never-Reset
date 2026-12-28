@@ -286,6 +286,8 @@ public final class HmiFirstPerson {
             lastItem = held;
             lastDamage = damage;
             var frame = program.frame;
+            boolean customEquip = actions.playing(FirstPersonActionBindings.EQUIP) && actions.controls(p, stack);
+            frame.set("customEquip", LuaValue.valueOf(customEquip));
             frame.set("age", p.ticksExisted);
             boolean using = stack != null && p.getItemInUse() != null
                 && stack.isItemEqual(p.getItemInUse())
@@ -323,7 +325,7 @@ public final class HmiFirstPerson {
                 true,
                 id,
                 rig == null ? progress : 0,
-                dip,
+                customEquip ? 0 : dip,
                 changed,
                 (swings & 1) != 0,
                 rig == null && hit,
@@ -367,7 +369,24 @@ public final class HmiFirstPerson {
             .toboolean() && program.renderAsBlock(id);
     }
 
-    private boolean hasItemModel(ItemStack stack, HmiItemBindings.Profile bound) {
+    static String equipGroup(ItemStack stack) {
+        Item held = stack.getItem();
+        if (held instanceof ItemMap || held instanceof ItemBow
+            || held instanceof ItemFishingRod
+            || held == Items.carrot_on_a_stick
+            || held instanceof ItemBoat
+            || ProjectorMotion.matches(stack)
+            || HmiItemBindings.resolve(stack) != null
+            || hasItemModel(stack, null)) return null;
+        var renderer = MinecraftForgeClient.getItemRenderer(stack, ItemRenderType.EQUIPPED_FIRST_PERSON);
+        if (HmiItemBindings.tool(stack, renderer) != null || renderer != null && !OreGrip.isMaterial(stack))
+            return null;
+        if (held instanceof ItemBlock) return "#block";
+        if (displayGrip(held, ToolGrip.resolve(stack)) != null) return "#handheld";
+        return "#item";
+    }
+
+    private static boolean hasItemModel(ItemStack stack, HmiItemBindings.Profile bound) {
         String name = bound == null ? String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem()))
             : bound.itemId();
         if (name.startsWith("etfuturum:")) name = "minecraft:" + name.substring(10);
@@ -436,12 +455,9 @@ public final class HmiFirstPerson {
                 shape instanceof ItemSnowball || shape instanceof ItemEgg
                     || shape instanceof ItemEnderPearl
                     || id.equals("minecraft:splash_potion")));
-        boolean flatUtility = shape instanceof ItemShears || shape instanceof ItemFlintAndSteel;
-        displayGrip = flatUtility ? null : grip;
-        if (displayGrip == null && (shape == Items.stick || shape == Items.bone
-            || shape == Items.blaze_rod
-            || "minecraft:bamboo".equals(id)
-            || "minecraft:breeze_rod".equals(id))) displayGrip = ToolGrip.HANDHELD;
+        displayGrip = displayGrip(shape, grip);
+        if (displayGrip == null && ("minecraft:bamboo".equals(id) || "minecraft:breeze_rod".equals(id)))
+            displayGrip = ToolGrip.HANDHELD;
         boolean handheld = displayGrip != null || shape instanceof ItemTool
             || shape instanceof ItemFishingRod
             || shape instanceof ItemBow
@@ -450,6 +466,13 @@ public final class HmiFirstPerson {
             && !(shape instanceof ItemBlock)
             && OreGrip.isMaterial(stack);
         frame.set("translate", LuaValue.valueOf(tool == null && (!handheld || flatMaterial)));
+    }
+
+    private static ToolGrip displayGrip(Item item, ToolGrip grip) {
+        if (item instanceof ItemShears || item instanceof ItemFlintAndSteel) return null;
+        if (grip == null && (item == Items.stick || item == Items.bone || item == Items.blaze_rod))
+            return ToolGrip.HANDHELD;
+        return grip;
     }
 
     private static void tag(LuaTable tags, String name, boolean present) {

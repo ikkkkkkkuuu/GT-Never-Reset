@@ -200,6 +200,9 @@ final class DefaultHandPoses {
             frame.get("swings")
                 .toint(),
             dt);
+        // A bound equip clip owns the whole arrival, including the first frame after a fast reselect.
+        equipTime = frame.get("customEquip")
+            .toboolean() ? 1 : changed ? 0 : equipTime + dt;
         advanceUse(
             frame.get("using")
                 .toboolean(),
@@ -222,11 +225,10 @@ final class DefaultHandPoses {
 
     private void advanceSwing(float progress, boolean changed, boolean alternate, boolean mining, int count, float dt) {
         if (changed) {
-            equipTime = 0;
             recovering = using = wasSwinging = false;
             swing = null;
             useTime = 0;
-        } else equipTime += dt;
+        }
         boolean accepted = count != lastSwingCount;
         lastSwingCount = count;
         strokeAge += dt;

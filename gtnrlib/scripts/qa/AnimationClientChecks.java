@@ -172,6 +172,7 @@ public final class AnimationClientChecks {
                         .builtIn(),
                     "built-in player active on the first ordinary world frame");
                 checkAnimationToggle(mc, "built-in");
+                AnimationEquipChecks.verify(this, mc);
                 AnimationBlockInspectChecks.verify(this, mc);
                 AnimationHandheldInspectChecks.verify(this, mc);
                 AnimationBlockUseChecks.verify(mc);
@@ -966,7 +967,7 @@ public final class AnimationClientChecks {
         }
     }
 
-    private void advanceHands(Minecraft mc, int ticks) throws Exception {
+    void advanceHands(Minecraft mc, int ticks) throws Exception {
         for (int i = 0; i < ticks; i++) {
             target.tick(new TickEvent.ClientTickEvent(TickEvent.Phase.START));
             finishHandTick(mc);
@@ -1254,6 +1255,7 @@ public final class AnimationClientChecks {
         try {
             equip(mc, held);
             tickPlayer();
+            settleEquip(mc);
             Runnable hand = () -> {
                 // Include the upper arm in the small standalone viewport when checking vanilla's short iron sleeve.
                 if (held != null && chest.getItem() == Items.iron_chestplate) GL11.glTranslatef(0, 0, -.8f);
@@ -1479,6 +1481,7 @@ public final class AnimationClientChecks {
             tickPlayer();
             String name = stack.getUnlocalizedName();
             if (hmi.enabled()) {
+                settleEquip(mc);
                 // Start each upstream program at the same idle frame so the matrices can be compared directly.
                 hmi.detach();
                 require(hmi.sample(stack, .5f, 0), "HMI handles material " + name);
@@ -1560,6 +1563,17 @@ public final class AnimationClientChecks {
         GTNRLibConfig.builtInFirstPerson = false;
         GTNRLibConfig.animationPack = name;
         target.onResourceManagerReload(mc.getResourceManager());
+    }
+
+    void settleEquip(Minecraft mc) {
+        if (!com.xyp.gtnrlib.client.animation.FirstPersonItemActions.INSTANCE.playing("equip")) return;
+        int tick = mc.thePlayer.ticksExisted;
+        try {
+            mc.thePlayer.ticksExisted += 20;
+            tickPlayer();
+        } finally {
+            mc.thePlayer.ticksExisted = tick;
+        }
     }
 
     void equip(Minecraft mc, ItemStack stack) {

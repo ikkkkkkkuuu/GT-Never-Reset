@@ -33,6 +33,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class FirstPersonActionBindings {
 
+    static final String EQUIP = "equip";
     static final String BLOCK_INSPECT = "gtnrlib:block_inspect";
     static final String WRENCH_INSPECT = "gtnrlib:wrench_inspect";
     static final String CUTTER_INSPECT = "gtnrlib:wire_cutter_inspect";
@@ -238,6 +239,7 @@ final class FirstPersonActionBindings {
             };
             if (!json.has("inspection")) return legacy;
             if (legacy != NONE || key.item.startsWith("#")
+                || key.trigger.equals(EQUIP)
                 || key.trigger.equals("use")
                 || key.trigger.equals("attack")
                 || key.trigger.equals("mining")

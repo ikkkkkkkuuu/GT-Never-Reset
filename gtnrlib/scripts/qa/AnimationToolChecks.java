@@ -451,6 +451,9 @@ public final class AnimationToolChecks {
         var p = mc.thePlayer;
         int tick = p.ticksExisted;
         qa.equip(mc, stack);
+        // Compare both idle grips after the arrival, including tools using the standard single-hand model.
+        qa.tickPlayer();
+        qa.settleEquip(mc);
         hmi.detach();
         try {
             qa.require(

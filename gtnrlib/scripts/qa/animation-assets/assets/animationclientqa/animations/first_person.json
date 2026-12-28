@@ -1,5 +1,7 @@
 {
   "bindings": [
+    {"item":"minecraft:fish","trigger":"equip","clip":"animationclientqa:twist"},
+    {"item":"minecraft:fish","damage":1,"trigger":"equip","clip":"gtnrlib:item_equip","fadeIn":0},
     {"item":"minecraft:brick_block","trigger":"place","clip":"animationclientqa:twist"},
     {"item":"minecraft:brick_block","trigger":"interact","clip":"animationclientqa:twist"},
     {"item":"minecraft:dye","damage":13,"rotationBlend":"shortest","transition":"match_velocity","trigger":"attack","clip":"animationclientqa:twist"},
