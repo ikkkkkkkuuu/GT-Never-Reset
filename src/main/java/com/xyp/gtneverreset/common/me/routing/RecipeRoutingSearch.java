@@ -144,8 +144,8 @@ public final class RecipeRoutingSearch {
             preferenceKey = RememberedChoices.key(pool, setup, output);
             previous = RememberedChoices.lookup(player, preferenceKey);
             String category = wanted == null ? "" : wanted.getDefaultRecipeCategory().unlocalizedName;
-            words = ProviderNames.significantWords(
-                localizedCategory.isEmpty() ? StatCollector.translateToLocal(category) : localizedCategory);
+            String title = localizedCategory.isEmpty() ? StatCollector.translateToLocal(category) : localizedCategory;
+            words = ProviderNames.searchTerms(title, category);
             recipeNames = ProviderNames.recipeNames(pool, category, localizedCategory);
             workNanos = System.nanoTime() - start;
         }

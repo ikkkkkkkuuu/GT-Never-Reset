@@ -44,6 +44,7 @@ final class ProviderNames {
 
     private static final Pattern FORMATTING_CODES = Pattern.compile("(?i)\u00A7[0-9A-FK-OR]");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern DIRECT_FLUIDS = Pattern.compile("\\( *(?:直接流体|direct fluids) *\\)");
 
     private ProviderNames() {}
 
@@ -76,13 +77,22 @@ final class ProviderNames {
             .toLowerCase(Locale.ROOT);
     }
 
-    /** Significant words of the NEI tab title: letters only, 4+ characters, not common words. */
-    static List<String> significantWords(String title) {
+    static List<String> searchTerms(String title, String categoryKey) {
+        if (title == null || title.isEmpty()) return List.of();
+        String normalized = normalize(title);
+        // An untranslated key shares its namespace and path with unrelated recipe pools.
+        if (title.equals(categoryKey) && title.contains(".")) return List.of(normalized);
+        // These pools share both the suffix and the English word "Small". Keep the machine name intact.
+        var qualifier = DIRECT_FLUIDS.matcher(normalized);
+        if (qualifier.find()) {
+            String machine = normalized.substring(0, qualifier.start())
+                .trim();
+            return machine.isEmpty() ? List.of() : List.of(machine);
+        }
         List<String> out = new ArrayList<>();
-        if (title == null) return out;
-        for (String w : title.toLowerCase(Locale.ROOT)
-            .split("[^\\p{L}]+")) {
-            if (w.length() >= MIN_WORD_LENGTH && !GENERIC_WORDS.contains(w)) out.add(w);
+        for (String word : normalized.split("[^\\p{L}]+")) {
+            if (word.length() < MIN_WORD_LENGTH || GENERIC_WORDS.contains(word)) continue;
+            out.add(word.length() > COMPARED_PREFIX ? word.substring(0, COMPARED_PREFIX) : word);
         }
         return out;
     }
@@ -90,9 +100,10 @@ final class ProviderNames {
     /** The provider name contains one of the words ("отвердитель" ~ "Отвердителя", "реактор" ~ "Хим реактор 2"). */
     static boolean containsAny(String name, List<String> words) {
         if (name == null || name.isEmpty() || words.isEmpty()) return false;
-        String n = name.toLowerCase(Locale.ROOT);
-        for (String w : words)
-            if (n.contains(w.length() > COMPARED_PREFIX ? w.substring(0, COMPARED_PREFIX) : w)) return true;
+        String n = normalize(name);
+        if (n.indexOf('(') >= 0) n = DIRECT_FLUIDS.matcher(n)
+            .replaceAll(" ");
+        for (String word : words) if (n.contains(word)) return true;
         return false;
     }
 }
