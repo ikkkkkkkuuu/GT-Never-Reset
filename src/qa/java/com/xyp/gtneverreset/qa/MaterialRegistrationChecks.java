@@ -23,7 +23,9 @@ import net.minecraftforge.oredict.OreDictionary;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import bartworks.system.material.Werkstoff;
+import bartworks.system.material.WerkstoffLoader;
 import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.Materials;
@@ -43,7 +45,18 @@ public final class MaterialRegistrationChecks {
     private final boolean verify = Boolean.getBoolean("gtnr.qa.verifyMaterialMigration");
 
     @Mod.EventHandler
+    public void checkPreInit(FMLPreInitializationEvent event) {
+        require(!WerkstoffLoader.items.containsKey(OrePrefixes.itemCasing), "premature BW itemCasing");
+        require(!WerkstoffLoader.items.containsKey(OrePrefixes.round), "premature BW round");
+    }
+
+    @Mod.EventHandler
     public void check(FMLServerStartingEvent event) {
+        for (OrePrefixes prefix : new OrePrefixes[] { OrePrefixes.itemCasing, OrePrefixes.round }) {
+            String id = "gtneverreset:gt.bwMetaGenerated" + prefix.getName();
+            require(WerkstoffLoader.ENABLED_ORE_PREFIXES.contains(prefix), "disabled BW prefix " + prefix);
+            require(id.equals(Item.itemRegistry.getNameForObject(WerkstoffLoader.items.get(prefix))), id);
+        }
         World world = event.getServer().worldServers[0];
         checkMetal(world, 961, "MagnesiumAlkylNitrogen", 480, 3601, GTNRItemList.MagnesiumAlkylNitrogenCasing);
         checkMetal(world, 962, "MagnesiumEuropiumLead", 30720, 6301, GTNRItemList.MagnesiumEuropiumLeadCasing);
