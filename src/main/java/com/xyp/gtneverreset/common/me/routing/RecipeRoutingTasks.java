@@ -64,7 +64,7 @@ public final class RecipeRoutingTasks {
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+        if (event.phase != TickEvent.Phase.END || pending.isEmpty() && benchmarks.isEmpty()) return;
         long deadline = System.nanoTime() + TICK_BUDGET_NS;
         int remaining = pending.size();
         while (remaining-- > 0 && !pending.isEmpty() && System.nanoTime() < deadline) {

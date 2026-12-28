@@ -73,6 +73,11 @@ public final class UniversalWandLoader implements IContentLoader {
     }
 
     @Override
+    public void serverStopping() {
+        UniversalWandMiningHandler.finishAllChains();
+    }
+
+    @Override
     public void serverStopped() {
         UniversalWandRightClick.clearAll();
         UniversalWandMiningHandler.finishAllChains();

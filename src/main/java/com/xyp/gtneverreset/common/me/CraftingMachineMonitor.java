@@ -251,12 +251,18 @@ public final class CraftingMachineMonitor {
         int matchingThreads = 0;
         boolean waitingForOutput = false;
         int usableThreads = machine.getTotalRecipeThreads();
-        for (RecipeThreadTask task : machine.getRecipeThreadTasks()) {
+        var tasks = machine.getRecipeThreadTasks();
+        if (tasks.isEmpty()) return null;
+        // AE creates a detached stack here. Match all jobs against the same copy, including its NBT.
+        ItemStack item = stack instanceof IAEItemStack input ? input.getItemStack() : null;
+        FluidStack fluid = stack instanceof IAEFluidStack input ? input.getFluidStack() : null;
+        if (item == null && fluid == null) return null;
+        for (RecipeThreadTask task : tasks) {
             if (task.isFinished()) {
-                if (!waitingForOutput) waitingForOutput = hasOutput(task, stack);
+                if (!waitingForOutput) waitingForOutput = hasOutput(task, item, fluid);
                 continue;
             }
-            if (!task.canRun(usableThreads) || !hasOutput(task, stack)) continue;
+            if (!task.canRun(usableThreads) || !hasOutput(task, item, fluid)) continue;
             parallel += task.getParallels();
             matchingThreads++;
             if (next == null || task.getDuration() - task.getProgress() < next.getDuration() - next.getProgress()) {
@@ -269,8 +275,7 @@ public final class CraftingMachineMonitor {
         }
 
         var outputs = next.getOutputs();
-        BigInteger amount = stack instanceof IAEItemStack item ? outputs.getItemAmount(item.getItemStack())
-            : outputs.getFluidAmount(((IAEFluidStack) stack).getFluidStack());
+        BigInteger amount = item != null ? outputs.getItemAmount(item) : outputs.getFluidAmount(fluid);
         return route.snapshot(
             gt,
             next.getProgress(),
@@ -282,12 +287,9 @@ public final class CraftingMachineMonitor {
             waitingForOutput);
     }
 
-    private static boolean hasOutput(RecipeThreadTask task, IAEStack<?> stack) {
-        if (stack instanceof IAEItemStack item) return task.getOutputs()
-            .hasItemOutput(item.getItemStack());
-        if (stack instanceof IAEFluidStack fluid) return task.getOutputs()
-            .hasFluidOutput(fluid.getFluidStack());
-        return false;
+    private static boolean hasOutput(RecipeThreadTask task, ItemStack item, FluidStack fluid) {
+        var outputs = task.getOutputs();
+        return item != null ? outputs.hasItemOutput(item) : outputs.hasFluidOutput(fluid);
     }
 
     private static BigInteger outputAmount(IMetaTileEntity machine, IAEStack<?> stack) {

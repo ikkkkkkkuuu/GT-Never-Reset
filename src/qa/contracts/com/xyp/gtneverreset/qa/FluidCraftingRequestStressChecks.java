@@ -67,15 +67,22 @@ public final class FluidCraftingRequestStressChecks {
 
     public static void main(String[] args) throws ReflectiveOperationException, IOException {
         // Forge's fluid registry initializes an FML Loader, which expects LaunchWrapper.
-        String[] classpath = System.getProperty("java.class.path").split(File.pathSeparator);
+        String[] classpath = System.getProperty("java.class.path")
+            .split(File.pathSeparator);
         URL[] urls = new URL[classpath.length];
-        for (int i = 0; i < classpath.length; i++) urls[i] = new File(classpath[i]).toURI().toURL();
+        for (int i = 0; i < classpath.length; i++) urls[i] = new File(classpath[i]).toURI()
+            .toURL();
         try (LaunchClassLoader loader = new LaunchClassLoader(urls)) {
             Launch.classLoader = loader;
             Launch.blackboard = new HashMap<>();
-            Thread.currentThread().setContextClassLoader(loader);
+            Thread.currentThread()
+                .setContextClassLoader(loader);
             Class<?> checks = Class.forName(FluidCraftingRequestStressChecks.class.getName(), true, loader);
-            checks.getMethod("runChecks", boolean.class).invoke(null, List.of(args).contains("baseline"));
+            checks.getMethod("runChecks", boolean.class)
+                .invoke(
+                    null,
+                    List.of(args)
+                        .contains("baseline"));
         }
     }
 
@@ -92,8 +99,8 @@ public final class FluidCraftingRequestStressChecks {
             fluids.add(fluid(extra));
         }
 
-        System.out.println(
-            "Production ME fluid request dispatcher with mocked AE stacks, grids, storage, CPUs and futures");
+        System.out
+            .println("Production ME fluid request dispatcher with mocked AE stacks, grids, storage, CPUs and futures");
         checkSharedDeficit(world, water);
         checkEnoughStock(world, water);
         checkBusyCpusAndDistinctFluids(world, water, lava);
@@ -104,6 +111,7 @@ public final class FluidCraftingRequestStressChecks {
         checkPendingAndFailedPlan(world, water, baseline);
         if (!baseline) {
             checkStockChangeWakeup(world, water, lava);
+            checkBulkWakeup(world, fluids);
             checkFixedAmountBurst(world, water);
             checkFixedAmountPriority(world, water, lava);
             checkFixedAmountEditWhilePending(world, water);
@@ -162,7 +170,8 @@ public final class FluidCraftingRequestStressChecks {
             for (int i = 0; i < hosts.size(); i++) grid.request(hosts.get(i), i % 2 == 0 ? water : lava, 1_000);
             long intake = System.nanoTime() - start;
             run.tick(64);
-            require(grid.plans.isEmpty() && grid.extractions <= 1,
+            require(
+                grid.plans.isEmpty() && grid.extractions <= 1,
                 "busy CPUs should avoid calculations and repeated stock probes");
             grid.cpusBlocked = false;
             run.awaitSubmissions(2);
@@ -181,7 +190,8 @@ public final class FluidCraftingRequestStressChecks {
             grid.request(hosts.get(1), lava, 1_000);
             run.awaitSubmissions(2);
             require(grid.plans.size() == 2, "one CPU must handle both distinct requests exactly once");
-            require(grid.submissions.getFirst().tick == grid.plans.getFirst().tick + 1,
+            require(
+                grid.submissions.getFirst().tick == grid.plans.getFirst().tick + 1,
                 "another waiting candidate delayed the first ready plan");
             require(grid.stock.get(water) == 1_000 && grid.stock.get(lava) == 1_000, "one CPU lost a request");
         }
@@ -192,7 +202,9 @@ public final class FluidCraftingRequestStressChecks {
             int gridCount = 8;
             List<List<IActionHost>> hostsByGrid = new ArrayList<>();
             for (int i = 0; i < gridCount; i++) {
-                hostsByGrid.add(run.grid(world, fluids, true).hosts(HOSTS / gridCount));
+                hostsByGrid.add(
+                    run.grid(world, fluids, true)
+                        .hosts(HOSTS / gridCount));
             }
             long start = System.nanoTime();
             for (int i = 0; i < gridCount; i++) {
@@ -228,7 +240,9 @@ public final class FluidCraftingRequestStressChecks {
             grid.request(hosts.get(1), water, 2_000);
             for (int i = 0; i < 8 && grid.plans.isEmpty(); i++) run.tick(1);
             require(grid.plans.size() == 1 && grid.plans.getFirst().amount == 10_000, "wrong initial host target");
-            var original = grid.deferred.keySet().iterator().next();
+            var original = grid.deferred.keySet()
+                .iterator()
+                .next();
             require(!original.isDone(), "fixture must have an unfinished native future");
 
             grid.scheduler.removeHost(hosts.get(0));
@@ -277,22 +291,31 @@ public final class FluidCraftingRequestStressChecks {
             NativeCalls uncraftableWarm = NativeCalls.total(uncraftable);
             NativeCalls noCpuWarm = NativeCalls.total(noCpu);
             run.tick(256);
-            require(run.grids.stream().allMatch(grid -> grid.plans.isEmpty()), "inactive demand started a plan");
+            require(
+                run.grids.stream()
+                    .allMatch(grid -> grid.plans.isEmpty()),
+                "inactive demand started a plan");
             require(NativeCalls.total(untracked).cpuLists == 0, "grids without requests polled CPUs");
             run.report("1,100 mostly idle grids, 4,000 hosts, 256 warm + 256 observed ticks", intake);
-            NativeCalls satisfiedIdle = NativeCalls.total(satisfied).minus(satisfiedWarm);
-            NativeCalls busyIdle = NativeCalls.total(busy).minus(busyWarm);
-            NativeCalls uncraftableIdle = NativeCalls.total(uncraftable).minus(uncraftableWarm);
-            NativeCalls noCpuIdle = NativeCalls.total(noCpu).minus(noCpuWarm);
+            NativeCalls satisfiedIdle = NativeCalls.total(satisfied)
+                .minus(satisfiedWarm);
+            NativeCalls busyIdle = NativeCalls.total(busy)
+                .minus(busyWarm);
+            NativeCalls uncraftableIdle = NativeCalls.total(uncraftable)
+                .minus(uncraftableWarm);
+            NativeCalls noCpuIdle = NativeCalls.total(noCpu)
+                .minus(noCpuWarm);
             satisfiedIdle.report("satisfied (700)");
             busyIdle.report("all CPUs busy (100)");
             uncraftableIdle.report("no matching pattern (100)");
             noCpuIdle.report("no CPUs (100)");
-            NativeCalls.total(untracked).report("no requests (100)");
+            NativeCalls.total(untracked)
+                .report("no requests (100)");
             if (!baseline) {
                 require(satisfiedIdle.cpuLists == 0, "satisfied stock polled crafting CPUs");
                 require(satisfiedIdle.stock <= 3L * satisfied.size(), "satisfied stock was rechecked too often");
-                require(uncraftableIdle.cpuLists == 0 && uncraftableIdle.stock == 0,
+                require(
+                    uncraftableIdle.cpuLists == 0 && uncraftableIdle.stock == 0,
                     "missing patterns should not poll CPUs or stock");
                 require(busyIdle.stock == 0 && noCpuIdle.stock == 0, "CPU-blocked grids kept probing stock");
                 require(noCpuIdle.cpuLists <= 8L * noCpu.size(), "grids without CPUs polled too often");
@@ -304,7 +327,8 @@ public final class FluidCraftingRequestStressChecks {
         try (Simulation run = new Simulation()) {
             MockGrid grid = run.grid(world, List.of(water), true);
             grid.deferPlanning = true;
-            IActionHost host = grid.hosts(1).getFirst();
+            IActionHost host = grid.hosts(1)
+                .getFirst();
             long start = System.nanoTime();
             grid.request(host, water, 1_000);
             long intake = System.nanoTime() - start;
@@ -312,12 +336,16 @@ public final class FluidCraftingRequestStressChecks {
             require(grid.plans.size() == 1, "pending fixture could not start a calculation");
             NativeCalls started = NativeCalls.total(run.grids);
             run.tick(128);
-            NativeCalls pending = NativeCalls.total(run.grids).minus(started);
+            NativeCalls pending = NativeCalls.total(run.grids)
+                .minus(started);
             pending.report("unfinished native calculation (128 ticks)");
-            if (!baseline) require(pending.gridCache == 0 && pending.cpuLists == 0,
+            if (!baseline) require(
+                pending.gridCache == 0 && pending.cpuLists == 0,
                 "unfinished calculation repeatedly queried the AE grid");
             require(grid.plans.size() == 1 && run.submissions() == 0, "unfinished calculation submitted work");
-            var failed = grid.deferred.keySet().iterator().next();
+            var failed = grid.deferred.keySet()
+                .iterator()
+                .next();
             require(failed.complete(null), "fixture's native calculation completed unexpectedly");
             grid.failedPlans++;
             grid.deferPlanning = false;
@@ -332,7 +360,8 @@ public final class FluidCraftingRequestStressChecks {
         try (Simulation run = new Simulation()) {
             MockGrid grid = run.grid(world, List.of(water), true);
             grid.stock.put(water, 1_000L);
-            IActionHost host = grid.hosts(1).getFirst();
+            IActionHost host = grid.hosts(1)
+                .getFirst();
             grid.request(host, water, 1_000);
             for (int i = 0; i < 32 && grid.extractions == 0; i++) run.tick(1);
             require(grid.extractions == 1 && grid.plans.isEmpty(), "stock-change fixture did not satisfy its target");
@@ -344,14 +373,67 @@ public final class FluidCraftingRequestStressChecks {
             int changed = run.tick;
             grid.setStockAndNotify(water, 300);
             run.tick(2);
-            require(grid.submissions.size() == 1 && grid.submissions.getFirst().amount == 700,
+            require(
+                grid.submissions.size() == 1 && grid.submissions.getFirst().amount == 700,
                 "the interested stock decrease did not submit the exact gap within two ticks");
             require(grid.submissions.getFirst().tick - changed <= 2, "stock notification missed its wakeup bound");
-            System.out.printf(Locale.ROOT, "interested stock decrease | submitted after %d tick(s)%n",
+            System.out.printf(
+                Locale.ROOT,
+                "interested stock decrease | submitted after %d tick(s)%n",
                 grid.submissions.getFirst().tick - changed);
             grid.scheduler.removeHost(host);
             run.tick(2);
             require(grid.listeners.isEmpty(), "monitor receiver remained after the last request was removed");
+        }
+    }
+
+    private static void checkBulkWakeup(World world, List<IAEFluidStack> fluids) {
+        try (Simulation run = new Simulation()) {
+            int half = fluids.size() / 2;
+            MockGrid grid = run.grid(world, fluids.subList(0, half), true);
+            var hosts = grid.hosts(fluids.size());
+            for (int i = 0; i < fluids.size(); i++) {
+                if (i < half) grid.stock.put(fluids.get(i), 1_000L);
+                grid.request(hosts.get(i), fluids.get(i), 1_000);
+            }
+            run.tick(5);
+            require(grid.extractions == half && grid.emitLookups == half, "missing initial cached demands");
+            long start = System.nanoTime();
+            for (int i = 0; i < 4096; i++) grid.scheduler.onPatternChanged(null);
+            long patterns = System.nanoTime() - start;
+            require(grid.emitLookups == half, "event callback performed synchronous pattern checks");
+            grid.scheduler.removeHost(hosts.get(half));
+            run.tick(5);
+            require(
+                grid.extractions == half && grid.emitLookups == half * 2 - 1,
+                "pattern invalidation missed, duplicated or woke an unrelated demand");
+            start = System.nanoTime();
+            for (int i = 0; i < 4096; i++) grid.scheduler.onListUpdate();
+            long inventory = System.nanoTime() - start;
+            require(grid.extractions == half, "event callback queried stock synchronously");
+            grid.scheduler.removeHost(hosts.get(0));
+            run.tick(5);
+            require(
+                grid.extractions == half * 2 - 1 && grid.emitLookups == half * 2 - 1,
+                "stock invalidation missed, duplicated or woke an unrelated demand");
+            grid.stock.put(fluids.get(1), 300L);
+            grid.scheduler.onListUpdate();
+            grid.scheduler.onPatternChanged(null);
+            run.tick(5);
+            require(
+                grid.submissions.size() == 1 && grid.submissions.getFirst().amount == 700,
+                "second generation failed to observe the current deficit");
+            grid.scheduler.onListUpdate();
+            grid.scheduler.onPatternChanged(null);
+            hosts.forEach(grid.scheduler::removeHost);
+            int reads = grid.extractions;
+            run.tick(5);
+            require(grid.extractions == reads && grid.listeners.isEmpty(), "removed demand survived invalidation");
+            System.out.printf(
+                Locale.ROOT,
+                "4096 bulk invalidations | patterns=%.3f ms inventory=%.3f ms%n",
+                patterns / 1e6,
+                inventory / 1e6);
         }
     }
 
@@ -367,7 +449,8 @@ public final class FluidCraftingRequestStressChecks {
             run.awaitSubmissions(1);
             require(grid.submissions.getFirst().amount == 500, "fixed amount must replace the 50 mB stock deficit");
             run.tick(40);
-            require(grid.plans.size() == 1 && grid.submissions.size() == 1,
+            require(
+                grid.plans.size() == 1 && grid.submissions.size() == 1,
                 "the 4,000 hosts started duplicate work while the fixed request was running");
 
             grid.deliverAll();
@@ -375,7 +458,8 @@ public final class FluidCraftingRequestStressChecks {
             run.tick(20);
             grid.setStockAndNotify(water, 1_200);
             run.tick(120);
-            require(grid.plans.size() == 1 && grid.submissions.size() == 1,
+            require(
+                grid.plans.size() == 1 && grid.submissions.size() == 1,
                 "consumption that leaves stock above target must not order another fixed batch");
             run.report("single grid, fixed request exceeds deficit, 4,000 hosts", intake);
         }
@@ -395,7 +479,8 @@ public final class FluidCraftingRequestStressChecks {
 
             run.awaitSubmissions(2);
             run.tick(40);
-            require(grid.plans.size() == 2 && grid.submissions.size() == 2,
+            require(
+                grid.plans.size() == 2 && grid.submissions.size() == 2,
                 "different settings should still produce one request per fluid");
             require(grid.stock.get(water) == 2_080, "highest target must determine the request amount");
             require(grid.stock.get(lava) == 3_240, "equal targets must use the highest request amount");
@@ -407,23 +492,34 @@ public final class FluidCraftingRequestStressChecks {
             MockGrid grid = run.grid(world, List.of(water), true);
             grid.stock.put(water, 800L);
             grid.deferPlanning = true;
-            IActionHost host = grid.hosts(1).getFirst();
+            IActionHost host = grid.hosts(1)
+                .getFirst();
             grid.request(host, water, 1_000, 500);
             for (int i = 0; i < 32 && grid.plans.isEmpty(); i++) run.tick(1);
-            require(grid.plans.size() == 1 && grid.plans.getFirst().amount == 500,
+            require(
+                grid.plans.size() == 1 && grid.plans.getFirst().amount == 500,
                 "fixture failed to start the original fixed-amount plan");
-            var original = grid.deferred.entrySet().iterator().next();
-            require(!original.getKey().isDone(), "fixture's initial calculation must still be pending");
+            var original = grid.deferred.entrySet()
+                .iterator()
+                .next();
+            require(
+                !original.getKey()
+                    .isDone(),
+                "fixture's initial calculation must still be pending");
 
             grid.request(host, water, 1_000, 700);
             grid.deferPlanning = false;
-            original.getKey().complete(original.getValue());
+            original.getKey()
+                .complete(original.getValue());
             run.awaitSubmissions(1);
             run.tick(40);
-            require(grid.plans.size() == 2 && grid.plans.getLast().amount == 700,
+            require(
+                grid.plans.size() == 2 && grid.plans.getLast().amount == 700,
                 "editing the request amount while calculating must plan the new amount");
-            require(grid.submissions.size() == 1 && grid.submissions.getFirst().amount == 700
-                && grid.stock.get(water) == 1_500, "a stale fixed-amount calculation was submitted");
+            require(
+                grid.submissions.size() == 1 && grid.submissions.getFirst().amount == 700
+                    && grid.stock.get(water) == 1_500,
+                "a stale fixed-amount calculation was submitted");
         }
     }
 
@@ -431,20 +527,27 @@ public final class FluidCraftingRequestStressChecks {
         try (Simulation run = new Simulation()) {
             MockGrid grid = run.grid(world, List.of(water), true);
             grid.stock.put(water, 200L);
-            IActionHost host = grid.hosts(1).getFirst();
+            IActionHost host = grid.hosts(1)
+                .getFirst();
             grid.request(host, water, 1_000, 300);
 
             run.awaitSubmissions(3);
             run.tick(120);
-            require(grid.submissions.size() == 3 && grid.submissions.stream().allMatch(order -> order.amount == 300)
-                && grid.stock.get(water) == 1_100, "fixed requests must repeat only until stock reaches the target");
+            require(
+                grid.submissions.size() == 3 && grid.submissions.stream()
+                    .allMatch(order -> order.amount == 300) && grid.stock.get(water) == 1_100,
+                "fixed requests must repeat only until stock reaches the target");
         }
     }
 
     private static void checkFluidOrderLimit(World world, IAEFluidStack water) {
         try (Simulation run = new Simulation()) {
             MockGrid grid = run.grid(world, List.of(water), false);
-            grid.request(grid.hosts(1).getFirst(), water, (long) Integer.MAX_VALUE + 17);
+            grid.request(
+                grid.hosts(1)
+                    .getFirst(),
+                water,
+                (long) Integer.MAX_VALUE + 17);
             run.awaitSubmissions(1);
             require(grid.submissions.getFirst().amount == Integer.MAX_VALUE, "fluid order exceeded the Forge limit");
             grid.deliverAll();
@@ -461,7 +564,8 @@ public final class FluidCraftingRequestStressChecks {
         try (Simulation run = new Simulation()) {
             MockGrid grid = run.grid(world, patterns, true);
             grid.deferPlanning = true;
-            IActionHost host = grid.hosts(1).getFirst();
+            IActionHost host = grid.hosts(1)
+                .getFirst();
             fluids.forEach(fluid -> grid.request(host, fluid, 100));
             items.forEach(item -> grid.itemScheduler.setTarget(host, item, 20, 0));
             run.tick(4);
@@ -478,7 +582,8 @@ public final class FluidCraftingRequestStressChecks {
             IAEItemStack item = item(0, 1);
             MockGrid grid = run.grid(world, List.of(water, item), true, 1);
             grid.deferPlanning = true;
-            IActionHost host = grid.hosts(1).getFirst();
+            IActionHost host = grid.hosts(1)
+                .getFirst();
             grid.request(host, water, 100);
             grid.itemScheduler.setTarget(host, item, 20, 0);
             run.tick(4);
@@ -486,7 +591,11 @@ public final class FluidCraftingRequestStressChecks {
             grid.deferPlanning = false;
             grid.deferred.forEach(CompletableFuture::complete);
             run.awaitSubmissions(2);
-            require(Long.valueOf(100).equals(grid.stock.get(water)) && Long.valueOf(20).equals(grid.stock.get(item)),
+            require(
+                Long.valueOf(100)
+                    .equals(grid.stock.get(water))
+                    && Long.valueOf(20)
+                        .equals(grid.stock.get(item)),
                 "mixed CPU queue lost an order");
         }
     }
@@ -512,10 +621,8 @@ public final class FluidCraftingRequestStressChecks {
                 };
             }
         };
-        return (IAEItemStack) Proxy.newProxyInstance(
-            IAEItemStack.class.getClassLoader(),
-            new Class<?>[] { IAEItemStack.class },
-            behavior);
+        return (IAEItemStack) Proxy
+            .newProxyInstance(IAEItemStack.class.getClassLoader(), new Class<?>[] { IAEItemStack.class }, behavior);
     }
 
     private static IAEFluidStack fluid(Fluid fluid) {
@@ -528,10 +635,10 @@ public final class FluidCraftingRequestStressChecks {
                 type.getClassLoader(),
                 new Class<?>[] { type },
                 (self, method, args) -> switch (method.getName()) {
-                    case "equals" -> self == args[0];
-                    case "hashCode" -> System.identityHashCode(self);
-                    case "toString" -> type.getSimpleName() + " mock";
-                    default -> behavior.invoke(self, method, args);
+                case "equals" -> self == args[0];
+                case "hashCode" -> System.identityHashCode(self);
+                case "toString" -> type.getSimpleName() + " mock";
+                default -> behavior.invoke(self, method, args);
                 }));
     }
 
@@ -561,14 +668,26 @@ public final class FluidCraftingRequestStressChecks {
         }
 
         private NativeCalls minus(NativeCalls earlier) {
-            return new NativeCalls(gridCache - earlier.gridCache, patterns - earlier.patterns, emit - earlier.emit,
-                cpuLists - earlier.cpuLists, cpuVisits - earlier.cpuVisits, stock - earlier.stock);
+            return new NativeCalls(
+                gridCache - earlier.gridCache,
+                patterns - earlier.patterns,
+                emit - earlier.emit,
+                cpuLists - earlier.cpuLists,
+                cpuVisits - earlier.cpuVisits,
+                stock - earlier.stock);
         }
 
         private void report(String label) {
-            System.out.printf(Locale.ROOT,
+            System.out.printf(
+                Locale.ROOT,
                 "  %s | getCache=%d patterns=%d emit=%d getCpus=%d CPU isBusy=%d extract=%d%n",
-                label, gridCache, patterns, emit, cpuLists, cpuVisits, stock);
+                label,
+                gridCache,
+                patterns,
+                emit,
+                cpuLists,
+                cpuVisits,
+                stock);
         }
     }
 
@@ -583,8 +702,8 @@ public final class FluidCraftingRequestStressChecks {
         }
 
         private IAEFluidStack asStack() {
-            return (IAEFluidStack) Proxy.newProxyInstance(
-                IAEFluidStack.class.getClassLoader(), new Class<?>[] { IAEFluidStack.class }, this);
+            return (IAEFluidStack) Proxy
+                .newProxyInstance(IAEFluidStack.class.getClassLoader(), new Class<?>[] { IAEFluidStack.class }, this);
         }
 
         @Override
@@ -594,8 +713,12 @@ public final class FluidCraftingRequestStressChecks {
                     && Proxy.isProxyClass(other.getClass())
                     && Proxy.getInvocationHandler(other) instanceof MockFluidStack stack
                     && fluid.isFluidEqual(stack.fluid);
-                case "hashCode" -> fluid.getFluid().getName().hashCode();
-                case "toString" -> fluid.getFluid().getName() + " " + amount;
+                case "hashCode" -> fluid.getFluid()
+                    .getName()
+                    .hashCode();
+                case "toString" -> fluid.getFluid()
+                    .getName() + " "
+                    + amount;
                 case "getStackSize" -> amount;
                 case "setStackSize" -> {
                     amount = (long) args[0];
@@ -618,7 +741,8 @@ public final class FluidCraftingRequestStressChecks {
             return grid(world, patterns, instantDelivery, MOCK_CPUS_PER_GRID);
         }
 
-        private MockGrid grid(World world, List<? extends IAEStack<?>> patterns, boolean instantDelivery, int cpuCount) {
+        private MockGrid grid(World world, List<? extends IAEStack<?>> patterns, boolean instantDelivery,
+            int cpuCount) {
             MockGrid grid = new MockGrid(this, world, patterns, instantDelivery, cpuCount);
             grids.add(grid);
             return grid;
@@ -626,14 +750,20 @@ public final class FluidCraftingRequestStressChecks {
 
         private void tick(int count) {
             for (int i = 0; i < count; i++) {
-                int before = grids.stream().mapToInt(grid -> grid.plans.size()).sum();
+                int before = grids.stream()
+                    .mapToInt(grid -> grid.plans.size())
+                    .sum();
                 tick++;
                 long start = System.nanoTime();
                 CraftingRequests.DISPATCHER.onServerTick(endTick);
                 tickCosts.add(System.nanoTime() - start);
-                int after = grids.stream().mapToInt(grid -> grid.plans.size()).sum();
+                int after = grids.stream()
+                    .mapToInt(grid -> grid.plans.size())
+                    .sum();
                 require(after - before <= SERVER_PLAN_LIMIT, "server tick exceeded global planning limit");
-                int outstanding = grids.stream().mapToInt(MockGrid::outstandingPlans).sum();
+                int outstanding = grids.stream()
+                    .mapToInt(MockGrid::outstandingPlans)
+                    .sum();
                 require(outstanding <= SERVER_PLAN_LIMIT, "too many outstanding plans across the server");
                 for (MockGrid grid : grids) {
                     require(grid.plansThisTick <= GRID_PLAN_LIMIT, "grid tick exceeded planning limit");
@@ -649,7 +779,9 @@ public final class FluidCraftingRequestStressChecks {
         }
 
         private int submissions() {
-            return grids.stream().mapToInt(grid -> grid.submissions.size()).sum();
+            return grids.stream()
+                .mapToInt(grid -> grid.submissions.size())
+                .sum();
         }
 
         private void report(String name, long intake) {
@@ -658,19 +790,40 @@ public final class FluidCraftingRequestStressChecks {
                 .mapToLong(Order::tick)
                 .sorted()
                 .toArray();
-            long[] costs = tickCosts.stream().mapToLong(Long::longValue).sorted().toArray();
-            int plans = grids.stream().mapToInt(grid -> grid.plans.size()).sum();
-            int firstPlan = grids.stream().filter(grid -> !grid.plans.isEmpty())
-                .mapToInt(grid -> grid.plans.getFirst().tick).min().orElse(0);
+            long[] costs = tickCosts.stream()
+                .mapToLong(Long::longValue)
+                .sorted()
+                .toArray();
+            int plans = grids.stream()
+                .mapToInt(grid -> grid.plans.size())
+                .sum();
+            int firstPlan = grids.stream()
+                .filter(grid -> !grid.plans.isEmpty())
+                .mapToInt(grid -> grid.plans.getFirst().tick)
+                .min()
+                .orElse(0);
             String latency = queue.length == 0 ? "no job"
-                : String.format(Locale.ROOT, "first=%d p50=%d p95=%d p99=%d max=%d ticks",
-                    queue[0], percentile(queue, .50), percentile(queue, .95), percentile(queue, .99),
+                : String.format(
+                    Locale.ROOT,
+                    "first=%d p50=%d p95=%d p99=%d max=%d ticks",
+                    queue[0],
+                    percentile(queue, .50),
+                    percentile(queue, .95),
+                    percentile(queue, .99),
                     queue[queue.length - 1]);
-            System.out.printf(Locale.ROOT,
+            System.out.printf(
+                Locale.ROOT,
                 "%s | plans=%d submitted=%d intake=%.3f ms first plan=%s | queue: %s | "
                     + "dispatcher tick p50/p95/p99/max=%.3f/%.3f/%.3f/%.3f ms%n",
-                name, plans, queue.length, intake / 1e6, firstPlan == 0 ? "none" : firstPlan, latency,
-                percentile(costs, .50) / 1e6, percentile(costs, .95) / 1e6, percentile(costs, .99) / 1e6,
+                name,
+                plans,
+                queue.length,
+                intake / 1e6,
+                firstPlan == 0 ? "none" : firstPlan,
+                latency,
+                percentile(costs, .50) / 1e6,
+                percentile(costs, .95) / 1e6,
+                percentile(costs, .99) / 1e6,
                 costs[costs.length - 1] / 1e6);
         }
 
@@ -705,12 +858,12 @@ public final class FluidCraftingRequestStressChecks {
         private int cpuLists;
         private int cpuVisits;
 
-        private MockGrid(Simulation simulation, World world, List<? extends IAEStack<?>> patterns, boolean instantDelivery,
-            int cpuCount) {
+        private MockGrid(Simulation simulation, World world, List<? extends IAEStack<?>> patterns,
+            boolean instantDelivery, int cpuCount) {
             this.simulation = simulation;
             this.instantDelivery = instantDelivery;
-            ImmutableMap.Builder<IAEStack<?>, ImmutableList<ICraftingPatternDetails>> registeredPatterns =
-                ImmutableMap.builder();
+            ImmutableMap.Builder<IAEStack<?>, ImmutableList<ICraftingPatternDetails>> registeredPatterns = ImmutableMap
+                .builder();
             patterns.forEach(stack -> registeredPatterns.put(stack, ImmutableList.of()));
             var craftingPatterns = registeredPatterns.build();
             ImmutableSet.Builder<ICraftingCPU> cpuBuilder = ImmutableSet.builder();
@@ -761,45 +914,53 @@ public final class FluidCraftingRequestStressChecks {
         }
 
         @SuppressWarnings("unchecked")
-        private <S extends IAEStack<S>> IMEMonitor<S> createMonitor(Map<IMEMonitorHandlerReceiver<S>, Object> receivers) {
-            return (IMEMonitor<S>) mock(
-                IMEMonitor.class,
-                (self, method, args) -> switch (method.getName()) {
-                    case "extractItems" -> {
-                        require(args[1] == Actionable.SIMULATE, "dispatcher performed an unexpected ME transaction");
-                        extractions++;
-                        IAEStack<?> requested = (IAEStack<?>) args[0];
-                        long amount = Math.min(requested.getStackSize(), stock.getOrDefault(requested, 0L));
-                        yield amount == 0 ? null : requested.copy().setStackSize(amount);
-                    }
-                    case "addListener" -> {
-                        receivers.put((IMEMonitorHandlerReceiver<S>) args[0], args[1]);
-                        yield null;
-                    }
-                    case "removeListener" -> {
-                        receivers.remove(args[0]);
-                        yield null;
-                    }
-                    default -> throw new AssertionError("unexpected storage operation " + method.getName());
-                });
+        private <S extends IAEStack<S>> IMEMonitor<S> createMonitor(
+            Map<IMEMonitorHandlerReceiver<S>, Object> receivers) {
+            return (IMEMonitor<S>) mock(IMEMonitor.class, (self, method, args) -> switch (method.getName()) {
+                case "extractItems" -> {
+                    require(args[1] == Actionable.SIMULATE, "dispatcher performed an unexpected ME transaction");
+                    extractions++;
+                    IAEStack<?> requested = (IAEStack<?>) args[0];
+                    long amount = Math.min(requested.getStackSize(), stock.getOrDefault(requested, 0L));
+                    yield amount == 0 ? null
+                        : requested.copy()
+                            .setStackSize(amount);
+                }
+                case "addListener" -> {
+                    receivers.put((IMEMonitorHandlerReceiver<S>) args[0], args[1]);
+                    yield null;
+                }
+                case "removeListener" -> {
+                    receivers.remove(args[0]);
+                    yield null;
+                }
+                default -> throw new AssertionError("unexpected storage operation " + method.getName());
+            });
         }
 
         private void setStockAndNotify(IAEFluidStack fluid, long amount) {
             long previous = stock.getOrDefault(fluid, 0L);
             stock.put(fluid, amount);
             if (amount == previous) return;
-            List<IAEFluidStack> changes = List.of(fluid.copy().setStackSize(amount - previous));
-            List.copyOf(listeners.entrySet()).forEach(entry -> {
-                var listener = entry.getKey();
-                if (listener.isValid(entry.getValue())) listener.postChange(inventory, changes, new BaseActionSource());
-                else listeners.remove(listener);
-            });
+            List<IAEFluidStack> changes = List.of(
+                fluid.copy()
+                    .setStackSize(amount - previous));
+            List.copyOf(listeners.entrySet())
+                .forEach(entry -> {
+                    var listener = entry.getKey();
+                    if (listener.isValid(entry.getValue()))
+                        listener.postChange(inventory, changes, new BaseActionSource());
+                    else listeners.remove(listener);
+                });
         }
 
         private List<IActionHost> hosts(int count) {
             List<IActionHost> hosts = new ArrayList<>(count);
             for (int i = 0; i < count; i++) hosts.add(mock(IActionHost.class, (self, method, args) -> {
-                require(method.getName().equals("getActionableNode"), "unexpected action-host query");
+                require(
+                    method.getName()
+                        .equals("getActionableNode"),
+                    "unexpected action-host query");
                 return node;
             }));
             return hosts;
@@ -832,7 +993,10 @@ public final class FluidCraftingRequestStressChecks {
         }
 
         private int outstandingPlans() {
-            int canceled = (int) deferred.keySet().stream().filter(CompletableFuture::isCancelled).count();
+            int canceled = (int) deferred.keySet()
+                .stream()
+                .filter(CompletableFuture::isCancelled)
+                .count();
             return plans.size() - submissions.size() - canceled - failedPlans;
         }
 
@@ -842,13 +1006,14 @@ public final class FluidCraftingRequestStressChecks {
             submissions.add(new Order(stack, stack.getStackSize(), simulation.tick));
             if (instantDelivery) deliver(stack);
             else running.put(cpu, stack);
-            return mock(ICraftingLink.class, (self, method, args) -> {
-                throw new AssertionError("unexpected link operation " + method.getName());
-            });
+            return mock(
+                ICraftingLink.class,
+                (self, method, args) -> { throw new AssertionError("unexpected link operation " + method.getName()); });
         }
 
         private void deliverAll() {
-            running.values().forEach(this::deliver);
+            running.values()
+                .forEach(this::deliver);
             running.clear();
         }
 
@@ -920,8 +1085,12 @@ public final class FluidCraftingRequestStressChecks {
     private static final class MockWorld extends World {
 
         private MockWorld() {
-            super(null, "fluid-crafting-stress", (WorldProvider) null,
-                new WorldSettings(0, WorldSettings.GameType.SURVIVAL, false, false, WorldType.DEFAULT), new Profiler());
+            super(
+                null,
+                "fluid-crafting-stress",
+                (WorldProvider) null,
+                new WorldSettings(0, WorldSettings.GameType.SURVIVAL, false, false, WorldType.DEFAULT),
+                new Profiler());
         }
 
         @Override

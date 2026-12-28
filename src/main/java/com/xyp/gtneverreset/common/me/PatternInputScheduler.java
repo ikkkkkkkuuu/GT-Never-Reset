@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.common.me;
 
 import java.lang.ref.WeakReference;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -18,6 +19,7 @@ import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternMirror;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternMirror;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME.PatternSlot;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 
@@ -41,6 +43,8 @@ public final class PatternInputScheduler {
     private int untried;
     private int remainingOnResume = -1;
     private int selectedIndex = -1;
+    private Entry selected;
+    private int[] suspendedOrder;
     private boolean startedInPass;
     private final Map<IDualInputHatch, CheckedHatch> checkedHatches = new IdentityHashMap<>();
     private CheckedHatch[] scan;
@@ -86,6 +90,54 @@ public final class PatternInputScheduler {
                 ArrayUtils.addAll(shared, inventory.getItemInputs()),
                 inventory.getFluidInputs());
         }
+    }
+
+    /** Keep only ordinal pairs while a failed scan is suspended. Never retain a material or shared slot snapshot. */
+    private int[] captureOrder() {
+        if (scan == null || passEntries.isEmpty()) return null;
+        for (CheckedHatch checked : scan) if (checked == null) return null;
+        int[] order = new int[passEntries.size() * 2];
+        for (int h = 0; h < scan.length; h++) {
+            CheckedHatch checked = scan[h];
+            for (int i = checked.first; i < checked.end; i++) {
+                if (!(passEntries.get(i)
+                    .inventory() instanceof PatternSlot<?>slot) || slot.getInventoryIndex() < 0) return null;
+                order[i * 2] = h;
+                order[i * 2 + 1] = slot.getInventoryIndex();
+            }
+        }
+        return order;
+    }
+
+    private List<Entry> resumeIndexed(List<IDualInputHatch> hatches) {
+        if (scan == null || scan.length != hatches.size() || suspendedOrder == null) return null;
+        IDualInputHatch[] owners = hatches.toArray(new IDualInputHatch[0]);
+        var masters = new SuperMTEHatchCraftingInputME[scan.length];
+        for (int h = 0; h < scan.length; h++) {
+            IDualInputHatch hatch = owners[h];
+            masters[h] = indexedMaster(hatch);
+            if (!scan[h].matches(hatch, masters[h])) return null;
+        }
+        var shared = new ItemStack[scan.length][];
+        for (int h = 0; h < scan.length; h++) {
+            IDualInputHatch hatch = owners[h];
+            checkedHatches.put(hatch, scan[h]);
+            shared[h] = hatch.getSharedItems();
+        }
+        int[] order = suspendedOrder;
+        return new AbstractList<>() {
+
+            @Override
+            public Entry get(int index) {
+                int h = order[index * 2];
+                return new Entry(owners[h], masters[h].getPatternSlot(order[index * 2 + 1]), shared[h]);
+            }
+
+            @Override
+            public int size() {
+                return order.length / 2;
+            }
+        };
     }
 
     private List<Entry> entries(List<IDualInputHatch> hatches, boolean trackFallback) {
@@ -172,7 +224,11 @@ public final class PatternInputScheduler {
     public void beginPass(List<IDualInputHatch> hatches, boolean trackFallback, RecipeMap<?> map,
         SingleRecipeCheck lock, long remainingPower) {
         if (map != scanMap || lock != scanLock || remainingPower != scanPower) scan = null;
-        passEntries = entries(hatches, trackFallback);
+        passEntries = trackFallback && remainingOnResume >= 0 ? resumeIndexed(hatches) : null;
+        if (passEntries == null) {
+            suspendedOrder = null;
+            passEntries = entries(hatches, trackFallback);
+        }
         int size = passEntries.size();
         if (remainingOnResume >= 0 && size != scanSize) {
             scan = null;
@@ -200,10 +256,14 @@ public final class PatternInputScheduler {
 
     private void releasePass() {
         if (remainingOnResume < 0) {
+            suspendedOrder = null;
             scan = null;
             scanMap = null;
             scanLock = null;
+        } else if (passEntries != null && suspendedOrder == null) {
+            suspendedOrder = captureOrder();
         }
+        selected = null;
         passEntries = null;
         selectedIndex = -1;
         untried = 0;
@@ -225,22 +285,20 @@ public final class PatternInputScheduler {
             selectedIndex = repeatCandidates.isEmpty() ? -1 : repeatCandidates.dequeueInt();
         }
         if (selectedIndex < 0) remainingOnResume = -1;
+        selected = selectedIndex >= 0 ? passEntries.get(selectedIndex) : null;
         return selectedIndex >= 0;
     }
 
     public void finishSelection(boolean started, CheckRecipeResult result) {
-        if (!started) recordFailure(
-            passEntries.get(selectedIndex)
-                .hatch(),
-            result);
+        if (!started) recordFailure(selected.hatch(), result);
         if (started || !startedInPass) cursor = (selectedIndex + 1) % passEntries.size();
         if (started) {
             startedInPass = true;
-            if (!passEntries.get(selectedIndex)
-                .inventory()
+            if (!selected.inventory()
                 .isEmpty()) repeatCandidates.enqueue(selectedIndex);
         }
         remainingOnResume = startedInPass ? -1 : untried;
+        selected = null;
         selectedIndex = -1;
     }
 
@@ -273,10 +331,9 @@ public final class PatternInputScheduler {
 
     public CheckRecipeResult processSelected(RecipeThreadProcessingLogic logic) {
         if (!hasSelection()) return CheckRecipeResultRegistry.NO_RECIPE;
-        Entry entry = passEntries.get(selectedIndex);
-        if (entry.inventory()
+        if (selected.inventory() == null || selected.inventory()
             .isEmpty()) return CheckRecipeResultRegistry.NO_RECIPE;
-        return processEntry(entry, logic);
+        return processEntry(selected, logic);
     }
 
     public CheckRecipeResult checkNext(List<IDualInputHatch> hatches, RecipeThreadProcessingLogic logic,

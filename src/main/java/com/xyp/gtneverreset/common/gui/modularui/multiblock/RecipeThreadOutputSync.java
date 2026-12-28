@@ -100,10 +100,12 @@ public final class RecipeThreadOutputSync extends DynamicSyncHandler {
     }
 
     private boolean unchanged(List<RecipeThreadTask> tasks) {
-        if (previous.size() != tasks.size()) return false;
+        // The controller replaces the immutable list whenever slot membership or order changes.
+        // Rates and partial deliveries can still change on the existing task objects.
+        if (previous != tasks) return false;
         for (int i = 0; i < tasks.size(); i++) {
             var task = tasks.get(i);
-            if (task != previous.get(i) || revisions[i] != task.getOutputs()
+            if (revisions[i] != task.getOutputs()
                 .deliveryRevision() || durations[i] != duration(task)) return false;
         }
         return true;

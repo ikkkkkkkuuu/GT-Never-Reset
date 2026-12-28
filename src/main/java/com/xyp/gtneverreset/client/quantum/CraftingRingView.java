@@ -160,6 +160,10 @@ public final class CraftingRingView {
         return this.widths.containsKey(node);
     }
 
+    boolean isMember(Object node) {
+        return this.inRing.contains(node);
+    }
+
     /**
      * The crafts of the cycle folded into a request, which clicking it shows.
      */

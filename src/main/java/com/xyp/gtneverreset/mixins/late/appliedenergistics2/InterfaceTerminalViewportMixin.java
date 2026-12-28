@@ -6,6 +6,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -23,6 +25,12 @@ public abstract class InterfaceTerminalViewportMixin {
 
     @Shadow
     private int viewHeight;
+
+    @Inject(method = "drawEntry", at = @At("HEAD"), require = 1)
+    private void trackVisibleEntry(@Coerce Object entry, int viewY, int titleBottom, int mouseX, int mouseY,
+        CallbackInfoReturnable<Integer> cir) {
+        if ((Object) this instanceof InterfaceViewport viewport) viewport.gtnr$recordVisibleEntry(entry);
+    }
 
     // The embedded panel shares the outer terminal's window and inventory layout.
     @WrapOperation(

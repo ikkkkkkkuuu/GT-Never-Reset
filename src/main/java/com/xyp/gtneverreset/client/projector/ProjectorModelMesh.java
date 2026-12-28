@@ -62,6 +62,13 @@ final class ProjectorModelMesh extends FxBlockMesh {
         return true;
     }
 
+    boolean preparePreview(ProjectorStructure shape, long deadline) {
+        int[][] pos = shape.simulationPositionsUntil(deadline);
+        if (pos == null || !prepareUntil(shape, shape.world, pos[0], pos[1], pos[2], deadline)) return false;
+        array = shape instanceof ProjectorBatchPreview preview ? preview : null;
+        return true;
+    }
+
     @Override
     public void release() {
         super.release();

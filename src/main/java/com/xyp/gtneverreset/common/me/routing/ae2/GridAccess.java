@@ -53,17 +53,39 @@ public final class GridAccess {
 
     /** A stable list of node references. Never keep an AE grid iterator across server ticks. */
     public static List<IGridNode> providerNodes(List<IGrid> networks) {
-        var nodes = new ArrayList<IGridNode>();
-        var classes = AEApi.instance()
-            .registries()
-            .interfaceTerminal()
-            .getSupportedClasses();
-        for (IGrid network : networks) {
-            for (Class<? extends IInterfaceViewable> type : classes) {
-                for (IGridNode node : network.getMachines(type)) nodes.add(node);
-            }
+        return new ProviderNodes(networks).advance(Long.MAX_VALUE);
+    }
+
+    public static final class ProviderNodes {
+
+        private final List<IGrid> networks;
+        private final List<Class<? extends IInterfaceViewable>> classes;
+        private final List<IGridNode> nodes = new ArrayList<>();
+        private int networkIndex;
+        private int classIndex;
+
+        public ProviderNodes(List<IGrid> networks) {
+            this.networks = networks;
+            classes = List.copyOf(
+                AEApi.instance()
+                    .registries()
+                    .interfaceTerminal()
+                    .getSupportedClasses());
         }
-        return nodes;
+
+        /** Yield between machine sets, never with a live AE iterator suspended across ticks. */
+        public List<IGridNode> advance(long deadline) {
+            while (networkIndex < networks.size()) {
+                IGrid network = networks.get(networkIndex);
+                while (classIndex < classes.size()) {
+                    for (IGridNode node : network.getMachines(classes.get(classIndex++))) nodes.add(node);
+                    if (System.nanoTime() >= deadline) return null;
+                }
+                classIndex = 0;
+                networkIndex++;
+            }
+            return nodes;
+        }
     }
 
     public static List<IGrid> permittedNetworks(List<IGrid> linked, EntityPlayerMP player) {

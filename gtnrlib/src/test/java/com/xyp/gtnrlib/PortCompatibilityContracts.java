@@ -56,6 +56,20 @@ final class PortCompatibilityContracts {
         }
         check(EffectTextRenderer.handles(TextEffects.apply("legacy")), "Legacy scoped format is still rendered");
         check(EffectTextRenderer.handles("&{gtnrlib:exotic_rainbow}new"), "Qualified rainbow alias is rendered");
+        String label = "中文 §aordinary {0}";
+        String inline = "§{gtnrlib:exotic_rainbow}value";
+        var batch = new StringBuilder(label).append(inline)
+            .append("tail");
+        check(
+            !EffectTextRenderer.handles(label) && EffectTextRenderer.markedText(batch, 0, label.length()) == null,
+            "Plain vanilla text must not capture markers outside its slice");
+        check(EffectTextRenderer.markedText(batch, label.length(), 2) == null, "Partial header is not markup");
+        check(
+            inline.equals(EffectTextRenderer.markedText(batch, label.length(), inline.length())),
+            "Batch rendering must keep precisely the marked range");
+        check(
+            EffectTextParser.containsMarkers("\u2063\u2063") && EffectTextRenderer.handles(EffectTextParser.CLOSE),
+            "Escaped separators and closing tags must survive the marker fast path");
         check(
             new CommandItemInfo().getCommandName()
                 .equals("gtnr_iteminfo"),

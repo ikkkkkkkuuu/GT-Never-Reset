@@ -25,6 +25,8 @@ public final class FxOrbitalStructure {
 
     private final World world;
     private final int x, y, z;
+    private final Vec3d center;
+    private double radius, trailRadius;
     private final List<Part> parts = new ArrayList<>();
     private final List<Trail> trails = new ArrayList<>();
     private final LongOpenHashSet chunks = new LongOpenHashSet();
@@ -37,6 +39,7 @@ public final class FxOrbitalStructure {
         this.x = x;
         this.y = y;
         this.z = z;
+        center = new Vec3d(x + .5, y + .5, z + .5);
     }
 
     /** Positions and rotation axis are in world space. A negative period reverses rotation. */
@@ -57,7 +60,10 @@ public final class FxOrbitalStructure {
             chunks.add(ChunkCoordIntPair.chunkXZ2Int(xs[i] >> 4, zs[i] >> 4));
             mesh.addCell(i);
         }
-        parts.add(new Part(mesh, xs, ys, zs, axis, periodTicks, offsetX, offsetY, offsetZ));
+        Vec3d pivot = center.add(offsetX, offsetY, offsetZ);
+        double reach = FxCamera.rotationRadius(x + offsetX, y + offsetY, z + offsetZ, xs, ys, zs);
+        radius = Math.max(radius, Math.sqrt(center.distanceToSqr(pivot)) + reach);
+        parts.add(new Part(mesh, xs, ys, zs, axis, periodTicks, offsetX, offsetY, offsetZ, pivot, reach));
     }
 
     /** Adds a light trace just beyond a rotor's edge. The path is computed once in pivot space. */
@@ -74,6 +80,7 @@ public final class FxOrbitalStructure {
                     .add(up.scale(Math.sin(angle))));
         }
         trails.add(new Trail(path, normal, periodTicks, FxArcRenderer.colored(rgb, 4.5)));
+        trailRadius = Math.max(trailRadius, Math.abs(radius) + 6);
     }
 
     public boolean isVisible() {
@@ -91,6 +98,10 @@ public final class FxOrbitalStructure {
             if (isVisible()) showTerrain();
             return;
         }
+        // Compiling, switching terrain masks and advancing the clock must not depend on the viewing direction.
+        FxCamera.capture();
+        boolean inView = FxCamera.inView(center, Math.max(radius, trailRadius));
+        if (!inView && isVisible()) return;
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         try {
             if (!isVisible()) {
@@ -102,6 +113,7 @@ public final class FxOrbitalStructure {
                 for (Part part : parts) FxBlockMask.show(part, world, part.xs, part.ys, part.zs);
                 startTick = tick;
             }
+            if (!inView) return;
             FxStructureDeployment.prepareStructureRendering(minecraft);
             double age = Math.max(0, tick - startTick + partial - REBUILD_TICKS);
             double travel = age < SPIN_UP_TICKS ? age * age / (2 * SPIN_UP_TICKS) : age - SPIN_UP_TICKS / 2.0;
@@ -109,6 +121,7 @@ public final class FxOrbitalStructure {
             try {
                 GL11.glTranslated(x + .5 - cameraX, y + .5 - cameraY, z + .5 - cameraZ);
                 for (Part part : parts) {
+                    if (!FxCamera.inView(part.pivot, part.radius)) continue;
                     GL11.glPushMatrix();
                     try {
                         GL11.glTranslated(part.offsetX, part.offsetY, part.offsetZ);
@@ -124,7 +137,8 @@ public final class FxOrbitalStructure {
                     }
                 }
                 float intensity = (float) Math.min(1, age / SPIN_UP_TICKS);
-                for (Trail trail : trails) trail.draw(travel, intensity);
+                if (!trails.isEmpty() && FxCamera.inView(center, trailRadius))
+                    for (Trail trail : trails) trail.draw(travel, intensity);
             } finally {
                 GL11.glPopMatrix();
             }
@@ -156,10 +170,11 @@ public final class FxOrbitalStructure {
         parts.clear();
         chunks.clear();
         trails.clear();
+        radius = trailRadius = 0;
     }
 
     private record Part(FxBlockMesh mesh, int[] xs, int[] ys, int[] zs, double[] axis, int period, int offsetX,
-        int offsetY, int offsetZ) {}
+        int offsetY, int offsetZ, Vec3d pivot, double radius) {}
 
     private record Trail(List<Vec3d> points, Vec3d normal, int period, FxArcRenderer.Style style) {
 

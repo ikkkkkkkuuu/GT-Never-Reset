@@ -156,6 +156,10 @@ public class AutomaticWirelessEntrances {
 
     static void refresh(Collection<Cluster<IGridNode, WirelessFrequency>> clusters, PhysicalMeTopology topology,
         WirelessEntranceIndex entrances) {
+        if (clusters.isEmpty()) {
+            clear();
+            return;
+        }
         Map<IGrid, Work> workByGrid = new Reference2ObjectOpenHashMap<>();
         for (Cluster<IGridNode, WirelessFrequency> cluster : clusters) {
             if (cluster.blocked() || cluster.frequencies()
@@ -166,16 +170,15 @@ public class AutomaticWirelessEntrances {
             IGridNode sourceNode = WirelessFrequencies.controllerNode(source);
             IGrid grid = sourceNode == null ? null : sourceNode.getGrid();
             if (grid == null) continue;
-            List<IGridNode> occupied = new ObjectArrayList<>();
+            Work work = null;
             for (Entrance entrance : entrances.forCluster(cluster)) {
-                if (WirelessFrequencies.same(entrance.frequency(), source) && entrance.isLive()) {
-                    occupied.add(entrance.targetNode());
+                if (!WirelessFrequencies.same(entrance.frequency(), source) || !entrance.isLive()) continue;
+                if (work == null) {
+                    work = workByGrid.computeIfAbsent(grid, ignored -> new Work(source, sourceNode));
+                    work.clusters.add(cluster);
                 }
+                work.occupied.add(entrance.targetNode());
             }
-            if (occupied.isEmpty()) continue;
-            Work work = workByGrid.computeIfAbsent(grid, ignored -> new Work(source, sourceNode));
-            work.clusters.add(cluster);
-            work.occupied.addAll(occupied);
         }
         PLANNERS.keySet()
             .retainAll(workByGrid.keySet());

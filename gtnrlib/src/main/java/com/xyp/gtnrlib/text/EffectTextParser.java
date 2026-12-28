@@ -19,10 +19,12 @@ public class EffectTextParser {
 
     public static boolean containsMarkers(String text) {
         if (text == null) return false;
-        if (text.contains(PREFIX) || text.contains(CLOSE) || text.contains("\u2063\u2063")) return true;
-        for (int i = 0; i + 1 < text.length(); i++) {
+        if (text.indexOf('\u2063') >= 0
+            && (text.contains(PREFIX) || text.contains(CLOSE) || text.contains("\u2063\u2063"))) return true;
+        for (int brace = text.indexOf('{', 1); brace >= 0; brace = text.indexOf('{', brace + 1)) {
+            int i = brace - 1;
             char c = text.charAt(i);
-            if ((c != '\u00a7' && c != '&') || text.charAt(i + 1) != '{') continue;
+            if (c != '\u00a7' && c != '&') continue;
             int end = headerEnd(text, i + 2, "}");
             if (end < 0) continue;
             TextEffectStyle style = TextEffectFormat.readInline(text.substring(i + 2, end));

@@ -2617,10 +2617,24 @@ public final class QuickTerminalRenderChecks {
         var position = mapPanelPoint(panel, row.x, row.y);
         terminal.drawScreen(position.x, position.y, 0);
         assertPatternTarget(embedded, row.x, row.y, 1);
+        var drawn = (List<?>) field(embedded.getClass(), "drawnEntries").get(embedded);
+        if (drawn.isEmpty()) throw new AssertionError("missing visible interface entries");
+        Object first = drawn.get(0);
+        var button = (net.minecraft.client.gui.GuiButton) field(first.getClass(), "optionsButton").get(first);
+        int oldX = (int) method(embedded.getClass(), "left").invoke(embedded) + GuiInterfaceTerminal.VIEW_LEFT
+            + button.xPosition
+            + 1;
+        int oldY = (int) method(embedded.getClass(), "top").invoke(embedded) + GuiInterfaceTerminal.HEADER_HEIGHT
+            + button.yPosition
+            + 1;
         var wheel = method(QuickEncodingTerminalGui.class, "mouseWheelEvent", int.class, int.class, int.class);
         for (int i = 0; i < 52; i++) wheel.invoke(terminal, position.x, position.y, -120);
         if (method(embedded.getClass(), "patternSlotAt", int.class, int.class).invoke(embedded, row.x, row.y) != null) {
             throw new AssertionError("the unredrawn list still accepts a stale pattern hit after scrolling");
+        }
+        if ((boolean) method(embedded.getClass(), "clickEntryOption", int.class, int.class, int.class)
+            .invoke(embedded, oldX, oldY, 0)) {
+            throw new AssertionError("the unredrawn list still accepts a stale interface option");
         }
         clickAt(terminal, position);
     }

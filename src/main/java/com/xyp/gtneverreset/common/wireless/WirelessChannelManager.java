@@ -333,7 +333,7 @@ public class WirelessChannelManager {
     public void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         // Connection hooks invalidate entries between ticks.
-        connectionSnapshot = new Reference2ObjectOpenHashMap<>();
+        connectionSnapshot = ENTRANCES.isEmpty() ? null : new Reference2ObjectOpenHashMap<>();
         try (var ignored = WirelessLinkData.readBatch()) {
             forgetUnloadedChunks();
             entranceCounts = null;

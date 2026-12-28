@@ -6,6 +6,7 @@ import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -74,6 +75,7 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.util.GTUtility.ItemId;
 
 public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase implements ICraftingProvider,
     IGuiHolder<PosGuiData>, IInterfaceViewable, ITerminalVisibilityToggle, ICustomNameObject {
@@ -91,6 +93,7 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
     private final Map<Integer, WildcardPatternCache<List<ICraftingPatternDetails>>> patternCaches = new HashMap<>();
     private final List<FluidStack> returnedFluids = new ArrayList<>();
     private final List<ItemStack> recoveredItems = new ArrayList<>();
+    private Set<ItemId> returnOutputs;
     private boolean patternsDirty = true;
     private boolean wildcardToolsAsConfiguration;
     private boolean autoReturn = true;
@@ -376,6 +379,7 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
     @Override
     public void provideCrafting(ICraftingProviderHelper helper) {
         patterns.clear();
+        returnOutputs = null;
         boolean wildcardTools = connectsToConfigurableMachine();
         if (wildcardTools != wildcardToolsAsConfiguration) {
             wildcardToolsAsConfiguration = wildcardTools;
@@ -696,13 +700,18 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
 
     private boolean isOutput(Lane lane, ItemStack stack) {
         for (ItemStack output : lane.outputs) if (OverloadedProviderInventory.same(output, stack)) return true;
-        for (ICraftingPatternDetails pattern : patterns) {
-            for (var output : pattern.getCondensedAEOutputs()) {
-                if (output instanceof IAEItemStack item && OverloadedProviderInventory.same(item.getItemStack(), stack))
-                    return true;
+        if (patterns.isEmpty()) return false;
+        // Only ordinary inventories need this index. Keep it in sync with the published pattern set.
+        if (returnOutputs == null) {
+            Set<ItemId> outputs = new HashSet<>();
+            for (var pattern : patterns) {
+                for (var output : pattern.getCondensedAEOutputs()) {
+                    if (output instanceof IAEItemStack item) outputs.add(ItemId.create(item.getItemStack()));
+                }
             }
+            returnOutputs = outputs;
         }
-        return false;
+        return returnOutputs.contains(ItemId.createNoCopy(stack));
     }
 
     // Retry fully rejected stacks next tick. A storage handler may accept a limited amount per call,
@@ -880,6 +889,7 @@ public final class TileEntityOverloadedProvider extends TileEntityAENetworkBase 
         super.readFromNBT(tag);
         patternCaches.clear();
         patterns.clear();
+        returnOutputs = null;
         customName = tag.getString("CustomName");
         readFluids(tag.getTagList("ReturnedFluids", 10), returnedFluids);
         recoveredItems.clear();

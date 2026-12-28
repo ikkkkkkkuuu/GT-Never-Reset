@@ -4,6 +4,7 @@ import static com.xyp.gtnrlib.testing.ContractAssertions.check;
 import static com.xyp.gtnrlib.testing.ContractAssertions.near;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 
 import com.xyp.gtnrlib.client.fx.FxAngle;
@@ -70,6 +71,31 @@ public class FxContracts {
         check(
             sections.get(0).dirty && sections.get(1).dirty && !sections.get(2).dirty,
             "showing all blocks invalidates the faces covered again");
+
+        BitSet changed = new BitSet();
+        changed.set(1);
+        sections.forEach(section -> section.dirty = false);
+        mesh.updateVisibility(changed, index -> false);
+        check(
+            mesh.cellAt(-1, 0, 0) == -1 && mesh.cellAt(-2, 0, 0) == 0,
+            "sparse visibility leaves unrelated cells alone");
+        check(sections.get(0).dirty && sections.get(1).dirty && !sections.get(2).dirty, "sparse boundary update");
+        sections.forEach(section -> section.dirty = false);
+        mesh.updateVisibility(changed, index -> false);
+        check(
+            sections.stream()
+                .noneMatch(section -> section.dirty),
+            "no invalidation for an unchanged cell");
+        mesh.updateVisibility(changed, index -> true);
+        check(mesh.cellAt(-1, 0, 0) == 1, "sparse update restores a hidden block");
+        changed.set(2, 4);
+        mesh.replaceHidden(changed);
+        changed.clear();
+        check(mesh.cellAt(-2, 0, 0) == 0 && mesh.cellAt(16, 0, 0) == -1, "a replacement mask is independent");
+        mesh.replaceHidden(changed);
+        check(mesh.cellAt(16, 0, 0) == 3, "empty mask restores every section");
+        mesh.release();
+        check(mesh.view.cells.isEmpty() && mesh.view.shown == null, "releasing the mesh drops positions and masks");
     }
 
     private static void sectors() {
@@ -79,6 +105,11 @@ public class FxContracts {
     }
 
     private static void frustum() {
+        double reach = FxCamera
+            .rotationRadius(100, 70, -300, new int[] { 100, 103 }, new int[] { 70, 74 }, new int[] { -300, -300 });
+        check(reach >= 5 + Math.sqrt(3) / 2, "swept bounds include the outer block corners");
+        check(FxCamera.inFrustum(new Vec3d(0, 0, 5.5), reach, 1, 1), "the rotor still crosses the camera plane");
+        check(!FxCamera.inFrustum(new Vec3d(0, 0, 10), reach, 1, 1), "the entire rotor is behind the camera");
         check(FxCamera.inFrustum(new Vec3d(0, 0, -10), 0.5, 1, 1), "something straight ahead is in view");
         check(!FxCamera.inFrustum(new Vec3d(0, 0, 10), 3, 1, 1), "something well behind the camera is out of view");
         check(

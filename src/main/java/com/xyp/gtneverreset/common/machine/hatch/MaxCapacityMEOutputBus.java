@@ -217,7 +217,7 @@ public class MaxCapacityMEOutputBus extends MTEHatchOutputBusME {
 
     @Override
     public boolean isFilteredToItem(GTUtility.ItemId id) {
-        return filters.accepts(id.getItemStack()) && super.isFilteredToItem(id);
+        return filters.acceptsItem(id) && super.isFilteredToItem(id);
     }
 
     @Override

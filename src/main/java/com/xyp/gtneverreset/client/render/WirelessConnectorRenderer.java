@@ -1,7 +1,9 @@
 package com.xyp.gtneverreset.client.render;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OpenGlHelper;
@@ -12,14 +14,19 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.WorldEvent;
 
 import org.lwjgl.opengl.GL11;
 
+import com.gtnewhorizon.structurelib.event.BlockChangeNotifier;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
+import com.xyp.gtneverreset.common.block.blocks.BlockOverloadedProvider;
+import com.xyp.gtneverreset.common.block.blocks.BlockPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.item.items.ItemWirelessConnector;
@@ -42,15 +49,30 @@ public final class WirelessConnectorRenderer {
     private static final int YELLOW_LINE = 0xC0FFFF00;
     private static final int SCAN_RADIUS_CHUNKS = 4;
     private final List<PackagedTarget> hosts = new ArrayList<>();
+    private final Map<Chunk, ChunkHosts> byChunk = new IdentityHashMap<>();
+    private int scan;
     private final List<TileEntity> visible = new ArrayList<>();
     private World cachedWorld;
     private long nextScan;
+
+    public static void register() {
+        var renderer = new WirelessConnectorRenderer();
+        MinecraftForge.EVENT_BUS.register(renderer);
+        BlockChangeNotifier.addListener((world, chunk, x, y, z, before, after, oldMeta, newMeta) -> {
+            if (world.isRemote && world == renderer.cachedWorld
+                && (before instanceof BlockPackagedProvider || after instanceof BlockPackagedProvider
+                    || before instanceof BlockOverloadedProvider
+                    || after instanceof BlockOverloadedProvider))
+                renderer.byChunk.remove(chunk);
+        });
+    }
 
     /** Releases cached client-world references immediately on disconnect, even without another rendered frame. */
     @SubscribeEvent
     public void unload(WorldEvent.Unload event) {
         if (event.world == cachedWorld) {
             cachedWorld = null;
+            byChunk.clear();
             hosts.clear();
             visible.clear();
             nextScan = 0;
@@ -63,15 +85,26 @@ public final class WirelessConnectorRenderer {
         World world = mc.theWorld;
         if (world != cachedWorld) {
             cachedWorld = world;
+            byChunk.clear();
             hosts.clear();
             nextScan = 0;
         }
         visible.clear();
         if (world == null || mc.thePlayer == null || mc.renderViewEntity == null) return;
         ItemStack held = mc.thePlayer.getHeldItem();
-        if (held == null || !(held.getItem() instanceof ItemWirelessConnector)) return;
+        if (held == null || !(held.getItem() instanceof ItemWirelessConnector)) {
+            if (!byChunk.isEmpty()) {
+                byChunk.clear();
+                hosts.clear();
+                nextScan = 0;
+            }
+            return;
+        }
         PackagedTarget selected = ItemWirelessConnector.selection(held);
         if (selected != null) {
+            if (!byChunk.isEmpty()) byChunk.clear();
+            if (!hosts.isEmpty()) hosts.clear();
+            nextScan = 0;
             TileEntity provider = selected.resolve(world);
             if (isProvider(provider) && matchesSelection(held, provider)) visible.add(provider);
         } else {
@@ -154,6 +187,7 @@ public final class WirelessConnectorRenderer {
     }
 
     private void scanHosts(IChunkProvider chunks, int dimension, double x, double z) {
+        scan++;
         int centerX = (int) Math.floor(x) >> 4;
         int centerZ = (int) Math.floor(z) >> 4;
         for (int cx = centerX - SCAN_RADIUS_CHUNKS; cx <= centerX + SCAN_RADIUS_CHUNKS; cx++) {
@@ -161,11 +195,29 @@ public final class WirelessConnectorRenderer {
                 if (!chunks.chunkExists(cx, cz)) continue;
                 var chunk = chunks.provideChunk(cx, cz);
                 if (!chunk.isChunkLoaded) continue;
-                for (Object tile : chunk.chunkTileEntityMap.values()) {
-                    if (tile instanceof TileEntity provider && isProvider(provider) && !provider.isInvalid()) {
-                        hosts.add(new PackagedTarget(dimension, provider.xCoord, provider.yCoord, provider.zCoord, 0));
-                    }
-                }
+                ChunkHosts cached = byChunk.computeIfAbsent(chunk, ignored -> new ChunkHosts());
+                cached.lastSeen = scan;
+                // Spread fallback rescans across 20 passes to catch late or replaced client tiles.
+                if (cached.tileCount != chunk.chunkTileEntityMap.size() || Math.floorMod(scan + cx * 7 + cz, 20) == 0)
+                    cached.refresh(chunk, dimension);
+                if (!cached.providers.isEmpty()) hosts.addAll(cached.providers);
+            }
+        }
+        byChunk.values()
+            .removeIf(entry -> entry.lastSeen != scan);
+    }
+
+    private static final class ChunkHosts {
+
+        private final List<PackagedTarget> providers = new ArrayList<>();
+        private int tileCount = -1, lastSeen;
+
+        private void refresh(Chunk chunk, int dimension) {
+            providers.clear();
+            tileCount = chunk.chunkTileEntityMap.size();
+            for (Object tile : chunk.chunkTileEntityMap.values()) {
+                if (tile instanceof TileEntity provider && isProvider(provider) && !provider.isInvalid())
+                    providers.add(new PackagedTarget(dimension, provider.xCoord, provider.yCoord, provider.zCoord, 0));
             }
         }
     }

@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -79,6 +81,7 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
     private final List<PackagedTarget> targets = new ArrayList<>();
     private final List<PackagedTarget> visibleTargets = Collections.unmodifiableList(targets);
     private final List<Job> jobs = new ArrayList<>();
+    private final Map<TargetBlock, List<Job>> jobsByTarget = new HashMap<>();
     private final List<ICraftingPatternDetails> patterns = new ArrayList<>();
     private FakePlayer offlinePlayer;
     private boolean patternsDirty = true;
@@ -292,8 +295,30 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
     }
 
     public boolean busy(PackagedTarget target) {
-        for (Job job : jobs) if (job.target.sameBlock(target)) return true;
-        return false;
+        return target != null && jobsByTarget.containsKey(new TargetBlock(target));
+    }
+
+    private Job recordJob(PackagedTarget target, String core, ItemStack expected, ItemStack pattern) {
+        List<Job> lane = jobsByTarget.computeIfAbsent(new TargetBlock(target), ignored -> new ArrayList<>());
+        // Jobs own their snapshots. Consecutive prefetches on a lane normally use the same encoded pattern.
+        Job previous = lane.isEmpty() ? null : lane.get(lane.size() - 1);
+        ItemStack snapshot = null;
+        if (pattern != null) {
+            snapshot = previous != null && previous.core.equals(core)
+                && ItemStack.areItemStacksEqual(previous.pattern, pattern) ? previous.pattern : pattern.copy();
+        }
+        Job job = new Job(target, core, expected, snapshot);
+        jobs.add(job);
+        lane.add(job);
+        return job;
+    }
+
+    private void removeJob(int index) {
+        Job job = jobs.remove(index);
+        TargetBlock key = new TargetBlock(job.target);
+        List<Job> lane = jobsByTarget.get(key);
+        lane.remove(job);
+        if (lane.isEmpty()) jobsByTarget.remove(key);
     }
 
     /**
@@ -301,15 +326,18 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
      * snapshot and must finish before prefetch resumes. The adapter still checks every real inventory atomically.
      */
     public boolean canQueue(PackagedTarget target, PackagedCoreRegistry.Adapter adapter, ItemStack pattern) {
-        int count = 0;
-        for (Job job : jobs) {
-            if (!job.target.sameBlock(target)) continue;
+        if (target == null) return false;
+        List<Job> lane = jobsByTarget.get(new TargetBlock(target));
+        if (lane == null) return adapter.maxInFlight() > 0;
+        if (lane.size() >= adapter.maxInFlight()) return false;
+        ItemStack verified = null;
+        for (Job job : lane) {
             if (PackagedCoreRegistry.entries()
-                .get(job.core) != adapter || job.pattern == null
-                || !sameItem(job.pattern, pattern)) return false;
-            count++;
+                .get(job.core) != adapter || job.pattern == null) return false;
+            if (job.pattern != verified && !sameItem(job.pattern, pattern)) return false;
+            verified = job.pattern;
         }
-        return count < adapter.maxInFlight();
+        return true;
     }
 
     /**
@@ -325,23 +353,23 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         PackagedTarget target = targets.get(index);
         if (!worldObj.getChunkProvider()
             .chunkExists(target.x >> 4, target.z >> 4)) return false;
-        for (int i = 0; i < jobs.size(); i++) {
-            Job job = jobs.get(i);
-            if (!job.target.sameBlock(target)) continue;
-            var adapter = PackagedCoreRegistry.entries()
-                .get(job.core);
-            if (adapter == null || jobs.stream()
-                .anyMatch(other -> other.target.sameBlock(target) && !other.core.equals(job.core))) return false;
-            if (!adapter.interrupt(this, target.resolve(worldObj), job.expected)) return false;
-            jobs.removeIf(other -> other.target.sameBlock(target));
-            nextDispatch = 0;
-            failures = 0;
-            resetCraftingLock();
-            if (jobs.isEmpty()) altarStatus = AltarStatus.Idle;
-            markDirty();
-            return true;
-        }
-        return false;
+        TargetBlock key = new TargetBlock(target);
+        List<Job> lane = jobsByTarget.get(key);
+        if (lane == null) return false;
+        Job job = lane.get(0);
+        var adapter = PackagedCoreRegistry.entries()
+            .get(job.core);
+        if (adapter == null || lane.stream()
+            .anyMatch(other -> !other.core.equals(job.core))) return false;
+        if (!adapter.interrupt(this, target.resolve(worldObj), job.expected)) return false;
+        jobs.removeIf(other -> other.target.sameBlock(target));
+        jobsByTarget.remove(key);
+        nextDispatch = 0;
+        failures = 0;
+        resetCraftingLock();
+        if (jobs.isEmpty()) altarStatus = AltarStatus.Idle;
+        markDirty();
+        return true;
     }
 
     /**
@@ -464,12 +492,11 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
             if (expected == null) continue;
             if (adapter.returnsImmediately()) arcaneDispatchTicks.put(target, worldObj.getTotalWorldTime());
             else if (autoReturn) {
-                jobs.add(
-                    new Job(
-                        target,
-                        ((ItemPackagedCore) inventory[CORE].getItem()).adapterId,
-                        expected.copy(),
-                        details.getPattern()));
+                recordJob(
+                    target,
+                    ((ItemPackagedCore) inventory[CORE].getItem()).adapterId,
+                    expected.copy(),
+                    details.getPattern());
                 altarStatus = AltarStatus.Running;
             }
             if (craftingLock == PackagedCraftingLock.Pulse) {
@@ -559,7 +586,7 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
                 continue;
             }
             adapter.collected(targetTile);
-            jobs.remove(index);
+            removeJob(index);
             nextDispatch = 0;
             failures = 0;
             if (jobs.isEmpty()) altarStatus = AltarStatus.Idle;
@@ -681,24 +708,32 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         }
         targets.clear();
         NBTTagList connections = tag.getTagList("WirelessConnections", 10);
+        var seenTargets = new HashSet<TargetBlock>();
         for (int i = 0; i < Math.min(MAX_TARGETS, connections.tagCount()); i++) {
             PackagedTarget target = PackagedTarget.read(connections.getCompoundTagAt(i));
-            if (target != null && targets.stream()
-                .noneMatch(target::sameBlock)) targets.add(target);
+            if (target != null && seenTargets.add(new TargetBlock(target))) targets.add(target);
         }
         jobs.clear();
+        jobsByTarget.clear();
         NBTTagList savedJobs = tag.getTagList("GTNGJobs", 10);
-        for (int i = 0; i < Math.min(MAX_TARGETS * 17, savedJobs.tagCount()); i++) {
+        Job[] sources = new Job[Math.min(MAX_TARGETS * 17, savedJobs.tagCount())];
+        for (int i = 0; i < sources.length; i++) {
             NBTTagCompound entry = savedJobs.getCompoundTagAt(i);
             PackagedTarget target = PackagedTarget.read(entry);
             ItemStack expected = ItemStack.loadItemStackFromNBT(entry.getCompoundTag("Expected"));
             if (target != null && expected != null && expected.stackSize > 0) {
-                jobs.add(
-                    new Job(
-                        target,
-                        entry.getString("Core"),
-                        expected,
-                        ItemStack.loadItemStackFromNBT(entry.getCompoundTag("Pattern"))));
+                String core = entry.getString("Core");
+                ItemStack pattern = null;
+                if (entry.hasKey("Pattern", 10)) {
+                    pattern = ItemStack.loadItemStackFromNBT(entry.getCompoundTag("Pattern"));
+                } else if (entry.hasKey("GTNRPatternRef", 3)) {
+                    int ref = entry.getInteger("GTNRPatternRef");
+                    Job source = ref >= 0 && ref < i ? sources[ref] : null;
+                    if (source != null && source.target.sameBlock(target) && source.core.equals(core)) {
+                        pattern = source.pattern;
+                    }
+                }
+                sources[i] = recordJob(target, core, expected, pattern);
             }
         }
         autoReturn = !tag.hasKey("AutoReturn") || tag.getBoolean("AutoReturn");
@@ -747,11 +782,20 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         for (PackagedTarget target : targets) connections.appendTag(target.write());
         tag.setTag("WirelessConnections", connections);
         NBTTagList savedJobs = new NBTTagList();
+        // Keep the first receipt self-contained. A missing reference reads as a non-prefetchable legacy job.
+        Map<ItemStack, Integer> snapshots = new IdentityHashMap<>();
         for (Job job : jobs) {
             NBTTagCompound entry = job.target.write();
             entry.setString("Core", job.core);
             entry.setTag("Expected", job.expected.writeToNBT(new NBTTagCompound()));
-            if (job.pattern != null) entry.setTag("Pattern", job.pattern.writeToNBT(new NBTTagCompound()));
+            if (job.pattern != null) {
+                Integer first = snapshots.putIfAbsent(job.pattern, savedJobs.tagCount());
+                if (first == null) entry.setTag(
+                    "Pattern",
+                    job.pattern.copy()
+                        .writeToNBT(new NBTTagCompound()));
+                else entry.setInteger("GTNRPatternRef", first);
+            }
             savedJobs.appendTag(entry);
         }
         tag.setTag("GTNGJobs", savedJobs);
@@ -949,6 +993,13 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
         };
     }
 
+    private record TargetBlock(int dimension, int x, int y, int z) {
+
+        TargetBlock(PackagedTarget target) {
+            this(target.dimension, target.x, target.y, target.z);
+        }
+    }
+
     /** Durable receipt for ingredients already accepted by a real altar. */
     private static final class Job {
 
@@ -961,7 +1012,7 @@ public final class TileEntityPackagedProvider extends TileEntityAENetworkBase
             this.target = target;
             this.core = core;
             this.expected = expected;
-            this.pattern = pattern == null ? null : pattern.copy();
+            this.pattern = pattern;
         }
     }
 }

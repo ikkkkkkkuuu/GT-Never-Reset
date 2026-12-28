@@ -5,6 +5,7 @@ import static gregtech.api.util.GTStructureUtility.activeCoils;
 import static gregtech.api.util.GTUtility.validMTEList;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Iterator;
@@ -66,6 +67,7 @@ import gregtech.api.structure.error.StructureError;
 import gregtech.api.structure.error.StructureErrorRegistry;
 import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.structure.error.TranslatableText;
+import gregtech.api.util.ExoticEnergyInputHelper;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
@@ -120,6 +122,8 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     private final Map<Integer, RecipeThreadTask> threadTasks = new TreeMap<>();
+    private List<RecipeThreadTask> taskSnapshot;
+    private boolean stableThreadOrder;
 
     private final List<ParameterModuleHatch> parameterModules = new ArrayList<>();
     protected HeatingCoilLevel mCoilLevel = HeatingCoilLevel.None;
@@ -339,6 +343,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             }
             committed = true;
             threadTasks.put(slot, task);
+            invalidateThreadSnapshot();
             if (slot < fillSlotLimit) {
                 occupiedFillSlots++;
                 usedFillPower += Math.min(Long.MAX_VALUE - usedFillPower, task.getEUt());
@@ -373,10 +378,14 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         }
         int total = getTotalRecipeThreads();
         long inputPower = Math.max(0, getMaxInputEu());
+        // Retain a dense traversal order only for stable jobs. A machine that replaces its jobs every tick
+        // keeps using the map without building a fresh array for each batch.
+        if (stableThreadOrder && taskSnapshot == null && !threadTasks.isEmpty()) getRecipeThreadTasks();
+        stableThreadOrder = true;
         long power = 0;
         boolean hasRunning = false;
         boolean hasFinished = false;
-        for (RecipeThreadTask task : threadTasks.values()) {
+        for (RecipeThreadTask task : tasksInOrder()) {
             if (task.isFinished()) {
                 hasFinished = true;
             } else if (task.getThread() < total) {
@@ -394,7 +403,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             // A restored thread may have lost its former power share. Run the jobs that fit in slot order.
             power = 0;
             hasRunning = false;
-            for (RecipeThreadTask task : threadTasks.values()) {
+            for (RecipeThreadTask task : tasksInOrder()) {
                 if (task.getThread() >= total) break;
                 if (task.isFinished()) continue;
                 long cost = task.getEUt();
@@ -419,7 +428,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (!paused) {
                 int progress = getRecipeThreadProgressPerTick();
                 progressPerTick = progress;
-                for (RecipeThreadTask task : threadTasks.values()) {
+                for (RecipeThreadTask task : tasksInOrder()) {
                     if (!task.canRun(total)) continue;
                     task.advance(progress);
                     if (task.isFinished()) {
@@ -439,6 +448,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
                 if (task.isFinished() && task.getOutputs()
                     .isDeliveryDue(tick, task.getThread()) && flushRecipeThreadOutputs(task)) {
                     iterator.remove();
+                    invalidateThreadSnapshot();
                     firstFreeThreadHint = Math.min(firstFreeThreadHint, task.getThread());
                     recipesDone += task.getParallels();
                     outputAfterRecipe();
@@ -461,11 +471,16 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             pendingThreadFill = fillRecipeThreads();
         }
         if (releasedPower && supportsRunningThreadOverclock()) pendingThreadAcceleration = true;
+        boolean powerUnchanged = !releasedPower;
         if (pendingThreadAcceleration && !waitingForShare && !pendingThreadFill && !paused && tile.isAllowedToWork()) {
             pendingThreadAcceleration = false;
-            if (getIdealStatus() <= getRepairStatus()) accelerateRecipeThreads(total, inputPower);
+            if (getIdealStatus() <= getRepairStatus()) {
+                accelerateRecipeThreads(total, inputPower);
+                powerUnchanged = false;
+            }
         }
-        updateThreadDisplay();
+        if (stableThreadOrder && powerUnchanged) updateThreadDisplay(total, power);
+        else updateThreadDisplay();
         if (minimumRequiredPower > 0 && !waitingForShare
             && !paused
             && mMaxProgresstime == 0
@@ -480,7 +495,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         int total = getTotalRecipeThreads();
         RecipeThreadTask next = null;
         int untilComplete = Integer.MAX_VALUE;
-        for (RecipeThreadTask task : threadTasks.values()) {
+        for (RecipeThreadTask task : tasksInOrder()) {
             if (!task.canRun(total)) continue;
             int remaining = task.getDuration() - task.getProgress();
             if (next == null || remaining < untilComplete) {
@@ -492,7 +507,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         if (next == null) return 0;
         int skipped = Math.min(ticks, untilComplete - 1);
         if (skipped > 0) {
-            for (RecipeThreadTask task : threadTasks.values()) {
+            for (RecipeThreadTask task : tasksInOrder()) {
                 if (task.canRun(total)) task.advance(skipped);
             }
             markDirty();
@@ -530,7 +545,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         long sparePower = Math.min(inputPower, getBufferedThreadPower(inputPower)) - usedPower;
         if (sparePower <= 0) return;
         long voltage = processingVoltageLimit();
-        for (RecipeThreadTask task : threadTasks.values()) {
+        for (RecipeThreadTask task : tasksInOrder()) {
             if (task.getThread() >= total) break;
             if (!task.canRun(total)) continue;
             long previousEUt = task.getEUt();
@@ -557,7 +572,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
 
     private boolean restoreRecipeThreadRates(int total) {
         boolean restored = false;
-        for (RecipeThreadTask task : threadTasks.values()) {
+        for (RecipeThreadTask task : tasksInOrder()) {
             if (task.getThread() >= total) break;
             restored |= task.restoreLaunchRate();
         }
@@ -627,6 +642,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             if (usesRecipeInputTransactions()) super.endRecipeProcessing();
             if (pendingTask != null && !getCheckRecipeResult().wasSuccessful()) {
                 threadTasks.remove(pendingTask.getThread());
+                invalidateThreadSnapshot();
                 fillSlotLimit = -1;
                 firstFreeThreadHint = Math.min(firstFreeThreadHint, pendingTask.getThread());
                 markDirty();
@@ -642,6 +658,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         // A hard stop aborts recipes just like GT's native output buffer. Finished outputs remain deliverable.
         threadTasks.values()
             .removeIf(task -> !task.isFinished());
+        invalidateThreadSnapshot();
         firstFreeThreadHint = 0;
         pendingTask = null;
         preparingThread = -1;
@@ -663,8 +680,9 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     protected final boolean arrangeRecipeThreads(IntPredicate stationAvailable) {
         if (threadTasks.isEmpty()) return false;
         int capacity = getTotalRecipeThreads();
-        List<RecipeThreadTask> tasks = new ArrayList<>(threadTasks.values());
+        List<RecipeThreadTask> tasks = getRecipeThreadTasks();
         threadTasks.clear();
+        invalidateThreadSnapshot();
         int active = 0;
         int parked = Math.max(capacity, tasks.size());
         boolean moved = false;
@@ -693,7 +711,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         if (patternScheduler.inPass() && fillSlotLimit == total) return usedFillPower;
         int occupied = 0;
         long used = 0;
-        for (RecipeThreadTask task : threadTasks.values()) {
+        for (RecipeThreadTask task : tasksInOrder()) {
             if (task.getThread() >= total) break;
             occupied++;
             if (task.canRun(total)) used += Math.min(Long.MAX_VALUE - used, task.getEUt());
@@ -758,8 +776,13 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     @Override
     public long getMaxInputVoltage() {
         if (tooltipProbeState != null) return tooltipInputVoltage();
+        return Math.max(maximumHatchVoltage(mExoticEnergyHatches), maximumHatchVoltage(mEnergyHatches));
+    }
+
+    private static long maximumHatchVoltage(List<? extends MTEHatch> hatches) {
+        if (hatches.isEmpty()) return 0;
         long voltage = 0;
-        for (var hatch : validMTEList(getExoticAndNormalEnergyHatchList())) {
+        for (var hatch : validMTEList(hatches)) {
             voltage = Math.max(
                 voltage,
                 hatch.getBaseMetaTileEntity()
@@ -770,7 +793,12 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
 
     @Override
     public long getMaxInputEu() {
-        return tooltipProbeState == null ? super.getMaxInputEu() : tooltipInputVoltage();
+        if (tooltipProbeState != null) return tooltipInputVoltage();
+        // Recheck live voltage, amperage and hatch validity at commit. Avoid GT's temporary merged list
+        // when all hatches are already in one list.
+        if (mExoticEnergyHatches.isEmpty()) return ExoticEnergyInputHelper.getTotalEuMulti(mEnergyHatches);
+        if (mEnergyHatches.isEmpty()) return ExoticEnergyInputHelper.getTotalEuMulti(mExoticEnergyHatches);
+        return super.getMaxInputEu();
     }
 
     protected ParameterModuleHatch parameterModule(MachineModuleType type) {
@@ -994,13 +1022,18 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     private void updateThreadDisplay() {
+        updateThreadDisplay(-1, 0);
+    }
+
+    private void updateThreadDisplay(int countedSlots, long countedPower) {
         mOutputItems = null;
         mOutputFluids = null;
         mEUt = 0;
-        lEUt = paused ? 0 : -usedThreadPower();
+        int total = paused ? 0 : getTotalRecipeThreads();
+        lEUt = paused ? 0 : -(countedSlots == total ? countedPower : usedThreadPower(total));
         mProgresstime = 0;
         mMaxProgresstime = 0;
-        RecipeThreadTask displayed = getDisplayedRecipeThread();
+        RecipeThreadTask displayed = paused ? null : getDisplayedRecipeThread(total);
         if (displayed != null) {
             mProgresstime = displayed.getProgress();
             mMaxProgresstime = displayed.getDuration();
@@ -1011,9 +1044,11 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     protected final RecipeThreadTask getDisplayedRecipeThread() {
-        if (paused) return null;
-        int total = getTotalRecipeThreads();
-        for (RecipeThreadTask task : threadTasks.values()) {
+        return paused ? null : getDisplayedRecipeThread(getTotalRecipeThreads());
+    }
+
+    private RecipeThreadTask getDisplayedRecipeThread(int total) {
+        for (RecipeThreadTask task : tasksInOrder()) {
             if (task.canRun(total)) return task;
         }
         return null;
@@ -1036,7 +1071,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     public void saveNBTData(NBTTagCompound tag) {
         super.saveNBTData(tag);
         NBTTagList tasks = new NBTTagList();
-        for (RecipeThreadTask task : threadTasks.values()) tasks.appendTag(task.save());
+        for (RecipeThreadTask task : tasksInOrder()) tasks.appendTag(task.save());
         tag.setTag("gtnrRecipeThreads", tasks);
     }
 
@@ -1045,6 +1080,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         super.loadNBTData(tag);
         if (!tag.hasKey(INPUT_SEPARATION_NBT_KEY)) inputSeparation = getDefaultInputSeparationMode();
         threadTasks.clear();
+        invalidateThreadSnapshot();
         firstFreeThreadHint = 0;
         NBTTagList tasks = tag.getTagList("gtnrRecipeThreads", 10);
         for (int index = 0; index < tasks.tagCount(); index++) {
@@ -1112,7 +1148,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         if (paused || !mMachine || tile == null || !tile.isAllowedToWork()) return 0;
         int total = getTotalRecipeThreads();
         int running = 0;
-        for (RecipeThreadTask task : threadTasks.values()) {
+        for (RecipeThreadTask task : tasksInOrder()) {
             if (task.canRun(total)) running++;
         }
         return running;
@@ -1123,8 +1159,19 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         return paused || !mMachine ? 0 : progressPerTick;
     }
 
+    private void invalidateThreadSnapshot() {
+        taskSnapshot = null;
+        stableThreadOrder = false;
+    }
+
+    private Collection<RecipeThreadTask> tasksInOrder() {
+        return taskSnapshot == null ? threadTasks.values() : taskSnapshot;
+    }
+
+    /** Immutable slot order, with live task progress and delivery state. Safe to retain across slot changes. */
     public final List<RecipeThreadTask> getRecipeThreadTasks() {
-        return List.copyOf(threadTasks.values());
+        if (taskSnapshot == null) taskSnapshot = List.copyOf(threadTasks.values());
+        return taskSnapshot;
     }
 
     protected int getBaseParallelRecipes() {

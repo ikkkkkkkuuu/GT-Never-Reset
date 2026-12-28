@@ -1,6 +1,8 @@
 package com.xyp.gtneverreset.client.render;
 
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 import net.minecraft.client.Minecraft;
@@ -33,7 +35,8 @@ public final class OrbitalRingRenderer {
     private static final int PLANET_PERIOD = 20 * 20;
     private static final int DISK_PERIOD = -12 * 20;
     private static final int CYLINDER_PERIOD = 16 * 20;
-    private final Map<OrbitalRingController, FxOrbitalStructure> animations = new IdentityHashMap<>();
+    private final Map<OrbitalRingController, RingAnimation> animations = new IdentityHashMap<>();
+    private int nextCompile;
 
     private OrbitalRingRenderer() {}
 
@@ -51,33 +54,56 @@ public final class OrbitalRingRenderer {
         double cx = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partial;
         double cy = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partial;
         double cz = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partial;
+        List<OrbitalRingController> pending = null;
         var iterator = animations.entrySet()
             .iterator();
         while (iterator.hasNext()) {
             var entry = iterator.next();
             OrbitalRingController controller = entry.getKey();
             IGregTechTileEntity tile = controller.getBaseMetaTileEntity();
-            FxOrbitalStructure animation = entry.getValue();
+            RingAnimation animation = entry.getValue();
             if (!controller.isRotating() || tile == null
                 || tile.isDead()
                 || tile.getWorld() != minecraft.theWorld
+                || tile.getMetaTileEntity() != controller
                 || minecraft.theWorld.getTileEntity(tile.getXCoord(), tile.getYCoord(), tile.getZCoord()) != tile) {
-                if (animation != null) animation.release();
+                if (animation != null) animation.mesh.release();
                 iterator.remove();
                 continue;
             }
-            if (animation == null) {
-                animation = Layout.create(tile, controller.getExtendedFacing());
-                entry.setValue(animation);
+            if (animation != null && animation.facing != controller.getExtendedFacing()) {
+                animation.mesh.release();
+                entry.setValue(null);
+                animation = null;
             }
-            animation.render(minecraft, cx, cy, cz, partial, COMPILE_BUDGET_NS);
+            if (animation == null || !animation.mesh.isVisible()) {
+                if (pending == null) pending = new ArrayList<>();
+                pending.add(controller);
+            } else animation.mesh.render(minecraft, cx, cy, cz, partial, 0);
         }
+        if (pending == null) return;
+        // One frame budget for all rings. Rotate the first candidate so a large or unloaded ring cannot starve peers.
+        long deadline = System.nanoTime() + COMPILE_BUDGET_NS;
+        int size = pending.size();
+        nextCompile %= size;
+        for (int i = 0; i < size && System.nanoTime() < deadline; i++) {
+            var controller = pending.get((i + nextCompile) % size);
+            var animation = animations.get(controller);
+            if (animation == null) {
+                ExtendedFacing facing = controller.getExtendedFacing();
+                animation = new RingAnimation(facing, Layout.create(controller.getBaseMetaTileEntity(), facing));
+                animations.put(controller, animation);
+            }
+            long remaining = deadline - System.nanoTime();
+            if (remaining > 0) animation.mesh.render(minecraft, cx, cy, cz, partial, remaining);
+        }
+        nextCompile++;
     }
 
     @SubscribeEvent
     public void onTextureReload(TextureStitchEvent.Pre event) {
         animations.replaceAll((controller, animation) -> {
-            if (animation != null) animation.release();
+            if (animation != null) animation.mesh.release();
             return null;
         });
     }
@@ -90,11 +116,12 @@ public final class OrbitalRingRenderer {
                 IGregTechTileEntity tile = entry.getKey()
                     .getBaseMetaTileEntity();
                 if (tile != null && tile.getWorld() != event.world) return false;
-                if (entry.getValue() != null) entry.getValue()
-                    .release();
+                if (entry.getValue() != null) entry.getValue().mesh.release();
                 return true;
             });
     }
+
+    private record RingAnimation(ExtendedFacing facing, FxOrbitalStructure mesh) {}
 
     private static final class Layout {
 

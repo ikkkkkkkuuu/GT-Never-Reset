@@ -1,10 +1,6 @@
 package com.xyp.gtneverreset.common.wand;
 
-import java.util.ArrayDeque;
-import java.util.HashSet;
-import java.util.Set;
-
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 /** Resumable connected or gap-limited search. All world access belongs to the caller's tick. */
 public final class UniversalWandSearch {
@@ -27,11 +23,12 @@ public final class UniversalWandSearch {
     private final boolean enhanced;
     private final Matcher matcher;
     private final Matcher available;
-    private final Long2IntOpenHashMap bestGap = new Long2IntOpenHashMap();
-    private final ArrayDeque<int[]> frontier = new ArrayDeque<>();
-    private final Set<Long> visited = new HashSet<>();
-    private int[] current;
-    private int neighbor;
+    // Each touched section holds one bit per normal search position or one byte per enhanced search position.
+    // Zero is unseen, 1..129 encode gaps 0..128.
+    private final Long2ObjectOpenHashMap<byte[]> bestGap = new Long2ObjectOpenHashMap<>();
+    private final Frontier frontier = new Frontier();
+    private long current;
+    private int neighbor = 27;
     private int found;
     private boolean finished;
 
@@ -41,16 +38,12 @@ public final class UniversalWandSearch {
         this.enhanced = enhanced;
         this.maxGap = maxGap;
         this.available = available;
-        bestGap.defaultReturnValue(Integer.MAX_VALUE);
         this.matcher = matcher;
         finished = limit <= 0;
-        if (enhanced) {
-            bestGap.put(key(sx, sy, sz), 0);
-            expand(sx, sy, sz, 0);
-        } else {
-            frontier.add(new int[] { sx, sy, sz });
-            visited.add(key(sx, sy, sz));
-        }
+        if (finished) return;
+        visit(sx, sy, sz, 0);
+        if (enhanced) expand(sx, sy, sz, 0);
+        else frontier.add(pack(sx, sy, sz), 0);
     }
 
     public int getFound() {
@@ -66,66 +59,58 @@ public final class UniversalWandSearch {
     }
 
     void harvestAll(Matcher harvest) {
-        while (!finished) advance(Integer.MAX_VALUE, (x, y, z) -> { if (!harvest.matches(x, y, z)) finished = true; });
+        while (!finished) harvest(Integer.MAX_VALUE, Integer.MAX_VALUE, harvest);
+    }
+
+    int harvest(int probes, int attempts, Matcher harvest) {
+        return advance(probes, attempts, (x, y, z) -> { if (!harvest.matches(x, y, z)) finished = true; });
     }
 
     public int advance(int budget, Result result) {
-        if (enhanced) return advanceEnhanced(budget, result);
+        return advance(budget, Integer.MAX_VALUE, result);
+    }
+
+    private int advance(int probes, int attempts, Result result) {
         int scanned = 0;
-        while (!finished && scanned < budget) {
-            int[] position = nextConnected();
-            if (position == null) {
+        while (!finished && scanned < probes && attempts > 0) {
+            if ((enhanced || neighbor == 27) && frontier.isEmpty()) {
                 finished = true;
                 break;
             }
             scanned++;
-            if (position.length == 0) continue;
-            int x = position[0], y = position[1], z = position[2];
-            if (!enhanced && !visited.add(key(x, y, z))) continue;
-            if (!available.matches(x, y, z) || !matcher.matches(x, y, z)) continue;
+            int x, y, z, gap;
+            if (enhanced) {
+                gap = frontier.gap();
+                long position = frontier.remove();
+                x = x(position);
+                y = y(position);
+                z = z(position);
+                if (gap + 1 != (section(x, y, z)[index(x, y, z)] & 255)) continue;
+            } else {
+                if (neighbor == 27) {
+                    current = frontier.remove();
+                    neighbor = 0;
+                }
+                int offset = neighbor++;
+                x = x(current) + offset / 9 - 1;
+                y = y(current) + offset / 3 % 3 - 1;
+                z = z(current) + offset % 3 - 1;
+                gap = 0;
+                if (!visit(x, y, z, 0)) continue;
+            }
+            if (!available.matches(x, y, z)) continue;
+            if (!matcher.matches(x, y, z)) {
+                if (enhanced && gap < maxGap) expand(x, y, z, gap + 1);
+                continue;
+            }
+            if (enhanced) {
+                if (gap > 0) visit(x, y, z, 0);
+                expand(x, y, z, 0);
+            } else frontier.add(pack(x, y, z), 0);
             found++;
-            if (!enhanced) frontier.addLast(position);
+            attempts--;
             result.accept(x, y, z);
             if (found >= limit) finished = true;
-        }
-        return scanned;
-    }
-
-    private int[] nextConnected() {
-        if (current == null) {
-            current = frontier.pollFirst();
-            neighbor = 0;
-            if (current == null) return null;
-        }
-        int index = neighbor++;
-        int x = current[0] + index / 9 - 1;
-        int y = current[1] + index / 3 % 3 - 1;
-        int z = current[2] + index % 3 - 1;
-        if (neighbor == 27) current = null;
-        return new int[] { x, y, z };
-    }
-
-    private int advanceEnhanced(int budget, Result result) {
-        int scanned = 0;
-        while (!finished && scanned < budget) {
-            int[] position = frontier.pollFirst();
-            if (position == null) {
-                finished = true;
-                break;
-            }
-            scanned++;
-            int x = position[0], y = position[1], z = position[2], gap = position[3];
-            long positionKey = key(x, y, z);
-            if (gap != bestGap.get(positionKey) || !available.matches(x, y, z)) continue;
-            if (matcher.matches(x, y, z)) {
-                bestGap.put(positionKey, 0);
-                expand(x, y, z, 0);
-                found++;
-                result.accept(x, y, z);
-                if (found >= limit) finished = true;
-            } else if (gap < maxGap) {
-                expand(x, y, z, gap + 1);
-            }
         }
         return scanned;
     }
@@ -133,15 +118,103 @@ public final class UniversalWandSearch {
     private void expand(int x, int y, int z, int gap) {
         for (int[] offset : NEIGHBORS) {
             int nx = x + offset[0], ny = y + offset[1], nz = z + offset[2];
-            long neighborKey = key(nx, ny, nz);
-            if (gap < bestGap.get(neighborKey)) {
-                bestGap.put(neighborKey, gap);
-                frontier.addLast(new int[] { nx, ny, nz, gap });
-            }
+            if (visit(nx, ny, nz, gap)) frontier.add(pack(nx, ny, nz), gap);
         }
     }
 
-    private static long key(int x, int y, int z) {
+    private boolean visit(int x, int y, int z, int gap) {
+        byte[] section = section(x, y, z);
+        int cell = index(x, y, z);
+        if (!enhanced) {
+            int mask = 1 << (cell & 7);
+            if ((section[cell >> 3] & mask) != 0) return false;
+            section[cell >> 3] |= (byte) mask;
+            return true;
+        }
+        int previous = section[cell] & 255;
+        if (previous != 0 && previous <= gap + 1) return false;
+        section[cell] = (byte) (gap + 1);
+        return true;
+    }
+
+    private byte[] section(int x, int y, int z) {
+        long key = pack(x >> 4, y >> 4, z >> 4);
+        byte[] section = bestGap.get(key);
+        if (section == null) {
+            section = new byte[enhanced ? 4096 : 512];
+            bestGap.put(key, section);
+        }
+        return section;
+    }
+
+    private static int index(int x, int y, int z) {
+        return (x & 15) << 8 | (z & 15) << 4 | (y & 15);
+    }
+
+    private static long pack(int x, int y, int z) {
         return ((long) (x & 0x3ffffff) << 38) | ((long) (z & 0x3ffffff) << 12) | (y & 0xfff);
+    }
+
+    private static int x(long position) {
+        return (int) (position >> 38);
+    }
+
+    private static int y(long position) {
+        return (int) (position << 52 >> 52);
+    }
+
+    private static int z(long position) {
+        return (int) (position << 26 >> 38);
+    }
+
+    /** Fixed-size pages avoid copying a large frontier when the next shell grows. */
+    private static final class Frontier {
+
+        private Page head = new Page(64), tail = head, spare;
+        private int read, write;
+
+        boolean isEmpty() {
+            return head == tail && read == write;
+        }
+
+        void add(long position, int gap) {
+            if (write == tail.positions.length) {
+                tail.next = spare == null ? new Page(512) : spare;
+                spare = null;
+                tail = tail.next;
+                write = 0;
+            }
+            tail.positions[write] = position;
+            tail.gaps[write++] = (byte) gap;
+        }
+
+        int gap() {
+            return head.gaps[read] & 255;
+        }
+
+        long remove() {
+            long position = head.positions[read++];
+            if (isEmpty()) {
+                read = write = 0;
+            } else if (read == head.positions.length) {
+                spare = head;
+                head = head.next;
+                spare.next = null;
+                read = 0;
+            }
+            return position;
+        }
+
+        private static final class Page {
+
+            final long[] positions;
+            final byte[] gaps;
+            Page next;
+
+            Page(int size) {
+                positions = new long[size];
+                gaps = new byte[size];
+            }
+        }
     }
 }

@@ -158,9 +158,7 @@ public final class CraftingTreeCycleController implements ICraftingTreeCycles {
             || !CraftingTreeRings.isRequest(node)) return null;
         var ring = this.rings.get(node);
         if (ring != null) return () -> this.views.add(new CraftingRingView(this.tree, ring));
-        if (this.index == null || view.ring()
-            .members()
-            .contains(node)) return null;
+        if (this.index == null || view.isMember(node)) return null;
         var stack = CraftingTreeRings.request(node).stack;
         var shown = view.cycle();
         var entryStack = CraftingTreeRings.request(
@@ -203,12 +201,10 @@ public final class CraftingTreeCycleController implements ICraftingTreeCycles {
 
     private List<CraftingCycleIndex.Match> matchesOf(List<Object> nodes) {
         var result = new ArrayList<CraftingCycleIndex.Match>();
+        var seen = new IdentityHashMap<Object, Boolean>();
         for (var node : nodes) {
             var match = matchOf(node);
-            if (match != null && result.stream()
-                .noneMatch(m -> m.location() == match.location())) {
-                result.add(match);
-            }
+            if (match != null && seen.put(match.location(), Boolean.TRUE) == null) result.add(match);
         }
         return result;
     }
@@ -244,7 +240,8 @@ public final class CraftingTreeCycleController implements ICraftingTreeCycles {
         var matches = view != null && !view.ofTree() ? view.matches() : matches();
         for (var entry : matches.entrySet()) {
             var node = entry.getKey();
-            if (shown == null ? !CraftingTreeRings.visible(node) : !shown.contains(node)) continue;
+            if (shown == null ? !CraftingTreeRings.visible(node)
+                : view != null && view.nodes() == shown ? !view.contains(node) : !shown.contains(node)) continue;
             if (entry.getValue()
                 .blocking()) GL11.glColor4f(1, 0.4f, 0.4f, 1);
             RecursivePatternButton

@@ -74,6 +74,16 @@ public class FxCamera {
         return rotate(new Vec3d(0, 0, -1));
     }
 
+    /** Conservative for every rotation about the pivot block center, including the corners of each block. */
+    public static double rotationRadius(int x, int y, int z, int[] xs, int[] ys, int[] zs) {
+        double farthest = 0;
+        for (int i = 0; i < xs.length; i++) {
+            double dx = xs[i] - (double) x, dy = ys[i] - (double) y, dz = zs[i] - (double) z;
+            farthest = Math.max(farthest, dx * dx + dy * dy + dz * dz);
+        }
+        return Math.sqrt(farthest) + 2;
+    }
+
     public static boolean inView(Vec3d center, double radius) {
         Vec3d offset = center.subtract(position);
         double x = offset.x(), y = offset.y(), z = offset.z();

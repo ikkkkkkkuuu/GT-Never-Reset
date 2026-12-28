@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.qa;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -34,6 +35,8 @@ import com.xyp.gtneverreset.common.me.storage.MachineStorageTransfer;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
+import appeng.api.storage.StorageChannel;
+import appeng.api.storage.data.IAEStack;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -154,6 +157,7 @@ public final class VaultStorageServerChecks {
             require(
                 fluid != null && fluid.getStackSize() == FLUID_AMOUNT,
                 "vault did not restore the exact long fluid amount");
+            require(vault.itemsCount() == 1 && vault.fluidsCount() == 1, "portable recovery missed type counts");
             verifyRegionContents();
             verifyVaultPort(vault);
         } catch (Throwable failure) {
@@ -227,6 +231,59 @@ public final class VaultStorageServerChecks {
                 && replacement.updates == 2,
             "port replacement did not move the stock");
         verifyPortAcceptance(vault, replacement);
+        verifyTypeCounts(replacement);
+    }
+
+    private void verifyTypeCounts(RecordingPort port) {
+        var vault = new SingularityDataHub("vault_count_qa");
+        var tile = new BaseMetaTileEntity();
+        tile.setWorldObj(world);
+        tile.setMetaTileEntity(vault);
+        vault.setBaseMetaTileEntity(tile);
+        vault.loadNBTData(payload());
+        vault.locked = false;
+        var emerald = new ItemStack(Items.emerald, 3);
+        var lava = new FluidStack(FluidRegistry.LAVA, 3);
+        vault.injectItems(emerald, false);
+        vault.injectFluids(lava, false);
+        require(vault.itemsCount() == 1 && vault.fluidsCount() == 1, "simulation changed type counts");
+        vault.injectItems(emerald, true);
+        vault.injectFluids(
+            AEFluidStack.create(lava)
+                .setCraftable(true)
+                .setCountRequestable(7),
+            true);
+        var item = AEItemStack.create(emerald)
+            .setStackSize(2);
+        var fluid = AEFluidStack.create(lava)
+            .setStackSize(2);
+        vault.injectItems(item, true);
+        vault.injectFluids(fluid, true);
+        require(vault.itemsCount() == 2 && vault.fluidsCount() == 2, "stack merge added types");
+        vault.extractItems(item, true);
+        vault.extractFluids(fluid, true);
+        var saved = new NBTTagCompound();
+        vault.saveNBTData(saved);
+        vault.loadNBTData(saved);
+        vault.locked = false;
+        require(vault.itemsCount() == 2 && vault.fluidsCount() == 2, "reload missed types");
+        port.batches = 0;
+        port.itemDelta = port.fluidDelta = 0;
+        port.bind(vault);
+        require(
+            port.batches == 2 && port.itemDelta == ITEM_COUNT + 3 && port.fluidDelta == FLUID_AMOUNT + 3,
+            "rebind did not publish both channels exactly once");
+        port.unbind();
+        require(port.batches == 4 && port.itemDelta == 0 && port.fluidDelta == 0, "signed withdrawal mismatch");
+        item.setStackSize(3);
+        fluid.setStackSize(3);
+        require(
+            vault.extractItems(item, true) == 3 && vault.extractFluids(fluid, true) == 3,
+            "withdrawal modified live stacks");
+        require(vault.itemsCount() == 1 && vault.fluidsCount() == 1, "last-unit removal missed");
+        vault.injectItems(item, true);
+        vault.injectFluids(fluid, true);
+        require(vault.itemsCount() == 2 && vault.fluidsCount() == 2, "restoring depleted types missed");
     }
 
     private void verifyPortAcceptance(SingularityDataHub vault, RecordingPort port) {
@@ -334,11 +391,26 @@ public final class VaultStorageServerChecks {
     private static final class RecordingPort extends VaultPortHatch {
 
         private int updates;
+        private int batches;
+        private long itemDelta;
+        private long fluidDelta;
 
         private RecordingPort(BaseMetaTileEntity tile) {
             super("vault_port_qa", 3, new String[0], null);
             tile.setMetaTileEntity(this);
             setBaseMetaTileEntity(tile);
+        }
+
+        @Override
+        protected void postInventoryChanges(StorageChannel channel, List<IAEStack<?>> changes) {
+            batches++;
+            updates += changes.size();
+            for (var stack : changes) {
+                require(!stack.isCraftable() && stack.getCountRequestable() == 0, "non-storage flags in delta");
+                if (channel == StorageChannel.ITEMS) itemDelta += stack.getStackSize();
+                else if (channel == StorageChannel.FLUIDS) fluidDelta += stack.getStackSize();
+                else throw new AssertionError("unexpected storage channel");
+            }
         }
 
         @Override

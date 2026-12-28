@@ -25,7 +25,9 @@ import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.ProviderScore;
 import com.xyp.gtneverreset.common.me.routing.RecipeRoutingSearch;
 import com.xyp.gtneverreset.common.me.routing.RecipeRoutingTasks;
+import com.xyp.gtneverreset.common.me.routing.ae2.GridAccess;
 import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
+import com.xyp.gtneverreset.common.terminal.RecipePoolMatches;
 
 import appeng.api.AEApi;
 import appeng.api.networking.IGrid;
@@ -98,6 +100,7 @@ public final class RoutingPerformanceChecks {
                 while (current.result == null) RecipeRoutingTasks.INSTANCE.serverTick(fixture.tick);
                 if (cancelled.result != null || cancelled.search != null)
                     throw new AssertionError("replaced lookup ran");
+                verifyConflictPriority(fixture);
                 var revoked = new Job(fixture);
                 revoked.advance(0);
                 fixture.authorized = false;
@@ -124,6 +127,61 @@ public final class RoutingPerformanceChecks {
             RecipeRoutingTasks.clear();
             world.setBlockToAir(x, y, z);
         }
+    }
+
+    private static void verifyConflictPriority(Fixture fixture) {
+        int limit = RecipePoolMatches.MAX_CONFLICTS;
+        var nodes = GridAccess.providerNodes(List.of(fixture.grid));
+        // Ordinary same-output conflicts fill the first page. Exact duplicates arrive later.
+        for (int i = 0; i < limit * 2 + 2; i++) {
+            var provider = (IInterfaceViewable) nodes.get(i)
+                .getMachine();
+            var copy = fixture.pattern.copy();
+            if (i < limit + 1) copy.getTagCompound()
+                .setInteger("otherPattern", i + 1);
+            provider.getPatterns()
+                .setInventorySlotContents(0, copy);
+        }
+        var search = new RecipeRoutingSearch.Search(fixture.player, fixture.grid, fixture.pattern, "", null, limit);
+        var conflicts = search.advance(Long.MAX_VALUE)
+            .conflicts();
+        if (conflicts.size() != limit) throw new AssertionError("wrong conflict count " + conflicts.size());
+        for (int i = 0; i < limit; i++) {
+            var conflict = conflicts.get(i);
+            if (!conflict.samePattern() || conflict.provider() != nodes.get(i + limit + 1)
+                .getMachine()
+                || !conflict.unchanged(conflict.original())
+                || conflict.unchanged(
+                    conflict.original()
+                        .copy()))
+                throw new AssertionError("lost exact duplicate priority or identity at " + i);
+        }
+        var first = conflicts.get(0);
+        if (first.pattern() == conflicts.get(1)
+            .pattern()) throw new AssertionError("shared published snapshot");
+        fixture.watch = nodes.get(limit + 1);
+        search = new RecipeRoutingSearch.Search(fixture.player, fixture.grid, fixture.pattern, "", null, limit);
+        for (int slice = 0; !fixture.encountered && slice < 10_000; slice++) {
+            if (search.advance(0) != null) throw new AssertionError("search completed before provider inspection");
+        }
+        if (!fixture.encountered) throw new AssertionError("provider not inspected");
+        fixture.inactive = fixture.watch;
+        var replacement = search.advance(Long.MAX_VALUE)
+            .conflicts();
+        if (replacement.size() != limit || replacement.get(0)
+            .provider()
+            != nodes.get(limit + 2)
+                .getMachine()
+            || replacement.get(limit - 1)
+                .provider()
+                != nodes.get(limit * 2 + 1)
+                    .getMachine())
+            throw new AssertionError("disconnected provider was not replaced by the next duplicate");
+        fixture.inactive = fixture.watch = null;
+        first.original()
+            .getTagCompound()
+            .setBoolean("changed", true);
+        if (first.unchanged(first.original())) throw new AssertionError("mutable conflict snapshot");
     }
 
     private static ItemStack maceratorPattern(World world) {
@@ -189,6 +247,8 @@ public final class RoutingPerformanceChecks {
         final Constructor<?> constructor;
         final Method advance;
         boolean authorized = true;
+        IGridNode watch, inactive;
+        boolean encountered;
 
         Fixture(EntityPlayerMP player, BaseMetaTileEntity tile, ItemStack pattern) throws Exception {
             this.player = player;
@@ -231,7 +291,10 @@ public final class RoutingPerformanceChecks {
                 nodeRef[0] = mock(IGridNode.class, (s, m, a) -> switch (m.getName()) {
                     case "getGrid" -> grid;
                     case "getMachine" -> provider;
-                    case "isActive" -> true;
+                    case "isActive" -> {
+                        if (s == watch) encountered = true;
+                        yield s != inactive;
+                    }
                     default -> null;
                 });
                 nodes.add(nodeRef[0]);

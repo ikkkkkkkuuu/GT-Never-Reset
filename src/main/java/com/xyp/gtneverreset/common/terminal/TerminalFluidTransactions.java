@@ -1,5 +1,8 @@
 package com.xyp.gtneverreset.common.terminal;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -12,6 +15,7 @@ import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IAEStackType;
+import appeng.api.storage.data.IItemList;
 import appeng.util.InventoryAdaptor;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
@@ -35,9 +39,13 @@ public final class TerminalFluidTransactions {
     }
 
     public boolean fill(IAEFluidStack fluid, boolean fullStack) {
+        return fill(fluid, fullStack, null);
+    }
+
+    public boolean fill(IAEFluidStack fluid, boolean fullStack, EmptyContainerCache cache) {
         if (fluid == null || itemMonitor == null || fluidMonitor == null || powerSource == null) return false;
 
-        EmptyFluidContainer empty = findEmptyFluidContainer(fluid);
+        EmptyFluidContainer empty = findEmptyFluidContainer(fluid, cache);
         if (empty == null) return false;
 
         IAEFluidStack full = fluid.copy();
@@ -201,14 +209,29 @@ public final class TerminalFluidTransactions {
         monitor.extractItems(rollback, Actionable.MODULATE, actionSource);
     }
 
-    private EmptyFluidContainer findEmptyFluidContainer(IAEFluidStack fluid) {
+    private EmptyFluidContainer findEmptyFluidContainer(IAEFluidStack fluid, EmptyContainerCache cache) {
         IAEStackType<IAEFluidStack> type = fluid.getStackType();
-        for (IAEItemStack stored : itemMonitor.getStorageList()) {
+        var storage = itemMonitor.getStorageList();
+        long tick = cache == null ? 0 : playerInventory.player.worldObj.getTotalWorldTime();
+        Set<IAEItemStack> known = cache == null ? null : cache.get(storage, type, tick);
+        if (known != null && known.isEmpty()) return null;
+        Set<IAEItemStack> scanned = known == null && cache != null ? new HashSet<>() : null;
+        // AE can change iteration order on a fuzzy lookup without changing the stock. A sole candidate
+        // is unambiguous. With two or more, always follow the current storage order.
+        boolean single = known != null && known.size() == 1;
+        Iterable<IAEItemStack> candidates = single ? known : storage;
+        for (IAEItemStack candidate : candidates) {
+            if (!single && known != null && !known.contains(candidate)) continue;
+            IAEItemStack stored = single ? storage.findPrecise(candidate) : candidate;
             if (stored == null || stored.getStackSize() <= 0) continue;
             ItemStack item = stored.getItemStack();
             if (item == null) continue;
             item.stackSize = 1;
             if (!type.isContainerItemForType(item) || type.getStackFromContainerItem(item) != null) continue;
+            if (scanned != null) {
+                if (scanned.size() >= EmptyContainerCache.MAX_CANDIDATES) scanned = null;
+                else scanned.add(stored.copy());
+            }
             long capacity = type.getContainerItemCapacity(item, fluid);
             if (capacity <= 0) continue;
             IAEFluidStack full = fluid.copy();
@@ -220,6 +243,8 @@ public final class TerminalFluidTransactions {
                 return new EmptyFluidContainer(stored.copy(), item, capacity);
             }
         }
+        // Only a complete unsuccessful scan is reusable. Never cache fluid stock or the right to extract it.
+        if (scanned != null) cache.update(storage, type, tick, scanned);
         return null;
     }
 
@@ -248,6 +273,34 @@ public final class TerminalFluidTransactions {
         if (stack == null || stack.getStackSize() <= 0) return;
         IAEFluidStack leftover = fluidMonitor.injectItems(stack, Actionable.MODULATE, actionSource);
         if (leftover != null) Platform.handleLeftover(playerInventory.player, leftover);
+    }
+
+    /** Owned by a single open terminal and discarded on ME inventory or list notifications. */
+    public static final class EmptyContainerCache {
+
+        private static final int MAX_CANDIDATES = 128;
+        private IItemList<IAEItemStack> inventory;
+        private IAEStackType<IAEFluidStack> channel;
+        private Set<IAEItemStack> candidates;
+        private int size;
+        private long scannedAt;
+
+        private Set<IAEItemStack> get(IItemList<IAEItemStack> storage, IAEStackType<IAEFluidStack> type, long tick) {
+            if (storage != inventory || type != channel
+                || storage.size() != size
+                || tick < scannedAt
+                || tick - scannedAt >= 20) return null;
+            return candidates;
+        }
+
+        private void update(IItemList<IAEItemStack> storage, IAEStackType<IAEFluidStack> type, long tick,
+            Set<IAEItemStack> found) {
+            inventory = storage;
+            channel = type;
+            size = storage.size();
+            candidates = found;
+            scannedAt = tick;
+        }
     }
 
     private static final class EmptyFluidContainer {

@@ -282,16 +282,15 @@ public class WirelessClusterManager {
                         restoreEntrance(cluster, pendingRecovery, entrances, building);
                     }
         }
-        AutomaticWirelessEntrances.refresh(
-            TRACKER.clusters()
-                .stream()
-                .filter(cluster -> !cluster.limited())
-                .filter(cluster -> STATES.get(cluster) != State.PAUSED)
-                .filter(cluster -> Collections.disjoint(cluster.frequencies(), pendingRecovery))
-                .filter(cluster -> !building.contains(cluster))
-                .toList(),
-            TOPOLOGY,
-            entrances);
+        var targets = new ObjectArrayList<Cluster<IGridNode, WirelessFrequency>>();
+        for (var cluster : TRACKER.clusters()) {
+            if (!cluster.limited() && STATES.get(cluster) != State.PAUSED
+                && Collections.disjoint(cluster.frequencies(), pendingRecovery)
+                && !building.contains(cluster)) {
+                targets.add(cluster);
+            }
+        }
+        AutomaticWirelessEntrances.refresh(targets, TOPOLOGY, entrances);
         TOPOLOGY.beginScan();
     }
 
@@ -329,7 +328,7 @@ public class WirelessClusterManager {
                 candidates.add(new Candidate<>(node, source));
             }
         }
-        candidates.sort(
+        if (candidates.size() > 1) candidates.sort(
             Comparator.comparing(
                 candidate -> TOPOLOGY.nodeAddress(candidate.node()),
                 Comparator.nullsLast(

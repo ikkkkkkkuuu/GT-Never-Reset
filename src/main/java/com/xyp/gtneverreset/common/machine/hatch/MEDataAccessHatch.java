@@ -172,10 +172,11 @@ public class MEDataAccessHatch extends MTEHatchDataAccess
     @Override
     public void postChange(IBaseMonitor<IAEItemStack> source, Iterable<IAEItemStack> changes,
         BaseActionSource actionSource) {
-        if (source != monitor) return;
+        if (source != monitor || refreshPending) return;
         ItemStack dataStick = ItemList.Tool_DataStick.get(1);
+        if (dataStick == null) return;
         for (IAEItemStack stack : changes) {
-            if (MEDataStickSnapshot.matches(stack.getItemStack(), dataStick)) {
+            if (stack.getItem() == dataStick.getItem() && stack.getItemDamage() == dataStick.getItemDamage()) {
                 refreshPending = true;
                 return;
             }
@@ -366,7 +367,7 @@ public class MEDataAccessHatch extends MTEHatchDataAccess
                 if (stack == null || stack.stackSize <= 0 || !matches(stack, dataStick)) continue;
                 ItemStack copy = stack.copy();
                 copy.stackSize = 1;
-                next.put(ItemId.create(copy.getItem(), copy.getItemDamage(), copy.getTagCompound()), copy);
+                next.put(ItemId.createNoCopy(copy.getItem(), copy.getItemDamage(), copy.getTagCompound()), copy);
             }
             if (sticks.keySet()
                 .equals(next.keySet())) return false;

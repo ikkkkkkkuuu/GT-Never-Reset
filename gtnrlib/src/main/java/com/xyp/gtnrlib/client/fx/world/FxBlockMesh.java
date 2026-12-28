@@ -1,8 +1,10 @@
 package com.xyp.gtnrlib.client.fx.world;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 import net.minecraft.block.Block;
@@ -36,6 +38,7 @@ public class FxBlockMesh {
 
     public static final int MAX_BLOCKS = 400_000;
     private static final int BLOCKS_PER_LIST = 1024;
+    private static final int[] EMPTY = new int[0];
 
     public static class Section {
 
@@ -56,8 +59,9 @@ public class FxBlockMesh {
     private final Long2ObjectOpenHashMap<Section> openSections = new Long2ObjectOpenHashMap<>();
     private final List<Section> sections = new ArrayList<>();
     private Object key;
-    private int[] xs = new int[0], ys = new int[0], zs = new int[0];
+    private int[] xs = EMPTY, ys = EMPTY, zs = EMPTY;
     private int originX, originY, originZ, sectionShift;
+    private int preparedCells;
 
     public int x(int cell) {
         return xs[cell];
@@ -85,6 +89,12 @@ public class FxBlockMesh {
         view.source = null;
         view.shown = null;
         view.cells.clear();
+        if (xs.length > 65_536) {
+            view.cells.trim();
+            openSections.trim();
+        }
+        xs = ys = zs = EMPTY;
+        preparedCells = 0;
     }
 
     /**
@@ -94,11 +104,27 @@ public class FxBlockMesh {
      * @return true when the mesh was rebuilt, so per-block filters must be applied again
      */
     public boolean prepare(Object key, World source, int[] xs, int[] ys, int[] zs) {
-        if (!beginPreparation(key, source, xs, ys, zs, 0, 0, 0, 4)) return false;
-        if (xs.length <= blockLimit()) {
-            for (int cell = 0; cell < xs.length; cell++) addCell(cell);
-        }
+        boolean changed = beginPreparation(key, source, xs, ys, zs, 0, 0, 0, 4);
+        if (!changed && preparedCells == this.xs.length) return false;
+        finishPreparation(Long.MAX_VALUE);
         return true;
+    }
+
+    /** Continues indexing the same mesh until the absolute deadline. Only a complete mesh may be compiled. */
+    protected final boolean prepareUntil(Object key, World source, int[] xs, int[] ys, int[] zs, long deadline) {
+        beginPreparation(key, source, xs, ys, zs, 0, 0, 0, 4);
+        return finishPreparation(deadline);
+    }
+
+    private boolean finishPreparation(long deadline) {
+        // Removal groups share the full coordinate arrays but index only their own subset via addCell.
+        if (preparedCells == 0 && xs.length > 0) view.cells.ensureCapacity(xs.length);
+        while (preparedCells < xs.length) {
+            int end = Math.min(xs.length, preparedCells + 1024);
+            for (; preparedCells < end; preparedCells++) addCell(preparedCells);
+            if (deadline != Long.MAX_VALUE && System.nanoTime() >= deadline) break;
+        }
+        return preparedCells == xs.length;
     }
 
     protected int blockLimit() {
@@ -153,12 +179,48 @@ public class FxBlockMesh {
         }
         if (shown == null) view.shown = null;
         else if (!changed.isEmpty()) view.shown = shown.clone();
-        if (!changed.isEmpty()) {
-            for (Section section : sections) {
-                long packed = FxVoxelOutline
-                    .pack(section.x >> sectionShift, section.y >> sectionShift, section.z >> sectionShift);
-                if (changed.contains(packed)) section.dirty = true;
+        invalidateSections(changed);
+    }
+
+    /** Switches a complete preview mask without walking all the section neighborhoods for a dense change. */
+    public void replaceHidden(BitSet hidden) {
+        if (xs.length == 0 || hidden.isEmpty() && view.shown == null) return;
+        if (hidden.isEmpty()) view.shown = null;
+        else {
+            if (view.shown == null) view.shown = new boolean[xs.length];
+            Arrays.fill(view.shown, true);
+            for (int first = hidden.nextSetBit(0); first >= 0 && first < xs.length;) {
+                int end = Math.min(xs.length, hidden.nextClearBit(first));
+                Arrays.fill(view.shown, first, end, false);
+                first = hidden.nextSetBit(end);
             }
+        }
+        for (Section section : sections) section.dirty = true;
+    }
+
+    /** Applies only the caller's changed cell indices, retaining the mesh's own visibility snapshot. */
+    public void updateVisibility(BitSet changes, IntPredicate visible) {
+        if (changes.isEmpty() || xs.length == 0) return;
+        LongOpenHashSet changed = new LongOpenHashSet();
+        for (int cell = changes.nextSetBit(0); cell >= 0 && cell < xs.length; cell = changes.nextSetBit(cell + 1)) {
+            boolean next = visible.test(cell);
+            if (next == (view.shown == null || view.shown[cell])) continue;
+            if (view.shown == null) {
+                view.shown = new boolean[xs.length];
+                Arrays.fill(view.shown, true);
+            }
+            view.shown[cell] = next;
+            markAffectedSections(changed, xs[cell], ys[cell], zs[cell]);
+        }
+        invalidateSections(changed);
+    }
+
+    private void invalidateSections(LongOpenHashSet changed) {
+        if (changed.isEmpty()) return;
+        for (Section section : sections) {
+            long packed = FxVoxelOutline
+                .pack(section.x >> sectionShift, section.y >> sectionShift, section.z >> sectionShift);
+            if (changed.contains(packed)) section.dirty = true;
         }
     }
 

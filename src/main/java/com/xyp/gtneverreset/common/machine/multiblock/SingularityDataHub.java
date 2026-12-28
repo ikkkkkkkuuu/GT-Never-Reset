@@ -131,6 +131,8 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     public int mCountCasing = 0;
     private IStructureDefinition<SingularityDataHub> structureDefinition;
     private final VaultStorageUsage storageUsage = new VaultStorageUsage(MAX_STORAGE_BYTES, BYTES_PER_TYPE);
+    private long storedItemTypes;
+    private long storedFluidTypes;
     private final PortableMachineInventory portableInventory = new PortableMachineInventory(
         MachineStorageTransfer.VAULT);
 
@@ -389,8 +391,22 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
 
     private void rebuildStorageUsage() {
         storageUsage.clear();
-        for (IAEItemStack item : storedItems) storageUsage.update(0, item.getStackSize(), ITEMS_PER_BYTE);
-        for (IAEFluidStack fluid : storedFluids) storageUsage.update(0, fluid.getStackSize(), FLUID_MB_PER_BYTE);
+        storedItemTypes = 0;
+        storedFluidTypes = 0;
+        for (IAEItemStack item : storedItems) updateItemUsage(0, item.getStackSize());
+        for (IAEFluidStack fluid : storedFluids) updateFluidUsage(0, fluid.getStackSize());
+    }
+
+    private void updateItemUsage(long before, long after) {
+        storageUsage.update(before, after, ITEMS_PER_BYTE);
+        if (before <= 0 && after > 0) storedItemTypes++;
+        if (before > 0 && after <= 0) storedItemTypes--;
+    }
+
+    private void updateFluidUsage(long before, long after) {
+        storageUsage.update(before, after, FLUID_MB_PER_BYTE);
+        if (before <= 0 && after > 0) storedFluidTypes++;
+        if (before > 0 && after <= 0) storedFluidTypes--;
     }
 
     @Override
@@ -408,7 +424,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             } else {
                 aeItem.setStackSize(size + accepted);
             }
-            storageUsage.update(size, size + accepted, ITEMS_PER_BYTE);
+            updateItemUsage(size, size + accepted);
             markDirty();
             if (hasBoundPort()) portHatch.postUpdateItem(aItem, accepted);
         }
@@ -428,7 +444,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             } else {
                 aeItem.setStackSize(size + accepted);
             }
-            storageUsage.update(size, size + accepted, ITEMS_PER_BYTE);
+            updateItemUsage(size, size + accepted);
             markDirty();
             if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), accepted);
         }
@@ -450,7 +466,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             } else {
                 aeFluid.setStackSize(size + accepted);
             }
-            storageUsage.update(size, size + accepted, FLUID_MB_PER_BYTE);
+            updateFluidUsage(size, size + accepted);
             markDirty();
             if (hasBoundPort()) portHatch.postUpdateFluid(aFluid, accepted);
         }
@@ -472,7 +488,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             } else {
                 aeFluid.setStackSize(size + accepted);
             }
-            storageUsage.update(size, size + accepted, FLUID_MB_PER_BYTE);
+            updateFluidUsage(size, size + accepted);
             markDirty();
             if (hasBoundPort()) portHatch.postUpdateFluid(aFluid.getFluidStack(), accepted);
         }
@@ -489,7 +505,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         if (storedSize > requestSize) {
             if (doOutput) {
                 aeItem.setStackSize(storedSize - requestSize);
-                storageUsage.update(storedSize, storedSize - requestSize, ITEMS_PER_BYTE);
+                updateItemUsage(storedSize, storedSize - requestSize);
                 markDirty();
                 if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), -requestSize);
             }
@@ -497,7 +513,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         } else {
             if (doOutput) {
                 aeItem.setStackSize(0);
-                storageUsage.update(storedSize, 0, ITEMS_PER_BYTE);
+                updateItemUsage(storedSize, 0);
                 markDirty();
                 if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), -storedSize);
             }
@@ -515,7 +531,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         if (storedSize > requestSize) {
             if (doOutput) {
                 aeFluid.setStackSize(storedSize - requestSize);
-                storageUsage.update(storedSize, storedSize - requestSize, FLUID_MB_PER_BYTE);
+                updateFluidUsage(storedSize, storedSize - requestSize);
                 markDirty();
                 if (hasBoundPort()) portHatch.postUpdateFluid(aFluid.getFluidStack(), -requestSize);
             }
@@ -523,7 +539,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         } else {
             if (doOutput) {
                 aeFluid.setStackSize(0);
-                storageUsage.update(storedSize, 0, FLUID_MB_PER_BYTE);
+                updateFluidUsage(storedSize, 0);
                 markDirty();
                 if (hasBoundPort()) portHatch.postUpdateFluid(aFluid.getFluidStack(), -storedSize);
             }
@@ -533,16 +549,12 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
 
     @Override
     public long itemsCount() {
-        long count = 0;
-        for (IAEItemStack item : storedItems) if (item.getStackSize() > 0) count++;
-        return count;
+        return storedItemTypes;
     }
 
     @Override
     public long fluidsCount() {
-        long count = 0;
-        for (IAEFluidStack fluid : storedFluids) if (fluid.getStackSize() > 0) count++;
-        return count;
+        return storedFluidTypes;
     }
 
     @Override

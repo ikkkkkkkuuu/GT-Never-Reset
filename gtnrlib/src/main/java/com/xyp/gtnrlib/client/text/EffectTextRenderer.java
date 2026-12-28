@@ -97,9 +97,8 @@ public class EffectTextRenderer implements IResourceManagerReloadListener {
     }
 
     private static boolean ownsText(String text) {
-        if (text == null) return false;
-        if (text.contains(EffectTextParser.PREFIX) || text.contains(EffectTextParser.CLOSE)) return true;
         if (!EffectTextParser.containsMarkers(text)) return false;
+        if (text.contains(EffectTextParser.PREFIX) || text.contains(EffectTextParser.CLOSE)) return true;
         EffectTextParser.Cursor cursor = new EffectTextParser.Cursor(
             text,
             java.util.function.UnaryOperator.identity(),
@@ -128,13 +127,16 @@ public class EffectTextRenderer implements IResourceManagerReloadListener {
         if (isBypassingEffects() || string == null) return null;
         int start = Math.max(0, Math.min(offset, string.length()));
         int end = start + Math.max(0, Math.min(length, string.length() - start));
-        if (!ownsText(
-            string.subSequence(start, end)
-                .toString()))
-            return null;
-        return start == 0 && end == string.length() ? string.toString()
-            : string.subSequence(start, end)
+        if (start == 0 && end == string.length() && string instanceof String text) return ownsText(text) ? text : null;
+        // Angelica passes slices of shared buffers. Avoid materializing ordinary labels in the batch.
+        for (int i = start; i + 1 < end; i++) {
+            char c = string.charAt(i);
+            if (c != '\u2063' && !((c == '§' || c == '&') && string.charAt(i + 1) == '{')) continue;
+            String text = string.subSequence(start, end)
                 .toString();
+            return ownsText(text) ? text : null;
+        }
+        return null;
     }
 
     public float drawWithUnicodeFlag(FontRenderer font, String text, float x, float y, int color, boolean shadow,

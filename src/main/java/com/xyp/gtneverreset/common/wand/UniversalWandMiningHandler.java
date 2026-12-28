@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.wand;
 
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -89,6 +90,13 @@ public final class UniversalWandMiningHandler {
     private static final Set<UUID> KEY_HELD = Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
     private static final long KEY_GRACE_NANOS = 750_000_000L;
     private static final Map<UUID, MiningTask> TASKS = new ConcurrentHashMap<>();
+    private static final ArrayDeque<MiningTask> READY = new ArrayDeque<>();
+    private static final Map<UUID, ChainBudget> PLAYER_BUDGETS = new HashMap<>();
+    private static final ChainBudget GLOBAL_BUDGET = new ChainBudget();
+    private static final int PROBES_PER_PLAYER = 4096, ATTEMPTS_PER_PLAYER = 32;
+    private static final int GLOBAL_PROBES = 16_384, GLOBAL_ATTEMPTS = 128;
+    private static final long PLAYER_NANOS = 2_000_000L, GLOBAL_NANOS = 8_000_000L;
+    private static final int IMMEDIATE_PROBES = 1024, PROBE_BATCH = 128;
     private static final String PENDING_DROPS = "gtneverresetUniversalWandPendingDrops";
     private static final ThreadLocal<HarvestScope> HARVEST = new ThreadLocal<>();
     private static final ThreadLocal<LivingDropScope> LIVING_DROPS = new ThreadLocal<>();
@@ -166,6 +174,7 @@ public final class UniversalWandMiningHandler {
         private final boolean dropToPlayer;
         private final boolean backfillOre;
         private boolean harvested;
+        private MiningTask chain;
         private final UniversalWandStorage.Destination destination;
         private final UniversalWandDropBuffer soloDrops;
 
@@ -180,8 +189,17 @@ public final class UniversalWandMiningHandler {
             this.blockHarvest = blockHarvest;
             this.backfillOre = blockHarvest && ItemUniversalWand.isOreBackfillEnabled(wand) && isOre(world, x, y, z);
             this.dropToPlayer = autoHarvest && UniversalWandConfig.universalWandDropToPlayer;
-            this.destination = new UniversalWandStorage.Destination(wand);
-            this.soloDrops = autoHarvest || destination.collects() ? new UniversalWandDropBuffer() : null;
+            MiningTask active = ACTIVE.get();
+            if (blockHarvest && active != null
+                && active.player == player
+                && active.stack == wand
+                && active.world == world
+                && active.targetX == x
+                && active.targetY == y
+                && active.targetZ == z) chain = active;
+            this.destination = chain == null ? new UniversalWandStorage.Destination(wand) : chain.destination;
+            this.soloDrops = chain == null && (autoHarvest || destination.collects()) ? new UniversalWandDropBuffer()
+                : null;
             HARVEST.set(this);
         }
 
@@ -193,19 +211,9 @@ public final class UniversalWandMiningHandler {
             return player.getHeldItem() == wand;
         }
 
-        private boolean isOrigin(MiningTask task) {
-            return x == task.originX && y == task.originY && z == task.originZ;
-        }
-
         @Override
         public void close() {
-            MiningTask chain = TASKS.get(player.getUniqueID());
-            if (harvested && backfillOre
-                && chain != null
-                && chain.player == player
-                && chain.world == world
-                && chain.stack == wand
-                && (ACTIVE.get() || isOrigin(chain))) {
+            if (harvested && backfillOre && chain != null) {
                 PENDING_BACKFILL.computeIfAbsent(world, ignored -> new HashMap<>())
                     .put(new BackfillPosition(x, y, z), player);
             }
@@ -219,12 +227,11 @@ public final class UniversalWandMiningHandler {
                 dropToPlayer ? (int) Math.floor(player.posX) : x,
                 dropToPlayer ? (int) Math.floor(player.posY) : y,
                 dropToPlayer ? (int) Math.floor(player.posZ) : z);
-            if (blockHarvest && !ACTIVE.get()) {
-                MiningTask task = TASKS.get(player.getUniqueID());
-                if (task != null && task.player == player && task.world == world && isOrigin(task)) {
-                    if (harvested) mineChain(task);
-                    else finishTask(task, false, true);
-                }
+            if (chain != null && ACTIVE.get() != chain) {
+                if (harvested) {
+                    chain.brokenCount = 1;
+                    mineChain(chain, true);
+                } else finishTask(chain, false, true);
             }
         }
     }
@@ -248,12 +255,14 @@ public final class UniversalWandMiningHandler {
         final UniversalWandSearch search;
         final World world;
         final boolean dropToPlayer;
-        final UniversalWandStorage.Destination destination;
-        final UniversalWandDropBuffer drops = new UniversalWandDropBuffer();
+        UniversalWandStorage.Destination destination;
+        UniversalWandDropBuffer drops = new UniversalWandDropBuffer();
         final int originX;
         final int originY;
         final int originZ;
         int brokenCount;
+        int targetX, targetY, targetZ;
+        boolean queued;
 
         MiningTask(EntityPlayerMP player, ItemStack stack, UniversalWandSearch search, int originX, int originY,
             int originZ) {
@@ -266,6 +275,34 @@ public final class UniversalWandMiningHandler {
             this.originX = originX;
             this.originY = originY;
             this.originZ = originZ;
+        }
+
+        boolean valid() {
+            return player.isEntityAlive() && player.worldObj == world
+                && player.dimension == world.provider.dimensionId
+                && player.getHeldItem() == stack
+                && UniversalWandFeature.CHAIN.allowed()
+                && !ItemUniversalWand.isProtectionMode(stack)
+                && TASKS.get(player.getUniqueID()) == this;
+        }
+
+        boolean harvest(int x, int y, int z) {
+            if (!valid()) return false;
+            targetX = x;
+            targetY = y;
+            targetZ = z;
+            if (harvestPosition(this, x, y, z)) brokenCount++;
+            return true;
+        }
+    }
+
+    private static final class ChainBudget {
+
+        int probes, attempts;
+        long nanos;
+
+        boolean exhausted() {
+            return probes >= GLOBAL_PROBES || attempts >= GLOBAL_ATTEMPTS || nanos >= GLOBAL_NANOS;
         }
     }
 
@@ -286,7 +323,16 @@ public final class UniversalWandMiningHandler {
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+        if (event.phase == TickEvent.Phase.START) {
+            resetChainBudgets();
+            // Give unfinished chains first turn. New and resumed chains spend the same per-tick budgets.
+            for (int left = READY.size(); left > 0 && !READY.isEmpty() && !GLOBAL_BUDGET.exhausted(); left--) {
+                MiningTask task = READY.removeFirst();
+                task.queued = false;
+                mineChain(task, false);
+            }
+            return;
+        }
         flushBackfill();
         UniversalWandActions.tick();
         if (!UniversalWandFeature.CHAIN.allowed()) {
@@ -296,24 +342,67 @@ public final class UniversalWandMiningHandler {
         UniversalWandAutoHarvestHandler.tick();
     }
 
-    private static void mineChain(MiningTask task) {
-        task.brokenCount = 1;
-        ACTIVE.set(true);
+    private static void resetChainBudgets() {
+        PLAYER_BUDGETS.clear();
+        GLOBAL_BUDGET.probes = GLOBAL_BUDGET.attempts = 0;
+        GLOBAL_BUDGET.nanos = 0;
+    }
+
+    private static void mineChain(MiningTask task, boolean immediate) {
+        if (!task.valid()) {
+            finishTask(task, false, true);
+            return;
+        }
+        UUID id = task.player.getUniqueID();
+        ChainBudget used = PLAYER_BUDGETS.computeIfAbsent(id, ignored -> new ChainBudget());
+        long start = System.nanoTime();
+        boolean failed = false;
+        ACTIVE.set(task);
         try {
-            task.search.harvestAll((x, y, z) -> {
-                EntityPlayerMP player = task.player;
-                if (player.isDead || player.worldObj != task.world
-                    || player.getHeldItem() != task.stack
-                    || ItemUniversalWand.isProtectionMode(task.stack)
-                    || TASKS.get(player.getUniqueID()) != task) return false;
-                if (harvestPosition(task, x, y, z)) task.brokenCount++;
-                return true;
-            });
+            // Bindings and collection switches can change in place. The previous slice has already settled.
+            if (!immediate) task.destination = new UniversalWandStorage.Destination(task.stack);
+            while (!task.search.isFinished()) {
+                int probes = Math.min(PROBES_PER_PLAYER - used.probes, GLOBAL_PROBES - GLOBAL_BUDGET.probes);
+                int attempts = Math.min(ATTEMPTS_PER_PLAYER - used.attempts, GLOBAL_ATTEMPTS - GLOBAL_BUDGET.attempts);
+                if (probes <= 0 || attempts <= 0) break;
+                // Preserve a short synchronous vein on a cold server. All clicks together get at most the first
+                // 1024 probes and 32 harvest attempts before the time checks between small batches kick in.
+                int burst = immediate ? IMMEDIATE_PROBES - GLOBAL_BUDGET.probes : 0;
+                if (burst <= 0 || GLOBAL_BUDGET.attempts >= ATTEMPTS_PER_PLAYER) {
+                    long elapsed = System.nanoTime() - start;
+                    if (used.nanos + elapsed >= PLAYER_NANOS || GLOBAL_BUDGET.nanos + elapsed >= GLOBAL_NANOS) break;
+                    probes = Math.min(probes, PROBE_BATCH);
+                    attempts = 1;
+                } else {
+                    probes = Math.min(probes, burst);
+                    attempts = Math.min(attempts, ATTEMPTS_PER_PLAYER - GLOBAL_BUDGET.attempts);
+                }
+                int before = task.search.getFound();
+                int scanned = task.search.harvest(probes, attempts, task::harvest);
+                int attempted = task.search.getFound() - before;
+                used.probes += scanned;
+                used.attempts += attempted;
+                GLOBAL_BUDGET.probes += scanned;
+                GLOBAL_BUDGET.attempts += attempted;
+            }
         } catch (RuntimeException failure) {
+            failed = true;
             GTNeverReset.LOG.error("universal wand chain stopped after a harvest failure", failure);
         } finally {
             ACTIVE.remove();
-            finishTask(task, !task.player.isDead, true);
+            boolean valid = task.valid();
+            if (failed || !valid || task.search.isFinished()) finishTask(task, valid && !failed, true);
+            else {
+                // Never keep a whole large vein's drops in RAM until completion or across a player save.
+                settleDrops(task, true);
+                if (TASKS.get(id) == task) {
+                    task.queued = true;
+                    READY.addLast(task);
+                }
+            }
+            long elapsed = System.nanoTime() - start;
+            used.nanos += elapsed;
+            GLOBAL_BUDGET.nanos += elapsed;
         }
     }
 
@@ -330,13 +419,7 @@ public final class UniversalWandMiningHandler {
         return player.theItemInWorldManager.tryHarvestBlock(x, y, z);
     }
 
-    private static final ThreadLocal<Boolean> ACTIVE = new ThreadLocal<Boolean>() {
-
-        @Override
-        protected Boolean initialValue() {
-            return false;
-        }
-    };
+    private static final ThreadLocal<MiningTask> ACTIVE = new ThreadLocal<>();
 
     private static final ThreadLocal<Boolean> FORCED_BREAK = new ThreadLocal<>();
 
@@ -361,7 +444,7 @@ public final class UniversalWandMiningHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onBlockBreak(BlockEvent.BreakEvent event) {
-        if (ACTIVE.get() || Boolean.TRUE.equals(FORCED_BREAK.get())
+        if (ACTIVE.get() != null || Boolean.TRUE.equals(FORCED_BREAK.get())
             || event.isCanceled()
             || !(event.getPlayer() instanceof EntityPlayerMP)) return;
         EntityPlayerMP player = (EntityPlayerMP) event.getPlayer();
@@ -387,6 +470,8 @@ public final class UniversalWandMiningHandler {
             event.setCanceled(true);
             return;
         }
+        // An ordinary manual break while a chain is running still gets its own harvest scope and drops.
+        if (TASKS.containsKey(player.getUniqueID())) return;
         UniversalWandSearch search = createSearch(
             world,
             event.x,
@@ -399,11 +484,22 @@ public final class UniversalWandMiningHandler {
             isGtSmallOre(world, event.x, event.y, event.z),
             ItemUniversalWand.getMaxMiningCount(stack),
             (x, y, z) -> world.blockExists(x, y, z) && !ServerUtilitiesClaims.isBlockEditDenied(player, x, y, z));
-        TASKS.putIfAbsent(player.getUniqueID(), new MiningTask(player, stack, search, event.x, event.y, event.z));
+        MiningTask task = new MiningTask(player, stack, search, event.x, event.y, event.z);
+        if (TASKS.putIfAbsent(player.getUniqueID(), task) == null) scope.chain = task;
     }
 
     @SubscribeEvent
     public void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.player instanceof EntityPlayerMP) clearPlayer(event.player.getUniqueID());
+    }
+
+    @SubscribeEvent
+    public void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.player instanceof EntityPlayerMP) clearPlayer(event.player.getUniqueID());
+    }
+
+    @SubscribeEvent
+    public void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.player instanceof EntityPlayerMP) clearPlayer(event.player.getUniqueID());
     }
 
@@ -414,20 +510,17 @@ public final class UniversalWandMiningHandler {
 
     @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && event.player instanceof EntityPlayerMP player
-            && player.ticksExisted % 20 == 0) releasePendingDrops(player);
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof EntityPlayerMP player)) return;
+        MiningTask task = TASKS.get(player.getUniqueID());
+        if (task != null && !task.valid()) finishTask(task, false, true);
+        if (player.ticksExisted % 20 == 0) releasePendingDrops(player);
     }
 
     private static MiningTask currentDropTask(World world) {
         HarvestScope scope = HARVEST.get();
         if (scope == null || scope.world != world || world.isRemote) return null;
-        MiningTask task = TASKS.get(scope.player.getUniqueID());
-        return task != null && task.world == world
-            && scope.blockHarvest
-            && task.player == scope.player
-            && task.stack == scope.wand
-            && scope.ownsHeldTool()
-            && (ACTIVE.get() || scope.isOrigin(task)) ? task : null;
+        MiningTask task = scope.chain;
+        return task != null && scope.ownsHeldTool() && TASKS.get(scope.player.getUniqueID()) == task ? task : null;
     }
 
     private static final ThreadLocal<Boolean> RELEASING = new ThreadLocal<>();
@@ -491,11 +584,18 @@ public final class UniversalWandMiningHandler {
 
     private static void finishTask(MiningTask task, boolean notify, boolean allowTaskWorld) {
         if (!TASKS.remove(task.player.getUniqueID(), task)) return;
+        if (task.queued) READY.remove(task);
+        settleDrops(task, allowTaskWorld);
+        if (notify) task.player
+            // #tr gtnr.universal_wand.chain_complete
+            // # Mining finished. Blocks mined this time: %s.
+            // # zh_CN 挖掘结束，本次共挖掘%s个方块。
+            .addChatMessage(new ChatComponentTranslation("gtnr.universal_wand.chain_complete", task.brokenCount));
+    }
+
+    private static void settleDrops(MiningTask task, boolean allowTaskWorld) {
+        if (task.drops.isEmpty()) return;
         EntityPlayerMP player = task.player;
-        NBTTagCompound persisted = player.getEntityData()
-            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
-        task.drops.readFromNbt(persisted.getTagList(PENDING_DROPS, 10));
-        persisted.removeTag(PENDING_DROPS);
         if (allowTaskWorld) distributeDrops(task.drops, player, task.destination);
         if (!task.drops.isEmpty()) {
             boolean released = false;
@@ -513,15 +613,21 @@ public final class UniversalWandMiningHandler {
             if (!released && allowTaskWorld) {
                 tryReleaseDrops(task.drops, task.world, task.originX + 0.5D, task.originY + 0.5D, task.originZ + 0.5D);
             }
-            if (!task.drops.isEmpty()) persisted.setTag(PENDING_DROPS, task.drops.writeToNbt());
+            if (!task.drops.isEmpty()) {
+                retainDrops(player, task.drops);
+                task.drops = new UniversalWandDropBuffer();
+            }
         }
+    }
+
+    // A pending drop already failed its original delivery. Do not feed it to a later, possibly different binding.
+    private static void retainDrops(EntityPlayerMP player, UniversalWandDropBuffer drops) {
+        NBTTagCompound persisted = player.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        drops.readFromNbt(persisted.getTagList(PENDING_DROPS, 10));
+        persisted.setTag(PENDING_DROPS, drops.writeToNbt());
         player.getEntityData()
             .setTag(EntityPlayer.PERSISTED_NBT_TAG, persisted);
-        if (notify) player
-            // #tr gtnr.universal_wand.chain_complete
-            // # Mining finished. Blocks mined this time: %s.
-            // # zh_CN 挖掘结束，本次共挖掘%s个方块。
-            .addChatMessage(new ChatComponentTranslation("gtnr.universal_wand.chain_complete", task.brokenCount));
     }
 
     private static void releasePendingDrops(EntityPlayerMP player) {
@@ -567,16 +673,10 @@ public final class UniversalWandMiningHandler {
 
     private static void releaseSoloDrops(UniversalWandDropBuffer drops, UniversalWandStorage.Destination destination,
         EntityPlayerMP player, World world, int x, int y, int z) {
-        NBTTagCompound persisted = player.getEntityData()
-            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
-        drops.readFromNbt(persisted.getTagList(PENDING_DROPS, 10));
-        persisted.removeTag(PENDING_DROPS);
         distributeDrops(drops, player, destination);
         if (!tryReleaseDrops(drops, world, x + 0.5D, y + 0.5D, z + 0.5D))
             tryReleaseDrops(drops, player.worldObj, player.posX, player.posY, player.posZ);
-        if (!drops.isEmpty()) persisted.setTag(PENDING_DROPS, drops.writeToNbt());
-        player.getEntityData()
-            .setTag(EntityPlayer.PERSISTED_NBT_TAG, persisted);
+        if (!drops.isEmpty()) retainDrops(player, drops);
     }
 
     public static void distributeBedrock(EntityPlayerMP player, ItemStack wand, int x, int y, int z) {
@@ -589,6 +689,8 @@ public final class UniversalWandMiningHandler {
     public static void finishAllChains() {
         flushBackfill();
         for (MiningTask task : TASKS.values()) finishTask(task, false, true);
+        READY.clear();
+        resetChainBudgets();
         KEY_HELD.clear();
         KEY_LAST_HELD.clear();
         UniversalWandActions.clearAll();
@@ -597,6 +699,7 @@ public final class UniversalWandMiningHandler {
 
     @SubscribeEvent
     public void onWorldUnload(WorldEvent.Unload event) {
+        if (event.world.isRemote) return;
         PENDING_BACKFILL.remove(event.world);
         UniversalWandAutoHarvestHandler.unload(event.world);
         for (Map.Entry<UUID, MiningTask> entry : TASKS.entrySet()) {

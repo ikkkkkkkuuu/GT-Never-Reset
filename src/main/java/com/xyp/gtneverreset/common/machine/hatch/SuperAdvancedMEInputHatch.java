@@ -28,6 +28,7 @@ import com.cleanroommc.modularui.utils.item.ItemStackHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.xyp.gtneverreset.common.gui.modularui.hatch.SuperAdvancedMEInputHatchGui;
 import com.xyp.gtneverreset.common.me.MERecipeFluidStack;
+import com.xyp.gtneverreset.common.me.stockio.StockingRefresh;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
@@ -222,8 +223,7 @@ public class SuperAdvancedMEInputHatch extends MTEHatchInputME {
     }
 
     protected boolean shouldRefreshStorage(IGregTechTileEntity tile, long timer) {
-        long phase = 73L * tile.getXCoord() + 151L * tile.getZCoord() + 199L * tile.getYCoord();
-        return Math.floorMod(timer + phase, refreshTime) == 0;
+        return StockingRefresh.isDue(timer, refreshTime, tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
     }
 
     private void refreshFluidList() {

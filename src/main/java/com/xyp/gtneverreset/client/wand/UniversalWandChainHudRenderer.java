@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.event.world.WorldEvent;
 
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
 import com.xyp.gtneverreset.common.wand.UniversalWandMiningHandler;
@@ -31,6 +32,15 @@ public final class UniversalWandChainHudRenderer {
     private UniversalWandSearch search;
     private boolean refreshing;
     private int lastTick = -1;
+
+    @SubscribeEvent
+    public void unload(WorldEvent.Unload event) {
+        if (event.world != lastWorld) return;
+        search = null;
+        lastWorld = null;
+        refreshing = false;
+        lastTick = -1;
+    }
 
     @SubscribeEvent
     public void render(RenderGameOverlayEvent.Text event) {

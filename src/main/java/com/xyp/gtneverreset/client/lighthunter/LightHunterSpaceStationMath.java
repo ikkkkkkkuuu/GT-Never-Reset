@@ -111,6 +111,7 @@ public final class LightHunterSpaceStationMath {
     public static final class Orbit {
 
         public final float radius, speed, offset, tilt, axisX, axisZ;
+        final float[] edges = new float[(ORBIT_SEGMENTS + 1) * 4];
 
         private Orbit(float radius, float speed, float offset, float tilt, float axisX, float axisZ) {
             this.radius = radius;
@@ -119,6 +120,14 @@ public final class LightHunterSpaceStationMath {
             this.tilt = tilt;
             this.axisX = axisX;
             this.axisZ = axisZ;
+            for (int i = 0; i <= ORBIT_SEGMENTS; i++) {
+                float angle = (float) (2 * Math.PI * i / ORBIT_SEGMENTS);
+                float cos = fastCos(angle), sin = fastSin(angle);
+                edges[i * 4] = radius * cos + sin * 1.5F;
+                edges[i * 4 + 1] = radius * sin - cos * 1.5F;
+                edges[i * 4 + 2] = radius * cos - sin * 1.5F;
+                edges[i * 4 + 3] = radius * sin + cos * 1.5F;
+            }
         }
 
         public float angle(float tick) {

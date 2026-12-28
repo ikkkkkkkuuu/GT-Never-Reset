@@ -42,13 +42,13 @@ public class ProjectorRenderer {
     private static final int CONSTANT_ALPHA = 0x8003, ONE_MINUS_CONSTANT_ALPHA = 0x8004;
     private static final ProjectorModelMesh GHOSTS = ProjectorModelMesh.forPreview();
     private static final FloatBuffer MATRIX = BufferUtils.createFloatBuffer(16);
-    private static boolean[] missing = new boolean[0];
     private static int checkRevision = -1;
 
     ProjectorRenderer() {}
 
     public static void release() {
         GHOSTS.release();
+        checkRevision = -1;
     }
 
     @SubscribeEvent
@@ -166,20 +166,19 @@ public class ProjectorRenderer {
     }
 
     private static void drawGhosts(ProjectorStructure structure, boolean difference, ProjectorCheck check) {
-        if (GHOSTS.prepare(structure)) checkRevision = -1;
+        long deadline = System.nanoTime() + COMPILE_NANOS;
+        if (!GHOSTS.preparePreview(structure, deadline)) {
+            checkRevision = -1;
+            return;
+        }
         if (!difference) {
             GHOSTS.show(null);
             checkRevision = -1;
         } else if (check.revision != checkRevision && check.structure == structure) {
+            check.applyVisibility(GHOSTS, checkRevision == -1);
             checkRevision = check.revision;
-            if (missing.length != structure.size) missing = new boolean[structure.size];
-            for (int cell = 0; cell < structure.size; cell++) {
-                byte state = check.status[cell];
-                missing[cell] = state == ProjectorCheck.MISSING || state == ProjectorCheck.UNKNOWN;
-            }
-            GHOSTS.show(missing);
         }
-        GHOSTS.compile(COMPILE_NANOS);
+        GHOSTS.compile(Math.max(0L, deadline - System.nanoTime()));
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(TextureMap.locationBlocksTexture);
@@ -352,9 +351,9 @@ public class ProjectorRenderer {
                     : array.onCopy(cell, ProjectorClient.focusPose, ProjectorClient.focusOffset, out);
 
             }
-            if (cell < 0 || cell >= check.worldX.length) continue;
-            double minX = check.worldX[cell] - x - INSET, minY = check.worldY[cell] - y - INSET,
-                minZ = check.worldZ[cell] - z - INSET;
+            if (check.structure == null || cell < 0 || cell >= check.structure.size) continue;
+            check.focusPosition(cell, out);
+            double minX = out[0] - x - INSET, minY = out[1] - y - INSET, minZ = out[2] - z - INSET;
             FxVoxelOutline
                 .box(tessellator, minX, minY, minZ, minX + 1 + 2 * INSET, minY + 1 + 2 * INSET, minZ + 1 + 2 * INSET);
         }

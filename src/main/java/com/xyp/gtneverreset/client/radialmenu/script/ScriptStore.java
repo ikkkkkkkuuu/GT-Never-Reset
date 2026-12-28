@@ -32,6 +32,7 @@ public final class ScriptStore {
     private static Map<String, String> values;
 
     private static boolean dirty;
+    private static int dirtyTicks;
     private static long retryAfter;
 
     public static synchronized String get(String key) {
@@ -53,6 +54,10 @@ public final class ScriptStore {
         }
     }
 
+    static synchronized void tick(boolean running) {
+        if (dirty && (!running || ++dirtyTicks >= 20)) flush();
+    }
+
     public static synchronized void flush() {
         if (!dirty || values == null || retryAfter != 0 && System.nanoTime() - retryAfter < 0) {
             return;
@@ -62,6 +67,7 @@ public final class ScriptStore {
         try {
             ProfileStorage.writeAtomically(file, GSON.toJson(values));
             dirty = false;
+            dirtyTicks = 0;
             retryAfter = 0;
         } catch (IOException | RuntimeException failure) {
             retryAfter = System.nanoTime() + RETRY_DELAY_NANOS;
