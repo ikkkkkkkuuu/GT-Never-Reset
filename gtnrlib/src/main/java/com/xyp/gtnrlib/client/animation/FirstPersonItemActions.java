@@ -4,6 +4,7 @@ import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.BLEND;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.BLOCK_INSPECT;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.CARRY;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.CROSSBOW_INSPECT;
+import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.CUTTER_EQUIP;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.CUTTER_INSPECT;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.EQUIP;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.HINGE_POSITION;
@@ -45,6 +46,7 @@ import com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.Binding;
 import com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.Inspection;
 import com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.Key;
 import com.xyp.gtnrlib.client.render.animation.HmiPoseRenderer;
+import com.xyp.gtnrlib.client.render.animation.TwoHandedEquip;
 import com.xyp.gtnrlib.compat.backhand.BackhandAnimationCompat;
 
 import cpw.mods.fml.relauncher.Side;
@@ -183,8 +185,13 @@ public final class FirstPersonItemActions {
         var inspection = binding.inspection();
         boolean inspecting = inspection != Inspection.NONE;
         if (inspecting && (offhand || stack == null || !canInspect(mc, p, inspection, 1))) return false;
-        var rig = inspection.rig() ? inspectionRig(stack, inspection == Inspection.CUTTER) : null;
-        if (inspection.rig() && rig == null) return false;
+        boolean equip = EQUIP.equals(trigger);
+        boolean twoHands = equip && TwoHandedEquip.supports(binding.clipId());
+        boolean cutter = inspection == Inspection.CUTTER || equip && CUTTER_EQUIP.equals(binding.clipId());
+        if (equip && (offhand || stack == null || twoHands && FirstPersonAnimations.offhandOwnsLeftArm(1)))
+            return false;
+        var rig = inspection.rig() || cutter ? inspectionRig(stack, cutter) : null;
+        if ((inspection.rig() || cutter) && rig == null) return false;
         if (!matches(p, stack) || !inspecting && inspectedStack != null || playing(EQUIP)) clear();
         advance(p.ticksExisted);
         boolean chaining = action != null && action.active();
@@ -193,12 +200,12 @@ public final class FirstPersonItemActions {
         world = p.worldObj;
         dimension = p.dimension;
         slot = currentSlot(p);
-        selected = inspecting || EQUIP.equals(trigger) ? exact : key;
+        selected = inspecting || equip ? exact : key;
         activeBinding = binding;
         inspectedStack = inspection == Inspection.BLOCK || inspection.custom() ? stack.copy()
             : inspecting ? stack : null;
         inspectedRig = rig;
-        transferAllowed = inspection.transfer() && !FirstPersonAnimations.offhandOwnsLeftArm(1);
+        transferAllowed = twoHands || inspection.transfer() && !FirstPersonAnimations.offhandOwnsLeftArm(1);
         startedTick = p.ticksExisted;
         tick = Math.max(tick, p.ticksExisted);
         if (chaining) action = player.transition(
@@ -240,7 +247,15 @@ public final class FirstPersonItemActions {
             if (transferAllowed && FirstPersonAnimations.offhandOwnsLeftArm(partial)) transferAllowed = false;
             var transfer = transferAllowed ? player.sample(TRANSFER, ahead) : NO_TRANSFER;
             inspectionLeftArm = transfer.z() > 0;
-            if (inspection == Inspection.TWO_HANDED) HmiPoseRenderer
+            if (playing(EQUIP) && TwoHandedEquip.supports(activeBinding.clipId())) TwoHandedEquip.pose(
+                activeBinding.clipId(),
+                main,
+                support,
+                item,
+                changeOfBasis,
+                transfer,
+                player.sample(CARRY, ahead));
+            else if (inspection == Inspection.TWO_HANDED) HmiPoseRenderer
                 .poseHeldInspection(main, support, item, changeOfBasis, transfer, player.sample(CARRY, ahead));
             else HmiPoseRenderer
                 .poseInspection(main, support, item, changeOfBasis, transfer, inspection == Inspection.BLOCK);
@@ -253,6 +268,16 @@ public final class FirstPersonItemActions {
 
     public boolean inspectionUsesLeftArm() {
         return inspectionLeftArm;
+    }
+
+    /** Seconds on the active equip clip, or -1 when that clip is not being displayed. */
+    public double equipTime(String clipId, float partial) {
+        if (!playing(EQUIP) || !activeBinding.clipId()
+            .equals(clipId)) return -1;
+        double ahead = Math.max(0, (owner.ticksExisted + (double) partial - tick) / 20);
+        double time = action.timeAfter(ahead);
+        return time < activeBinding.clip()
+            .duration() ? time : -1;
     }
 
     public boolean customInspection(ItemStack rendered, float partial) {
@@ -378,7 +403,10 @@ public final class FirstPersonItemActions {
     }
 
     private boolean actionValid(Minecraft mc, EntityPlayer p, float partial) {
-        if (playing(EQUIP)) return canEquip(mc, p);
+        if (playing(EQUIP)) {
+            boolean needsLeftArm = inspectedRig != null || TwoHandedEquip.supports(activeBinding.clipId());
+            return canEquip(mc, p) && (!needsLeftArm || !FirstPersonAnimations.offhandOwnsLeftArm(partial));
+        }
         return !inspecting() || enabled() && mc.gameSettings.thirdPersonView == 0
             && canInspect(mc, p, activeBinding.inspection(), partial);
     }

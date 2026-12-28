@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.init.Items;
 import net.minecraft.item.EnumAction;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemAxe;
 import net.minecraft.item.ItemBed;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemBoat;
@@ -16,7 +17,9 @@ import net.minecraft.item.ItemEgg;
 import net.minecraft.item.ItemEnderPearl;
 import net.minecraft.item.ItemFishingRod;
 import net.minecraft.item.ItemFlintAndSteel;
+import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemMap;
+import net.minecraft.item.ItemPickaxe;
 import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemRecord;
 import net.minecraft.item.ItemShears;
@@ -374,7 +377,7 @@ public final class HmiFirstPerson {
 
     static String equipGroup(ItemStack stack) {
         Item held = stack.getItem();
-        if (held instanceof ItemMap || held instanceof ItemBow
+        if (held instanceof ItemMap || held instanceof ItemBow && held != Items.bow
             || held instanceof ItemFishingRod
             || held == Items.carrot_on_a_stick
             || held instanceof ItemBoat
@@ -385,10 +388,17 @@ public final class HmiFirstPerson {
         var adapter = HmiItemBindings.tool(stack, renderer);
         if (adapter != null) return adapter.equipGroup();
         var grip = ToolGrip.resolve(stack);
-        if (grip == ToolGrip.SWORD && (renderer == null || ToolAnimationCompat.usesSwordSprite(stack, renderer)))
-            return "#sword";
-        if (renderer != null && !OreGrip.isMaterial(stack)) return null;
+        if (renderer != null) {
+            var specific = ToolAnimationCompat.equipGroup(stack, renderer, grip);
+            if (specific != null || !OreGrip.isMaterial(stack)) return specific;
+        }
+        if (held == Items.bow) return "#bow";
         if (held instanceof ItemBlock) return "#block";
+        if (grip == ToolGrip.SWORD) return "#sword";
+        // Drills and chainsaws share mining families but have their own geometry.
+        if (held instanceof ItemAxe) return "#axe";
+        if (held instanceof ItemPickaxe) return "#pickaxe";
+        if (held instanceof ItemFood) return "#food";
         if (displayGrip(held, grip) != null) return "#handheld";
         return "#item";
     }

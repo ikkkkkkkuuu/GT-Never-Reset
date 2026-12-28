@@ -57,6 +57,24 @@ final class AnimationOffhandChecks {
                 }
             }
             GTNRLibConfig.enableFirstPersonAnimations = true;
+            checks.equip(mc, null);
+            checks.tickPlayer();
+            setOffhand(mc, null);
+            checks.equip(mc, new ItemStack(Items.bow));
+            checks.tickPlayer();
+            checks.require(FirstPersonItemActions.INSTANCE.playing("equip"), "empty offhand permits the bow toss");
+            setOffhand(mc, new ItemStack(Items.emerald));
+            checks.tickPlayer();
+            checks.require(
+                !FirstPersonItemActions.INSTANCE.playing("equip"),
+                "filling the offhand interrupts the bow toss");
+            checks.equip(mc, null);
+            checks.tickPlayer();
+            checks.equip(mc, new ItemStack(Items.bow));
+            checks.tickPlayer();
+            checks.require(
+                !FirstPersonItemActions.INSTANCE.playing("equip"),
+                "an occupied offhand keeps its own item during bow equip");
             checks.equip(mc, new ItemStack(Items.filled_map));
             probe.calls = 0;
             checks.draw(mc, "offhand-main-map");

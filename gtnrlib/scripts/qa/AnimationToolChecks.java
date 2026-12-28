@@ -111,6 +111,10 @@ public final class AnimationToolChecks {
         if (hmi.enabled()) {
             if (Boolean.getBoolean("gtnrlib.animation.qa.defaults")) {
                 checkSwordEquip(qa, mc);
+                var hammer = MetaGeneratedTool01.INSTANCE
+                    .getToolWithStats(IDMetaTool01.HARDHAMMER.ID, 1, Materials.Steel, Materials.Wood, null);
+                AnimationEquipChecks.hammer(qa, mc, hammer, "hammer");
+                AnimationEquipChecks.hammer(qa, mc, tinkers(TinkerTools.hammer), "tic-hammer");
                 AnimationSpecialToolInspectChecks.verify(qa, mc);
             }
             AnimationCrossbowChecks.check(qa, mc);
@@ -132,8 +136,9 @@ public final class AnimationToolChecks {
                 .getToolWithStats(IDMetaTool01.BUTCHERYKNIFE.ID, 1, Materials.Steel, Materials.Wood, null);
             var pocket = MetaGeneratedTool01.INSTANCE
                 .getToolWithStats(IDMetaTool01.POCKET_KNIFE.ID, 1, Materials.Steel, Materials.Wood, null);
-            for (var blade : List
-                .of(knife, cleaver, pocket, tinkers(TinkerTools.longsword), IC2Items.getItem("nanoSaber"))) {
+            checkKnifeEquip(qa, mc, knife, true);
+            checkKnifeEquip(qa, mc, pocket, false);
+            for (var blade : List.of(cleaver, tinkers(TinkerTools.longsword), IC2Items.getItem("nanoSaber"))) {
                 qa.equip(mc, blade);
                 qa.tickPlayer();
                 String name = blade.getUnlocalizedName();
@@ -172,6 +177,41 @@ public final class AnimationToolChecks {
             player.ticksExisted = tick;
             HmiFirstPerson.INSTANCE.detach();
         }
+    }
+
+    private static void checkKnifeEquip(AnimationClientChecks qa, Minecraft mc, ItemStack knife, boolean record)
+        throws Exception {
+        var p = mc.thePlayer;
+        var hmi = HmiFirstPerson.INSTANCE;
+        var actions = FirstPersonItemActions.INSTANCE;
+        var saved = knife.copy();
+        qa.equip(mc, knife);
+        qa.tickPlayer();
+        qa.require(
+            ToolGrip.resolve(knife) == ToolGrip.SWORD && actions.equipTime("gtnrlib:knife_equip", 0) == 0,
+            "dedicated reverse draw for " + knife.getUnlocalizedName());
+        if (record) {
+            AnimationEquipChecks.record(qa, mc, "knife", 60);
+            qa.require(!actions.playing("equip") && actions.trigger("equip"), "knife draw ends and can replay");
+        }
+        for (int i = 0; i <= 17; i++) {
+            if (i > 0) p.ticksExisted++;
+            hmi.sample(knife, 0, 0);
+            var direction = hmi.item.transformDirection(new Vector3f(0, .9848078f, -.1736482f))
+                .normalize();
+            if (i == 5) qa.require(direction.y < -.3f && direction.x < -.6f, "knife drawn in reverse grip");
+            if (i == 8) qa.require(direction.x < -.8f && direction.y > 0, "blade sweeps inward around the wrist");
+            if (i == 11) qa.require(direction.y > .7f && direction.x > .2f, "blade rotates into the forward grip");
+        }
+        qa.require(
+            !actions.playing("equip") && hmi.handheldTool() != null
+                && hmi.handheldTool()
+                    .spriteMount() != null
+                && hmi.forgeRenderer()
+                    == MinecraftForgeClient.getItemRenderer(knife, ItemRenderType.EQUIPPED_FIRST_PERSON)
+                && ItemStack.areItemStacksEqual(knife, saved)
+                && !p.isSwingInProgress,
+            "knife returns to its mounted GT model without attacking");
     }
 
     static ItemStack greatwoodWand() {
@@ -318,6 +358,7 @@ public final class AnimationToolChecks {
             hmi.detach();
             var tool = screwdriver();
             qa.equip(mc, tool);
+            if (Boolean.getBoolean("gtnrlib.animation.qa.defaults")) checkScrewdriverEquip(qa, mc, tool);
             for (int i = 0; i < 24; i++) {
                 p.ticksExisted++;
                 hmi.sample(tool, 0, 0);
@@ -366,6 +407,37 @@ public final class AnimationToolChecks {
             p.ticksExisted = savedTick;
             hmi.detach();
         }
+    }
+
+    private static void checkScrewdriverEquip(AnimationClientChecks qa, Minecraft mc, ItemStack tool) throws Exception {
+        var p = mc.thePlayer;
+        var hmi = HmiFirstPerson.INSTANCE;
+        var actions = FirstPersonItemActions.INSTANCE;
+        var saved = tool.copy();
+        qa.tickPlayer();
+        qa.require(actions.equipTime("gtnrlib:screwdriver_equip", 0) == 0, "manual screwdriver starts a pen spin");
+        AnimationEquipChecks.record(qa, mc, "screwdriver", 60);
+        qa.require(!actions.playing("equip") && actions.trigger("equip"), "screwdriver spin plays once");
+        Vector3f previous = null;
+        double turn = 0, afterGrip = 0;
+        for (int frame = 0; frame <= 48; frame++) {
+            if (frame > 0 && frame % 3 == 0) p.ticksExisted++;
+            hmi.sample(tool, frame % 3 / 3f, 0);
+            var shaft = hmi.item.transformDirection(new Vector3f(0, 1, 0));
+            if (previous != null) {
+                double angle = Math
+                    .atan2(previous.x * shaft.y - previous.y * shaft.x, previous.x * shaft.x + previous.y * shaft.y);
+                if (frame <= 33) turn += angle;
+                else afterGrip += Math.abs(angle);
+            }
+            previous = shaft;
+        }
+        qa.require(Math.abs(turn - 4 * Math.PI) < .35 && afterGrip < .5, "two full pen spins stop at the grip");
+        qa.require(
+            !actions.playing("equip") && !actions.playing(SCREWDRIVER_TURN)
+                && ItemStack.areItemStacksEqual(tool, saved)
+                && !p.isSwingInProgress,
+            "equipping the screwdriver does not use it");
     }
 
     static ItemStack cutter() {
@@ -423,6 +495,7 @@ public final class AnimationToolChecks {
         try {
             hmi.detach();
             qa.equip(mc, tool);
+            if (Boolean.getBoolean("gtnrlib.animation.qa.defaults")) AnimationCutterChecks.checkEquip(qa, tool);
             for (int i = 0; i < 32; i++) {
                 p.ticksExisted++;
                 hmi.sample(tool, .5f, 0);
