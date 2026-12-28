@@ -41,7 +41,11 @@ public class VerifiedEntranceRecovery<N, S> {
 
     Set<S> restore(List<Candidate<N, S>> candidates, Predicate<Candidate<N, S>> valid,
         Predicate<Candidate<N, S>> connected, Predicate<S> ready, Function<Candidate<N, S>, Result> connect) {
-        retryAfter.keySet()
+        if (candidates.isEmpty()) {
+            retryAfter.clear();
+            return Set.of();
+        }
+        if (!retryAfter.isEmpty()) retryAfter.keySet()
             .retainAll(new ObjectOpenHashSet<>(candidates));
         List<Candidate<N, S>> eligible = new ObjectArrayList<>();
         Object2BooleanOpenHashMap<S> readiness = new Object2BooleanOpenHashMap<>();

@@ -50,7 +50,7 @@ public final class ProviderScore {
     boolean exactName;
     int rememberedOrder = Integer.MAX_VALUE;
     int encounterOrder;
-    final List<Integer> sameOutputSlots = new ArrayList<>();
+    List<Integer> sameOutputSlots = List.of();
 
     ProviderScore(IInterfaceViewable view) {
         this.view = view;

@@ -44,6 +44,8 @@ import gregtech.common.tileentities.machines.multi.MTEAssemblyLine;
 /** Checks one provider against the pattern: free slots, same-output patterns, the machine and its setup. */
 public final class ProviderScorer {
 
+    private static final boolean LOG_MACHINES = Boolean.getBoolean("gtneverreset.debugPatternRouting");
+
     private ProviderScorer() {}
 
     /**
@@ -53,12 +55,18 @@ public final class ProviderScorer {
      */
     public static ProviderScore score(IInterfaceViewable view, IInventory patterns, RecipeMap<?> wanted,
         List<ItemStack> nonConsumables, ItemStack pattern, ItemStack output, PatternContents contents) {
+        return score(view, patterns, wanted, nonConsumables, pattern, output, contents, true);
+    }
+
+    static ProviderScore score(IInterfaceViewable view, IInventory patterns, RecipeMap<?> wanted,
+        List<ItemStack> nonConsumables, ItemStack pattern, ItemStack output, PatternContents contents,
+        boolean collectConflicts) {
         if (contents.explicitMap() != null) wanted = contents.explicitMap();
         if (view instanceof CircuitMEPatternBuffer) contents = contents.withVirtualSetup();
         else if (nonConsumables.isEmpty()) nonConsumables = contents.virtualSetup();
         ProviderScore s = new ProviderScore(view);
         readIdentity(s, view);
-        countSlots(s, view, patterns, pattern, output);
+        countSlots(s, view, patterns, pattern, output, collectConflicts);
         if (view instanceof PartP2PInterface && !contents.isCraftingPattern()) {
             scoreTunnel(s, wanted, nonConsumables, pattern, contents);
         } else {
@@ -166,7 +174,7 @@ public final class ProviderScorer {
             modes.otherModes.retainAll(selected);
         }
         Collection<RecipeMap<?>> maps = modes.current;
-        if (wanted != null && !maps.contains(wanted) && GTNeverReset.LOG.isDebugEnabled()) {
+        if (LOG_MACHINES && wanted != null && !maps.contains(wanted) && GTNeverReset.LOG.isDebugEnabled()) {
             GTNeverReset.LOG.debug(
                 "  {} ({}): machine {}, maps {}, wanted {}",
                 s.name,
@@ -177,9 +185,9 @@ public final class ProviderScorer {
                 wanted.unlocalizedName);
         }
         MachineInventory machine = MachineInventory.of(view, modes.all());
-        if (GTNeverReset.LOG.isDebugEnabled()) logMachine(s, view, maps, machine);
+        if (LOG_MACHINES && GTNeverReset.LOG.isDebugEnabled()) logMachine(s, view, maps, machine);
         // AE2 captions only CRIBs; for other providers show what the machine is set up with ([5], mold, lens).
-        if (s.suffix.isEmpty()) s.setupItems.addAll(oneOfEach(machine.setupItems));
+        if (s.suffix.isEmpty() && !machine.setupItems.isEmpty()) s.setupItems.addAll(oneOfEach(machine.setupItems));
         if (wanted != null) scoreForCategory(s, maps, wanted, contents, machine, nonConsumables);
         else if (!contents.isEmpty()) scoreByLookup(s, maps, contents, machine);
         if (!s.has(ProviderScore.RECIPE_MATCH)) {
@@ -324,19 +332,23 @@ public final class ProviderScorer {
     }
 
     private static void countSlots(ProviderScore s, IInterfaceViewable view, IInventory patterns, ItemStack pattern,
-        ItemStack output) {
+        ItemStack output, boolean collectConflicts) {
         TileEntity te = view.getTileEntity();
-        int slots = Math.min(patterns.getSizeInventory(), ProviderCompat.numSlots(view));
-        for (int i = 0; i < patterns.getSizeInventory(); i++) {
+        int size = patterns.getSizeInventory();
+        int slots = Math.min(size, ProviderCompat.numSlots(view));
+        for (int i = 0; i < size; i++) {
             ItemStack in = patterns.getStackInSlot(i);
             if (!s.duplicatePattern && Patterns.sameEncodedPattern(pattern, in)) s.duplicatePattern = true;
             if (i >= slots) continue;
             if (in == null) {
                 if (patterns.isItemValidForSlot(i, pattern)) s.freeSlots++;
-            } else if (output != null
+            } else if (output != null && (collectConflicts || !s.has(ProviderScore.HAS_SAME_OUTPUT))
                 && RoutingItems.sameItem(Patterns.storedOutput(in, te != null ? te.getWorldObj() : null), output)) {
                     s.flags |= ProviderScore.HAS_SAME_OUTPUT;
-                    s.sameOutputSlots.add(i);
+                    if (collectConflicts) {
+                        if (s.sameOutputSlots.isEmpty()) s.sameOutputSlots = new ArrayList<>();
+                        s.sameOutputSlots.add(i);
+                    }
                 }
         }
         // A click on a full AE2 interface adds a capacity card first: it is full only with all cards in.

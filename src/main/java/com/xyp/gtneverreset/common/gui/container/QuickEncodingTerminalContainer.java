@@ -58,7 +58,9 @@ import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.events.MENetworkCraftingPatternChange;
+import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.security.ISecurityGrid;
+import appeng.api.networking.storage.IBaseMonitor;
 import appeng.api.parts.IInterfaceTerminal;
 import appeng.api.parts.IPatternTerminalEx;
 import appeng.api.storage.ITerminalHost;
@@ -153,6 +155,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     private final ActionHandler<Status> undoResultAction;
     private final IntSyncHandler uploadIdSync;
     private final TerminalPatternState patternState;
+    private TerminalFluidTransactions.EmptyContainerCache emptyContainers;
     private boolean appliedCraftingMode;
     private boolean appliedCraftingModeInitialized;
     private PinsRows nativeCraftingPinRows = PinsRows.DISABLED;
@@ -300,9 +303,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             if (lastUpload != null && lastUpload.expired((EntityPlayerMP) getPlayerInv().player)) lastUpload = null;
             uploadIdSync.set(lastUpload == null ? 0 : uploadId);
             IPatternTerminalEx terminal = getExtendedPatternTerminal();
-            arcaneModeSync.set(
-                !isCraftingMode() && getDualTerminal().getArcaneLayout()
-                    .tagCount() == 9);
+            arcaneModeSync.set(!isCraftingMode() && getDualTerminal().hasArcaneLayout());
             arcaneWorkbenchViewSync.set(getDualTerminal().isArcaneWorkbenchView());
             invertedSync.set(terminal.isInverted());
             combineSync.set(getDualTerminal().shouldCombine());
@@ -442,8 +443,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
 
     /** Updates the visible tab immediately; authoritative slot contents arrive from the server action. */
     public void requestRecipeTransfer(RecipeTransferPayload payload) {
-        boolean arcane = payload.getArcaneLayout()
-            .tagCount() == 9;
+        boolean arcane = payload.hasArcaneLayout();
         arcaneModeSync.setLocalValue(arcane);
         arcaneWorkbenchViewSync.setLocalValue(true);
         craftingModeSync.setLocalValue(payload.isCrafting());
@@ -627,6 +627,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
 
     @Override
     public void onContainerClosed(EntityPlayer player) {
+        emptyContainers = null;
         lastUpload = null;
         if (Platform.isServer()) {
             rememberArcaneLayout();
@@ -764,10 +765,23 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         detectAndSendChanges();
     }
 
+    @Override
+    public void postChange(IBaseMonitor<IAEStack<?>> monitor, Iterable<IAEStack<?>> changes, BaseActionSource source) {
+        emptyContainers = null;
+        super.postChange(monitor, changes, source);
+    }
+
+    @Override
+    public void onListUpdate() {
+        emptyContainers = null;
+        super.onListUpdate();
+    }
+
     private void fillOneFluidUnit(StorageFluidRequest request) {
         IAEStack<?> requested = request == null ? null : request.getFluid();
         if (!(requested instanceof IAEFluidStack fluid)) return;
-        if (fluidTransactions().fill(fluid, request.isFullStack())) detectAndSendChanges();
+        if (emptyContainers == null) emptyContainers = new TerminalFluidTransactions.EmptyContainerCache();
+        if (fluidTransactions().fill(fluid, request.isFullStack(), emptyContainers)) detectAndSendChanges();
     }
 
     private void storeOneFluidUnit(StorageFluidRequest request) {
@@ -857,8 +871,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             return;
         }
 
-        if (getDualTerminal().getArcaneLayout()
-            .tagCount() == 9) return;
+        if (getDualTerminal().hasArcaneLayout()) return;
         IAEStackInventory inputInventory = inputsSync.get();
         List<IAEStack<?>> fluids = new ArrayList<>();
         List<IAEStack<?>> items = new ArrayList<>();
@@ -984,10 +997,9 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             IAEStack<?> replacementStack = to.copy();
             // Keep the selected NEI alternative's quantity in both local prediction and server application.
             if (crafting) replacementStack.setStackSize(1);
-            else if (getDualTerminal().getArcaneLayout()
-                .tagCount() == 9) {
-                    replacementStack.setStackSize(current.getStackSize());
-                }
+            else if (getDualTerminal().hasArcaneLayout()) {
+                replacementStack.setStackSize(current.getStackSize());
+            }
             updateVirtualSlot(StorageName.CRAFTING_INPUT, slot, replacementStack);
             changed = true;
         }
@@ -1050,7 +1062,13 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
                     .length() <= 256 && query.poolId()
                         .equals(PatternRecipeMap.name(pattern)) ? query.localizedCategory() : "";
                 RecipeRoutingTasks.record(player, grid, pattern, category);
-                search = new RecipeRoutingSearch.Search(player, grid, snapshot, category, getDualTerminal());
+                search = new RecipeRoutingSearch.Search(
+                    player,
+                    grid,
+                    snapshot,
+                    category,
+                    getDualTerminal(),
+                    RecipePoolMatches.MAX_CONFLICTS);
             }
             if (result == null) {
                 result = search.advance(deadline);
@@ -1608,8 +1626,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
 
     /** Saves edits to the nine workbench cells before encoding or closing, without accepting hidden extra inputs. */
     private boolean rememberArcaneLayout() {
-        if (!isCraftingMode() && getDualTerminal().getArcaneLayout()
-            .tagCount() == 9) {
+        if (!isCraftingMode() && getDualTerminal().hasArcaneLayout()) {
             NBTTagList layout = new NBTTagList();
             for (int i = 0; i < DualTerminalGuiObject.PATTERN_SLOT_COUNT; i++) {
                 IAEStack<?> stack = inputsSync.get()

@@ -110,6 +110,13 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         else data.setTag(ArcaneWorkbenchPatterns.GRID, layout.copy());
     }
 
+    public boolean hasArcaneLayout() {
+        NBTTagCompound data = getItemStack().getTagCompound();
+        return data != null && data.hasKey(ArcaneWorkbenchPatterns.GRID, 9)
+            && data.getTagList(ArcaneWorkbenchPatterns.GRID, 10)
+                .tagCount() == 9;
+    }
+
     public NBTTagList getArcaneLayout() {
         return (NBTTagList) Platform.openNbtData(getItemStack())
             .getTagList(ArcaneWorkbenchPatterns.GRID, 10)

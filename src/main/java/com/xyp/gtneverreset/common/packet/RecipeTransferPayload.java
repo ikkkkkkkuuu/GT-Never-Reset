@@ -64,6 +64,10 @@ public final class RecipeTransferPayload {
         this.recipeMapName = !crafting && recipeMapName != null && recipeMapName.length() <= 256 ? recipeMapName : null;
     }
 
+    public boolean hasArcaneLayout() {
+        return arcaneLayout.tagCount() == 9;
+    }
+
     public NBTTagList getArcaneLayout() {
         return (NBTTagList) arcaneLayout.copy();
     }

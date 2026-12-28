@@ -27,6 +27,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 public final class ScriptHost {
 
     private static final int MAX_STEPS_PER_TICK = 32;
+    private static final long PUMP_NANOS = 4_000_000L;
 
     private static final int DEFAULT_TIMEOUT_TICKS = 600;
 
@@ -35,6 +36,7 @@ public final class ScriptHost {
     private static final Map<ActionSpec, String> LAST_ERRORS = new WeakHashMap<>();
 
     private static long nextToken;
+    private static int firstRun;
 
     public static boolean start(ActionSpec spec) {
         String source = spec.getString(ActionTypes.PARAM_SCRIPT, "");
@@ -54,7 +56,7 @@ public final class ScriptHost {
         run.cursor = ChatCapture.end();
         RUNS.add(run);
 
-        pump(run);
+        pump(run, System.nanoTime() + PUMP_NANOS);
         return true;
     }
 
@@ -96,7 +98,9 @@ public final class ScriptHost {
             cancel(run, reason);
         }
         RUNS.clear();
+        firstRun = 0;
         ChatCapture.clear();
+        ScriptStore.flush();
     }
 
     public static void onClientTick() {
@@ -106,7 +110,9 @@ public final class ScriptHost {
             return;
         }
 
-        for (Run run : new ArrayList<>(RUNS)) {
+        // Timers progress for all scripts, even when this tick has no remaining time to resume one.
+        var active = new ArrayList<>(RUNS);
+        for (Run run : active) {
             if (run.waiting && run.waitTicksLeft > 0) {
                 run.waitTicksLeft--;
                 run.waitedTicks++;
@@ -115,16 +121,24 @@ public final class ScriptHost {
             if (run.ticksLeft > 0 && --run.ticksLeft == 0) {
                 cancel(run, "the script ran out of time");
                 RUNS.remove(run);
-                continue;
             }
-
-            pump(run);
         }
-
-        ScriptStore.flush();
+        long deadline = System.nanoTime() + PUMP_NANOS;
+        firstRun %= active.size();
+        for (int step = 0; step < active.size(); step++) {
+            int index = (firstRun + step) % active.size();
+            Run run = active.get(index);
+            if (run.task.isFinished() && !RUNS.contains(run)) continue;
+            pump(run, deadline);
+            if (System.nanoTime() - deadline >= 0) {
+                firstRun = index + 1;
+                break;
+            }
+        }
+        ScriptStore.tick(!RUNS.isEmpty());
     }
 
-    private static void pump(Run run) {
+    private static void pump(Run run, long deadline) {
         for (int step = 0; step < MAX_STEPS_PER_TICK; step++) {
             if (run.task.isFinished()) {
                 finish(run);
@@ -138,6 +152,8 @@ public final class ScriptHost {
             if (!dispatch(run, request)) {
                 return;
             }
+            // Each individual resume also has its own instruction and time limits.
+            if (System.nanoTime() - deadline >= 0) return;
         }
     }
 

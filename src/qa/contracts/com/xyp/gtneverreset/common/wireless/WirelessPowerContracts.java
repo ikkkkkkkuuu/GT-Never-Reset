@@ -53,6 +53,7 @@ public final class WirelessPowerContracts {
         checkTransferRate();
         checkIndexes();
         checkConnectorScan();
+        checkMonitorSamples();
         GlobalVariableStorage.GlobalEnergy.clear();
         System.out.println("Wireless power contracts passed");
     }
@@ -255,6 +256,36 @@ public final class WirelessPowerContracts {
         scan.setAccessible(true);
         scan.invoke(new WirelessConnectorRenderer(), chunks, 0, -0.1, 16.0);
         require(visited.size() == 81, "connector scan omitted a nearby chunk");
+    }
+
+    private static void checkMonitorSamples() {
+        var history = new WirelessEnergyHistory();
+        UUID owner = UUID.randomUUID();
+        BigInteger start = BigInteger.TEN.pow(400)
+            .negate();
+        history.add(owner, 10, start);
+        var first = history.samples();
+        history.add(owner, 10, BigInteger.ZERO);
+        require(first == history.samples(), "duplicate tick invalidated the monitor cache");
+        history.add(owner, 30, start.add(BigInteger.TEN));
+        var second = history.samples();
+        require(
+            first.size() == 1 && second.size() == 2 && second == history.samples(),
+            "snapshot not reused or mutated");
+        require(
+            history.average()
+                .doubleValue() == 0.5,
+            "high-precision balance delta lost");
+        history.add(UUID.randomUUID(), 50, BigInteger.ONE);
+        require(
+            history.samples()
+                .size() == 1 && history.average() == null,
+            "team change kept another team's history");
+        history.clear();
+        require(
+            history.samples()
+                .isEmpty(),
+            "cleared monitor exposed stale samples");
     }
 
     private static void checkTransferRate() {

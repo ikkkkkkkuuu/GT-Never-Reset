@@ -103,6 +103,7 @@ public final class RecipeRoutingSearch {
         private final EntityPlayerMP player;
         private final IGrid grid;
         private final IActionHost terminal;
+        private final int conflictLimit;
         private final ItemStack pattern;
         private final ItemStack output;
         private final RecipeMap<?> wanted;
@@ -114,6 +115,7 @@ public final class RecipeRoutingSearch {
         private final List<String> words;
         private final Map<String, Boolean> exactNames = new HashMap<>();
         private List<IGrid> networks;
+        private GridAccess.ProviderNodes collecting;
         private List<IGridNode> nodes;
         private final Set<IInterfaceViewable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         private PatternContents contents;
@@ -131,10 +133,16 @@ public final class RecipeRoutingSearch {
 
         public Search(EntityPlayerMP player, IGrid grid, ItemStack pattern, String localizedCategory,
             IActionHost terminal) {
+            this(player, grid, pattern, localizedCategory, terminal, MAX_ROWS);
+        }
+
+        public Search(EntityPlayerMP player, IGrid grid, ItemStack pattern, String localizedCategory,
+            IActionHost terminal, int conflictLimit) {
             long start = System.nanoTime();
             this.player = player;
             this.grid = grid;
             this.terminal = terminal;
+            this.conflictLimit = Math.max(0, Math.min(MAX_ROWS, conflictLimit));
             this.pattern = pattern.copy();
             contents = PatternContents.of(this.pattern, player.worldObj);
             output = Patterns.storedOutput(this.pattern, player.worldObj);
@@ -171,11 +179,16 @@ public final class RecipeRoutingSearch {
         private Result advanceSlice(long deadline) {
             List<IGrid> linked = GridAccess.linkedGrids(grid);
             List<IGrid> permitted = GridAccess.permittedNetworks(linked, player);
-            if (nodes == null) {
+            if (networks == null) {
                 networks = permitted;
-                nodes = GridAccess.providerNodes(networks);
+                collecting = new GridAccess.ProviderNodes(networks);
             } else if (!networks.equals(permitted)) {
                 return new Result(pool, preferenceKey, List.of(), List.of(), false, false, 0);
+            }
+            if (collecting != null) {
+                nodes = collecting.advance(deadline);
+                if (nodes == null) return null;
+                collecting = null;
             }
             // These caches refer to live tiles and must expire before another tick or another player's lookup.
             MachineLocator.beginLookup(linked);
@@ -195,12 +208,14 @@ public final class RecipeRoutingSearch {
                         } else {
                             // A node can move to another network between scoring and result publication.
                             rows.removeIf(row -> !GridAccess.activeOn(row.provider(), networks));
-                            scores.conflicts.removeIf(conflict -> !GridAccess.activeOn(conflict.provider(), networks));
+                            List<Conflict> conflicts = new ArrayList<>();
+                            appendActive(conflicts, scores.duplicates);
+                            appendActive(conflicts, scores.otherConflicts);
                             return new Result(
                                 pool,
                                 preferenceKey,
                                 rows,
-                                scores.conflicts,
+                                conflicts,
                                 eligible > MAX_ROWS || scores.checked >= MAX_PROVIDERS,
                                 scores.unformed,
                                 scores.checked);
@@ -231,6 +246,14 @@ public final class RecipeRoutingSearch {
             }
         }
 
+        private void appendActive(List<Conflict> result, List<Conflict> candidates) {
+            for (Conflict conflict : candidates) {
+                if (result.size() >= conflictLimit) break;
+                if (!GridAccess.activeOn(conflict.provider(), networks)) continue;
+                result.add(conflictLimit == MAX_ROWS ? conflict : conflict.detached());
+            }
+        }
+
         private void inspect(IGridNode listed) {
             try {
                 if (!(listed.getMachine() instanceof IInterfaceViewable view)) return;
@@ -245,7 +268,8 @@ public final class RecipeRoutingSearch {
                     setup,
                     pattern,
                     output,
-                    contents);
+                    contents,
+                    scores.conflictsScanned < MAX_ROWS && conflictLimit > 0);
                 if (contents.hasFluidInputs() && !ProviderCompat.acceptsFluids(provider)) {
                     score.flags = (score.flags & ~ProviderScore.SETUP_FITS) | ProviderScore.SETUP_CONFLICTS
                         | ProviderScore.NO_FLUIDS;
@@ -271,20 +295,33 @@ public final class RecipeRoutingSearch {
                     single.stackSize = 1;
                 }
                 for (int slot : score.sameOutputSlots) {
-                    if (scores.conflicts.size() >= MAX_ROWS) break;
+                    if (scores.conflictsScanned >= MAX_ROWS) break;
                     ItemStack existing = inventory.getStackInSlot(slot);
-                    if (existing != null) scores.conflicts.add(
+                    if (existing == null) continue;
+                    scores.conflictsScanned++;
+                    boolean duplicate = Patterns.sameEncodedPattern(pattern, existing);
+                    var bucket = duplicate ? scores.duplicates : scores.otherConflicts;
+                    // Keep fallback candidates for providers that disconnect between slices. Reuse only identical
+                    // private snapshots. Each published row gets its own copy and keeps its original slot identity.
+                    ItemStack last = bucket.isEmpty() ? null
+                        : bucket.get(bucket.size() - 1)
+                            .pattern();
+                    ItemStack snapshot = conflictLimit < MAX_ROWS && ItemStack.areItemStacksEqual(last, existing) ? last
+                        : existing.copy();
+                    bucket.add(
                         new Conflict(
                             provider,
                             slot,
                             existing,
-                            existing.copy(),
+                            snapshot,
                             score.name,
                             score.icon,
-                            Patterns.sameEncodedPattern(pattern, existing),
+                            duplicate,
                             replaceable && existing.stackSize == 1 && inventory.isItemValidForSlot(slot, single)));
                 }
+                score.sameOutputSlots = List.of();
                 if (score.has(ProviderScore.REMEMBERED) || score.has(ProviderScore.RECIPE_MATCH)) {
+                    scores.takesCard |= score.takesCard;
                     score.exactName = matchesExactName(score.name);
                     score.encounterOrder = scores.checked;
                     scores.candidates.add(score);
@@ -308,11 +345,7 @@ public final class RecipeRoutingSearch {
         }
 
         private void rank() {
-            cards = terminal != null && scores.candidates.stream()
-                .anyMatch(score -> score.takesCard) && CapacityCards.canSource(grid, terminal, player);
-            scores.conflicts.sort(
-                Comparator.comparing(Conflict::samePattern)
-                    .reversed());
+            cards = terminal != null && scores.takesCard && CapacityCards.canSource(grid, terminal, player);
             ranked = new PriorityQueue<>(
                 Comparator.comparing((ProviderScore score) -> !isAvailable(score, cards))
                     .thenComparing(SUITABILITY_ORDER)
@@ -326,7 +359,10 @@ public final class RecipeRoutingSearch {
         private static final class Scores {
 
             private final List<ProviderScore> candidates = new ArrayList<>();
-            private final List<Conflict> conflicts = new ArrayList<>();
+            private final List<Conflict> duplicates = new ArrayList<>();
+            private final List<Conflict> otherConflicts = new ArrayList<>();
+            private int conflictsScanned;
+            private boolean takesCard;
             private int checked;
             private boolean fits;
             private boolean unformed;
@@ -391,6 +427,10 @@ public final class RecipeRoutingSearch {
 
     public record Conflict(IInterfaceViewable provider, int slot, ItemStack original, ItemStack pattern, String name,
         ItemStack icon, boolean samePattern, boolean replaceable) {
+
+        private Conflict detached() {
+            return new Conflict(provider, slot, original, pattern.copy(), name, icon, samePattern, replaceable);
+        }
 
         public boolean unchanged(ItemStack current) {
             return current == original && ItemStack.areItemStacksEqual(current, pattern);

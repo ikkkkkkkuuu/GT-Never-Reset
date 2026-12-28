@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -37,6 +38,7 @@ import appeng.api.storage.IMEInventoryHandler;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
@@ -130,34 +132,46 @@ public class VaultPortHatch extends MTEHatch
         unbind();
         this.controller = controller;
         if (controller == null) return;
-        if (this.controller.hasItem()) {
-            for (IAEItemStack item : controller.getStoreItems()) {
-                postUpdateItem(item.getItemStack(), item.getStackSize());
-            }
-        }
-        if (this.controller.hasFluid()) {
-            for (IAEFluidStack fluid : controller.getStoreFluids()) {
-                postUpdateFluid(fluid.getFluidStack(), fluid.getStackSize());
-            }
-        }
+        publishInventory(false);
         if (getPriority() != 0) refreshCellArray();
     }
 
     public void unbind() {
         if (this.controller == null) return;
         int oldPriority = getPriority();
-        if (this.controller.hasItem()) {
-            for (IAEItemStack item : controller.getStoreItems()) {
-                postUpdateItem(item.getItemStack(), -item.getStackSize());
-            }
-        }
-        if (this.controller.hasFluid()) {
-            for (IAEFluidStack fluid : controller.getStoreFluids()) {
-                postUpdateFluid(fluid.getFluidStack(), -fluid.getStackSize());
-            }
-        }
+        publishInventory(true);
         this.controller = null;
         if (oldPriority != 0) refreshCellArray();
+    }
+
+    private void publishInventory(boolean withdrawing) {
+        if (controller.hasItem()) publishChannel(StorageChannel.ITEMS, controller.getStoreItems(), withdrawing);
+        if (controller.hasFluid()) publishChannel(StorageChannel.FLUIDS, controller.getStoreFluids(), withdrawing);
+    }
+
+    private void publishChannel(StorageChannel channel, IItemList<? extends IAEStack<?>> snapshot,
+        boolean withdrawing) {
+        // The vault returns independent stacks. Use a plain list for signed deltas: AE iterates it once per
+        // listener and again for stack watchers, and some IItemList implementations skip negative quantities.
+        List<IAEStack<?>> changes = new ArrayList<>(snapshot.size());
+        for (var stack : snapshot) {
+            long amount = stack.getStackSize();
+            if (amount <= 0) continue;
+            // Publish only storage deltas, without carrying crafting/request flags from the original stack.
+            stack.reset();
+            stack.setStackSize(withdrawing ? -amount : amount);
+            changes.add(stack);
+        }
+        if (!changes.isEmpty()) postInventoryChanges(channel, Collections.unmodifiableList(changes));
+    }
+
+    protected void postInventoryChanges(StorageChannel channel, List<IAEStack<?>> changes) {
+        AENetworkProxy proxy = getProxy();
+        if (proxy == null) return;
+        try {
+            proxy.getStorage()
+                .postAlterationOfStoredItems(channel, changes, machineSource);
+        } catch (GridAccessException ignored) {}
     }
 
     @Override

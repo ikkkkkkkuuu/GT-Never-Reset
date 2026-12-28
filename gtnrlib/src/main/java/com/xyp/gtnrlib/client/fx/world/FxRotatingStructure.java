@@ -19,6 +19,8 @@ import net.minecraftforge.client.event.RenderWorldLastEvent;
 
 import org.lwjgl.opengl.GL11;
 
+import com.xyp.gtnrlib.utils.Vec3d;
+
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -200,6 +202,7 @@ public class FxRotatingStructure {
         Entity camera = mc.renderViewEntity;
         World world = mc.theWorld;
         if (world == null || camera == null) return;
+        FxCamera.capture();
         long tick = world.getTotalWorldTime();
         double now = tick + (double) event.partialTicks;
         double x = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * event.partialTicks;
@@ -283,6 +286,8 @@ public class FxRotatingStructure {
     public static final class Rotor {
 
         private final int cx, cy, cz, ax, ay, az;
+        private final Vec3d pivot;
+        private double radius;
         private final float degreesPerTick;
         private final FxBlockMesh mesh = new FxBlockMesh();
         private final Long2ObjectOpenHashMap<Block> mask = new Long2ObjectOpenHashMap<>();
@@ -294,6 +299,7 @@ public class FxRotatingStructure {
             cx = x;
             cy = y;
             cz = z;
+            pivot = new Vec3d(x + .5, y + .5, z + .5);
             ax = axis[0];
             ay = axis[1];
             az = axis[2];
@@ -321,7 +327,9 @@ public class FxRotatingStructure {
                 if (block == Blocks.air) return false;
                 mask.put(pack(x, y, z), block);
             }
-            mesh.beginPreparation(this, world, xs.toIntArray(), ys.toIntArray(), zs.toIntArray(), cx, cy, cz, 4);
+            int[] xx = xs.toIntArray(), yy = ys.toIntArray(), zz = zs.toIntArray();
+            radius = FxCamera.rotationRadius(cx, cy, cz, xx, yy, zz);
+            mesh.beginPreparation(this, world, xx, yy, zz, cx, cy, cz, 4);
             for (int i = 0; i < xs.size(); i++) mesh.addCell(i);
             xs = ys = zs = null;
             return true;
@@ -344,6 +352,7 @@ public class FxRotatingStructure {
         }
 
         void draw(double x, double y, double z, float angle) {
+            if (!FxCamera.inView(pivot, radius)) return;
             draw(x, y, z, angle, 0, 0, 1);
         }
 

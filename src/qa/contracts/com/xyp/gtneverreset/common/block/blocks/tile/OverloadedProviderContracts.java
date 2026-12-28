@@ -23,6 +23,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.launchwrapper.Launch;
 import net.minecraft.launchwrapper.LaunchClassLoader;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
@@ -90,6 +91,7 @@ public final class OverloadedProviderContracts {
         checkConfiguration(new TileEntityOverloadedProvider());
         checkOverloadedReturns();
         checkPackagedDispatch();
+        checkReceiptIndex();
         System.out.println("Overloaded and packaged provider contracts passed");
     }
 
@@ -103,6 +105,7 @@ public final class OverloadedProviderContracts {
         }
         tile.setOwnerName("Placer");
         var player = new EntityPlayer(world, new GameProfile(new UUID(0, 1), "Teammate")) {
+
             @Override
             public void addChatMessage(IChatComponent message) {}
 
@@ -306,9 +309,21 @@ public final class OverloadedProviderContracts {
         require(
             chest.getStackInSlot(0).stackSize == 2 && chest.getStackInSlot(2) == tagged,
             "preserve unrelated items and unmatched NBT");
+        require(chest.getStackInSlot(1) == null, "matching stack reclaimed");
+        require(reads.get() == TileEntityOverloadedProvider.PATTERNS, "one scan for all slots");
+        service.invoke(tile, lane);
+        require(reads.get() == TileEntityOverloadedProvider.PATTERNS, "unchanged outputs reuse the index");
+        tile.provideCrafting(null);
+        patterns(tile).add(pattern(tagged, reads));
+        chest.setInventorySlotContents(1, new ItemStack(Items.stick, 5, 1));
+        service.invoke(tile, lane);
+        require(
+            chest.getStackInSlot(1) != null && chest.getStackInSlot(2) == null,
+            "replace cached output including NBT");
+        require(reads.get() == TileEntityOverloadedProvider.PATTERNS + 1, "one rebuild after publication");
         int first = TileEntityOverloadedProvider.PATTERNS;
         require(
-            chest.getStackInSlot(1) == null && tile.getStackInSlot(first).stackSize == 7,
+            tile.getStackInSlot(first).stackSize == 7 && tile.getStackInSlot(first + 1).stackSize == 3,
             "reclaim exactly the matching stack");
         for (int i = first + 1; i < tile.getSizeInventory(); i++)
             tile.setInventorySlotContents(i, new ItemStack(Items.apple));
@@ -360,6 +375,77 @@ public final class OverloadedProviderContracts {
         require(
             tile.queuedJobs() == 0 && world.chest.getStackInSlot(0) == null,
             "collection can resume after loading a legacy job");
+    }
+
+    private static void checkReceiptIndex() throws Exception {
+        var world = new ProviderWorld();
+        var tile = new TileEntityPackagedProvider();
+        attach(tile, world);
+        var line = new TestAdapter(true, 3);
+        installCore(tile, line, "test_prefetch");
+        var target = world.target;
+        var otherSide = new PackagedTarget(target.dimension, target.x, target.y, target.z, (target.face + 1) % 6);
+        var otherWorld = new PackagedTarget(target.dimension + 1, target.x, target.y, target.z, target.face);
+        ItemStack recipe = new ItemStack(Items.stick);
+        recipe.setTagCompound(new NBTTagCompound());
+        recipe.getTagCompound()
+            .setInteger("variant", 7);
+        ItemStack other = recipe.copy();
+        other.getTagCompound()
+            .setInteger("variant", 8);
+        var saved = new NBTTagCompound();
+        tile.writeToNBT(saved);
+        var jobs = new NBTTagList();
+        for (int i = 0; i < 2; i++) {
+            var row = target.write();
+            row.setString("Core", "test_prefetch");
+            row.setTag("Expected", new ItemStack(Items.apple).writeToNBT(new NBTTagCompound()));
+            row.setTag("Pattern", recipe.writeToNBT(new NBTTagCompound()));
+            jobs.appendTag(row);
+        }
+        saved.setTag("GTNGJobs", jobs);
+        tile.readFromNBT(saved);
+        require(tile.busy(otherSide) && !tile.busy(otherWorld), "lane identity ignores only face");
+        require(tile.canQueue(otherSide, line, recipe) && !tile.canQueue(otherSide, line, other), "legacy snapshots");
+        var compact = new NBTTagCompound();
+        tile.writeToNBT(compact);
+        var entries = compact.getTagList("GTNGJobs", 10);
+        require(
+            entries.getCompoundTagAt(0)
+                .hasKey("Pattern", 10)
+                && !entries.getCompoundTagAt(1)
+                    .hasKey("Pattern")
+                && entries.getCompoundTagAt(1)
+                    .hasKey("GTNRPatternRef", 3),
+            "one inline pattern for equal receipts");
+        var encoded = entries.getCompoundTagAt(0)
+            .getCompoundTag("Pattern")
+            .getCompoundTag("tag");
+        encoded.setInteger("variant", 8);
+        require(
+            tile.canQueue(target, line, recipe) && !tile.canQueue(target, line, other),
+            "mutating the saved tag must not alter live receipts");
+        encoded.setInteger("variant", 7);
+        tile.readFromNBT(compact);
+        require(
+            tile.queuedJobs() == 2 && tile.canQueue(target, line, recipe) && !tile.canQueue(target, line, other),
+            "prefetch after compact save and reload");
+        entries.getCompoundTagAt(1)
+            .setInteger("GTNRPatternRef", 99);
+        tile.readFromNBT(compact);
+        require(
+            tile.queuedJobs() == 2 && !tile.canQueue(target, line, recipe),
+            "invalid reference blocks prefetch only");
+        entries.removeTag(1);
+        entries.getCompoundTagAt(0)
+            .removeTag("Pattern");
+        tile.readFromNBT(compact);
+        require(
+            tile.queuedJobs() == 1 && !tile.canQueue(target, line, recipe),
+            "legacy no-pattern receipt must finish");
+        compact.removeTag("GTNGJobs");
+        tile.readFromNBT(compact);
+        require(!tile.busy(target) && tile.canQueue(otherSide, line, other), "reload removes stale positions");
     }
 
     private static void installCore(TileEntityPackagedProvider tile, TestAdapter adapter, String id) {
@@ -438,10 +524,21 @@ public final class OverloadedProviderContracts {
     private static final class TestAdapter implements PackagedCoreRegistry.Adapter {
 
         private final boolean external;
+        private final int capacity;
         private int dispatches;
 
         private TestAdapter(boolean external) {
+            this(external, 1);
+        }
+
+        private TestAdapter(boolean external, int capacity) {
             this.external = external;
+            this.capacity = capacity;
+        }
+
+        @Override
+        public int maxInFlight() {
+            return capacity;
         }
 
         @Override

@@ -3,7 +3,9 @@ package com.xyp.gtneverreset.client.radialmenu.render;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -63,6 +65,7 @@ public final class RadialWheelRenderer {
     private static final int TEXT_SCRIPT = 0xFF81DCFA;
 
     private static final int CORNER_SEGMENTS = 6;
+    private static final Map<RadialWheelAnimator, CachedPetal[]> PETALS = new WeakHashMap<>();
 
     private static final ResourceLocation INVENTORY = new ResourceLocation("textures/gui/container/inventory.png");
 
@@ -91,6 +94,11 @@ public final class RadialWheelRenderer {
         int slotCount = ring.slotCount;
         if (slotCount <= 0) {
             return;
+        }
+        CachedPetal[] petals = PETALS.get(animator);
+        if (petals == null || petals.length != slotCount) {
+            petals = new CachedPetal[slotCount];
+            PETALS.put(animator, petals);
         }
 
         boolean grows = ClientConfig.radialMenu.animation.revealAnimation != RevealAnimation.FADE;
@@ -144,7 +152,20 @@ public final class RadialWheelRenderer {
                 continue;
             }
 
-            PetalMesh mesh = PetalMesh.build(centerX, centerY, rIn, rOut, start, end, visualGap, cornerR);
+            CachedPetal previous = petals[slot];
+            if (previous == null || !previous.matches(centerX, centerY, rIn, rOut, start, end, visualGap, cornerR)) {
+                petals[slot] = new CachedPetal(
+                    centerX,
+                    centerY,
+                    rIn,
+                    rOut,
+                    start,
+                    end,
+                    visualGap,
+                    cornerR,
+                    PetalMesh.build(centerX, centerY, rIn, rOut, start, end, visualGap, cornerR));
+            }
+            PetalMesh mesh = petals[slot].mesh;
             if (mesh == null) {
                 continue;
             }
@@ -592,7 +613,7 @@ public final class RadialWheelRenderer {
         int blurTexture, double scaledW, double scaledH) {
         if (hover > 0.02F && (highlightBorder >>> 24) != 0) {
             int bloomColor = Colors.scaleAlpha(highlightBorder, 0.52F * GLOW_STRENGTH * hover * reveal);
-            drawLoopBloom(mesh.outlineX, mesh.outlineY, mesh.outlineCount, 6.5 * GLOW_STRENGTH + 2.0, bloomColor);
+            drawLoopBloom(mesh, 6.5 * GLOW_STRENGTH + 2.0, bloomColor);
         }
 
         if (blurTexture >= 0 && alpha > 0) {
@@ -854,13 +875,14 @@ public final class RadialWheelRenderer {
         }
     }
 
-    private static void drawLoopBloom(double[] px, double[] py, int count, double width, int nearArgb) {
+    private static void drawLoopBloom(PetalMesh mesh, double width, int nearArgb) {
+        double[] px = mesh.outlineX, py = mesh.outlineY;
+        int count = mesh.outlineCount;
         if (count < 3 || width <= 0.1 || ((nearArgb >>> 24) & 0xFF) == 0) {
             return;
         }
-        double[] nx = new double[count];
-        double[] ny = new double[count];
-        computeOutwardNormals(px, py, count, nx, ny);
+        mesh.prepareNormals();
+        double[] nx = mesh.nx, ny = mesh.ny;
         int farArgb = transparent(nearArgb);
 
         Tessellator tessellator = Tessellator.instance;
@@ -880,16 +902,15 @@ public final class RadialWheelRenderer {
         boolean smoothEdges = ClientConfig.radialMenu.wheel.smoothEdges;
         if ((argb >>> 24) == 0) {
             if (smoothEdges) {
-                drawLoopBloom(px, py, count, 1.0, fill);
+                drawLoopBloom(mesh, 1.0, fill);
             }
             return;
         }
         if (count < 3) {
             return;
         }
-        double[] nx = new double[count];
-        double[] ny = new double[count];
-        computeOutwardNormals(px, py, count, nx, ny);
+        mesh.prepareNormals();
+        double[] nx = mesh.nx, ny = mesh.ny;
 
         double half = ClientConfig.radialMenu.wheel.borderWidth * 0.5;
         double feather = 0.55;
@@ -1392,6 +1413,20 @@ public final class RadialWheelRenderer {
         return lines;
     }
 
+    private record CachedPetal(int x, int y, double inner, double outer, double start, double end, double gap,
+        double corner, PetalMesh mesh) {
+
+        boolean matches(int cx, int cy, double rIn, double rOut, double from, double to, double gapPx, double radius) {
+            return x == cx && y == cy
+                && inner == rIn
+                && outer == rOut
+                && start == from
+                && end == to
+                && gap == gapPx
+                && corner == radius;
+        }
+    }
+
     private static final class PetalMesh {
 
         final double[] outerX;
@@ -1403,6 +1438,7 @@ public final class RadialWheelRenderer {
         final double[] outlineY;
         final int outlineCount;
         final double effectiveCornerR;
+        private double[] nx, ny;
 
         private PetalMesh(double[] outerX, double[] outerY, double[] innerX, double[] innerY, int stripCount,
             double[] outlineX, double[] outlineY, int outlineCount, double effectiveCornerR) {
@@ -1415,6 +1451,13 @@ public final class RadialWheelRenderer {
             this.outlineY = outlineY;
             this.outlineCount = outlineCount;
             this.effectiveCornerR = effectiveCornerR;
+        }
+
+        void prepareNormals() {
+            if (nx != null) return;
+            nx = new double[outlineCount];
+            ny = new double[outlineCount];
+            computeOutwardNormals(outlineX, outlineY, outlineCount, nx, ny);
         }
 
         static PetalMesh build(double cx, double cy, double rIn, double rOut, double startDeg, double endDeg,

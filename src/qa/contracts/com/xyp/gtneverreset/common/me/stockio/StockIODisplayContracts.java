@@ -9,6 +9,7 @@ public final class StockIODisplayContracts {
     private static final int LAST_SLOT = StockIOLogic.SLOT_COUNT - 1;
 
     public static void main(String[] args) {
+        checkStaggering();
         var network = new TestNetwork();
         StockIOLogic logic = new StockIOLogic(network.host());
         // With empty filters, every display rebuild clears all four sentinel values.
@@ -60,6 +61,25 @@ public final class StockIODisplayContracts {
         logic.refreshDisplayAmounts(false);
         checkAmounts(logic, 0, "clock reset left the cache stuck");
         System.out.println("Stock IO display contracts passed");
+    }
+
+    private static void checkStaggering() {
+        for (int interval : new int[] { 1, 20, 100 }) {
+            for (int stride : new int[] { 1, interval }) {
+                int[] scans = new int[interval];
+                for (int x = -interval; x < 0; x++) {
+                    int count = 0;
+                    for (int tick = 0; tick < interval; tick++) {
+                        if (StockingRefresh.isDue(tick, interval, x * stride, 65, -43)) {
+                            scans[tick]++;
+                            count++;
+                        }
+                    }
+                    require(count == 1, "port did not refresh exactly once per interval");
+                }
+                for (int count : scans) require(count == 1, "stocking scans all landed on the same tick");
+            }
+        }
     }
 
     private static void setAmounts(StockIOLogic logic) {

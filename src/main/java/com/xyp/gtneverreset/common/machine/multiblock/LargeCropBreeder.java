@@ -56,6 +56,8 @@ import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEExtendedPowerMultiBlockBase;
+import gregtech.api.metatileentity.implementations.MTEHatchInput;
+import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -234,14 +236,24 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
         }
         if (crop == null) return CheckRecipeResultRegistry.NO_RECIPE;
         long recipeVoltage = CropBreedingRecipeRules.requiredVoltage(crop);
-        if (recipeVoltage > getMaxInputVoltage() || BASE_EUT > getMaxInputEu())
+        long supply = getMaxInputEu();
+        if (recipeVoltage > getMaxInputVoltage() || BASE_EUT > supply)
             return CheckRecipeResultRegistry.insufficientPower(recipeVoltage);
         ArchivedSeedStats stats = archive.get(crop.getId());
         stats = stats == null ? ArchivedSeedStats.initial() : stats;
         ItemStack output = crop.getSeedItem(stats);
         if (output == null) return CheckRecipeResultRegistry.NO_RECIPE;
         output.stackSize = 1;
-        if (!hasOutputSpace(output)) return CheckRecipeResultRegistry.ITEM_OUTPUT_FULL;
+        // An archived crop has no mutation callbacks. Standard GT hatches can report the available
+        // quantity in one simulation. Keep the incremental checks for custom input or output policies.
+        boolean simpleBatch = mutation == null && hasStandardHatches();
+        int limit = simpleBatch ? (int) Math.min(getMaxParallelRecipes(), supply / BASE_EUT) : 1;
+        int outputLimit = new VoidProtectionHelper().setMachine(this, true, false)
+            .setItemOutputs(new ItemStack[] { output })
+            .setMaxParallel(limit)
+            .build()
+            .getMaxParallel();
+        if (outputLimit <= 0) return CheckRecipeResultRegistry.ITEM_OUTPUT_FULL;
 
         ItemStack[] catalysts = mutation == null ? new ItemStack[0] : getStoredInputs().toArray(new ItemStack[0]);
         int[] consume = mutation == null ? new int[0] : breedingConsumption(mutation, parents, catalysts);
@@ -251,21 +263,24 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
             // # zh_CN 缺少杂交催化剂或底土，或不满足机器杂交条件。
             return SimpleCheckRecipeResult.ofFailure("gtnr_crop_requirements");
         }
-        FluidStack fertilizer = new FluidStack(CropsNHFluids.enrichedFertilizer, FERTILIZER_PER_PARALLEL);
-        if (!depleteInput(fertilizer, true)) {
+        FluidStack fertilizer = new FluidStack(CropsNHFluids.enrichedFertilizer, FERTILIZER_PER_PARALLEL * outputLimit);
+        int parallels = simpleBatch
+            ? Math.min(outputLimit, depleteInputQuantity(fertilizer, true) / FERTILIZER_PER_PARALLEL)
+            : depleteInput(fertilizer, true) ? 1 : 0;
+        if (parallels == 0) {
             // #tr GT5U.gui.text.recipe_result.gtnr_crop_fertilizer
             // # Not enough enriched fertilizer.
             // # zh_CN 富集肥料不足。
             return SimpleCheckRecipeResult.ofFailure("gtnr_crop_fertilizer");
         }
 
-        int parallels = 1;
         ItemStack[] remaining = new ItemStack[catalysts.length];
         for (int i = 0; i < catalysts.length; i++) {
             remaining[i] = catalysts[i] == null ? null : catalysts[i].copy();
             if (remaining[i] != null) remaining[i].stackSize -= consume[i];
         }
-        while (parallels < getMaxParallelRecipes() && (long) BASE_EUT * (parallels + 1) <= getMaxInputEu()) {
+        while (!simpleBatch && parallels < getMaxParallelRecipes()
+            && (long) BASE_EUT * (parallels + 1) <= getMaxInputEu()) {
             fertilizer.amount = FERTILIZER_PER_PARALLEL * (parallels + 1);
             output.stackSize = parallels + 1;
             if (!depleteInput(fertilizer, true) || !hasOutputSpace(output)) break;
@@ -303,6 +318,13 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
         lEUt = -eut * parallels;
         markChanged(false);
         return CheckRecipeResultRegistry.SUCCESSFUL;
+    }
+
+    private boolean hasStandardHatches() {
+        if (!mDualInputHatches.isEmpty()) return false;
+        for (var hatch : mInputHatches) if (hatch == null || hatch.getClass() != MTEHatchInput.class) return false;
+        for (var bus : mOutputBusses) if (bus == null || bus.getClass() != MTEHatchOutputBus.class) return false;
+        return true;
     }
 
     private int[] breedingConsumption(ICropMutation mutation, ArrayList<ICropCard> parents, ItemStack[] catalysts) {
@@ -407,7 +429,8 @@ public class LargeCropBreeder extends MTEExtendedPowerMultiBlockBase<LargeCropBr
 
     private boolean hasOutputSpace(ItemStack output) {
         return !new VoidProtectionHelper().setMachine(this, true, false)
-            .setItemOutputs(seedOutputs(output))
+            .setItemOutputs(
+                output.stackSize <= output.getMaxStackSize() ? new ItemStack[] { output } : seedOutputs(output))
             .setMaxParallel(1)
             .build()
             .isItemFull();

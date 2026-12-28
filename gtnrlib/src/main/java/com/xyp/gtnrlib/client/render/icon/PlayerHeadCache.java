@@ -2,6 +2,7 @@ package com.xyp.gtnrlib.client.render.icon;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,6 +19,7 @@ import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.World;
 
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.BufferUtils;
@@ -44,6 +46,9 @@ public final class PlayerHeadCache {
     private static final long REFRESH_MS = 10_000L;
 
     private final Map<String, Head> heads = new HashMap<>();
+    private final Map<String, WeakReference<AbstractClientPlayer>> online = new HashMap<>();
+    private WeakReference<World> indexedWorld = new WeakReference<>(null);
+    private long indexedTick;
 
     private final Supplier<File> directory;
     private final String texturePrefix;
@@ -68,10 +73,11 @@ public final class PlayerHeadCache {
             loadFromDisk(key, head);
         }
 
-        AbstractClientPlayer player = findLoaded(key);
-        if (player != null && System.currentTimeMillis() - head.lastAttempt >= REFRESH_MS) {
-            head.lastAttempt = System.currentTimeMillis();
-            capture(key, player.getLocationSkin(), head);
+        long now = System.currentTimeMillis();
+        if (now >= head.nextAttempt) {
+            AbstractClientPlayer player = findLoaded(key);
+            head.nextAttempt = now + (player == null ? 1000L : REFRESH_MS);
+            if (player != null) capture(key, player.getLocationSkin(), head);
         }
         return head.location;
     }
@@ -111,6 +117,8 @@ public final class PlayerHeadCache {
     }
 
     public void refresh() {
+        online.clear();
+        indexedWorld.clear();
         for (Head head : heads.values()) {
             release(head);
         }
@@ -156,7 +164,7 @@ public final class PlayerHeadCache {
                 }
             }
 
-            store(key, head, face, size);
+            store(key, head, face, size, false);
         } catch (Throwable failure) {
 
             logger.warn("Could not read the skin of " + key, failure);
@@ -188,7 +196,7 @@ public final class PlayerHeadCache {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
-    private void store(String key, Head head, int[] face, int size) {
+    private void store(String key, Head head, int[] face, int size, boolean fromDisk) {
         if (head.texture == null || head.size != size) {
             release(head);
             head.texture = new DynamicTexture(size, size);
@@ -209,7 +217,7 @@ public final class PlayerHeadCache {
         }
         if (changed || !head.saved) {
             head.texture.updateDynamicTexture();
-            head.saved = save(key, face, size);
+            head.saved = fromDisk || save(key, face, size);
         }
     }
 
@@ -246,28 +254,27 @@ public final class PlayerHeadCache {
             int size = image.getWidth();
             int[] face = new int[size * size];
             image.getRGB(0, 0, size, Math.min(size, image.getHeight()), face, 0, size);
-            store(key, head, face, size);
-            head.saved = true;
+            store(key, head, face, size, true);
         } catch (Exception failure) {
             logger.warn("Could not read the cached head of " + key, failure);
         }
     }
 
     private AbstractClientPlayer findLoaded(String key) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld == null) {
-            return null;
-        }
-        for (Object entity : mc.theWorld.playerEntities) {
-            if (!(entity instanceof AbstractClientPlayer)) {
-                continue;
+        World world = Minecraft.getMinecraft().theWorld;
+        if (world == null) return null;
+        if (indexedWorld.get() != world || indexedTick != world.getTotalWorldTime()) {
+            online.clear();
+            indexedWorld = new WeakReference<>(world);
+            indexedTick = world.getTotalWorldTime();
+            for (Object entity : world.playerEntities) {
+                if (entity instanceof AbstractClientPlayer player) {
+                    online.putIfAbsent(key(player.getCommandSenderName()), new WeakReference<>(player));
+                }
             }
-            AbstractClientPlayer player = (AbstractClientPlayer) entity;
-            if (key.equals(key(player.getCommandSenderName()))) {
-                return player;
-            }
         }
-        return null;
+        var player = online.get(key);
+        return player == null ? null : player.get();
     }
 
     private String key(String name) {
@@ -279,12 +286,14 @@ public final class PlayerHeadCache {
         if (trimmed.isEmpty()) {
             return null;
         }
-        StringBuilder builder = new StringBuilder(trimmed.length());
+        StringBuilder builder = null;
         for (int i = 0; i < trimmed.length(); i++) {
             char c = trimmed.charAt(i);
-            builder.append((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' ? c : '_');
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-') continue;
+            if (builder == null) builder = new StringBuilder(trimmed);
+            builder.setCharAt(i, '_');
         }
-        return builder.toString();
+        return builder == null ? trimmed : builder.toString();
     }
 
     private File headsDir() {
@@ -303,7 +312,7 @@ public final class PlayerHeadCache {
 
         int size;
 
-        long lastAttempt;
+        long nextAttempt;
 
         boolean saved;
     }

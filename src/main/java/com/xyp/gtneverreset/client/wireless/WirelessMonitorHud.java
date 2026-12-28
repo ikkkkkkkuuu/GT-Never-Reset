@@ -11,12 +11,14 @@ import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.TextureStitchEvent;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -76,6 +78,13 @@ public final class WirelessMonitorHud extends Gui {
     private float cachedSpeed;
     private boolean cachedCustomPalette;
     private TextEffectStyle cachedStyle;
+    private String effectFormatting;
+    private Labels labels;
+    private String[] text;
+    private int[] widths;
+    private int widest;
+    private List<WirelessEnergyHistory.Sample> graphSamples;
+    private float[] graph = new float[0];
 
     private WirelessMonitorHud() {}
 
@@ -125,6 +134,8 @@ public final class WirelessMonitorHud extends Gui {
 
     private void reset() {
         history.clear();
+        labels = null;
+        graphSamples = null;
         pendingRequest = -1;
         ticksUntilRequest = 0;
         ticksSinceSnapshot = 0;
@@ -143,13 +154,40 @@ public final class WirelessMonitorHud extends Gui {
         draw(layout(event.resolution.getScaledWidth(), event.resolution.getScaledHeight()));
     }
 
+    @SubscribeEvent
+    public void resourceReload(TextureStitchEvent.Post event) {
+        labels = null;
+        cachedStyle = null;
+    }
+
     Layout layout(int screenWidth, int screenHeight) {
-        String[] lines = lines();
-        int textWidth = 0;
-        for (String line : lines)
-            textWidth = Math.max(textWidth, Minecraft.getMinecraft().fontRenderer.getStringWidth(line));
-        int width = WirelessMonitorConfig.style == 0 ? textWidth + 4 : WirelessMonitorConfig.width;
-        int height = Math.max(12, lines.length * 12) + (WirelessMonitorConfig.style == 2 ? 46 : 0);
+        Minecraft mc = Minecraft.getMinecraft();
+        var next = new Labels(
+            history.samples(),
+            mc.fontRenderer,
+            mc.fontRenderer.getUnicodeFlag(),
+            mc.getLanguageManager()
+                .getCurrentLanguage()
+                .getLanguageCode(),
+            formatting(),
+            WirelessMonitorConfig.scientific,
+            WirelessMonitorConfig.showRealtime,
+            WirelessMonitorConfig.showAverage,
+            WirelessMonitorConfig.showEnergy,
+            WirelessMonitorConfig.showTier,
+            WirelessMonitorConfig.style);
+        if (!next.equals(labels)) {
+            text = lines();
+            widths = new int[text.length];
+            widest = 0;
+            for (int i = 0; i < text.length; i++) {
+                widths[i] = mc.fontRenderer.getStringWidth(text[i]);
+                widest = Math.max(widest, widths[i]);
+            }
+            labels = next;
+        }
+        int width = WirelessMonitorConfig.style == 0 ? widest + 4 : WirelessMonitorConfig.width;
+        int height = Math.max(12, text.length * 12) + (WirelessMonitorConfig.style == 2 ? 46 : 0);
         float scale = Math.max(
             0.05F,
             Math.min(WirelessMonitorConfig.scale, Math.min((screenWidth - 8F) / width, (screenHeight - 8F) / height)));
@@ -160,7 +198,7 @@ public final class WirelessMonitorHud extends Gui {
             Math.min(
                 screenHeight - 42 - (int) Math.ceil(height * scale) - WirelessMonitorConfig.yOffset,
                 screenHeight - (int) Math.ceil(height * scale) - 4));
-        return new Layout(lines, x, y, width, height, scale);
+        return new Layout(text, widths, x, y, width, height, scale);
     }
 
     void draw(Layout layout) {
@@ -178,17 +216,9 @@ public final class WirelessMonitorHud extends Gui {
             }
             for (int i = 0; i < layout.lines.length; i++) {
                 String line = layout.lines[i];
-                if (style == 0) drawRect(
-                    -2,
-                    i * 12 - 2,
-                    Minecraft.getMinecraft().fontRenderer.getStringWidth(line) + 2,
-                    i * 12 + 10,
-                    0x80000000);
+                if (style == 0) drawRect(-2, i * 12 - 2, layout.widths[i] + 2, i * 12 + 10, 0x80000000);
                 float lineScale = style == 0 ? 1
-                    : Math.min(
-                        1,
-                        (layout.contentWidth - 8F)
-                            / Math.max(1, Minecraft.getMinecraft().fontRenderer.getStringWidth(line)));
+                    : Math.min(1, (layout.contentWidth - 8F) / Math.max(1, layout.widths[i]));
                 GL11.glPushMatrix();
                 try {
                     GL11.glTranslatef(style == 0 ? 0 : 3, i * 12, 0);
@@ -245,6 +275,9 @@ public final class WirelessMonitorHud extends Gui {
                 }
             }
             TextEffectStyle selected = parseEffect(WirelessMonitorConfig.effect);
+            effectFormatting = selected == null ? "§l"
+                : WirelessMonitorConfig.effect.substring(WirelessMonitorConfig.effect.indexOf('}') + 1)
+                    .replace('&', '§');
             if (selected == null) selected = TextEffects.BURNISHED_AURIC.withShake(1);
             cachedStyle = selected.withSpeed(
                 selected.speed() * (Float.isFinite(WirelessMonitorConfig.speed)
@@ -265,32 +298,43 @@ public final class WirelessMonitorHud extends Gui {
     private void drawGraph(int x, int y, int width, int height) {
         var samples = history.samples();
         drawRect(x, y, x + width, y + height, 0x60000000);
+        if (samples != graphSamples) {
+            graph = graphPoints(samples);
+            graphSamples = samples;
+        }
         if (samples.size() < 2) return;
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+        GL11.glLineWidth(1F);
+        GL11.glColor4f(0.3F, 0.85F, 1F, 1F);
+        GL11.glBegin(GL11.GL_LINE_STRIP);
+        for (int i = 0; i < graph.length; i += 2)
+            GL11.glVertex2f(x + (width - 1F) * graph[i], y + height - 1 - graph[i + 1] * (height - 2));
+        GL11.glEnd();
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glColor4f(1, 1, 1, 1);
+    }
+
+    private static float[] graphPoints(List<WirelessEnergyHistory.Sample> samples) {
+        if (samples.size() < 2) return new float[0];
+        float[] points = new float[2 * samples.size()];
         BigInteger min = samples.get(0).energy;
         BigInteger max = min;
         for (var sample : samples) {
             min = min.min(sample.energy);
             max = max.max(sample.energy);
         }
-        BigInteger range = max.subtract(min);
+        BigDecimal range = new BigDecimal(max.subtract(min));
         long lastTick = samples.get(samples.size() - 1).tick;
         long startTick = Math.max(samples.get(0).tick, lastTick - 6000);
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-        GL11.glLineWidth(1F);
-        GL11.glColor4f(0.3F, 0.85F, 1F, 1F);
-        GL11.glBegin(GL11.GL_LINE_STRIP);
+        int i = 0;
         for (var sample : samples) {
+            points[i++] = (float) (sample.tick - startTick) / Math.max(1, lastTick - startTick);
             // Normalize exact differences before converting to pixels, even for balances above double range.
-            float fraction = range.signum() == 0 ? 0.5F
-                : new BigDecimal(sample.energy.subtract(min)).divide(new BigDecimal(range), 8, RoundingMode.HALF_UP)
+            points[i++] = range.signum() == 0 ? 0.5F
+                : new BigDecimal(sample.energy.subtract(min)).divide(range, 8, RoundingMode.HALF_UP)
                     .floatValue();
-            GL11.glVertex2f(
-                x + (width - 1F) * (sample.tick - startTick) / Math.max(1, lastTick - startTick),
-                y + height - 1 - fraction * (height - 2));
         }
-        GL11.glEnd();
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GL11.glColor4f(1, 1, 1, 1);
+        return points;
     }
 
     static TextEffectStyle parseEffect(String value) {
@@ -305,12 +349,9 @@ public final class WirelessMonitorHud extends Gui {
         return style;
     }
 
-    private static String formatting() {
-        String effect = WirelessMonitorConfig.effect;
-        String prefix = WirelessMonitorConfig.animatedColors ? (parseEffect(effect) == null ? "§l"
-            : effect.substring(effect.indexOf('}') + 1)
-                .replace('&', '§'))
-            : "";
+    private String formatting() {
+        if (WirelessMonitorConfig.animatedColors) effectStyle();
+        String prefix = WirelessMonitorConfig.animatedColors ? effectFormatting : "";
         return prefix + (WirelessMonitorConfig.bold ? "§l" : "") + (WirelessMonitorConfig.italic ? "§o" : "");
     }
 
@@ -364,14 +405,20 @@ public final class WirelessMonitorHud extends Gui {
             .toArray(String[]::new);
     }
 
+    private record Labels(List<WirelessEnergyHistory.Sample> samples, FontRenderer font, boolean unicode,
+        String language, String format, boolean scientific, boolean realtime, boolean average, boolean energy,
+        boolean tier, int style) {}
+
     static final class Layout {
 
         final String[] lines;
+        final int[] widths;
         final int x, y, width, height, contentWidth, contentHeight;
         final float scale;
 
-        private Layout(String[] lines, int x, int y, int width, int height, float scale) {
+        private Layout(String[] lines, int[] widths, int x, int y, int width, int height, float scale) {
             this.lines = lines;
+            this.widths = widths;
             this.x = x;
             this.y = y;
             this.contentWidth = width;

@@ -490,7 +490,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
         }
     }
 
-    protected PatternSlot<SuperMTEHatchCraftingInputME> getPatternSlot(int index) {
+    public PatternSlot<SuperMTEHatchCraftingInputME> getPatternSlot(int index) {
         return internalInventory[index];
     }
 
@@ -1541,6 +1541,11 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
                 || !(newPattern.getItem() instanceof ICraftingPatternItem)
                 || (!ItemStack.areItemStacksEqual(pattern, newPattern) && !this.patternDetails
                     .equals(((ICraftingPatternItem) newPattern.getItem()).getPatternForItem(newPattern, world)));
+        }
+
+        /** Physical position only. A detached pattern no longer belongs to an input scan. */
+        public final int getInventoryIndex() {
+            return inventoryIndex;
         }
 
         public void updateSlotItems() {

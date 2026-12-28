@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.client.radialmenu;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.event.world.WorldEvent;
 
 import com.xyp.gtneverreset.client.gui.radialmenu.RadialGuiStack;
 import com.xyp.gtneverreset.client.gui.radialmenu.RadialMenuGui;
@@ -12,6 +13,7 @@ import com.xyp.gtneverreset.client.radialmenu.action.WithoutScreen;
 import com.xyp.gtneverreset.client.radialmenu.input.WheelKeyBindings;
 import com.xyp.gtneverreset.client.radialmenu.profile.ProfileManager;
 import com.xyp.gtneverreset.client.radialmenu.script.ScriptHost;
+import com.xyp.gtneverreset.client.radialmenu.script.ScriptStore;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtnrlib.client.input.KeyInjector;
 import com.xyp.gtnrlib.client.input.KeybindStateTracker;
@@ -32,6 +34,11 @@ public class RadialMenuInputHandler {
 
     private boolean autoBindApplied;
 
+    @SubscribeEvent
+    public void onUnload(WorldEvent.Unload event) {
+        if (event.world.isRemote && event.world == Minecraft.getMinecraft().theWorld) ScriptStore.flush();
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.START) {
@@ -49,7 +56,7 @@ public class RadialMenuInputHandler {
 
             if (ScriptHost.hasRunning()) {
                 ScriptHost.cancelAll("left the world");
-            }
+            } else ScriptStore.flush();
             return;
         }
 

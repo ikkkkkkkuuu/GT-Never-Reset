@@ -164,21 +164,21 @@ public final class CraftingTreeRings {
         // Per entry, the nodes of all ways back into it
         var members = new IdentityHashMap<Object, LinkedHashSet<Object>>();
         var backEdges = new IdentityHashMap<Object, Set<Object>>();
+        var outputs = new IdentityHashMap<Object, IAEStack<?>[]>();
         for (var node : nodes) {
             if (!isRequest(node)) continue;
-            var maker = maker(node);
+            var maker = maker(node, outputs);
             var entry = maker == null ? null : parent(maker);
             if (entry == null) continue;
-            var path = new ArrayList<Object>();
+            var path = members.computeIfAbsent(entry, e -> new LinkedHashSet<>());
             for (Object step = node; step != null; step = parent(step)) {
-                path.add(0, step);
-                if (step == entry) break;
+                // A previously visited step already contributed its entire path to this same entry.
+                if (!path.add(step) || step == entry) break;
             }
-            members.computeIfAbsent(entry, e -> new LinkedHashSet<>())
-                .addAll(path);
             backEdges.computeIfAbsent(entry, e -> Collections.newSetFromMap(new IdentityHashMap<>()))
                 .add(node);
         }
+        if (members.isEmpty()) return rings;
         // An entry inside another ring belongs to that one
         var outer = new IdentityHashMap<Object, Object>();
         for (var entry : members.keySet()) {
@@ -206,13 +206,23 @@ public final class CraftingTreeRings {
             mergedEdges.computeIfAbsent(top, e -> Collections.newSetFromMap(new IdentityHashMap<>()))
                 .addAll(backEdges.get(entry));
         }
+        // After merging shared paths each node belongs to at most one outer ring. Restore tree order once.
+        var order = new IdentityHashMap<Object, List<Object>>();
+        var owners = new IdentityHashMap<Object, List<Object>>();
+        for (var entry : mergedMembers.entrySet()) {
+            var ordered = new ArrayList<Object>(
+                entry.getValue()
+                    .size());
+            order.put(entry.getKey(), ordered);
+            for (Object member : entry.getValue()) owners.put(member, ordered);
+        }
+        for (var node : nodes) {
+            var ordered = owners.get(node);
+            if (ordered != null) ordered.add(node);
+        }
         for (var entry : mergedMembers.entrySet()) {
             var inRing = entry.getValue();
-            // In tree order, so the ring is drawn the way the tree reads
-            var ordered = new ArrayList<Object>();
-            for (var node : nodes) {
-                if (inRing.contains(node)) ordered.add(node);
-            }
+            var ordered = order.get(entry.getKey());
             var external = new ArrayList<Object>();
             for (var node : ordered) {
                 if (!isTask(node)) continue;
@@ -229,19 +239,23 @@ public final class CraftingTreeRings {
      * The craft above a request that makes what it asks for, the one it leads back to, if any.
      */
     public static @Nullable Object maker(Object request) {
+        return maker(request, null);
+    }
+
+    private static @Nullable Object maker(Object request, Map<Object, IAEStack<?>[]> cache) {
         var stack = request(request).stack;
         for (Object ancestor = parent(request); ancestor != null; ancestor = parent(ancestor)) {
-            if (isTask(ancestor) && makes(ancestor, stack)) return ancestor;
+            if (!isTask(ancestor)) continue;
+            IAEStack<?>[] outputs = cache == null ? outputs(ancestor)
+                : cache.computeIfAbsent(ancestor, CraftingTreeRings::outputs);
+            for (var output : outputs) if (output != null && output.isSameType(stack)) return ancestor;
         }
         return null;
     }
 
-    private static boolean makes(Object task, IAEStack<?> stack) {
-        if (!(task(task) instanceof CraftFromPatternTask craft)) return false;
-        for (var output : craft.pattern.getCondensedAEOutputs()) {
-            if (output != null && output.isSameType(stack)) return true;
-        }
-        return false;
+    private static IAEStack<?>[] outputs(Object task) {
+        return task(task) instanceof CraftFromPatternTask craft ? craft.pattern.getCondensedAEOutputs()
+            : new IAEStack<?>[0];
     }
 
     @SuppressWarnings("unchecked")

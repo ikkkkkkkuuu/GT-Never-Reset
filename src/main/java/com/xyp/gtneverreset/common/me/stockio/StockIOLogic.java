@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.common.me.stockio;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -29,6 +30,8 @@ import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.util.GTUtility.FluidId;
+import gregtech.api.util.GTUtility.ItemId;
 
 /**
  * Shared cable-part/block storage policy and recipe transaction. Marks stay in ME until an accepted
@@ -411,42 +414,54 @@ public final class StockIOLogic {
     }
 
     private void refreshAutomaticMarks() throws GridAccessException {
-        if (autoPullItems) {
-            int free = freeSlot(false);
+        int free = autoPullItems ? freeSlot(false, 0) : -1;
+        if (free >= 0) {
+            var marked = new HashSet<ItemId>();
+            for (ItemStack filter : itemFilters) {
+                if (filter != null) marked.add(ItemId.createNoCopy(filter));
+            }
             for (IAEItemStack item : host.getProxy()
                 .getStorage()
                 .getItemInventory()
                 .getStorageList()) {
-                if (free < 0) break;
-                if (item.getStackSize() < minItemAutoPull || matchingSlot(item, -1) >= 0) continue;
-                itemFilters[free] = item.getItemStack();
-                itemFilters[free].stackSize = 1;
+                if (item.getStackSize() < minItemAutoPull) continue;
+                ItemStack sample = item.getItemStack();
+                if (!marked.add(ItemId.createNoCopy(sample))) continue;
+                sample.stackSize = 1;
+                itemFilters[free] = sample;
                 itemPolicies[free] = null;
                 displayDirty = true;
                 host.markDirty();
-                free = freeSlot(false);
+                free = freeSlot(false, free + 1);
+                if (free < 0) break;
             }
         }
-        if (autoPullFluids) {
-            int free = freeSlot(true);
+        free = autoPullFluids ? freeSlot(true, 0) : -1;
+        if (free >= 0) {
+            var marked = new HashSet<FluidId>();
+            for (FluidStack filter : fluidFilters) {
+                if (filter != null) marked.add(FluidId.createNoCopy(filter.getFluid(), null, filter.tag));
+            }
             for (IAEFluidStack fluid : host.getProxy()
                 .getStorage()
                 .getFluidInventory()
                 .getStorageList()) {
-                if (free < 0) break;
-                if (fluid.getStackSize() < minFluidAutoPull || matchingSlot(fluid, -1) >= 0) continue;
-                fluidFilters[free] = fluid.getFluidStack();
-                fluidFilters[free].amount = 1;
+                if (fluid.getStackSize() < minFluidAutoPull) continue;
+                FluidStack sample = fluid.getFluidStack();
+                if (!marked.add(FluidId.createNoCopy(sample.getFluid(), null, sample.tag))) continue;
+                sample.amount = 1;
+                fluidFilters[free] = sample;
                 fluidPolicies[free] = null;
                 displayDirty = true;
                 host.markDirty();
-                free = freeSlot(true);
+                free = freeSlot(true, free + 1);
+                if (free < 0) break;
             }
         }
     }
 
-    private int freeSlot(boolean fluid) {
-        for (int i = 0; i < SLOT_COUNT; i++) {
+    private int freeSlot(boolean fluid, int start) {
+        for (int i = start; i < SLOT_COUNT; i++) {
             if ((fluid ? fluidFilters[i] : itemFilters[i]) == null) return i;
         }
         return -1;

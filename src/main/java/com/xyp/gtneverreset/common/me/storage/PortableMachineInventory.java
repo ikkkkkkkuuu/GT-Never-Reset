@@ -31,6 +31,8 @@ public final class PortableMachineInventory {
     private NBTTagCompound checkpoint;
     private long lastSaveRequest = Long.MIN_VALUE;
     private boolean recoveryErrorLogged;
+    private long lastRecoveryFailure;
+    private int recoveryRetryDelay;
     private PickupPosition pickup;
     private String outgoingToken = "";
 
@@ -52,6 +54,7 @@ public final class PortableMachineInventory {
         }
         lastSaveRequest = Long.MIN_VALUE;
         recoveryErrorLogged = false;
+        recoveryRetryDelay = 0;
         pickup = null;
         outgoingToken = "";
     }
@@ -128,6 +131,13 @@ public final class PortableMachineInventory {
             || !(world.getChunkProvider() instanceof ChunkProviderServer chunks)
             || !(chunks.currentChunkLoader instanceof AnvilChunkLoader loader)) return false;
 
+        // Back off only repeated exceptions. An ordinary pending save or competing claim keeps the
+        // original polling interval, and every retry still needs a fresh claim and disk checkpoint.
+        long now = world.getTotalWorldTime();
+        if (recoveryRetryDelay > 0 && now >= lastRecoveryFailure && now - lastRecoveryFailure < recoveryRetryDelay)
+            return false;
+        int previousDelay = recoveryRetryDelay;
+        recoveryRetryDelay = 0;
         try {
             File worldDir = DimensionManager.getCurrentSaveRootDirectory();
             if (worldDir == null) return false;
@@ -165,12 +175,13 @@ public final class PortableMachineInventory {
                 transfer.writeClaim(current.commit());
                 return publishCheckpoint(tile, transfer, activate);
             }
-            long now = world.getTotalWorldTime();
             if (lastSaveRequest == Long.MIN_VALUE || now - lastSaveRequest >= SAVE_RETRY_TICKS) {
                 loader.saveChunk(world, world.getChunkFromBlockCoords(tile.getXCoord(), tile.getZCoord()));
                 lastSaveRequest = now;
             }
         } catch (Exception failure) {
+            lastRecoveryFailure = now;
+            recoveryRetryDelay = Math.min(SAVE_RETRY_TICKS, Math.max(20, previousDelay * 2));
             if (!recoveryErrorLogged) {
                 GTNeverReset.LOG.error("failed to restore dropped machine storage {}", pendingToken, failure);
                 recoveryErrorLogged = true;

@@ -55,6 +55,9 @@ public abstract class CraftingRequests<S extends IAEStack<S>> implements IGridCa
     private final Map<S, Demand<S>> demands = new HashMap<>();
     private final NavigableMap<Long, LinkedHashSet<Demand<S>>> checks = new TreeMap<>();
     private final Map<Demand<S>, Plan> plans = new LinkedHashMap<>();
+    private final CachedDemands<S> satisfied = new CachedDemands<>();
+    private final CachedDemands<S> missing = new CachedDemands<>();
+    private long cacheSequence;
     private long nextErrorLog;
     private IMEMonitor<S> stockMonitor;
     private long nextCpuCheck;
@@ -143,12 +146,12 @@ public abstract class CraftingRequests<S extends IAEStack<S>> implements IGridCa
 
     @Override
     public void onListUpdate() {
-        wakeCachedDemands(true);
+        if (satisfied.invalidate(cacheSequence)) DISPATCHER.queueCheck(this, DISPATCHER.tick);
     }
 
     @MENetworkEventSubscribe
     public void onPatternChanged(MENetworkCraftingPatternChange event) {
-        wakeCachedDemands(false);
+        if (missing.invalidate(cacheSequence)) DISPATCHER.queueCheck(this, DISPATCHER.tick);
     }
 
     @MENetworkEventSubscribe
@@ -158,16 +161,11 @@ public abstract class CraftingRequests<S extends IAEStack<S>> implements IGridCa
         DISPATCHER.queueCheck(this, DISPATCHER.tick);
     }
 
-    private void wakeCachedDemands(boolean stock) {
-        long tick = DISPATCHER.tick;
-        boolean woke = false;
-        for (Demand<S> demand : demands.values()) {
-            if ((stock ? demand.stockSatisfied : demand.patternMissing) && demand.due > tick) {
-                schedule(demand, tick);
-                woke = true;
-            }
-        }
-        if (woke) DISPATCHER.queueCheck(this, tick);
+    private Demand<S> nextInvalidated() {
+        var stock = satisfied.firstInvalidated();
+        var pattern = missing.firstInvalidated();
+        if (stock == null) return pattern;
+        return pattern == null || stock.sequence < pattern.sequence ? stock : pattern;
     }
 
     private void startMonitoring() {
@@ -219,7 +217,7 @@ public abstract class CraftingRequests<S extends IAEStack<S>> implements IGridCa
 
     private long nextCheck() {
         if (checks.isEmpty() || plans.size() >= PLANS_PER_GRID) return Long.MAX_VALUE;
-        return Math.max(nextCpuCheck, checks.firstKey());
+        return Math.max(nextCpuCheck, nextInvalidated() == null ? checks.firstKey() : DISPATCHER.tick);
     }
 
     private boolean hasReadyPlans(long tick) {
@@ -278,10 +276,11 @@ public abstract class CraftingRequests<S extends IAEStack<S>> implements IGridCa
             && DISPATCHER.hasCapacity()
             && System.nanoTime() < deadline; checked++) {
             var first = checks.firstEntry();
-            if (first == null || first.getKey() > tick) break;
-            Demand<S> demand = first.getValue()
+            if (first == null) break;
+            Demand<S> demand = first.getKey() <= tick ? first.getValue()
                 .iterator()
-                .next();
+                .next() : nextInvalidated();
+            if (demand == null) break;
             unschedule(demand);
             if (!tryStart(network, demand, tick)) break;
         }
@@ -392,10 +391,16 @@ public abstract class CraftingRequests<S extends IAEStack<S>> implements IGridCa
         demand.due = due;
         checks.computeIfAbsent(due, ignored -> new LinkedHashSet<>())
             .add(demand);
+        if (due > DISPATCHER.tick && (demand.stockSatisfied || demand.patternMissing)) {
+            demand.sequence = ++cacheSequence;
+            (demand.stockSatisfied ? satisfied : missing).waiting.add(demand);
+        }
     }
 
     private void unschedule(Demand<S> demand) {
         if (demand.due == Long.MAX_VALUE) return;
+        if (demand.stockSatisfied) satisfied.waiting.remove(demand);
+        if (demand.patternMissing) missing.waiting.remove(demand);
         LinkedHashSet<Demand<S>> bucket = checks.get(demand.due);
         bucket.remove(demand);
         if (bucket.isEmpty()) checks.remove(demand.due);
@@ -408,11 +413,38 @@ public abstract class CraftingRequests<S extends IAEStack<S>> implements IGridCa
         GTNeverReset.LOG.warn("ME restock crafting failed on grid {}", grid.getId(), error);
     }
 
+    /**
+     * An AE list rebuild may emit many notifications before the next tick. Advance a watermark in O(1) per
+     * notification. The normal dispatcher drains the affected prefix under its existing tick and plan budgets.
+     * Entries rechecked after the notification are appended beyond the watermark, even within the same tick.
+     */
+    private static final class CachedDemands<S extends IAEStack<S>> {
+
+        private final LinkedHashSet<Demand<S>> waiting = new LinkedHashSet<>();
+        private long invalidThrough;
+
+        private boolean invalidate(long sequence) {
+            if (waiting.isEmpty() || invalidThrough == sequence) return false;
+            invalidThrough = sequence;
+            return true;
+        }
+
+        private Demand<S> firstInvalidated() {
+            if (invalidThrough == 0 || waiting.isEmpty()) return null;
+            var first = waiting.iterator()
+                .next();
+            if (first.sequence <= invalidThrough) return first;
+            invalidThrough = 0;
+            return null;
+        }
+    }
+
     private static final class Demand<S extends IAEStack<S>> {
 
         private final S identity;
         private final NavigableMap<RefillRule, LinkedHashSet<IActionHost>> hostsByTarget = new TreeMap<>();
         private long due = Long.MAX_VALUE;
+        private long sequence;
         private boolean stockSatisfied;
         private boolean patternMissing;
 
@@ -536,6 +568,8 @@ public abstract class CraftingRequests<S extends IAEStack<S>> implements IGridCa
                 network.targetsByHost.clear();
                 network.demands.clear();
                 network.checks.clear();
+                network.satisfied.waiting.clear();
+                network.missing.waiting.clear();
             }
             networks.clear();
             planningNetworks.clear();

@@ -66,7 +66,7 @@ public final class ClientLoader {
             .bus()
             .register(new WindowsTaskbarButton());
         registerPackagedCoreRenderers();
-        MinecraftForge.EVENT_BUS.register(new WirelessConnectorRenderer());
+        WirelessConnectorRenderer.register();
         MinecraftForge.EVENT_BUS.register(OrbitalRingRenderer.INSTANCE);
         if (SunwellController.isAvailable()) MinecraftForge.EVENT_BUS.register(SunwellRenderer.INSTANCE);
         RadialMenuLoader.init();

@@ -1,7 +1,9 @@
 package com.xyp.gtneverreset.client.render;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OpenGlHelper;
@@ -11,7 +13,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
@@ -40,11 +41,26 @@ public final class SunwellRenderer {
     private static final double TAU = 2 * Math.PI;
 
     private final Map<SunwellController, Appearance> wells = new IdentityHashMap<>();
+    private final Set<SunwellController> tracked = Collections.newSetFromMap(new IdentityHashMap<>());
     private World cachedWorld;
     private long clientTick;
     private long nextScan;
 
     private SunwellRenderer() {}
+
+    public void track(SunwellController controller) {
+        World world = controller.getBaseMetaTileEntity()
+            .getWorld();
+        if (world == null || world != Minecraft.getMinecraft().theWorld) return;
+        if (world != cachedWorld) reset(world);
+        if (tracked.add(controller) || controller.hasVisibleWater() && !wells.containsKey(controller))
+            nextScan = Long.MIN_VALUE;
+    }
+
+    public void untrack(SunwellController controller) {
+        tracked.remove(controller);
+        wells.remove(controller);
+    }
 
     @SubscribeEvent
     public void onWorldUnload(WorldEvent.Unload event) {
@@ -57,7 +73,7 @@ public final class SunwellRenderer {
         Entity camera = minecraft.renderViewEntity;
         World world = minecraft.theWorld;
         if (world != cachedWorld) reset(world);
-        if (world == null || camera == null) return;
+        if (world == null || camera == null || tracked.isEmpty()) return;
         updateAppearances(world, camera);
         if (wells.isEmpty()) return;
 
@@ -160,27 +176,21 @@ public final class SunwellRenderer {
     }
 
     private void scanWells(World world, Entity camera) {
-        IChunkProvider chunks = world.getChunkProvider();
-        int minX = (int) Math.floor(camera.posX - RENDER_DISTANCE) >> 4;
-        int maxX = (int) Math.floor(camera.posX + RENDER_DISTANCE) >> 4;
-        int minZ = (int) Math.floor(camera.posZ - RENDER_DISTANCE) >> 4;
-        int maxZ = (int) Math.floor(camera.posZ + RENDER_DISTANCE) >> 4;
-        for (int chunkX = minX; chunkX <= maxX; chunkX++) {
-            for (int chunkZ = minZ; chunkZ <= maxZ; chunkZ++) {
-                if (!chunks.chunkExists(chunkX, chunkZ)) continue;
-                for (Object tile : chunks.provideChunk(chunkX, chunkZ).chunkTileEntityMap.values()) {
-                    rememberWell(world, camera, tile);
-                }
+        for (var iterator = tracked.iterator(); iterator.hasNext();) {
+            SunwellController controller = iterator.next();
+            IGregTechTileEntity tile = controller.getBaseMetaTileEntity();
+            if (tile == null || tile.isDead() || tile.getWorld() != world || tile.getMetaTileEntity() != controller) {
+                iterator.remove();
+                continue;
             }
+            if (controller.hasVisibleWater() && world.blockExists(tile.getXCoord(), tile.getYCoord(), tile.getZCoord()))
+                rememberWell(world, camera, controller, tile);
         }
         wells.values()
             .removeIf(well -> well.lastSeen != clientTick);
     }
 
-    private void rememberWell(World world, Entity camera, Object loadedTile) {
-        if (!(loadedTile instanceof IGregTechTileEntity tile) || tile.isDead()
-            || !(tile.getMetaTileEntity() instanceof SunwellController controller)) return;
-
+    private void rememberWell(World world, Entity camera, SunwellController controller, IGregTechTileEntity tile) {
         double x = controller.getWellX();
         double y = controller.getWellY() - 0.5D;
         double z = controller.getWellZ();
@@ -199,6 +209,7 @@ public final class SunwellRenderer {
     }
 
     private void reset(World world) {
+        tracked.clear();
         wells.clear();
         cachedWorld = world;
         clientTick = Long.MIN_VALUE;

@@ -10,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
+import com.xyp.gtneverreset.common.world.MagnetPickup;
 
 import baubles.api.BaubleType;
 import baubles.api.IBauble;
@@ -19,8 +20,6 @@ import cpw.mods.fml.relauncher.SideOnly;
 public final class PermanentMagnetRing extends Item implements IBauble {
 
     private static final double RANGE = 64.0;
-    private static final int INTERVAL = 10;
-    private static final String LAST_SCAN = "gtneverreset.magnetLastScan";
 
     public PermanentMagnetRing() {
         // #tr item.gtneverreset.permanent_magnet_ring.name
@@ -39,28 +38,19 @@ public final class PermanentMagnetRing extends Item implements IBauble {
 
     @Override
     public void onWornTick(ItemStack stack, EntityLivingBase wearer) {
-        if (!(wearer instanceof EntityPlayer player) || player.worldObj.isRemote
-            || player.isDead
-            || player.isSneaking()
-            || player.ticksExisted % INTERVAL != 0) return;
-        long tick = player.worldObj.getTotalWorldTime();
-        if (player.getEntityData()
-            .hasKey(LAST_SCAN)
-            && player.getEntityData()
-                .getLong(LAST_SCAN) == tick)
-            return;
-        player.getEntityData()
-            .setLong(LAST_SCAN, tick);
+        if (!(wearer instanceof EntityPlayer player)) return;
+        var scan = MagnetPickup.INSTANCE.begin(player, MagnetPickup.Source.RING);
+        if (scan == null) return;
         List<EntityItem> items = player.worldObj
             .getEntitiesWithinAABB(EntityItem.class, player.boundingBox.expand(RANGE, RANGE, RANGE));
-        for (EntityItem item : items) {
+        for (EntityItem item; (item = scan.next(items)) != null;) {
             if (item.isDead || item.delayBeforeCanPickup > 0
                 || item.getDistanceSqToEntity(player) > RANGE * RANGE
                 || item.getEntityData()
                     .getBoolean("PreventRemoteMovement"))
                 continue;
             // Use vanilla pickup so ownership, Forge pickup events and inventory capacity remain authoritative.
-            item.onCollideWithPlayer(player);
+            scan.collect(player, item);
         }
     }
 

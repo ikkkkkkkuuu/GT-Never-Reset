@@ -7,6 +7,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.fluids.FluidStack;
 
+import gregtech.api.util.GTUtility.ItemId;
+
 /**
  * Nine exact-identity ghost filters; an empty whitelist accepts everything without changing existing cached outputs.
  */
@@ -50,6 +52,16 @@ public final class MaxCapacityMEOutputFilters {
     public boolean hasFluids() {
         for (FluidStack fluid : fluids) if (fluid != null) return true;
         return false;
+    }
+
+    boolean acceptsItem(ItemId id) {
+        boolean filtered = false;
+        for (ItemStack sample : items) {
+            if (sample == null) continue;
+            filtered = true;
+            if (id.matches(sample)) return true;
+        }
+        return !filtered;
     }
 
     /** Matches item, damage and NBT, ignoring count; no configured samples means unrestricted input. */

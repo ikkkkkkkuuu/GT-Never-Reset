@@ -6,9 +6,11 @@ import java.util.ArrayList;
 import java.util.UUID;
 
 import net.minecraft.block.Block;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.NetHandlerPlayServer;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
@@ -16,8 +18,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.ItemInWorldManager;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 
 import com.mojang.authlib.GameProfile;
 import com.xyp.gtneverreset.common.item.items.ItemUniversalWand;
@@ -37,6 +41,7 @@ import appeng.util.item.AEItemStack;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
@@ -49,13 +54,17 @@ import cpw.mods.fml.common.gameevent.TickEvent;
     dependencies = "required-after:gtneverreset")
 public final class WandCollectionServerChecks {
 
-    private TileWireless access;
+    private TileWireless access, second;
+    private EntityPlayerMP miner;
+    private int stage, inventoryDrops, worldDrops;
+    private long firstDrops, secondDrops;
     private int ticks;
     private IMEMonitor<IAEItemStack> storage;
     private PlayerSource source;
 
     @Mod.EventHandler
     public void start(FMLServerStartedEvent event) {
+        MinecraftForge.EVENT_BUS.register(this);
         FMLCommonHandler.instance()
             .bus()
             .register(this);
@@ -67,28 +76,71 @@ public final class WandCollectionServerChecks {
         var server = MinecraftServer.getServer();
         var world = server.worldServerForDimension(0);
         if (access == null) {
-            var definitions = AEApi.instance()
-                .definitions();
-            var blocks = definitions.blocks();
-            place(world, 5, blocks.energyCellCreative());
-            place(world, 4, blocks.wireless());
-            access = (TileWireless) world.getTileEntity(4, 100, 8);
-            access.setOrientation(ForgeDirection.WEST, ForgeDirection.UP);
-            place(world, 6, blocks.drive());
-            ((TileDrive) world.getTileEntity(6, 100, 8)).getInternalInventory()
-                .setInventorySlotContents(
-                    0,
-                    definitions.items()
-                        .cell1k()
-                        .maybeStack(1)
-                        .get());
+            access = network(world, 4);
+            second = network(world, 10);
             return;
         }
-        require(++ticks < 240, "ME network did not activate");
-        if (ticks < 40 || !access.isActive() || access.getLocatableSerial() == 0) return;
+        require(++ticks < 320, "ME network or chain timeout in stage " + stage);
+        if (ticks < 40 || !access.isActive()
+            || access.getLocatableSerial() == 0
+            || !second.isActive()
+            || second.getLocatableSerial() == 0) return;
+        if (miner == null) {
+            require(access.getGrid() != second.getGrid(), "expected independent ME grids");
+            miner = newPlayer();
+            storage = access.getGrid()
+                .<IStorageGrid>getCache(IStorageGrid.class)
+                .getItemInventory();
+            source = new PlayerSource(miner, access);
+            startChain(world);
+            return;
+        }
+        if (!continueChain()) return;
         FMLCommonHandler.instance()
             .bus()
             .unregister(this);
+        MinecraftForge.EVENT_BUS.unregister(this);
+        UniversalWandMiningHandler.setKeyHeld(miner, false);
+        storage.extractItems(gold(1_000_000), Actionable.MODULATE, source);
+        var player = newPlayer();
+        source = new PlayerSource(player, access);
+        checkCollection(player);
+        Files.writeString(
+            Path.of(System.getProperty("gtnr.bench.output"), "result.txt"),
+            "PASS\n" + "same-wand chain A="
+                + firstDrops
+                + " B="
+                + secondDrops
+                + " unbound="
+                + inventoryDrops
+                + " disabled="
+                + worldDrops
+                + " total=192\n");
+        server.initiateShutdown();
+    }
+
+    private static TileWireless network(World world, int x) {
+        var definitions = AEApi.instance()
+            .definitions();
+        var blocks = definitions.blocks();
+        place(world, x + 1, blocks.energyCellCreative());
+        place(world, x, blocks.wireless());
+        TileWireless point = (TileWireless) world.getTileEntity(x, 100, 8);
+        point.setOrientation(ForgeDirection.WEST, ForgeDirection.UP);
+        place(world, x + 2, blocks.drive());
+        ((TileDrive) world.getTileEntity(x + 2, 100, 8)).getInternalInventory()
+            .setInventorySlotContents(
+                0,
+                definitions.items()
+                    .cell1k()
+                    .maybeStack(1)
+                    .get());
+        return point;
+    }
+
+    private static EntityPlayerMP newPlayer() {
+        var server = MinecraftServer.getServer();
+        var world = server.worldServerForDimension(0);
         var player = new EntityPlayerMP(
             server,
             world,
@@ -100,13 +152,77 @@ public final class WandCollectionServerChecks {
             public void sendPacket(Packet packet) {}
         };
         player.theItemInWorldManager.setGameType(WorldSettings.GameType.SURVIVAL);
-        storage = access.getGrid()
+        return player;
+    }
+
+    private void startChain(World world) {
+        miner.setPosition(3.5, 115, 4.5);
+        var wand = new ItemStack(ItemLoader.universalWand);
+        miner.inventory.setInventorySlotContents(0, wand);
+        ItemUniversalWand.setProtectionMode(miner, wand, false);
+        ItemUniversalWand.setEnhancedChain(miner, wand, false);
+        ItemUniversalWand.setMaxMiningCount(miner, wand, 192);
+        ItemUniversalWand.setInventoryCollection(miner, wand, true);
+        ItemUniversalWand.setAePriority(miner, wand, true);
+        bind(access);
+        for (int x = 2; x < 10; x++)
+            for (int z = 4; z < 12; z++) for (int y = 110; y < 113; y++) world.setBlock(x, y, z, Blocks.gold_block);
+        UniversalWandMiningHandler.setKeyHeld(miner, true);
+        require(miner.theItemInWorldManager.tryHarvestBlock(2, 110, 4), "chain origin");
+        firstDrops = stored();
+        require(firstDrops > 0 && firstDrops <= 33 && carried(miner) == 0, "first slice did not enter A");
+        bind(second);
+        stage = 1;
+    }
+
+    private void bind(TileWireless point) {
+        var binding = new NBTTagCompound();
+        binding.setInteger("dimension", 0);
+        binding.setInteger("x", point.xCoord);
+        binding.setInteger("y", point.yCoord);
+        binding.setInteger("z", point.zCoord);
+        binding.setLong("serial", point.getLocatableSerial());
+        require(ItemUniversalWand.setAeBinding(miner, miner.getHeldItem(), binding), "rebind ME");
+    }
+
+    private boolean continueChain() {
+        require(stored() == firstDrops, "a later slice wrote to the old A binding");
+        var secondStorage = second.getGrid()
             .<IStorageGrid>getCache(IStorageGrid.class)
             .getItemInventory();
-        source = new PlayerSource(player, access);
-        checkCollection(player);
-        Files.writeString(Path.of(System.getProperty("gtnr.bench.output"), "result.txt"), "PASS\n");
-        server.initiateShutdown();
+        var stack = secondStorage.extractItems(gold(1_000_000), Actionable.SIMULATE, new PlayerSource(miner, second));
+        long amount = stack == null ? 0 : stack.getStackSize();
+        if (stage == 1) {
+            if (amount == 0) return false;
+            secondDrops = amount;
+            require(carried(miner) == 0, "bound B diverted drops");
+            require(ItemUniversalWand.setAeBinding(miner, miner.getHeldItem(), null), "unbind ME");
+            stage = 2;
+            return false;
+        }
+        require(amount == secondDrops, "unbound B kept collecting");
+        if (stage == 2) {
+            inventoryDrops = carried(miner);
+            if (inventoryDrops == 0) return false;
+            bind(access);
+            require(ItemUniversalWand.setInventoryCollection(miner, miner.getHeldItem(), false), "disable collection");
+            stage = 3;
+            return false;
+        }
+        require(carried(miner) == inventoryDrops, "disabled collection kept using inventory");
+        long total = firstDrops + secondDrops + inventoryDrops + worldDrops;
+        require(total <= 192, "duplicate drops");
+        return total == 192 && worldDrops > 0;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void worldDrop(EntityJoinWorldEvent event) {
+        if (stage == 3 && event.entity instanceof EntityItem item
+            && Block.getBlockFromItem(
+                item.getEntityItem()
+                    .getItem())
+                == Blocks.gold_block)
+            worldDrops += item.getEntityItem().stackSize;
     }
 
     private static void place(World world, int x, ITileDefinition definition) {

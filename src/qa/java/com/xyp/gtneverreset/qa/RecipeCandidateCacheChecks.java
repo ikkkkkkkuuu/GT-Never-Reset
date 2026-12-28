@@ -260,6 +260,11 @@ public final class RecipeCandidateCacheChecks {
         var tag = new NBTTagCompound();
         tag.setTag("gtnrRecipeThreads", tasks);
         machine.loadNBTData(tag);
+        var original = machine.getRecipeThreadTasks();
+        if (original != machine.getRecipeThreadTasks()) throw new AssertionError("unchanged task order was recopied");
+        machine.loadNBTData(tag);
+        if (original.size() != 3 || original.get(0) == machine.getRecipeThreadTasks()
+            .get(0)) throw new AssertionError("reload retained task references");
         machine.mMachine = true;
         machine.fixAllIssues();
         controller.enableWorking();
@@ -290,6 +295,28 @@ public final class RecipeCandidateCacheChecks {
         } finally {
             scheduler.endPass();
         }
+        var reused = new NBTTagCompound();
+        machine.saveNBTData(reused);
+        var oldJobs = reused.getTagList("gtnrRecipeThreads", 10);
+        if (oldJobs.getCompoundTagAt(0)
+            .getCompoundTag("outputs")
+            .getTagList("fluids", 10)
+            .tagCount() != 1) throw new AssertionError("missing saved water");
+        var replacement = new NBTTagList();
+        replacement.appendTag(new RecipeThreadTask(0, 1, 2, 3, new RecipeThreadOutputs(null, null)).save());
+        var empty = new NBTTagCompound();
+        empty.setTag("gtnrRecipeThreads", replacement);
+        machine.loadNBTData(empty);
+        machine.saveNBTData(reused);
+        var newJobs = reused.getTagList("gtnrRecipeThreads", 10);
+        if (newJobs.tagCount() != 1 || newJobs == oldJobs
+            || !newJobs.getCompoundTagAt(0)
+                .hasKey("outputs", 10)
+            || newJobs.getCompoundTagAt(0)
+                .getCompoundTag("outputs")
+                .getTagList("fluids", 10)
+                .tagCount() != 0)
+            throw new AssertionError("reusing the save tag retained stale outputs");
     }
 
     private static final class FillPowerProbe extends LargeOreProcessor {
@@ -319,11 +346,16 @@ public final class RecipeCandidateCacheChecks {
         private void attempt(MTEHatchInputBus bus, boolean supply, boolean accept) {
             bus.setInventorySlotContents(0, supply ? new ItemStack(Items.record_wait, 4) : null);
             checkShare = true;
+            var before = getRecipeThreadTasks();
             startRecipeProcessing();
             var result = checkProcessing();
             if (checkShare || result.wasSuccessful() != supply) throw new AssertionError("fill probe recipe " + result);
+            var pending = getRecipeThreadTasks();
+            if (supply && before.size() + 1 != pending.size()) throw new AssertionError("stale tentative job list");
             setCheckRecipeResult(accept ? result : CheckRecipeResultRegistry.NO_RECIPE);
             endRecipeProcessing();
+            if (!getRecipeThreadTasks().equals(accept ? pending : before))
+                throw new AssertionError("task order after commit or rollback");
         }
 
         @Override
@@ -423,7 +455,76 @@ public final class RecipeCandidateCacheChecks {
                 .isFluidEqual(new FluidStack(FluidRegistry.WATER, 1))
             || hatch.getFluid().amount != 731)
             throw new AssertionError("fluid-only output was lost or committed twice");
+        checkPartialDeliveries(controller, bus, hatch);
         checkLargeThreadOutput(controller);
+    }
+
+    private static void checkPartialDeliveries(UniversalJointFactory controller, MTEHatchOutputBus bus,
+        MTEHatchOutput hatch) {
+        var diamond = new ItemStack(Items.diamond);
+        var water = new FluidStack(FluidRegistry.WATER, 1);
+        int capacity = hatch.getCapacity();
+        for (int i = 0; i < bus.getSizeInventory(); i++)
+            bus.setInventorySlotContents(i, new ItemStack(Items.diamond, i == 0 ? 61 : 64));
+        var items = RecipeThreadOutputs
+            .scaled(new ItemStack[] { diamond }, new long[] { Long.MAX_VALUE }, new FluidStack[0], new long[0], 3);
+        BigInteger left = BigInteger.valueOf(Long.MAX_VALUE)
+            .multiply(BigInteger.valueOf(3))
+            .subtract(BigInteger.valueOf(3));
+        if (items.flush(controller) || bus.getStackInSlot(0).stackSize != 64
+            || !items.getItemAmount(diamond)
+                .equals(left))
+            throw new AssertionError("partial delivery above Long.MAX_VALUE");
+        items = RecipeThreadOutputs.load(items.save());
+        if (items.flush(controller) || items.deliveryRevision() != 0
+            || !items.getItemAmount(diamond)
+                .equals(left))
+            throw new AssertionError("full bus should retain exact amounts after reload");
+        controller.setVoidingMode(VoidingMode.VOID_ITEM);
+        if (items.flush(controller) || items.deliveryRevision() != 1
+            || !items.getItemAmount(diamond)
+                .equals(left.subtract(BigInteger.valueOf(Integer.MAX_VALUE))))
+            throw new AssertionError("item void should consume exactly one int-sized slice");
+        controller.setVoidingMode(VoidingMode.VOID_NONE);
+        hatch.setFillableStack(new FluidStack(FluidRegistry.WATER, capacity - 3));
+        var fluids = new RecipeThreadOutputs(
+            null,
+            new FluidStack[] { new FluidStack(FluidRegistry.WATER, 1 << 30) },
+            2,
+            null);
+        if (fluids.flush(controller) || hatch.getFluid().amount != capacity
+            || fluids.getFluidAmount(water)
+                .longValueExact() != 2147483645L)
+            throw new AssertionError("partial delivery above Integer.MAX_VALUE");
+        controller.setVoidingMode(VoidingMode.VOID_FLUID);
+        if (!fluids.flush(controller) || hatch.getFluid().amount != capacity
+            || fluids.getFluidAmount(water)
+                .signum() != 0)
+            throw new AssertionError("fluid void must account for the remainder");
+        controller.setVoidingMode(VoidingMode.VOID_NONE);
+        var mixed = new RecipeThreadOutputs(
+            new ItemStack[] { new ItemStack(Items.diamond, 32) },
+            new FluidStack[] { new FluidStack(FluidRegistry.WATER, 1000) });
+        hatch.setFillableStack(new FluidStack(FluidRegistry.WATER, capacity - 125));
+        if (mixed.flush(controller) || mixed.deliveryRevision() != 0 || hatch.getFluid().amount != capacity - 125)
+            throw new AssertionError("blocked items allowed a fluid commit");
+        bus.setInventorySlotContents(0, null);
+        if (mixed.flush(controller) || mixed.flush(controller)
+            || mixed.deliveryRevision() != 1
+            || bus.getStackInSlot(0).stackSize != 4
+            || hatch.getFluid().amount != capacity
+            || mixed.getItemAmount(diamond)
+                .intValueExact() != 28
+            || mixed.getFluidAmount(water)
+                .intValueExact() != 875)
+            throw new AssertionError("mixed output should commit only the slice accepted by both channels");
+        mixed = RecipeThreadOutputs.load(mixed.save());
+        hatch.setFillableStack(null);
+        if (!mixed.flush(controller) || !mixed.flush(controller)
+            || mixed.deliveryRevision() != 1
+            || bus.getStackInSlot(0).stackSize != 32
+            || hatch.getFluid().amount != 875)
+            throw new AssertionError("mixed remainder lost or duplicated after reload");
     }
 
     private static void checkLargeThreadOutput(UniversalJointFactory controller) {

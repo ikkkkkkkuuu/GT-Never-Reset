@@ -7,15 +7,19 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.World;
+import net.minecraftforge.fluids.FluidStack;
 
 import com.gtnewhorizon.cropsnh.api.CropsNHCrops;
 import com.gtnewhorizon.cropsnh.api.ICropCard;
 import com.gtnewhorizon.cropsnh.farming.registries.CropRegistry;
 import com.gtnewhorizon.cropsnh.farming.registries.MutationRegistry;
+import com.gtnewhorizon.cropsnh.init.CropsNHFluids;
 import com.xyp.gtneverreset.common.machine.multiblock.LargeCropBreeder;
 import com.xyp.gtneverreset.common.machine.multiblock.crop.ArchivedSeedStats;
 import com.xyp.gtneverreset.common.machine.multiblock.crop.CropBreedingPlanner;
@@ -29,7 +33,10 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.ItemList;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEHatchInput;
+import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 
 @Mod(
     modid = "gtnrcroproutebench",
@@ -121,6 +128,8 @@ public final class CropRoutePerformanceChecks {
         require(changedDigest != digest, "archive insertion kept the old routes");
         machine.loadNBTData(saved);
         require(verify(machine, targets, false) == digest, "archive restore changed original routes");
+        verifyBatch(world, saved, false);
+        verifyBatch(world, saved, true);
         Arrays.sort(batches);
         return String.format(
             Locale.ROOT,
@@ -135,7 +144,99 @@ public final class CropRoutePerformanceChecks {
             batches[RUNS / 2] / (1e3 * QUERIES),
             batches[(int) Math.ceil(RUNS * .95) - 1] / (1e3 * QUERIES),
             digest,
-            changedDigest);
+            changedDigest) + "\narchived seed batch checked: full, one empty slot, limited fertilizer, limited power, "
+            + "16 parallels, native and custom bus";
+    }
+
+    private static void verifyBatch(World world, NBTTagCompound saved, boolean custom) {
+        var machine = new BatchProbe();
+        var tile = new BaseMetaTileEntity();
+        tile.setWorldObj(world);
+        tile.setMetaTileEntity(machine);
+        machine.setBaseMetaTileEntity(tile);
+        machine.loadNBTData(saved);
+        machine.setTargetCrop(CropsNHCrops.Withereed.getId());
+        var inputTile = new BaseMetaTileEntity();
+        inputTile.setWorldObj(world);
+        inputTile.setInitialValuesAsNBT(
+            null,
+            (short) ItemList.Hatch_Input_UV.get(1)
+                .getItemDamage());
+        var input = (MTEHatchInput) inputTile.getMetaTileEntity();
+        machine.mInputHatches.add(input);
+        var outputTile = new BaseMetaTileEntity();
+        outputTile.setWorldObj(world);
+        MTEHatchOutputBus output;
+        if (custom) {
+            output = new MTEHatchOutputBus("qa.custom.crop", 3, 16, new String[0], null) {};
+            outputTile.setMetaTileEntity(output);
+            output.setBaseMetaTileEntity(outputTile);
+        } else {
+            outputTile.setInitialValuesAsNBT(
+                null,
+                (short) ItemList.Hatch_Output_Bus_HV.get(1)
+                    .getItemDamage());
+            output = (MTEHatchOutputBus) outputTile.getMetaTileEntity();
+        }
+        machine.mOutputBusses.add(output);
+        for (int slot = 0; slot < output.getSizeInventory(); slot++)
+            output.setInventorySlotContents(slot, new ItemStack(Items.diamond, 64));
+        machine.checkBatch(input, 16, 0);
+        output.setInventorySlotContents(0, null);
+        int perStack = CropsNHCrops.Withereed.getSeedItem(ArchivedSeedStats.initial())
+            .getMaxStackSize();
+        machine.checkBatch(input, 16, Math.min(16, perStack));
+        for (int slot = 0; slot < output.getSizeInventory(); slot++) output.setInventorySlotContents(slot, null);
+        machine.checkBatch(input, 0, 0);
+        machine.checkBatch(input, 3, 3);
+        machine.supply = 512 * 5;
+        machine.checkBatch(input, 16, 5);
+        machine.supply = 512 * 16;
+        machine.checkBatch(input, 16, 16);
+        require(machine.simulations == (custom ? 16 : 1), "unexpected fertilizer probes " + machine.simulations);
+    }
+
+    private static final class BatchProbe extends LargeCropBreeder {
+
+        private int simulations;
+        private long supply = 512 * 16;
+
+        private BatchProbe() {
+            super("qa.crop.batch");
+        }
+
+        @Override
+        public long getMaxInputVoltage() {
+            return Integer.MAX_VALUE;
+        }
+
+        @Override
+        public long getMaxInputEu() {
+            return supply;
+        }
+
+        @Override
+        public int getMaxParallelRecipes() {
+            return 16;
+        }
+
+        @Override
+        public int depleteInputQuantity(FluidStack fluid, boolean simulate) {
+            if (simulate) simulations++;
+            return super.depleteInputQuantity(fluid, simulate);
+        }
+
+        private void checkBatch(MTEHatchInput hatch, int available, int expected) {
+            int offered = 28800 * available + 137;
+            hatch.setFillableStack(new FluidStack(CropsNHFluids.enrichedFertilizer, offered));
+            simulations = 0;
+            var result = checkProcessing();
+            require(result.wasSuccessful() == (expected > 0), "batch result " + result + " expected " + expected);
+            if (expected > 0) require(getCurrentParallel() == expected, "batch size " + getCurrentParallel());
+            require(
+                hatch.getFluid() != null && hatch.getFluid().amount == offered - 28800 * expected,
+                "incorrect fertilizer consumption for " + expected);
+        }
     }
 
     private static long verify(LargeCropBreeder machine, List<String> targets, boolean archivedIntermediate) {

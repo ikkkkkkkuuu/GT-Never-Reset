@@ -113,6 +113,7 @@ public class ProjectorStructure {
     public final int originX, originY, originZ;
     private final Long2IntOpenHashMap index = new Long2IntOpenHashMap();
     private int[][] simulationPositions;
+    private int transformedCells;
 
     public ProjectorStructure(ProjectorSimulation simulation, int size) {
         this(
@@ -283,14 +284,28 @@ public class ProjectorStructure {
     }
 
     public int[][] simulationPositions() {
-        if (simulationPositions == null) {
-            int[][] positions = new int[3][size];
-            int[] point = new int[3];
-            for (int cell = 0; cell < size; cell++) {
-                simulationPosition(a[cell], b[cell], c[cell], point);
-                for (int axis = 0; axis < 3; axis++) positions[axis][cell] = point[axis];
+        return simulationPositionsUntil(Long.MAX_VALUE);
+    }
+
+    /** Returns null while an interactive preview is still mapping the shape into the simulation world. */
+    public int[][] simulationPositionsUntil(long deadline) {
+        if (simulationPositions == null) simulationPositions = new int[3][size];
+        if (transformedCells == size) return simulationPositions;
+        int[] local = new int[3];
+        int[] point = new int[3];
+        while (transformedCells < size) {
+            int end = Math.min(size, transformedCells + 4096);
+            for (; transformedCells < end; transformedCells++) {
+                int cell = transformedCells;
+                local[0] = a[cell];
+                local[1] = b[cell];
+                local[2] = c[cell];
+                canonical.getWorldOffset(local, point);
+                simulationPositions[0][cell] = point[0] + originX;
+                simulationPositions[1][cell] = point[1] + originY;
+                simulationPositions[2][cell] = point[2] + originZ;
             }
-            simulationPositions = positions;
+            if (deadline != Long.MAX_VALUE && System.nanoTime() >= deadline && transformedCells < size) return null;
         }
         return simulationPositions;
     }

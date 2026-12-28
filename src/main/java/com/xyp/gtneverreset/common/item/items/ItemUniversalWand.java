@@ -424,7 +424,7 @@ public final class ItemUniversalWand extends Item
     }
 
     public static boolean isProtectionMode(ItemStack stack) {
-        return getSettings(stack).getBoolean(NBT_PROTECTION);
+        return readProtectionSettings(stack).getBoolean(NBT_PROTECTION);
     }
 
     public static boolean isForceKillEnabled(ItemStack stack) {

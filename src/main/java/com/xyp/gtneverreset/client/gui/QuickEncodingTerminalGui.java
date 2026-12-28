@@ -3495,6 +3495,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     public interface InterfaceViewport {
 
         boolean gtnr$applyViewportScissor(int viewHeight);
+
+        void gtnr$recordVisibleEntry(Object entry);
     }
 
     public interface InterfacePatternRows {
@@ -3519,9 +3521,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         private static final Field OUTPUT_SEARCH = findField(GuiInterfaceTerminal.class, "searchFieldOutputs");
         private static final Field NAME_SEARCH = findField(GuiInterfaceTerminal.class, "searchFieldNames");
         private static final Field MASTER_LIST = findField(GuiInterfaceTerminal.class, "masterList");
-        private static final Field ENTRIES_BY_ID = findField(
-            MASTER_LIST == null ? GuiInterfaceTerminal.class : MASTER_LIST.getType(),
-            "list");
         private static final Field ENTRY_SECTIONS = findField(
             MASTER_LIST == null ? GuiInterfaceTerminal.class : MASTER_LIST.getType(),
             "sections");
@@ -3543,6 +3542,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         private static Field sectionVisible;
 
         private final InterfacePanel interfacePanel;
+        private final List<Object> drawnEntries = new ArrayList<>();
         private int viewHeightLimit = Integer.MAX_VALUE;
         private int defaultGuiHeight;
         private Object highlightedEntry;
@@ -3712,6 +3712,11 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             return interfacePanel.scissorViewport(guiLeft + VIEW_LEFT, guiTop + HEADER_HEIGHT, VIEW_WIDTH, viewHeight);
         }
 
+        @Override
+        public void gtnr$recordVisibleEntry(Object entry) {
+            drawnEntries.add(entry);
+        }
+
         @SuppressWarnings("unchecked")
         private void ensureCtrlTeleportTooltip() {
             Object value = objectField(this, EXTRA_OPTIONS_TEXT);
@@ -3758,19 +3763,16 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 lastEntryViewHeight = viewHeight;
                 lastEntrySearchTexts = searchTexts;
             }
+            drawnEntries.clear();
             super.drawBG(x, y, mouseX, mouseY);
         }
 
         /**
-         * AE2 only updates hit boxes for sections visited by the current scrolled viewport. Entries that move below
-         * the viewport can otherwise retain an old on-screen button position, making a modified click select an
-         * arbitrary stale HashMap entry. Invalidate every entry first; drawBG restores only this frame's visible ones.
+         * AE2 only positions entries it draws. Discard the previous viewport's coordinates before a new
+         * layout and constrain all hit testing to the new draw order, including modified clicks.
          */
         private void clearStaleEntryHitBoxes() {
-            Object masterList = objectField(this, MASTER_LIST);
-            Object value = objectField(masterList, ENTRIES_BY_ID);
-            if (!(value instanceof Map<?, ?>entries)) return;
-            for (Object entry : entries.values()) {
+            for (Object entry : drawnEntries) {
                 cacheEntryFields(entry);
                 ((InterfaceEntryViewportAccessor) entry).gtnr$setDisplayY(-9999);
                 invalidateButtonY(entry, entryOptionsButton);
@@ -3786,7 +3788,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         }
 
         private void drawHighlightedPatternSlot(int offsetX, int offsetY) {
-            if (highlightedEntry == null || highlightedTarget == null || !isEntryInViewport(highlightedEntry)) return;
+            if (highlightedEntry == null || highlightedTarget == null
+                || !drawnEntries.contains(highlightedEntry)
+                || !isEntryInViewport(highlightedEntry)) return;
             IInventory inventory = entryInventory(highlightedEntry);
             int targetSlot = highlightedTarget.getSlot();
             if (inventory == null || targetSlot < 0 || targetSlot >= inventory.getSizeInventory()) return;
@@ -3827,30 +3831,40 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 MEGuiTextField field = textField(search);
                 if (field != null) field.mouseClicked(mouseX, mouseY, button);
             }
-            if (MASTER_LIST == null) return false;
+            if (!isInsideViewport(mouseX, mouseY) || !hasCurrentEntryHitBoxes()) return false;
+            int relativeX = mouseX - guiLeft - VIEWPORT_LEFT;
+            int relativeY = mouseY - guiTop - VIEWPORT_TOP;
+            for (Object entry : drawnEntries) {
+                if (!isEntryInViewport(entry)) continue;
+                // Native options buttons use -1 when clipped; their unguarded lower edge can still hit row zero.
+                if (objectField(entry, entryOptionsButton) instanceof GuiButton option && option.yPosition < 0
+                    && relativeY <= option.yPosition + option.height
+                    && relativeX >= option.xPosition
+                    && relativeX < option.xPosition + option.width) continue;
+                if (clickEntry(entry, relativeX, relativeY, button)) return true;
+            }
+            return false;
+        }
+
+        private boolean clickEntry(Object entry, int relativeX, int relativeY, int button) {
             try {
-                Object masterList = MASTER_LIST.get(this);
-                Method click = masterList.getClass()
-                    .getMethod("mouseClicked", int.class, int.class, int.class);
+                Method click = entry.getClass()
+                    .getDeclaredMethod("mouseClicked", int.class, int.class, int.class);
                 click.setAccessible(true);
-                boolean handled = Boolean.TRUE
-                    .equals(click.invoke(masterList, mouseX - guiLeft - 10, mouseY - guiTop - 52, button));
+                boolean handled = Boolean.TRUE.equals(click.invoke(entry, relativeX, relativeY, button));
                 if (handled) entryHitBoxesDirty = true;
                 return handled;
-            } catch (ReflectiveOperationException ignored) {}
-            return false;
+            } catch (ReflectiveOperationException ignored) {
+                return false;
+            }
         }
 
         /** Dispatches the per-interface option button before pattern-slot hit testing can consume modified clicks. */
         private boolean clickEntryOption(int mouseX, int mouseY, int button) {
-            if (!isInsideViewport(mouseX, mouseY)) return false;
-            Object masterList = objectField(this, MASTER_LIST);
-            if (masterList == null) return false;
+            if (!isInsideViewport(mouseX, mouseY) || !hasCurrentEntryHitBoxes()) return false;
             int relativeX = mouseX - guiLeft - 10;
             int relativeY = mouseY - guiTop - 52;
-            Object value = objectField(masterList, ENTRIES_BY_ID);
-            if (!(value instanceof Map<?, ?>entries)) return false;
-            for (Object entry : entries.values()) {
+            for (Object entry : drawnEntries) {
                 if (!isEntryInViewport(entry)) continue;
                 Object optionValue = objectField(entry, entryOptionsButton);
                 if (!(optionValue instanceof GuiButton option) || option.yPosition < 0) continue;
@@ -3873,16 +3887,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                     return true;
                 }
 
-                try {
-                    Method click = entry.getClass()
-                        .getDeclaredMethod("mouseClicked", int.class, int.class, int.class);
-                    click.setAccessible(true);
-                    boolean handled = Boolean.TRUE.equals(click.invoke(entry, relativeX, relativeY, button));
-                    if (handled) entryHitBoxesDirty = true;
-                    return handled;
-                } catch (ReflectiveOperationException ignored) {
-                    return false;
-                }
+                return clickEntry(entry, relativeX, relativeY, button);
             }
             return false;
         }
@@ -4237,40 +4242,23 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         private InterfacePatternTarget patternSlotAt(int mouseX, int mouseY) {
             if (!isInsideViewport(mouseX, mouseY) || !hasCurrentEntryHitBoxes()) return null;
-            Object masterList = objectField(this, MASTER_LIST);
-            if (masterList == null) return null;
-            // AE2 can keep the previous coordinates of entries in sections skipped during drawing.
             int relativeX = mouseX - guiLeft - VIEWPORT_LEFT;
             int relativeY = mouseY - guiTop - VIEWPORT_TOP;
-
-            try {
-                Method visibleSections = masterList.getClass()
-                    .getDeclaredMethod("getVisibleSections");
-                visibleSections.setAccessible(true);
-                for (Object section : (List<?>) visibleSections.invoke(masterList)) {
-                    if (!readBooleanField(section, sectionVisible, false)) continue;
-                    Method visibleEntries = section.getClass()
-                        .getDeclaredMethod("getVisible");
-                    visibleEntries.setAccessible(true);
-                    Iterator<?> entries = (Iterator<?>) visibleEntries.invoke(section);
-                    while (entries.hasNext()) {
-                        Object entry = entries.next();
-                        int rowSize = intField(entry, "rowSize", 0);
-                        int numSlots = intField(entry, "numSlots", 0);
-                        int displayY = intField(entry, "dispY", -9999);
-                        if (rowSize <= 0 || numSlots <= 0 || displayY <= -9000) continue;
-
-                        int offsetX = relativeX - (VIEWPORT_WIDTH - rowSize * 18) - 1;
-                        int offsetY = relativeY - displayY - 1;
-                        if (offsetX < 0 || offsetX >= rowSize * 18 || offsetY < 0) continue;
-                        int slot = ((InterfacePatternRows) entry)
-                            .gtneverreset$getActualSlot(offsetY / 18 * rowSize + offsetX / 18);
-                        if (slot < 0 || slot >= numSlots) continue;
-                        long id = longField(entry, "id", -1);
-                        return id < 0 ? null : new InterfacePatternTarget(id, slot);
-                    }
-                }
-            } catch (ReflectiveOperationException ignored) {}
+            for (Object entry : drawnEntries) {
+                if (!isEntryInViewport(entry)) continue;
+                int rowSize = intField(entry, "rowSize", 0);
+                int numSlots = intField(entry, "numSlots", 0);
+                int displayY = intField(entry, "dispY", -9999);
+                if (rowSize <= 0 || numSlots <= 0 || displayY <= -9000) continue;
+                int offsetX = relativeX - (VIEWPORT_WIDTH - rowSize * 18) - 1;
+                int offsetY = relativeY - displayY - 1;
+                if (offsetX < 0 || offsetX >= rowSize * 18 || offsetY < 0) continue;
+                int slot = ((InterfacePatternRows) entry)
+                    .gtneverreset$getActualSlot(offsetY / 18 * rowSize + offsetX / 18);
+                if (slot < 0 || slot >= numSlots) continue;
+                long id = longField(entry, "id", -1);
+                return id < 0 ? null : new InterfacePatternTarget(id, slot);
+            }
             return null;
         }
 

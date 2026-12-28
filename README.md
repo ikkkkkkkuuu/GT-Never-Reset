@@ -33,7 +33,7 @@
 
 开发环境使用 Minecraft `1.7.10`、Forge `10.13.4.1614`，主模组与 GTNRLib 共用 GTNH [`2.9.3` 正式版依赖清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.3.json)，由 `gradle.properties` 中的 `elytra.manifest.version` 统一选择。
 
-> **安装提醒**：安装 GT-Never-Reset 时，请**同时放入同次构建的 `GTNRLib`（当前开发版为 `0.1.53`）**。如果你只想用第一人称手臂动画，装好 GTNH 常规前置和 `GTNRLib` 即可独立运行。所有配置均可在游戏内「模组选项」或 `config/GTNeverReset/{general,item,machine,recipe,client}.cfg` 中按需开关。
+> **安装提醒**：安装 GT-Never-Reset 时，请**同时放入同次构建的 `GTNRLib`（当前开发版为 `0.1.54`）**。如果你只想用第一人称手臂动画，装好 GTNH 常规前置和 `GTNRLib` 即可独立运行。所有配置均可在游戏内「模组选项」或 `config/GTNeverReset/{general,item,machine,recipe,client}.cfg` 中按需开关。
 
 ---
 

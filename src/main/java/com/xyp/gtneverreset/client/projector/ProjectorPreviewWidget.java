@@ -67,6 +67,8 @@ public class ProjectorPreviewWidget extends Widget<ProjectorPreviewWidget> imple
         labelView = BufferUtils.createFloatBuffer(16), labelLens = BufferUtils.createFloatBuffer(16);
     private final IntBuffer viewport = BufferUtils.createIntBuffer(16);
     private ProjectorStructure structure;
+    private ProjectorStructure previousPreview;
+    private boolean preparing;
     private Supplier<int[]> selection = () -> it.unimi.dsi.fastutil.ints.IntArrays.EMPTY_ARRAY;
     private IntConsumer onSelect = cell -> {};
     private BooleanSupplier showOutlines = () -> false;
@@ -138,7 +140,8 @@ public class ProjectorPreviewWidget extends Widget<ProjectorPreviewWidget> imple
         mesh.release();
         highlighted.clear();
         focusedMaterial = null;
-        structure = null;
+        structure = previousPreview = null;
+        preparing = false;
         layerCoordinates = null;
         slotColors = null;
         markerInputs = null;
@@ -376,20 +379,31 @@ public class ProjectorPreviewWidget extends Widget<ProjectorPreviewWidget> imple
     }
 
     private void drawStructure(ModularGuiContext context) {
+        long deadline = System.nanoTime() + COMPILE_NANOS;
         ProjectorStructure next = source.get();
-        if (next != structure) {
+        if (next != structure || preparing) {
             if (next == null) {
                 release();
                 return;
             }
-            boolean sameMachine = structure != null && structure.settings.machine() == next.settings.machine();
-            boolean changedArray = structure instanceof ProjectorBatchPreview || next instanceof ProjectorBatchPreview;
+            if (!preparing) {
+                previousPreview = structure;
+                structure = null;
+                hovered = -1;
+                preparing = true;
+            }
+            if (!mesh.preparePreview(next, deadline)) return;
+            boolean sameMachine = previousPreview != null
+                && previousPreview.settings.machine() == next.settings.machine();
+            boolean changedArray = previousPreview instanceof ProjectorBatchPreview
+                || next instanceof ProjectorBatchPreview;
             int[] previousBounds = worldBounds;
+            previousPreview = null;
+            preparing = false;
             structure = next;
             focusedMaterial = null;
             highlighted.clear();
             slotColors = new int[next.hatchSlots.size()];
-            mesh.prepare(next);
             orient(wantedFacing());
             if (!sameMachine) {
                 resetCamera();
@@ -408,7 +422,7 @@ public class ProjectorPreviewWidget extends Widget<ProjectorPreviewWidget> imple
             recenter();
             applyLayer();
         }
-        mesh.compile(COMPILE_NANOS);
+        mesh.compile(Math.max(0L, deadline - System.nanoTime()));
         render(context);
     }
 

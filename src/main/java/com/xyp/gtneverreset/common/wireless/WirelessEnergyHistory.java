@@ -18,6 +18,7 @@ public final class WirelessEnergyHistory {
     private static final int WINDOW_TICKS = 6000;
     private static final int MAX_GAP_TICKS = 400;
     private final Deque<Sample> samples = new ArrayDeque<>();
+    private List<Sample> snapshot = List.of();
     private UUID owner;
     private BigDecimal realtime;
 
@@ -40,6 +41,7 @@ public final class WirelessEnergyHistory {
         previous = samples.peekLast();
         realtime = previous == null ? null : slope(previous, new Sample(tick, energy));
         samples.addLast(new Sample(tick, energy));
+        snapshot = null;
         while (samples.size() > 301 || tick - samples.getFirst().tick > WINDOW_TICKS) {
             samples.removeFirst();
         }
@@ -59,12 +61,14 @@ public final class WirelessEnergyHistory {
 
     public void clear() {
         samples.clear();
+        snapshot = List.of();
         owner = null;
         realtime = null;
     }
 
     public List<Sample> samples() {
-        return List.copyOf(samples);
+        if (snapshot == null) snapshot = List.copyOf(samples);
+        return snapshot;
     }
 
     private static BigDecimal slope(Sample first, Sample last) {

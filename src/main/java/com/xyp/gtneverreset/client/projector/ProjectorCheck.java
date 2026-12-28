@@ -29,6 +29,7 @@ import com.xyp.gtneverreset.common.projector.ProjectorStructure;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.Choice;
 import com.xyp.gtneverreset.common.projector.ProjectorStructure.HatchSlot;
 import com.xyp.gtneverreset.compat.forestry.AlvearyAdapter;
+import com.xyp.gtnrlib.client.fx.world.FxBlockMesh;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -36,8 +37,6 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongIterator;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 @SideOnly(Side.CLIENT)
 public class ProjectorCheck {
@@ -54,21 +53,27 @@ public class ProjectorCheck {
     public boolean scanned;
     public int revision;
     private final Map<ItemStack, Integer> needed = new ItemStackMap<>(true);
-    private final BitSet chargeable = new BitSet();
+    private BitSet chargeable = new BitSet();
 
-    private final BitSet obstacles = new BitSet();
+    private BitSet obstacles = new BitSet();
+    private BitSet hidden = new BitSet();
+    private BitSet visibilityChanges = new BitSet();
+    private boolean resetVisibility;
     private World world;
-    private final Long2IntOpenHashMap byPosition = new Long2IntOpenHashMap();
+    private final Long2IntOpenHashMap emptyByPosition = new Long2IntOpenHashMap();
     private final Long2ObjectOpenHashMap<IntArrayList> byChunk = new Long2ObjectOpenHashMap<>();
-    private final LongOpenHashSet dirty = new LongOpenHashSet();
+    private BitSet dirty = new BitSet();
+    private int dirtyCursor;
     private final IntArrayList machineCells = new IntArrayList();
     private final Long2ObjectOpenHashMap<ControllerScan> controllers = new Long2ObjectOpenHashMap<>();
-    private final BitSet inactive = new BitSet();
+    private BitSet inactive = new BitSet();
     private int serial, frame, nextQuery;
-    private int cursor, ticks;
+    private int cursor, ticks, indexed;
+    private final int[] worldOffset = new int[3];
+    private final int[] structureOffset = new int[3];
 
     public ProjectorCheck() {
-        byPosition.defaultReturnValue(-1);
+        emptyByPosition.defaultReturnValue(-1);
     }
 
     int needed(ItemStack stack) {
@@ -80,18 +85,36 @@ public class ProjectorCheck {
     }
 
     public void clear() {
+        if (structure == null) return;
         structure = null;
         world = null;
-        status = new byte[0];
-        byPosition.clear();
+        worldX = worldY = worldZ = new int[0];
+        emptyByPosition.clear();
         byChunk.clear();
-        dirty.clear();
-        obstacles.clear();
         needed.clear();
-        chargeable.clear();
         machineCells.clear();
         controllers.clear();
-        inactive.clear();
+        if (status.length > 65_536) {
+            emptyByPosition.trim();
+            byChunk.trim();
+            machineCells.trim();
+            controllers.trim();
+            obstacles = new BitSet();
+            dirty = new BitSet();
+            hidden = new BitSet();
+            visibilityChanges = new BitSet();
+            chargeable = new BitSet();
+            inactive = new BitSet();
+        } else {
+            obstacles.clear();
+            dirty.clear();
+            hidden.clear();
+            visibilityChanges.clear();
+            chargeable.clear();
+            inactive.clear();
+        }
+        status = new byte[0];
+        dirtyCursor = indexed = 0;
         frame = nextQuery = 0;
         correct = missing = wrong = unloaded = kept = 0;
         scanned = false;
@@ -103,20 +126,25 @@ public class ProjectorCheck {
             || x != originX
             || y != originY
             || z != originZ) rebuild(current, target, targetFacing, x, y, z);
-        if (this == ProjectorClient.CHECK && ProjectorClient.plan != null && ProjectorClient.plan.isPlaced())
-            pollControllers();
-        if (!dirty.isEmpty()) {
-            LongIterator iterator = dirty.iterator();
-            while (iterator.hasNext()) {
-                int cell = byPosition.get(iterator.nextLong());
-                if (cell >= 0) evaluate(cell);
-            }
-            dirty.clear();
+        if (indexed < status.length) indexNext();
+        if (indexed == status.length && this == ProjectorClient.CHECK
+            && ProjectorClient.plan != null
+            && ProjectorClient.plan.isPlaced()) pollControllers();
+        int budget = SCAN_PER_TICK;
+        int reserved = cursor < status.length ? SCAN_PER_TICK / 2 : 0;
+        while (budget > reserved && !dirty.isEmpty()) {
+            int cell = dirty.nextSetBit(dirtyCursor);
+            if (cell < 0) cell = dirty.nextSetBit(0);
+            dirty.clear(cell);
+            dirtyCursor = cell + 1;
+            evaluate(cell);
+            budget--;
         }
+        if (!dirty.isEmpty()) scanned = false;
         if (!scanned) {
-            int end = Math.min(status.length, cursor + SCAN_PER_TICK);
+            int end = Math.min(indexed, cursor + budget);
             for (; cursor < end; cursor++) evaluate(cursor);
-            if (cursor >= status.length) scanned = true;
+            scanned = cursor >= status.length && dirty.isEmpty();
         } else if (++ticks % FULL_SCAN_TICKS == 0) {
             cursor = 0;
             scanned = false;
@@ -150,8 +178,19 @@ public class ProjectorCheck {
     }
 
     public int cellAt(int x, int y, int z) {
-        int cell = byPosition.get(CoordinatePacker.pack(x, y, z));
-        return structure != null && cell < structure.size ? cell : -1;
+        if (structure == null) return -1;
+        // The immutable shape already indexes non-empty cells. It is usable even during the first scan.
+        worldOffset[0] = x - originX;
+        worldOffset[1] = y - originY;
+        worldOffset[2] = z - originZ;
+        facing.getOffsetABC(worldOffset, structureOffset);
+        int a = structureOffset[0], b = structureOffset[1], c = structureOffset[2];
+        if (a < structure.minA || a > structure.maxA
+            || b < structure.minB
+            || b > structure.maxB
+            || c < structure.minC
+            || c > structure.maxC) return -1;
+        return structure.indexOf(a, b, c);
     }
 
     // The block the ray starts in is skipped, as the player may stand inside the projection.
@@ -195,10 +234,14 @@ public class ProjectorCheck {
     public void blockChanged(World changed, int x, int y, int z) {
         if (changed != world || structure == null) return;
         long position = CoordinatePacker.pack(x, y, z);
-        dirty.add(position);
+        int cell = cellAt(x, y, z);
+        if (cell < 0) cell = emptyByPosition.get(position);
+        // A later first scan observes the current block directly, including changes before indexing.
+        if (cell < 0 || cell >= indexed) return;
+        dirty.set(cell);
         ControllerScan controller = controllers.get(position);
         if (controller != null) controller.next = frame;
-        else if (byPosition.containsKey(position) && world.isAirBlock(x, y, z)) {
+        else if (world.isAirBlock(x, y, z)) {
             for (var scan : controllers.values()) scan.next = Math.min(scan.next, frame + RECHECK_TICKS);
         }
     }
@@ -207,8 +250,7 @@ public class ProjectorCheck {
         IntArrayList cells = byChunk.get(ChunkCoordIntPair.chunkXZ2Int(chunkX, chunkZ));
         if (cells == null) return;
         for (int i = 0; i < cells.size(); i++) {
-            int cell = cells.getInt(i);
-            dirty.add(CoordinatePacker.pack(worldX[cell], worldY[cell], worldZ[cell]));
+            dirty.set(cells.getInt(i));
         }
     }
 
@@ -221,26 +263,40 @@ public class ProjectorCheck {
         originY = y;
         originZ = z;
         int total = target.size + target.emptyCells.length;
+        resetVisibility = true;
+        emptyByPosition.ensureCapacity(target.emptyCells.length);
         status = new byte[total];
         worldX = new int[total];
         worldY = new int[total];
         worldZ = new int[total];
-        int[] offset = new int[3];
-        for (int cell = 0; cell < total; cell++) {
+        cursor = 0;
+        ticks = 0;
+        revision++;
+    }
+
+    // Index a bounded prefix ahead of the scan; no world lookup or controller query sees an uninitialized cell.
+    void indexNext() {
+        ProjectorStructure target = structure;
+        int end = Math.min(status.length, indexed + SCAN_PER_TICK);
+        int[] local = structureOffset, offset = worldOffset;
+        for (int cell = indexed; cell < end; cell++) {
             if (cell < target.size) {
                 if (target.machines[cell] > 0) machineCells.add(cell);
-                targetFacing.getWorldOffset(new int[] { target.a[cell], target.b[cell], target.c[cell] }, offset);
+                local[0] = target.a[cell];
+                local[1] = target.b[cell];
+                local[2] = target.c[cell];
             } else {
                 long packed = target.emptyCells[cell - target.size];
-                targetFacing.getWorldOffset(
-                    new int[] { ProjectorPlan.unpackA(packed), ProjectorPlan.unpackB(packed),
-                        ProjectorPlan.unpackC(packed) },
-                    offset);
+                local[0] = ProjectorPlan.unpackA(packed);
+                local[1] = ProjectorPlan.unpackB(packed);
+                local[2] = ProjectorPlan.unpackC(packed);
             }
-            worldX[cell] = x + offset[0];
-            worldY[cell] = y + offset[1];
-            worldZ[cell] = z + offset[2];
-            byPosition.put(CoordinatePacker.pack(worldX[cell], worldY[cell], worldZ[cell]), cell);
+            facing.getWorldOffset(local, offset);
+            worldX[cell] = originX + offset[0];
+            worldY[cell] = originY + offset[1];
+            worldZ[cell] = originZ + offset[2];
+            if (cell >= target.size)
+                emptyByPosition.put(CoordinatePacker.pack(worldX[cell], worldY[cell], worldZ[cell]), cell);
             if (cell < target.size && target.machines[cell] == target.settings.machine() && target.machines[cell] > 0)
                 controllers
                     .put(CoordinatePacker.pack(worldX[cell], worldY[cell], worldZ[cell]), new ControllerScan(cell));
@@ -250,9 +306,23 @@ public class ProjectorCheck {
                     k -> new IntArrayList())
                 .add(cell);
         }
-        cursor = 0;
-        ticks = 0;
-        revision++;
+        indexed = end;
+    }
+
+    void focusPosition(int cell, int[] out) {
+        if (cell < indexed) {
+            out[0] = worldX[cell];
+            out[1] = worldY[cell];
+            out[2] = worldZ[cell];
+            return;
+        }
+        structureOffset[0] = structure.a[cell];
+        structureOffset[1] = structure.b[cell];
+        structureOffset[2] = structure.c[cell];
+        facing.getWorldOffset(structureOffset, out);
+        out[0] += originX;
+        out[1] += originY;
+        out[2] += originZ;
     }
 
     private void evaluate(int cell) {
@@ -270,8 +340,25 @@ public class ProjectorCheck {
         count(previous, -1);
         count(next, 1);
         status[cell] = next;
+        if (cell < structure.size) {
+            boolean hide = next != MISSING && next != UNKNOWN;
+            if (hidden.get(cell) != hide) {
+                hidden.set(cell, hide);
+                visibilityChanges.set(cell);
+            }
+        }
         obstacles.set(cell, isObstacle(cell));
         revision++;
+    }
+
+    void applyVisibility(FxBlockMesh mesh, boolean newPreview) {
+        if (newPreview || resetVisibility || visibilityChanges.cardinality() > SCAN_PER_TICK * 4) {
+            mesh.replaceHidden(hidden);
+            resetVisibility = false;
+        } else {
+            mesh.updateVisibility(visibilityChanges, cell -> !hidden.get(cell));
+        }
+        visibilityChanges.clear();
     }
 
     private void pollControllers() {
@@ -304,7 +391,10 @@ public class ProjectorCheck {
         ControllerScan scan = controllers.get(origin);
         if (scan == null || scan.token != token || world != current) return;
         for (long position : cells) {
-            int cell = byPosition.get(position);
+            int cell = cellAt(
+                CoordinatePacker.unpackX(position),
+                CoordinatePacker.unpackY(position),
+                CoordinatePacker.unpackZ(position));
             if (cell >= 0 && cell < structure.size
                 && structure.machines[cell] == 0
                 && structure.blocks[cell] != Blocks.air) scan.pending.set(cell);
@@ -322,7 +412,12 @@ public class ProjectorCheck {
         inactive.clear();
         for (ControllerScan other : controllers.values()) inactive.or(other.active);
         previous.xor(inactive);
-        for (int i = previous.nextSetBit(0); i >= 0; i = previous.nextSetBit(i + 1)) evaluate(i);
+        if (previous.cardinality() > SCAN_PER_TICK) {
+            dirty.or(previous);
+            scanned = false;
+        } else {
+            for (int i = previous.nextSetBit(0); i >= 0; i = previous.nextSetBit(i + 1)) evaluate(i);
+        }
     }
 
     private static final class ControllerScan {

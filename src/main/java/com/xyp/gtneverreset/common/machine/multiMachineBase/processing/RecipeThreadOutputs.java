@@ -16,6 +16,8 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.GTNeverReset;
 
+import gregtech.api.metatileentity.implementations.MTEHatchOutput;
+import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.util.FluidEjectionHelper;
 import gregtech.api.util.GTUtility;
@@ -28,6 +30,9 @@ public final class RecipeThreadOutputs {
 
     private static final int BLOCKED_RETRY_INTERVAL = 4;
     private static final int BLOCKED_ATTEMPTS_BEFORE_DELAY = 2;
+    private static final ItemStack[] NO_ITEMS = new ItemStack[0];
+    private static final FluidStack[] NO_FLUIDS = new FluidStack[0];
+    private static final BigInteger[] NO_AMOUNTS = new BigInteger[0];
     final ItemStack[] items;
     final FluidStack[] fluids;
     final BigInteger[] itemAmounts;
@@ -42,10 +47,10 @@ public final class RecipeThreadOutputs {
     public RecipeThreadOutputs(ItemStack[] items, FluidStack[] fluids, int multiplier,
         @Nullable ItemStack unscaledItem) {
         multiplier = Math.max(0, multiplier);
-        this.items = items == null ? new ItemStack[0] : new ItemStack[items.length];
-        this.fluids = fluids == null ? new FluidStack[0] : new FluidStack[fluids.length];
-        itemAmounts = new BigInteger[this.items.length];
-        fluidAmounts = new BigInteger[this.fluids.length];
+        this.items = items == null || items.length == 0 ? NO_ITEMS : new ItemStack[items.length];
+        this.fluids = fluids == null || fluids.length == 0 ? NO_FLUIDS : new FluidStack[fluids.length];
+        itemAmounts = this.items.length == 0 ? NO_AMOUNTS : new BigInteger[this.items.length];
+        fluidAmounts = this.fluids.length == 0 ? NO_AMOUNTS : new BigInteger[this.fluids.length];
         for (int i = 0; i < this.items.length; i++) {
             this.items[i] = items[i] == null ? null : items[i].copy();
             int scale = unscaledItem != null && items[i] != null && unscaledItem.isItemEqual(items[i]) ? 1 : multiplier;
@@ -190,8 +195,19 @@ public final class RecipeThreadOutputs {
         if (largest.signum() == 0) return true;
         boolean whole = largest.bitLength() <= 31;
         int high = whole ? largest.intValue() : Integer.MAX_VALUE;
-        // transfer stages both channels and only commits after the entire slice fits.
-        if (transfer(machine, router, largest, high, true)) {
+        if (router == null && items.length + fluids.length == 1) {
+            int delivered = transferSingle(machine, high);
+            if (delivered >= 0) {
+                recordDeliveryAttempt(delivered > 0);
+                if (delivered == 0) return false;
+                BigInteger[] amounts = items.length == 1 ? itemAmounts : fluidAmounts;
+                boolean complete = whole && delivered == high;
+                amounts[0] = complete ? BigInteger.ZERO : largest.subtract(BigInteger.valueOf(delivered));
+                deliveryRevision++;
+                machine.markDirty();
+                return complete;
+            }
+        } else if (transfer(machine, router, largest, high, true)) {
             recordDeliveryAttempt(true);
             return whole;
         }
@@ -211,9 +227,37 @@ public final class RecipeThreadOutputs {
         return false;
     }
 
+    /**
+     * Each template represents exactly one item or mB. With one output the GT helper's parallel count is
+     * therefore the exact amount staged by its transactions, including GT's configured voiding behavior.
+     * A custom bus or hatch may reject a large request but accept a smaller one. In that case discard the
+     * failed transaction and return -1 to use the usual search for a fitting slice.
+     */
+    private int transferSingle(MTEMultiBlockBase machine, int units) {
+        if (items.length == 1) {
+            var buses = machine.getOutputBusses();
+            var helper = new ItemEjectionHelper(buses, machine.protectsExcessItem());
+            int delivered = helper.ejectItems(Collections.singletonList(items[0]), units);
+            if (delivered != units) {
+                for (var bus : buses) if (bus.getClass() != MTEHatchOutputBus.class) return -1;
+            }
+            if (delivered > 0) helper.commit();
+            return delivered;
+        }
+        var hatches = machine.getOutputHatches();
+        var helper = new FluidEjectionHelper(hatches, machine.protectsExcessFluid());
+        int delivered = helper.ejectFluids(Collections.singletonList(fluids[0]), units);
+        if (delivered != units) {
+            for (var hatch : hatches) if (hatch.getClass() != MTEHatchOutput.class) return -1;
+        }
+        if (delivered > 0) helper.commit();
+        return delivered;
+    }
+
     private static int slice(BigInteger amount, BigInteger largest, int units) {
         if (amount.signum() == 0) return 0;
         if (amount.equals(largest)) return units;
+        if (largest.bitLength() <= 31) return (int) Math.max(1L, amount.longValue() * units / largest.longValue());
         return amount.multiply(BigInteger.valueOf(units))
             .divide(largest)
             .max(BigInteger.ONE)
@@ -227,24 +271,25 @@ public final class RecipeThreadOutputs {
         FluidEjectionHelper fluidHelper = fluids.length == 0 ? null
             : new FluidEjectionHelper(machine.getOutputHatches(), machine.protectsExcessFluid());
         boolean whole = largest.bitLength() <= 31 && units == largest.intValue();
-        int[] itemSlice = new int[items.length];
-        int[] fluidSlice = new int[fluids.length];
+        int[] itemSlice = commit && !whole && items.length > 0 ? new int[items.length] : null;
+        int[] fluidSlice = commit && !whole && fluids.length > 0 ? new int[fluids.length] : null;
         List<FluidStack> routed = router == null ? Collections.emptyList() : new ArrayList<>();
         List<FluidStack> external = router == null ? Collections.emptyList() : new ArrayList<>();
         for (int i = 0; i < items.length; i++) {
-            itemSlice[i] = whole ? itemAmounts[i].intValue() : slice(itemAmounts[i], largest, units);
-            if (itemSlice[i] > 0
-                && itemHelper.ejectItems(Collections.singletonList(items[i]), itemSlice[i]) != itemSlice[i])
+            int amount = whole ? itemAmounts[i].intValue() : slice(itemAmounts[i], largest, units);
+            if (itemSlice != null) itemSlice[i] = amount;
+            if (amount > 0 && itemHelper.ejectItems(Collections.singletonList(items[i]), amount) != amount)
                 return false;
         }
         for (int i = 0; i < fluids.length; i++) {
-            fluidSlice[i] = whole ? fluidAmounts[i].intValue() : slice(fluidAmounts[i], largest, units);
-            if (fluidSlice[i] == 0) continue;
+            int amount = whole ? fluidAmounts[i].intValue() : slice(fluidAmounts[i], largest, units);
+            if (fluidSlice != null) fluidSlice[i] = amount;
+            if (amount == 0) continue;
             if (router != null) {
                 FluidStack stack = fluids[i].copy();
-                stack.amount = fluidSlice[i];
+                stack.amount = amount;
                 (router.routes(stack) ? routed : external).add(stack);
-            } else if (fluidHelper.ejectFluids(Collections.singletonList(fluids[i]), fluidSlice[i]) != fluidSlice[i]) {
+            } else if (fluidHelper.ejectFluids(Collections.singletonList(fluids[i]), amount) != amount) {
                 return false;
             }
         }
@@ -273,28 +318,38 @@ public final class RecipeThreadOutputs {
 
     public NBTTagCompound save() {
         NBTTagCompound tag = new NBTTagCompound();
-        NBTTagList itemTags = new NBTTagList();
+        // Legacy readers use getTagList, which returns an empty list for an absent channel.
+        NBTTagList itemTags = null;
         for (int i = 0; i < items.length; i++) if (items[i] != null && itemAmounts[i].signum() > 0) {
+            if (itemTags == null) itemTags = new NBTTagList();
             NBTTagCompound entry = new NBTTagCompound();
             GTUtility.saveItem(entry, "stack", items[i]);
-            entry.setString("amount", itemAmounts[i].toString());
+            entry.setString("amount", amountString(itemAmounts[i]));
             itemTags.appendTag(entry);
         }
-        tag.setTag("items", itemTags);
-        NBTTagList fluidTags = new NBTTagList();
+        if (itemTags != null) tag.setTag("items", itemTags);
+        NBTTagList fluidTags = null;
         for (int i = 0; i < fluids.length; i++) if (fluids[i] != null && fluidAmounts[i].signum() > 0) {
+            if (fluidTags == null) fluidTags = new NBTTagList();
             NBTTagCompound entry = fluids[i].writeToNBT(new NBTTagCompound());
-            entry.setString("bigAmount", fluidAmounts[i].toString());
+            entry.setString("bigAmount", amountString(fluidAmounts[i]));
             fluidTags.appendTag(entry);
         }
-        tag.setTag("fluids", fluidTags);
+        if (fluidTags != null) tag.setTag("fluids", fluidTags);
         return tag;
     }
 
+    private static String amountString(BigInteger amount) {
+        return amount.bitLength() <= 63 ? Long.toString(amount.longValue()) : amount.toString();
+    }
+
     public static RecipeThreadOutputs load(NBTTagCompound tag) {
-        NBTTagList itemTags = tag.getTagList("items", 10), fluidTags = tag.getTagList("fluids", 10);
-        ItemStack[] items = new ItemStack[itemTags.tagCount()];
-        FluidStack[] fluids = new FluidStack[fluidTags.tagCount()];
+        NBTTagList itemTags = tag.hasKey("items", 9) ? tag.getTagList("items", 10) : null;
+        NBTTagList fluidTags = tag.hasKey("fluids", 9) ? tag.getTagList("fluids", 10) : null;
+        ItemStack[] items = itemTags == null || itemTags.tagCount() == 0 ? NO_ITEMS
+            : new ItemStack[itemTags.tagCount()];
+        FluidStack[] fluids = fluidTags == null || fluidTags.tagCount() == 0 ? NO_FLUIDS
+            : new FluidStack[fluidTags.tagCount()];
         for (int i = 0; i < items.length; i++) items[i] = GTUtility.loadItem(itemTags.getCompoundTagAt(i), "stack");
         for (int i = 0; i < fluids.length; i++)
             fluids[i] = FluidStack.loadFluidStackFromNBT(fluidTags.getCompoundTagAt(i));
@@ -315,7 +370,9 @@ public final class RecipeThreadOutputs {
     private static BigInteger readAmount(NBTTagCompound tag, String key, BigInteger fallback) {
         if (!tag.hasKey(key, 8)) return fallback;
         try {
-            return new BigInteger(tag.getString(key)).max(BigInteger.ZERO);
+            String amount = tag.getString(key);
+            if (amount.length() < 19) return BigInteger.valueOf(Math.max(0L, Long.parseLong(amount)));
+            return new BigInteger(amount).max(BigInteger.ZERO);
         } catch (NumberFormatException invalid) {
             GTNeverReset.LOG.warn("invalid saved recipe thread output amount for {}", key);
             return fallback;

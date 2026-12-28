@@ -9,6 +9,7 @@ import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
@@ -34,6 +35,8 @@ import com.xyp.gtneverreset.client.lighthunter.LightHunterSpaceStationMath.Orbit
 import com.xyp.gtneverreset.client.lighthunter.LightHunterSpaceStationMath.Profile;
 import com.xyp.gtneverreset.client.lighthunter.LightHunterSpaceStationMath.Rotation;
 import com.xyp.gtneverreset.common.machine.multiblock.LightHunterSpaceStation;
+import com.xyp.gtnrlib.client.fx.world.FxCamera;
+import com.xyp.gtnrlib.utils.Vec3d;
 
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -86,7 +89,8 @@ public final class LightHunterSpaceStationRenderer implements IResourceManagerRe
     public void renderStations(RenderWorldLastEvent event) {
         var mc = Minecraft.getMinecraft();
         var camera = mc.renderViewEntity;
-        if (failed || camera == null || mc.theWorld == null) return;
+        if (failed || camera == null || mc.theWorld == null || STATIONS.isEmpty()) return;
+        boolean captured = false;
         float partial = event.partialTicks;
         double cx = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partial;
         double cy = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partial;
@@ -96,6 +100,10 @@ public final class LightHunterSpaceStationRenderer implements IResourceManagerRe
             if (tile == null || tile.isDead() || tile.getWorld() != mc.theWorld || !tile.isActive()) continue;
             double x = tile.getXCoord() - cx, y = tile.getYCoord() - cy, z = tile.getZCoord() - cz;
             if (x * x + y * y + z * z > 384D * 384D) continue;
+            if (!captured) {
+                FxCamera.capture();
+                captured = true;
+            }
             long seed = LightHunterSpaceStationMath.positionSeed(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
             render(station, x, y, z, tile.getFrontFacing(), mc.theWorld.getTotalWorldTime(), partial, seed);
         }
@@ -105,17 +113,28 @@ public final class LightHunterSpaceStationRenderer implements IResourceManagerRe
         long worldTick, float partialTicks, long seed) {
         ForgeDirection horizontal = facing == null || facing.offsetY != 0 ? ForgeDirection.EAST : facing;
         float tick = worldTick + partialTicks;
+        var tile = machineKey.getBaseMetaTileEntity();
+        var origin = new Vec3d(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
+        double[] center = LightHunterSpaceStationMath
+            .rotatedOffset(-LightHunterSpaceStationMath.STAR_DISTANCE, 0, 0, horizontal.ordinal());
+        double half = LightHunterSpaceStationMath.BEAM_DISTANCE / 2;
+        double[] middle = LightHunterSpaceStationMath.rotatedOffset(-half, 0, 0, horizontal.ordinal());
+        boolean system = FxCamera
+            .inView(origin.add(center[0], center[1], center[2]), LightHunterSpaceStationMath.CULLING_RADIUS);
+        boolean beam = FxCamera.inView(origin.add(middle[0], middle[1], middle[2]), half + 2);
+        if (!system && !beam) return;
         GlState state = new GlState();
         try {
-            Profile profile = profile(seed);
-            prepareSolid();
-            double[] center = LightHunterSpaceStationMath
-                .rotatedOffset(-LightHunterSpaceStationMath.STAR_DISTANCE, 0, 0, horizontal.ordinal());
-            renderStar(x + center[0], y + center[1], z + center[2], profile.starRotation, tick);
-            GL11.glTranslated(x, y, z);
-            renderOrbits(center, profile, tick);
-            lastPlanetCount = profile.orbits.length;
-            renderedFrames++;
+            if (system) {
+                Profile profile = profile(seed);
+                prepareSolid();
+                renderStar(x + center[0], y + center[1], z + center[2], profile.starRotation, tick);
+                GL11.glTranslated(x, y, z);
+                renderOrbits(center, profile, tick);
+                lastPlanetCount = profile.orbits.length;
+                renderedFrames++;
+            }
+            if (!beam) return;
             PENDING.put(machineKey, new BeamCommand(Minecraft.getMinecraft().theWorld, x, y, z, horizontal, tick));
             if (!queued) {
                 queued = true;
@@ -258,24 +277,17 @@ public final class LightHunterSpaceStationRenderer implements IResourceManagerRe
     private static void renderRing(Orbit orbit) {
         GL11.glPushMatrix();
         GL11.glRotatef(orbit.tilt, orbit.axisX, 0, orbit.axisZ);
-        GL11.glBegin(GL11.GL_QUADS);
-        for (int index = 0; index < LightHunterSpaceStationMath.ORBIT_SEGMENTS; index++) {
-            float first = (float) (2 * Math.PI * index / LightHunterSpaceStationMath.ORBIT_SEGMENTS);
-            float second = (float) (2 * Math.PI * (index + 1) / LightHunterSpaceStationMath.ORBIT_SEGMENTS);
-            float cos1 = LightHunterSpaceStationMath.fastCos(first), sin1 = LightHunterSpaceStationMath.fastSin(first);
-            float cos2 = LightHunterSpaceStationMath.fastCos(second),
-                sin2 = LightHunterSpaceStationMath.fastSin(second);
-            ringVertex(orbit.radius, cos1, sin1, -1);
-            ringVertex(orbit.radius, cos1, sin1, 1);
-            ringVertex(orbit.radius, cos2, sin2, 1);
-            ringVertex(orbit.radius, cos2, sin2, -1);
+        float[] edges = orbit.edges;
+        Tessellator mesh = Tessellator.instance;
+        mesh.startDrawingQuads();
+        for (int i = 0; i + 7 < edges.length; i += 4) {
+            mesh.addVertex(edges[i], 0, edges[i + 1]);
+            mesh.addVertex(edges[i + 2], 0, edges[i + 3]);
+            mesh.addVertex(edges[i + 6], 0, edges[i + 7]);
+            mesh.addVertex(edges[i + 4], 0, edges[i + 5]);
         }
-        GL11.glEnd();
+        mesh.draw();
         GL11.glPopMatrix();
-    }
-
-    private static void ringVertex(float radius, float cos, float sin, int side) {
-        GL11.glVertex3f(radius * cos - side * sin * 1.5F, 0, radius * sin + side * cos * 1.5F);
     }
 
     private static void cube() {

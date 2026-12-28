@@ -32,6 +32,7 @@ import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource;
+import com.xyp.gtneverreset.client.render.SunwellRenderer;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 import com.xyp.gtneverreset.common.world.SunwellAura;
@@ -40,6 +41,8 @@ import com.xyp.gtnrlib.mod.ModList;
 import com.xyp.gtnrlib.world.IBlockStateListener;
 import com.xyp.gtnrlib.world.WorldListener;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.enums.Textures;
 import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
@@ -136,6 +139,18 @@ public final class SunwellController extends MTEEnhancedMultiBlockBase<SunwellCo
     }
 
     @Override
+    public void onFirstTick(IGregTechTileEntity tile) {
+        super.onFirstTick(tile);
+        if (tile.isClientSide()) trackClient(true);
+    }
+
+    @SideOnly(Side.CLIENT)
+    private void trackClient(boolean present) {
+        if (present) SunwellRenderer.INSTANCE.track(this);
+        else SunwellRenderer.INSTANCE.untrack(this);
+    }
+
+    @Override
     public void onPostTick(IGregTechTileEntity tile, long tick) {
         if (!(tile.getWorld() instanceof WorldServer world)) {
             super.onPostTick(tile, tick);
@@ -154,12 +169,16 @@ public final class SunwellController extends MTEEnhancedMultiBlockBase<SunwellCo
 
     @Override
     public void onUnload() {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile != null && tile.isClientSide()) trackClient(false);
         unwatchStructure();
         super.onUnload();
     }
 
     @Override
     public void onRemoval() {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile != null && tile.isClientSide()) trackClient(false);
         unwatchStructure();
         super.onRemoval();
     }
@@ -351,6 +370,8 @@ public final class SunwellController extends MTEEnhancedMultiBlockBase<SunwellCo
     public void onValueUpdate(byte value) {
         clientFormed = (value & CLIENT_FORMED_BIT) != 0;
         clientWaterBuckets = value & (CLIENT_FORMED_BIT - 1);
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile != null && tile.isClientSide()) trackClient(true);
     }
 
     @Override

@@ -26,6 +26,7 @@ import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.item.ItemStackHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.xyp.gtneverreset.common.gui.modularui.hatch.SuperAdvancedMEInputBusGui;
+import com.xyp.gtneverreset.common.me.stockio.StockingRefresh;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.energy.IEnergyGrid;
@@ -231,8 +232,7 @@ public class SuperAdvancedMEInputBus extends MTEHatchInputBusME {
     }
 
     protected boolean shouldRefreshStorage(IGregTechTileEntity tile, long timer) {
-        long phase = 73L * tile.getXCoord() + 151L * tile.getZCoord() + 199L * tile.getYCoord();
-        return Math.floorMod(timer + phase, refreshTime) == 0;
+        return StockingRefresh.isDue(timer, refreshTime, tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
     }
 
     protected void refreshItemList() {
