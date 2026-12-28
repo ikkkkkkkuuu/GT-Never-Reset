@@ -5,6 +5,7 @@ import java.util.List;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.compat.postea.MaterialMigration;
 
+import bartworks.API.WerkstoffAdderRegistry;
 import bartworks.system.material.BWMetaGeneratedItems;
 import bartworks.system.material.Werkstoff;
 import bartworks.system.material.WerkstoffLoader;
@@ -85,9 +86,12 @@ public final class MaterialLoader implements IContentLoader {
             1800,
             TierEU.RECIPE_HV);
 
-        // BW has no default item for either of these two GT prefixes.
-        WerkstoffLoader.items.computeIfAbsent(OrePrefixes.itemCasing, BWMetaGeneratedItems::new);
-        WerkstoffLoader.items.computeIfAbsent(OrePrefixes.round, BWMetaGeneratedItems::new);
+        // Register under GTNR's existing item names. Other mods treat a nonempty BW item map as ready for recipes.
+        for (OrePrefixes prefix : List.of(OrePrefixes.itemCasing, OrePrefixes.round)) {
+            if (WerkstoffLoader.items.containsKey(prefix)) continue;
+            BWMetaGeneratedItems item = new BWMetaGeneratedItems(prefix);
+            WerkstoffAdderRegistry.addWerkstoffAdder(() -> WerkstoffLoader.items.putIfAbsent(prefix, item));
+        }
     }
 
     @Override
