@@ -6,6 +6,7 @@ import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlocksT
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofChain;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static gregtech.api.enums.HatchElement.Energy;
+import static gregtech.api.enums.HatchElement.ExoticEnergy;
 import static gregtech.api.enums.HatchElement.InputBus;
 import static gregtech.api.enums.HatchElement.InputHatch;
 import static gregtech.api.enums.HatchElement.Maintenance;
@@ -124,7 +125,7 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
             .addElement(
                 'A',
                 buildHatchAdder(PlatinumProcessingPlantController.class)
-                    .atLeast(InputBus, InputHatch, OutputBus, OutputHatch, Energy, Maintenance)
+                    .atLeast(InputBus, InputHatch, OutputBus, OutputHatch, Energy.or(ExoticEnergy), Maintenance)
                     .casingIndex(texture)
                     .hint(1)
                     .buildAndChain(
@@ -294,7 +295,7 @@ public final class PlatinumProcessingPlantController extends GTNRMultiBlockBase<
         checkHatchMin(errors, InputBus, 1);
         checkHatchMin(errors, InputHatch, 1);
         checkHatchMin(errors, OutputBus, 1);
-        checkHatchRange(errors, Energy, 1, 2);
+        checkHatchRange(errors, Energy.or(ExoticEnergy), 1, 2);
         checkHatchRange(errors, Maintenance, shouldCheckMaintenance() ? 1 : 0, 1);
     }
 
