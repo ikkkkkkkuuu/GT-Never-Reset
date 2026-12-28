@@ -110,6 +110,7 @@ public final class FirstPersonItemActions {
     void inspectHeld() {
         var p = Minecraft.getMinecraft().thePlayer;
         var stack = p == null ? null : held(p);
+        if (!offhand && ProjectorMotion.inspect()) return;
         if (stack == null) return;
         String custom = rules.inspection(id(stack), stack.getItemDamage());
         if (custom != null) {

@@ -1,5 +1,6 @@
 package com.xyp.gtnrlib.compat.animation;
 
+import com.xyp.gtnrlib.client.animation.ProjectorMotion;
 import com.xyp.gtnrlib.compat.gregtech.GregTechScrewdriverAnimation;
 import com.xyp.gtnrlib.compat.gregtech.GregTechToolGrips;
 import com.xyp.gtnrlib.compat.gregtech.GregTechToolboxAnimation;
@@ -27,6 +28,7 @@ public final class ToolAnimationCompat {
 
     @SideOnly(Side.CLIENT)
     public static void register() {
+        if (ModList.GTNeverReset.isModLoaded()) ProjectorMotion.register();
         if (ModList.GregTech.isModLoaded()) {
             if (!legacyClass("compat/gregtech/GregTechToolGrips")) GregTechToolGrips.register();
             if (!legacyClass("compat/gregtech/GregTechWrenchAnimation")) GregTechWrenchAnimation.register();

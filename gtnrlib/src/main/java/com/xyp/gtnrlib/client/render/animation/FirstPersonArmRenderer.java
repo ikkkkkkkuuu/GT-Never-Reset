@@ -1,5 +1,7 @@
 package com.xyp.gtnrlib.client.render.animation;
 
+import java.nio.FloatBuffer;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBiped;
 import net.minecraft.client.model.ModelRenderer;
@@ -12,9 +14,13 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.client.ForgeHooksClient;
 
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
+import com.xyp.gtnrlib.client.animation.FirstPersonAnimations;
+import com.xyp.gtnrlib.client.animation.ProjectorMotion;
 import com.xyp.gtnrlib.compat.cosmeticarmorreworked.CosmeticArmorCompat;
 import com.xyp.gtnrlib.compat.draconicevolution.DraconicArmorArms;
 import com.xyp.gtnrlib.compat.ysmu.YsmuArmRenderer;
@@ -33,10 +39,23 @@ public final class FirstPersonArmRenderer {
         | GL11.GL_ENABLE_BIT
         | GL11.GL_COLOR_BUFFER_BIT
         | GL11.GL_DEPTH_BUFFER_BIT;
+    private static final FloatBuffer TAP_BUFFER = BufferUtils.createFloatBuffer(16);
+    private static final Matrix4f TAP_MOUNT = new Matrix4f();
+    private static final Quaternionf TAP_ROTATION = new Quaternionf();
+    private static final Vector3f TAP_TARGET = new Vector3f();
     private static ModelBiped fallbackSkin;
     private static ModelBiped defaultChestplate;
 
     static void render(boolean left, float shoulderRoll) {
+        render(left, shoulderRoll, 1);
+    }
+
+    static void render(boolean left, float shoulderRoll, float partial) {
+        var projector = left ? null : ProjectorMotion.wornFirstPerson(Minecraft.getMinecraft().thePlayer);
+        render(left, shoulderRoll, projector, partial);
+    }
+
+    static void render(boolean left, float shoulderRoll, ProjectorMotion projector, float partial) {
         var mc = Minecraft.getMinecraft();
         var player = mc.thePlayer;
         var arm = skinArm(player, left);
@@ -47,16 +66,53 @@ public final class FirstPersonArmRenderer {
             float shoulderY = arm.rotationPointY * MODEL_UNIT;
             GL11.glTranslatef(shoulderX, shoulderY, 0);
             GL11.glRotatef((float) Math.toDegrees(shoulderRoll), 0, 0, 1);
-            if (renderCustomArm(player, left, shoulderX, shoulderY)) return;
-            mc.getTextureManager()
-                .bindTexture(player.getLocationSkin());
-            GL11.glColor4f(1, 1, 1, 1);
-            GL11.glEnable(GL11.GL_ALPHA_TEST);
-            GL11.glAlphaFunc(GL11.GL_GREATER, .1f);
-            drawAtShoulder(arm, MODEL_UNIT);
-            renderChestplate(player, visibleChestplate(player), left);
+            var chest = visibleChestplate(player);
+            if (!renderCustomArm(player, left, shoulderX, shoulderY)) {
+                mc.getTextureManager()
+                    .bindTexture(player.getLocationSkin());
+                GL11.glColor4f(1, 1, 1, 1);
+                GL11.glEnable(GL11.GL_ALPHA_TEST);
+                GL11.glAlphaFunc(GL11.GL_GREATER, .1f);
+                drawAtShoulder(arm, MODEL_UNIT);
+                renderChestplate(player, chest, left);
+            }
+            if (projector != null) {
+                GL11.glTranslatef(arm.offsetX, arm.offsetY, arm.offsetZ);
+                ProjectorModel.renderOnArm(
+                    ProjectorModel.coversWrist(player, chest),
+                    projector.deploy(partial),
+                    projector.lock(partial),
+                    projector.time(partial));
+            }
         } finally {
             GL11.glPopAttrib();
+            GL11.glPopMatrix();
+        }
+    }
+
+    static void tapProjector(float x, float y, float z, float yaw, float pitch, float roll, float tap, float partial) {
+        if (tap <= 0 || FirstPersonAnimations.offhandOwnsLeftArm(partial)) return;
+        float retreat = 1 - tap;
+        // Keep the palm beside the brass control, with the shoulder below the left edge of the image.
+        TAP_MOUNT.translation(x, y, z)
+            .rotateY((float) Math.toRadians(yaw))
+            .rotateX((float) Math.toRadians(pitch))
+            .rotateZ((float) Math.toRadians(roll))
+            .transformPosition(3.45f * MODEL_UNIT, 2.85f * MODEL_UNIT, -1.1f * MODEL_UNIT, TAP_TARGET);
+        TAP_TARGET.add(-.58f * retreat, -.48f * retreat, .12f * retreat);
+        TAP_ROTATION.rotationTo(0, 1, 0, TAP_TARGET.x + .72f, TAP_TARGET.y + .82f, TAP_TARGET.z + .60f);
+        var arm = skinArm(Minecraft.getMinecraft().thePlayer, true);
+        TAP_MOUNT.translation(TAP_TARGET)
+            .rotate(TAP_ROTATION)
+            .translate(
+                -6 * MODEL_UNIT - arm.offsetX,
+                -(arm.rotationPointY + 10) * MODEL_UNIT - arm.offsetY,
+                -arm.offsetZ);
+        GL11.glPushMatrix();
+        try {
+            GL11.glMultMatrix(TAP_MOUNT.get(TAP_BUFFER));
+            render(true, 0, null, partial);
+        } finally {
             GL11.glPopMatrix();
         }
     }
@@ -107,7 +163,7 @@ public final class FirstPersonArmRenderer {
         }
     }
 
-    private static ItemStack visibleChestplate(EntityPlayer player) {
+    static ItemStack visibleChestplate(EntityPlayer player) {
         ItemStack equipped = player.getCurrentArmor(CHEST_SLOT);
         return ModList.CosmeticArmorReworked.isModLoaded()
             ? CosmeticArmorCompat.visibleArmor(player, CHEST_SLOT, equipped)

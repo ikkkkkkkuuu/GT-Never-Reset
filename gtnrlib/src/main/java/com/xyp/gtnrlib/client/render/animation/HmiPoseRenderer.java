@@ -102,6 +102,7 @@ public final class HmiPoseRenderer {
     }
 
     public static boolean render(ItemRenderer renderer, ItemStack stack, float partial, float dip) {
+        if (ProjectorModel.firstPerson(stack, partial, dip)) return true;
         return (FirstPersonItemActions.INSTANCE.customInspection(stack, partial)
             || !FirstPersonAnimations.INSTANCE.applies(stack)) && MAIN.renderHand(renderer, stack, partial, dip);
     }
@@ -151,17 +152,18 @@ public final class HmiPoseRenderer {
                     apply(pose.item);
                     try {
                         rig.renderGripped(stack, pose.forgeRenderer(), partial, left -> {
-                            if (aim > 0) gripInspectionHand(left, aim);
-                            else if (!left || !FirstPersonAnimations.offhandOwnsLeftArm(partial)) gripHand(left);
+                            if (aim > 0) gripInspectionHand(left, aim, partial);
+                            else if (!left || !FirstPersonAnimations.offhandOwnsLeftArm(partial))
+                                gripHand(left, null, partial);
                         });
                     } catch (RuntimeException ex) {
                         pose.disableTool(stack, ex);
                         return false;
                     }
                 } else {
-                    arm(false, stack != null);
+                    arm(false, stack != null, partial);
                     if (!offhand && !FirstPersonAnimations.offhandOwnsLeftArm(partial))
-                        arm(true, actions.inspectionUsesLeftArm());
+                        arm(true, actions.inspectionUsesLeftArm(), partial);
                     if (stack != null) {
                         apply(pose.item);
                         boolean rendered = effect != null && FirstPersonActionEffects
@@ -195,7 +197,7 @@ public final class HmiPoseRenderer {
         return true;
     }
 
-    private void arm(boolean left, boolean holding) {
+    private void arm(boolean left, boolean holding, float partial) {
         int side = left ? -1 : 1;
         GL11.glPushMatrix();
         try {
@@ -207,11 +209,11 @@ public final class HmiPoseRenderer {
                 try {
                     GL11.glScalef(-1, 1, 1);
                     GL11.glCullFace(GL11.GL_BACK);
-                    FirstPersonArmRenderer.render(true, -SHOULDER_ROLL);
+                    FirstPersonArmRenderer.render(true, -SHOULDER_ROLL, partial);
                 } finally {
                     GL11.glPopAttrib();
                 }
-            } else FirstPersonArmRenderer.render(left, side * SHOULDER_ROLL);
+            } else FirstPersonArmRenderer.render(left, side * SHOULDER_ROLL, partial);
         } finally {
             GL11.glPopMatrix();
         }
@@ -357,7 +359,7 @@ public final class HmiPoseRenderer {
             HAND);
     }
 
-    private static void gripInspectionHand(boolean left, float aim) {
+    private static void gripInspectionHand(boolean left, float aim, float partial) {
         GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, BUFFER);
         GRIP_VIEW.set(BUFFER);
         FirstPersonArmRenderer.armEndpoints(
@@ -380,21 +382,17 @@ public final class HmiPoseRenderer {
                 ARM_MOUNT.translation(HAND)
                     .rotate(REACH_ROTATION)
                     .translate(-HAND.x, -HAND.y, -HAND.z));
-            gripHand(left, GRIP_VIEW);
-        } else gripHand(left);
+            gripHand(left, GRIP_VIEW, partial);
+        } else gripHand(left, null, partial);
     }
 
-    private static void gripHand(boolean left) {
-        gripHand(left, null);
-    }
-
-    private static void gripHand(boolean left, Matrix4fc view) {
+    private static void gripHand(boolean left, Matrix4fc view, float partial) {
         GL11.glPushMatrix();
         try {
             if (view != null) GL11.glLoadMatrix(view.get(BUFFER));
             apply(FirstPersonItemActions.INSTANCE.grip(left));
             GL11.glTranslatef(left ? -GRIPPED_ARM_X : GRIPPED_ARM_X, GRIPPED_ARM_Y, 0);
-            FirstPersonArmRenderer.render(left, 0);
+            FirstPersonArmRenderer.render(left, 0, partial);
         } finally {
             GL11.glPopMatrix();
         }

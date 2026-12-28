@@ -3,6 +3,7 @@ package com.xyp.gtnrlib;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import com.xyp.gtnrlib.client.render.animation.ProjectorGeometryContracts;
 import com.xyp.gtnrlib.command.tree.CommandTreeContracts;
 import com.xyp.gtnrlib.text.EffectTextParser;
 import com.xyp.gtnrlib.text.TextEffectFormat;
@@ -19,6 +20,7 @@ public final class LibraryContracts {
         }
         AnimationContracts.verify();
         ToolboxMotionContracts.verify();
+        ProjectorGeometryContracts.verify();
         PunchyPackContracts.verify();
         HmiPlaybackContracts.verifyPlayer(com.xyp.gtnrlib.compat.hmi.HmiPoseProgram.Scripts.BUILT_IN);
         String release = System.getProperty("gtnrlib.test.hmi");
