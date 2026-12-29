@@ -149,7 +149,9 @@ public final class RecipeRoutingSearch {
             wanted = PatternRecipeMap.resolve(PatternRecipeMap.name(this.pattern));
             setup = contents.virtualSetup();
             pool = wanted == null ? "" : wanted.unlocalizedName;
-            preferenceKey = RememberedChoices.key(pool, setup, output);
+            String source = contents.requiresPackagedProvider() ? "packaged:" + contents.packagedRecipe()
+                .name() : pool;
+            preferenceKey = RememberedChoices.key(source, setup, output);
             previous = RememberedChoices.lookup(player, preferenceKey);
             String category = wanted == null ? "" : wanted.getDefaultRecipeCategory().unlocalizedName;
             String title = localizedCategory.isEmpty() ? StatCollector.translateToLocal(category) : localizedCategory;
@@ -277,7 +279,7 @@ public final class RecipeRoutingSearch {
                 scores.checked++;
                 scores.unformed |= score.feedsUnformedMultiblock;
                 scores.fits |= score.has(ProviderScore.SETUP_FITS);
-                if (!previous.isEmpty() && (!score.chamberPoolRestricted || score.has(ProviderScore.RECIPE_MATCH))) {
+                if (!previous.isEmpty() && (!score.requiresRecipeMatch || score.has(ProviderScore.RECIPE_MATCH))) {
                     int order = previous.indexOf(RememberedChoices.providerKey(provider));
                     if (order >= 0) {
                         score.flags |= ProviderScore.REMEMBERED;

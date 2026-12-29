@@ -19,6 +19,7 @@ import net.minecraft.util.ChatComponentTranslation;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.xyp.gtneverreset.api.mixinHelper.ITerminalVisibilityToggle;
+import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.gui.WirelessTerminalGuiHandler;
 import com.xyp.gtneverreset.common.me.InterfaceTerminalLocation;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
@@ -29,6 +30,7 @@ import com.xyp.gtneverreset.common.me.routing.RecipeRoutingTasks;
 import com.xyp.gtneverreset.common.me.routing.RememberedChoices;
 import com.xyp.gtneverreset.common.me.routing.ae2.GridAccess;
 import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
+import com.xyp.gtneverreset.common.me.routing.ae2.ProviderCompat;
 import com.xyp.gtneverreset.common.packet.InterfacePatternTarget;
 import com.xyp.gtneverreset.common.packet.NetWorkHandler;
 import com.xyp.gtneverreset.common.packet.RecipeIngredientReplacement;
@@ -45,6 +47,7 @@ import com.xyp.gtneverreset.common.terminal.TerminalFluidTransactions;
 import com.xyp.gtneverreset.common.terminal.TerminalPatternState;
 import com.xyp.gtneverreset.common.terminal.TerminalPatternUpload;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
 
 import appeng.api.config.PinsRows;
@@ -960,7 +963,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             updateVirtualSlot(StorageName.CRAFTING_OUTPUT, slot, payload.getOutput(slot));
         }
         getDualTerminal().setArcaneLayout(payload.getArcaneLayout());
-        getDualTerminal().setRecipeMapName(payload.getRecipeMapName());
+        getDualTerminal().setRecipeSource(payload.getRecipeMapName(), payload.getPackagedRecipe());
         getDualTerminal().setArcaneWorkbenchView(true);
         patternState.rememberActivePattern(payload.isCrafting());
         // A NEI transfer establishes a new authoritative recipe. The other
@@ -973,10 +976,11 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     private void applyRecipeIngredient(RecipeIngredientReplacement replacement) {
         boolean crafting = appliedCraftingModeInitialized ? appliedCraftingMode : isCraftingMode();
         String recipeMapName = getDualTerminal().getRecipeMapName();
+        var packagedRecipe = getDualTerminal().getPackagedRecipe();
         if (!applyRecipeIngredientToInputs(replacement, crafting)) return;
         if (!crafting) getDualTerminal().replaceArcaneIngredient(replacement.getFrom(), replacement.getTo());
         // Cycling a NEI alternative keeps the imported recipe's source, including cutter coolant variants.
-        getDualTerminal().setRecipeMapName(recipeMapName);
+        getDualTerminal().setRecipeSource(recipeMapName, packagedRecipe);
         patternState.rememberActivePattern(crafting);
         patternState.invalidateLink();
         saveChanges();
@@ -1490,6 +1494,20 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         ItemStack held = playerInventory.getItemStack();
         if (held != null && !preserveCursor) return false;
 
+        var provider = trackedProvider(target);
+        var type = PackagedRecipeType.fromPattern(pattern);
+        if (provider instanceof TileEntityPackagedProvider packaged) {
+            var problem = ProviderCompat
+                .packagedCoreProblem(packaged.getStackInSlot(TileEntityPackagedProvider.CORE), type);
+            if (problem != null) {
+                player.addChatMessage(problem);
+                return false;
+            }
+        } else if (type != null && type.requiresPackagedProvider()) {
+            // A legacy name search can highlight an unrelated interface before the routing panel opens.
+            return false;
+        }
+
         // AE2 updates the real inventory, the tracker's NBT cache and the client slot together.
         ItemStack inserted = pattern.copy();
         inserted.stackSize = 1;
@@ -1509,7 +1527,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         if (!placed) return false;
         interfaceDelegate.scheduleUpdate();
         queuePatternOutputs(pattern);
-        var provider = refreshCraftingAvailability(target);
+        refreshCraftingAvailability(provider);
         ItemStack stored = patterns.getStackInSlot(slot);
         rememberUpload(
             provider != null && ItemStack.areItemStacksEqual(stored, inserted)
@@ -1542,7 +1560,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         ItemStack previous = stackAt(patterns, target.getSlot());
         interfaceDelegate.doAction(player, action, target.getSlot(), target.getEntryId());
         interfaceDelegate.scheduleUpdate();
-        refreshCraftingAvailability(target);
+        refreshCraftingAvailability(trackedProvider(target));
         queuePatternOutputs(previous);
         queuePatternOutputs(stackAt(patterns, target.getSlot()));
         detectAndSendChanges();
@@ -1585,26 +1603,29 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         if (!changed.isEmpty()) postChange(null, changed, getActionSource());
     }
 
-    private IInterfaceViewable refreshCraftingAvailability(InterfacePatternTarget target) {
+    private IInterfaceViewable trackedProvider(InterfacePatternTarget target) {
         if (TRACKED == null || TRACKED_BY_ID == null || getDualTerminal().getActionableNode() == null) return null;
         try {
             Object tracker = ((Map<?, ?>) TRACKED_BY_ID.get(interfaceDelegate)).get(target.getEntryId());
             if (tracker == null) return null;
             for (Map.Entry<?, ?> entry : ((Map<?, ?>) TRACKED.get(interfaceDelegate)).entrySet()) {
-                if (entry.getValue() != tracker || !(entry.getKey() instanceof IInterfaceViewable viewable)) continue;
-                if (viewable instanceof IInterfaceHost interfaceHost) {
-                    interfaceHost.getInterfaceDuality()
-                        .updateCraftingList();
-                }
-                IGridNode node = interfaceNode(viewable);
-                ICraftingProvider provider = viewable instanceof ICraftingProvider craftingProvider ? craftingProvider
-                    : null;
-                (node == null ? getDualTerminal().getActionableNode()
-                    .getGrid() : node.getGrid()).postEvent(new MENetworkCraftingPatternChange(provider, node));
-                return viewable;
+                if (entry.getValue() == tracker && entry.getKey() instanceof IInterfaceViewable viewable)
+                    return viewable;
             }
         } catch (IllegalAccessException ignored) {}
         return null;
+    }
+
+    private void refreshCraftingAvailability(IInterfaceViewable viewable) {
+        if (viewable == null || getDualTerminal().getActionableNode() == null) return;
+        if (viewable instanceof IInterfaceHost interfaceHost) {
+            interfaceHost.getInterfaceDuality()
+                .updateCraftingList();
+        }
+        IGridNode node = interfaceNode(viewable);
+        ICraftingProvider provider = viewable instanceof ICraftingProvider craftingProvider ? craftingProvider : null;
+        (node == null ? getDualTerminal().getActionableNode()
+            .getGrid() : node.getGrid()).postEvent(new MENetworkCraftingPatternChange(provider, node));
     }
 
     private static IGridNode interfaceNode(IInterfaceViewable viewable) {

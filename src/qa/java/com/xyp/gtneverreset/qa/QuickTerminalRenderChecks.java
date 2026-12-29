@@ -38,11 +38,13 @@ import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.config.Configuration;
@@ -83,9 +85,11 @@ import com.xyp.gtneverreset.common.terminal.RecipePoolMatches;
 import com.xyp.gtneverreset.common.terminal.TerminalPatternUpload;
 import com.xyp.gtneverreset.common.terminal.WirelessTerminalSession;
 import com.xyp.gtneverreset.compat.nei.TerminalNeiCrafting;
+import com.xyp.gtneverreset.compat.thaumcraft.ArcaneWorkbenchPatterns;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
 import com.xyp.gtnrlib.client.input.KeyInjector;
 
@@ -135,6 +139,7 @@ import appeng.tile.networking.TileWireless;
 import appeng.tile.storage.TileDrive;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
+import bartworks.API.recipe.BartWorksRecipeMaps;
 import codechicken.nei.BookmarkContainerInfo;
 import codechicken.nei.ItemPanels;
 import codechicken.nei.NEIClientConfig;
@@ -162,6 +167,8 @@ import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.Mods;
+import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
@@ -169,6 +176,7 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMapBuilder;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTModHandler;
+import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTUtility;
 import gregtech.common.items.ItemFluidDisplay;
 import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
@@ -192,6 +200,8 @@ public final class QuickTerminalRenderChecks {
     private static final int PATTERN_REPLACEMENT_MODE = 15;
     private static final int BOOKMARK_MODE = 16;
     private static final int SEARCH_FOCUS_MODE = 17;
+    private static final int ARCANE_PROVIDER_MODE = 18;
+    private static final String ARCANE_TITLE = "有序奥术合成";
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
     private static final String BACKUP_SUFFIX = " - QA Backup";
@@ -204,6 +214,7 @@ public final class QuickTerminalRenderChecks {
     private volatile List<List<PacketEntry>> updates;
     private volatile Throwable failure;
     private volatile int recipePoolFixtureStep;
+    private boolean missingArcaneCoreWarning;
     private boolean triedStaleUpload;
     private boolean triedStaleExtraction;
     private RecipePoolMatches matchesBeforeActionTimeout;
@@ -222,7 +233,7 @@ public final class QuickTerminalRenderChecks {
     private RecipeBadgePixels terminalBadgePixels;
     private PanelLayout savedItemLayout;
     private PanelLayout savedPatternLayout;
-    private final List<TileEntityPackagedProvider> fluidRoutingProviders = new ArrayList<>();
+    private final List<TileEntityPackagedProvider> packagedProviders = new ArrayList<>();
     private TileEntityOverloadedProvider overloadedProvider;
     private TileEntityOverloadedProvider spareProvider;
     private final List<TileInterface> matchingInterfaces = new ArrayList<>();
@@ -255,7 +266,13 @@ public final class QuickTerminalRenderChecks {
         FMLCommonHandler.instance()
             .bus()
             .register(this);
-        if (NEO_ECO_QA) MinecraftForge.EVENT_BUS.register(this);
+        if (NEO_ECO_QA || mode == ARCANE_PROVIDER_MODE) MinecraftForge.EVENT_BUS.register(this);
+    }
+
+    @SubscribeEvent
+    public void checkCoreWarning(ClientChatReceivedEvent event) {
+        if (event.message instanceof ChatComponentTranslation message
+            && "gtnr.terminal.routing.arcane_core".equals(message.getKey())) missingArcaneCoreWarning = true;
     }
 
     @Mod.EventHandler
@@ -296,8 +313,8 @@ public final class QuickTerminalRenderChecks {
                 checkRecipePoolServer(player);
                 return;
             }
-            if (mode == FLUID_PROVIDER_MODE) {
-                checkFluidProviderServer(player);
+            if (mode == FLUID_PROVIDER_MODE || mode == ARCANE_PROVIDER_MODE) {
+                checkPackagedProviderServer(player);
                 return;
             }
             if (mode == FURNACE_PROVIDER_MODE || mode == PATTERN_REPLACEMENT_MODE) {
@@ -490,6 +507,10 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == FLUID_PROVIDER_MODE) {
                 checkFluidProviderClient(mc);
+                return;
+            }
+            if (mode == ARCANE_PROVIDER_MODE) {
+                checkArcaneProviderClient(mc);
                 return;
             }
             if (mode == FURNACE_PROVIDER_MODE) {
@@ -819,7 +840,7 @@ public final class QuickTerminalRenderChecks {
         }
     }
 
-    private void checkFluidProviderServer(EntityPlayerMP player) {
+    private void checkPackagedProviderServer(EntityPlayerMP player) throws Exception {
         if (recipePoolAccess == null) {
             World world = player.worldObj;
             int x = (int) Math.floor(player.posX) + 2;
@@ -849,16 +870,24 @@ public final class QuickTerminalRenderChecks {
 
             String category = StatCollector
                 .translateToLocal(RecipeMaps.assemblylineVisualRecipes.getDefaultRecipeCategory().unlocalizedName);
-            fluidRoutingProviders.add(placePackagedProvider(world, x, y, z - 1, category + " · 无核心", null));
-            fluidRoutingProviders.add(
+            boolean arcane = mode == ARCANE_PROVIDER_MODE;
+            packagedProviders.add(
+                placePackagedProvider(
+                    world,
+                    x,
+                    y,
+                    z - 1,
+                    arcane ? "注魔" : category + " · 无核心",
+                    arcane ? GTNRItemList.ThaumcraftInfusionCore.get(1) : null));
+            packagedProviders.add(
                 placePackagedProvider(
                     world,
                     x,
                     y,
                     z + 1,
-                    category + " · 奥术工作台",
-                    GTNRItemList.ArcaneWorkbenchCore.get(1)));
-            fluidRoutingProviders
+                    arcane ? ARCANE_TITLE : category + " · 奥术工作台",
+                    arcane ? null : GTNRItemList.ArcaneWorkbenchCore.get(1)));
+            packagedProviders
                 .add(placePackagedProvider(world, x + 1, y, z, category, GTNRItemList.AssemblyLineCore.get(1)));
             placeFixtureBlock(world, x, y + 1, z, GTNRItemList.OverloadedWirelessPatternProvider.get(1));
             overloadedProvider = (TileEntityOverloadedProvider) world.getTileEntity(x, y + 1, z);
@@ -866,16 +895,24 @@ public final class QuickTerminalRenderChecks {
             return;
         }
         if (recipePoolFixtureStep == 0) {
-            if (++networkTicks > 240) throw new AssertionError("fluid provider fixture network did not activate");
+            if (++networkTicks > 240) throw new AssertionError("packaged provider fixture network did not activate");
             if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
                 || !overloadedProvider.getProxy()
                     .isActive()
-                || fluidRoutingProviders.stream()
+                || packagedProviders.stream()
                     .anyMatch(
                         target -> !target.getProxy()
                             .isActive()))
                 return;
 
+            if (mode == ARCANE_PROVIDER_MODE) {
+                var container = openFixtureTerminal(player, "Arcane provider QA");
+                PackagedRecipeChecks.checkTransfers(container);
+                encodedPatterns(container).setInventorySlotContents(0, blankPattern());
+                container.detectAndSendChanges();
+                recipePoolFixtureStep = 1;
+                return;
+            }
             expectedUploadedPattern = fluidRoutingPattern();
             if (!PatternContents.of(expectedUploadedPattern, player.worldObj)
                 .hasFluidInputs()) {
@@ -887,10 +924,14 @@ public final class QuickTerminalRenderChecks {
             recipePoolFixtureStep = 1;
             return;
         }
+        if (mode == ARCANE_PROVIDER_MODE) {
+            checkArcaneProviderServer(player);
+            return;
+        }
         if (recipePoolFixtureStep == 1 && player.openContainer instanceof QuickEncodingTerminalContainer container
             && container.getEncodedPatternOutput() == null) {
-            for (int index = 0; index < fluidRoutingProviders.size(); index++) {
-                var provider = fluidRoutingProviders.get(index);
+            for (int index = 0; index < packagedProviders.size(); index++) {
+                var provider = packagedProviders.get(index);
                 assertPatternInventory(
                     provider.getPatterns(),
                     index == 2 ? expectedUploadedPattern : null,
@@ -908,6 +949,205 @@ public final class QuickTerminalRenderChecks {
         tile.setCustomName(name);
         if (core != null) tile.setInventorySlotContents(TileEntityPackagedProvider.CORE, core);
         return tile;
+    }
+
+    private void checkArcaneProviderServer(EntityPlayerMP player) throws Exception {
+        if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) return;
+        ItemStack encoded = container.getEncodedPatternOutput();
+        if (recipePoolFixtureStep == 1 && encoded != null) {
+            if (PatternRecipeMap.name(encoded) != null || !goldCapTransfer().getArcaneLayout()
+                .equals(
+                    encoded.getTagCompound()
+                        .getTag(ArcaneWorkbenchPatterns.GRID))) {
+                throw new AssertionError("gold wand cap lost its arcane grid during encoding");
+            }
+            expectedUploadedPattern = encoded.copy();
+            recipePoolFixtureStep = 2;
+        } else if (recipePoolFixtureStep == 3) {
+            var arcane = packagedProviders.get(1);
+            assertPatternInventory(arcane.getPatterns(), null, arcane.getName());
+            arcane.setCustomName("");
+            arcane.setInventorySlotContents(TileEntityPackagedProvider.CORE, GTNRItemList.ArcaneWorkbenchCore.get(1));
+            recipePoolFixtureStep = 4;
+        } else if (recipePoolFixtureStep == 4 && encoded == null) {
+            var arcane = packagedProviders.get(1);
+            for (var target : packagedProviders) {
+                assertPatternInventory(
+                    target.getPatterns(),
+                    target == arcane ? expectedUploadedPattern : null,
+                    target.getName());
+            }
+            assertPatternInventory(overloadedProvider.getPatterns(), null, overloadedProvider.getName());
+            var grid = recipePoolAccess.getGrid();
+            arcane.getPatterns()
+                .setInventorySlotContents(0, null);
+            arcane.setCustomName("QA");
+            ItemStack invalid = expectedUploadedPattern.copy();
+            invalid.getTagCompound()
+                .getTagList(ArcaneWorkbenchPatterns.GRID, 10)
+                .getCompoundTagAt(0)
+                .setByte("Count", (byte) 2);
+            if (!RecipeRoutingSearch.find(player, grid, invalid, "")
+                .rows()
+                .isEmpty()) {
+                throw new AssertionError("a stale arcane grid was accepted as a remembered pattern");
+            }
+            var rows = RecipeRoutingSearch.find(player, grid, expectedUploadedPattern, "")
+                .rows();
+            if (rows.size() != 1 || rows.get(0)
+                .provider() != arcane
+                || !rows.get(0)
+                    .available()) {
+                throw new AssertionError("arcane core depended on the NEI title: " + rows);
+            }
+            arcane.setCustomName(ARCANE_TITLE);
+            arcane.setInventorySlotContents(TileEntityPackagedProvider.CORE, null);
+            if (RecipeRoutingSearch.canPlace(player, grid, expectedUploadedPattern, rows.get(0))
+                || RecipeRoutingSearch.find(player, grid, expectedUploadedPattern, "")
+                    .rows()
+                    .stream()
+                    .anyMatch(RecipeRoutingSearch.Row::available)) {
+                throw new AssertionError("remembered arcane provider was accepted after removing its core");
+            }
+            arcane.setInventorySlotContents(TileEntityPackagedProvider.CORE, GTNRItemList.AssemblyLineCore.get(1));
+            if (RecipeRoutingSearch.canPlace(player, grid, expectedUploadedPattern, rows.get(0))
+                || !RecipeRoutingSearch.find(player, grid, expectedUploadedPattern, "")
+                    .rows()
+                    .isEmpty()) {
+                throw new AssertionError("a different core accepted a remembered arcane pattern");
+            }
+            checkUnnamedCores(player, arcane);
+            recipePoolFixtureStep = 5;
+        }
+    }
+
+    private void checkUnnamedCores(EntityPlayerMP player, TileEntityPackagedProvider provider) throws Exception {
+        provider.setCustomName("");
+        var grid = recipePoolAccess.getGrid();
+        // Keep the bill fixed to isolate source matching from machine execution.
+        var plain = processingPattern(new ItemStack(Items.stick), AEItemStack.create(new ItemStack(Items.apple)));
+        var recipes = Map.of(
+            "thaumcraft.alchemy",
+            List.of(GTNRItemList.ThaumcraftCrucibleCore),
+            "thaumcraft.infusion",
+            List.of(GTNRItemList.ThaumcraftInfusionCore),
+            "botania.petalApothecary",
+            List.of(GTNRItemList.PetalApothecaryCore),
+            "altarrecipes",
+            List.of(GTNRItemList.BloodAltarCore),
+            "arcane",
+            List.of(GTNRItemList.ArcaneWorkbenchCore),
+            RecipeMaps.assemblylineVisualRecipes.unlocalizedName,
+            List.of(GTNRItemList.AssemblyLineCore, GTNRItemList.AdvancedAssemblyLineCore),
+            BartWorksRecipeMaps.circuitAssemblyLineRecipes.unlocalizedName,
+            List.of(GTNRItemList.CircuitAssemblyLineCore));
+        for (var entry : recipes.entrySet()) {
+            String source = entry.getKey();
+            ItemStack pattern = plain.copy();
+            var type = PackagedRecipeType.fromOverlay(source);
+            if (type != null) {
+                type.write(pattern.getTagCompound());
+                if (!Patterns.sameEncodedPattern(plain, pattern) || !Patterns.sameEncodedPattern(pattern, plain))
+                    throw new AssertionError("a routing hint broke legacy pattern duplicate detection");
+            } else if (source.equals("arcane")) pattern = expectedUploadedPattern;
+            else PatternRecipeMap.write(pattern, source);
+            for (var cores : recipes.values()) for (var core : cores) {
+                provider.setInventorySlotContents(TileEntityPackagedProvider.CORE, core.get(1));
+                var row = RecipeRoutingSearch.find(player, grid, pattern, "")
+                    .rows()
+                    .stream()
+                    .filter(candidate -> candidate.provider() == provider)
+                    .findFirst()
+                    .orElse(null);
+                boolean expected = entry.getValue()
+                    .contains(core);
+                if ((row != null) != expected
+                    || row != null && (!row.available() || (row.flags() & ProviderScore.BY_NAME) != 0
+                        || !RecipeRoutingSearch.canPlace(player, grid, pattern, row))) {
+                    throw new AssertionError(
+                        "unexpected default-name route for " + source + " with " + core + ": " + row);
+                }
+            }
+        }
+        System.out.println("[quick-terminal-render-qa] PASS all 56 recipe source / unnamed core pairs");
+    }
+
+    private static RecipeTransferPayload goldCapTransfer() {
+        ItemStack screw = GTOreDictUnificator.get(OrePrefixes.screw, Materials.Aluminium, 1);
+        ItemStack foil = GTOreDictUnificator.get(OrePrefixes.foil, Materials.Gold, 1);
+        ItemStack ring = GTOreDictUnificator.get(OrePrefixes.ring, Materials.Gold, 1);
+        var layout = new NBTTagList();
+        var inputs = new IAEStack<?>[9];
+        for (int i = 0; i < inputs.length; i++) {
+            ItemStack ingredient = i == 4 ? ring : i % 2 == 0 ? screw : foil;
+            layout.appendTag(ingredient.writeToNBT(new NBTTagCompound()));
+            inputs[i] = AEItemStack.create(ingredient);
+        }
+        var cap = AEItemStack.create(GTModHandler.getModItem(Mods.Thaumcraft.ID, "WandCap", 1, 1));
+        return new RecipeTransferPayload(false, true, 4, false, inputs, new IAEStack<?>[] { cap }, layout);
+    }
+
+    private void checkArcaneProviderClient(Minecraft minecraft) throws Exception {
+        ClientConfig.wirelessTerminal.autoOpenPatternRouting = true;
+        ClientConfig.wirelessTerminal.legacyAutoUpload = true;
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+        if (step == 0) {
+            if (container.getEncodedPatternOutput() != null || encodedPatterns(container).getStackInSlot(0) == null
+                || ++frames < 8) return;
+            for (var type : PackagedRecipeType.values()) {
+                if (type.overlay() != null
+                    && !codechicken.nei.api.API.hasGuiOverlayHandler(QuickEncodingTerminalGui.class, type.overlay()))
+                    throw new AssertionError("missing NEI overlay for " + type);
+            }
+            terminal.transferRecipe(goldCapTransfer(), ARCANE_TITLE);
+            frames = 0;
+            step++;
+            return;
+        }
+        if (step == 2 && recipePoolFixtureStep == 4) {
+            container.requestRecipePoolMatches("", "");
+            step++;
+            return;
+        }
+        var results = container.getRecipePoolMatches();
+        var panel = PatternRoutingPanel.INSTANCE;
+        if (results == null || field(PatternRoutingPanel.class, "observedResult").get(panel) != results) return;
+        if (step == 1 && recipePoolFixtureStep == 2 || step == 3) {
+            if (++frames < 12 || !field(PatternRoutingPanel.class, "visible").getBoolean(panel)) return;
+            screenshot(step == 1 ? "arcane-missing-core" : "arcane-default-provider");
+            assertRecipePoolStatus(results, RecipePoolMatches.Status.READY);
+            var target = packagedProviders.get(1);
+            if (results.machines()
+                .size() != 1
+                || results.machines()
+                    .get(0)
+                    .available() != (step == 3)
+                || machineIndexAt(results, target.xCoord, target.yCoord, target.zCoord) != 0) {
+                throw new AssertionError("expected only the arcane workbench provider: " + results);
+            }
+            if (step == 1) {
+                if (!missingArcaneCoreWarning || !results.machines()
+                    .get(0)
+                    .reason()
+                    .contains("gtnr.terminal.routing.arcane_core")
+                    || container.requestRecipePoolMatchUpload(0, false)) {
+                    throw new AssertionError("missing arcane core did not block upload and explain why");
+                }
+                frames = 0;
+                step++;
+                recipePoolFixtureStep = 3;
+                return;
+            }
+            Method click = method(QuickEncodingTerminalGui.class, "mouseClicked", int.class, int.class, int.class);
+            clickPanelRow(terminal, panel, click, 0);
+            step++;
+        } else if (step == 4 && recipePoolFixtureStep == 5 && container.getEncodedPatternOutput() == null) {
+            assertRecipePoolStatus(results, RecipePoolMatches.Status.UPLOADED);
+            System.out.println(
+                "[quick-terminal-render-qa] PASS arcane core warning, legacy and panel uploads, grid validation and core removal");
+            finish(null);
+        }
     }
 
     private static ItemStack fluidRoutingPattern() {
@@ -955,11 +1195,17 @@ public final class QuickTerminalRenderChecks {
                 .size() != 4) {
                 throw new AssertionError("expected four named wireless providers, got " + results);
             }
-            var empty = fluidRoutingProviders.get(0);
-            var itemOnly = fluidRoutingProviders.get(1);
-            var assembly = fluidRoutingProviders.get(2);
+            var empty = packagedProviders.get(0);
+            var itemOnly = packagedProviders.get(1);
+            var assembly = packagedProviders.get(2);
             int assemblyRow = machineIndexAt(results, assembly.xCoord, assembly.yCoord, assembly.zCoord);
             assertFluidRoutingRow(results, machineIndexAt(results, empty.xCoord, empty.yCoord, empty.zCoord), false);
+            if (!results.machines()
+                .get(machineIndexAt(results, empty.xCoord, empty.yCoord, empty.zCoord))
+                .reason()
+                .contains("gtnr.terminal.routing.assembly_core")) {
+                throw new AssertionError("missing packaged core was reported only as a fluid mismatch");
+            }
             assertFluidRoutingRow(
                 results,
                 machineIndexAt(results, itemOnly.xCoord, itemOnly.yCoord, itemOnly.zCoord),

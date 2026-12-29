@@ -1,5 +1,7 @@
 package com.xyp.gtneverreset.compat.thaumcraft;
 
+import java.util.function.IntFunction;
+
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -13,6 +15,7 @@ import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 
 import appeng.api.AEApi;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
 import appeng.tile.inventory.IAEStackInventory;
 import thaumcraft.common.lib.crafting.ThaumcraftCraftingManager;
 import thaumcraft.common.tiles.TileArcaneWorkbench;
@@ -33,11 +36,19 @@ public final class ArcaneWorkbenchPatterns {
      * @return whether the inventory supplies exactly one item for each occupied layout cell
      */
     public static boolean matchesInputs(NBTTagList layout, IAEStackInventory inputs) {
+        return matchesInputs(layout, inputs.getSizeInventory(), inputs::getAEStackInSlot);
+    }
+
+    public static boolean matchesInputs(NBTTagList layout, IAEStack<?>[] inputs) {
+        return matchesInputs(layout, inputs.length, slot -> inputs[slot]);
+    }
+
+    private static boolean matchesInputs(NBTTagList layout, int size, IntFunction<IAEStack<?>> inputs) {
         if (layout == null || layout.tagCount() != 9) return false;
-        long[] remaining = new long[inputs.getSizeInventory()];
+        long[] remaining = new long[size];
         long total = 0;
         for (int i = 0; i < remaining.length; i++) {
-            var stack = inputs.getAEStackInSlot(i);
+            var stack = inputs.apply(i);
             if (stack == null) continue;
             if (!stack.isItem() || stack.getStackSize() <= 0 || stack.getStackSize() > 9) return false;
             remaining[i] = stack.getStackSize();
@@ -53,7 +64,7 @@ public final class ArcaneWorkbenchPatterns {
             int match = -1;
             for (int j = 0; j < remaining.length; j++) {
                 if (remaining[j] == 0) continue;
-                ItemStack supplied = ((IAEItemStack) inputs.getAEStackInSlot(j)).getItemStack();
+                ItemStack supplied = ((IAEItemStack) inputs.apply(j)).getItemStack();
                 if (required.isItemEqual(supplied) && ItemStack.areItemStackTagsEqual(required, supplied)) {
                     match = j;
                     break;

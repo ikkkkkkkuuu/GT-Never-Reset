@@ -44,7 +44,8 @@ public final class ProviderScore {
     boolean feedsUnformedMultiblock;
     /** The machine behind this provider is known (its recipe maps were found). */
     boolean machineSeen;
-    boolean chamberPoolRestricted;
+    /** A remembered position cannot override a chamber's assigned pool or the installed packaged core. */
+    boolean requiresRecipeMatch;
     /** Fits, but also holds circuits/molds this recipe doesn't use (multi-circuit setups). */
     boolean hasSpareSetup;
     boolean exactName;

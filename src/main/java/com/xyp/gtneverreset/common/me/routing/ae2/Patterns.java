@@ -10,6 +10,8 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
 
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
+
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.storage.StorageName;
@@ -49,13 +51,14 @@ public final class Patterns {
     }
 
     private static boolean haveSamePatternTags(NBTTagCompound incoming, NBTTagCompound stored) {
-        // AE2's crafting pattern identity ignores these two top-level bookkeeping fields.
+        // A routing hint does not change the AE processing bill, including for patterns encoded before it existed.
         int remaining = stored.func_150296_c()
             .size();
         if (stored.hasKey("author")) remaining--;
         if (stored.hasKey("encodedAt")) remaining--;
+        if (stored.hasKey(PackagedRecipeType.KEY)) remaining--;
         for (String key : incoming.func_150296_c()) {
-            if (key.equals("author") || key.equals("encodedAt")) continue;
+            if (key.equals("author") || key.equals("encodedAt") || key.equals(PackagedRecipeType.KEY)) continue;
             var storedTag = stored.getTag(key);
             if (storedTag == null || !Platform.NBTEqualityTest(incoming.getTag(key), storedTag)) return false;
             remaining--;

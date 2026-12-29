@@ -15,6 +15,7 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 
 import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.IRecipeHandler;
@@ -24,8 +25,6 @@ import gregtech.api.util.GTRecipe;
 import gregtech.nei.GTNEIDefaultHandler;
 
 final class TerminalRecipeIngredients {
-
-    static final String PETAL_APOTHECARY = "botania.petalApothecary";
 
     static List<Ingredient<?>> inputs(IRecipeHandler recipe, List<PositionedStack> recipeInputs, boolean fluidsFirst) {
         List<PositionedStack> stacks = new ArrayList<>(recipeInputs);
@@ -84,7 +83,8 @@ final class TerminalRecipeIngredients {
 
     private static ItemStack selectedInput(PositionedStack positioned, String identifier) {
         ItemStack selected = selectedInput(positioned);
-        if (!PETAL_APOTHECARY.equals(identifier) || selected == null
+        if (!PackagedRecipeType.PETAL_APOTHECARY.overlay()
+            .equals(identifier) || selected == null
             || selected.getItem() != Items.wheat_seeds
             || selected.getItemDamage() != 0
             || positioned.relx != 73

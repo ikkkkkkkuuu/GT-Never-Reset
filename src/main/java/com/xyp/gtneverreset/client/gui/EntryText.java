@@ -103,6 +103,18 @@ final class EntryText {
 
     private static String shortReason(String key) {
         return switch (key) {
+            // #tr gtnr.terminal.routing.flag.arcane_core
+            // # needs arcane core
+            // # zh_CN 缺少奥术工作台封包核心
+            case "gtnr.terminal.routing.arcane_core" -> "gtnr.terminal.routing.flag.arcane_core";
+            // #tr gtnr.terminal.routing.flag.no_core
+            // # missing core
+            // # zh_CN 缺少封包核心
+            case "gtnr.terminal.routing.no_core", "gtnr.terminal.routing.required_core" -> "gtnr.terminal.routing.flag.no_core";
+            // #tr gtnr.terminal.routing.flag.assembly_core
+            // # needs assembly line core
+            // # zh_CN 需要装配线封包核心
+            case "gtnr.terminal.routing.assembly_core" -> "gtnr.terminal.routing.flag.assembly_core";
             // #tr gtnr.terminal.routing.flag.power
             // # can't power it
             // # zh_CN 功率不足

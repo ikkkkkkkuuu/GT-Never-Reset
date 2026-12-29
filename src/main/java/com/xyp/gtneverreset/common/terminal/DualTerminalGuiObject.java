@@ -12,6 +12,7 @@ import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.compat.ae2fc.FluidDropCompat;
 import com.xyp.gtneverreset.compat.thaumcraft.ArcaneWorkbenchPatterns;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 
 import appeng.api.features.IWirelessTermHandler;
 import appeng.api.networking.energy.IEnergySource;
@@ -142,20 +143,27 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
     public void loadPatternFromItem(ItemStack pattern, World world, IAEStackInventory inputs,
         IAEStackInventory outputs) {
         super.loadPatternFromItem(CircuitPatternCodec.editablePattern(pattern), world, inputs, outputs);
-        if (!encodingPattern && pattern != null) setRecipeMapName(PatternRecipeMap.name(pattern));
+        if (!encodingPattern && pattern != null) {
+            setRecipeSource(PatternRecipeMap.name(pattern), PackagedRecipeType.read(pattern.getTagCompound()));
+        }
     }
 
     /** Remembers the recipe type across quantity edits, equivalent inputs and removal of byproducts. */
     public void setRecipeMapName(String name) {
+        setRecipeSource(name, null);
+    }
+
+    public void setRecipeSource(String name, PackagedRecipeType packaged) {
         NBTTagCompound data = Platform.openNbtData(getItemStack());
-        if (name == null) {
+        if (isCraftingRecipe() || hasArcaneLayout() || name == null && packaged == null) {
             data.removeTag(QUICK_RECIPE_MAP);
             return;
         }
         NBTTagCompound draft = new NBTTagCompound();
-        draft.setString("Name", name);
-        draft.setTag("Inputs", recipeMapSnapshot(StorageName.CRAFTING_INPUT));
-        draft.setTag("Outputs", recipeMapSnapshot(StorageName.CRAFTING_OUTPUT));
+        if (name != null) draft.setString("Name", name);
+        else packaged.write(draft);
+        draft.setTag(SNAPSHOT_INPUTS, recipeMapSnapshot(StorageName.CRAFTING_INPUT, name == null));
+        draft.setTag(SNAPSHOT_OUTPUTS, recipeMapSnapshot(StorageName.CRAFTING_OUTPUT, name == null));
         data.setTag(QUICK_RECIPE_MAP, draft);
     }
 
@@ -163,18 +171,35 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         NBTTagCompound data = Platform.openNbtData(getItemStack());
         if (!data.hasKey(QUICK_RECIPE_MAP, 10)) return null;
         NBTTagCompound draft = data.getCompoundTag(QUICK_RECIPE_MAP);
-        NBTTagList outputs = draft.getTagList("Outputs", 10);
+        if (!draft.hasKey("Name", 8)) return null;
+        NBTTagList outputs = draft.getTagList(SNAPSHOT_OUTPUTS, 10);
         if (!matchesRecipeMapOutputs(outputs)) return null;
         String name = draft.getString("Name");
-        NBTTagList inputs = recipeMapSnapshot(StorageName.CRAFTING_INPUT);
-        NBTTagList original = draft.getTagList("Inputs", 10);
+        NBTTagList inputs = recipeMapSnapshot(StorageName.CRAFTING_INPUT, false);
+        NBTTagList original = draft.getTagList(SNAPSHOT_INPUTS, 10);
         return inputs.equals(original)
             || TerminalIngredientEdits.matches(name, original, inputs, outputs, shouldKeepNonConsumables()) ? name
                 : null;
     }
 
+    /** Packaged recipes have no GT recipe map to validate edits against. Keep only the imported bill. */
+    public PackagedRecipeType getPackagedRecipe() {
+        if (isCraftingRecipe() || hasArcaneLayout()) return null;
+        NBTTagCompound data = Platform.openNbtData(getItemStack());
+        NBTTagCompound draft = data.getCompoundTag(QUICK_RECIPE_MAP);
+        if (draft.hasKey("Name")) return null;
+        PackagedRecipeType packaged = PackagedRecipeType.read(draft);
+        if (packaged == null) return null;
+        if (recipeMapSnapshot(StorageName.CRAFTING_INPUT, true).equals(draft.getTag(SNAPSHOT_INPUTS))
+            && recipeMapSnapshot(StorageName.CRAFTING_OUTPUT, true).equals(draft.getTag(SNAPSHOT_OUTPUTS))) {
+            return packaged;
+        }
+        data.removeTag(QUICK_RECIPE_MAP);
+        return null;
+    }
+
     private boolean matchesRecipeMapOutputs(NBTTagList original) {
-        NBTTagList current = recipeMapSnapshot(StorageName.CRAFTING_OUTPUT);
+        NBTTagList current = recipeMapSnapshot(StorageName.CRAFTING_OUTPUT, false);
         if (current.tagCount() == 0 || current.tagCount() > original.tagCount()) return false;
         boolean[] matched = new boolean[original.tagCount()];
         for (int slot = 0; slot < current.tagCount(); slot++) {
@@ -192,15 +217,15 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         return true;
     }
 
-    private NBTTagList recipeMapSnapshot(StorageName storage) {
+    private NBTTagList recipeMapSnapshot(StorageName storage, boolean keepAmounts) {
         NBTTagList result = new NBTTagList();
         IAEStackInventory inventory = getAEInventoryByName(storage);
         if (inventory != null) for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
             IAEStack<?> stack = inventory.getAEStackInSlot(slot);
-            if (stack != null) result.appendTag(
-                stack.copy()
-                    .setStackSize(1)
-                    .toNBTGeneric());
+            if (stack == null) continue;
+            if (!keepAmounts) stack = stack.copy()
+                .setStackSize(1);
+            result.appendTag(stack.toNBTGeneric());
         }
         return result;
     }
@@ -216,6 +241,7 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         NBTTagList layout = getArcaneLayout();
         boolean arcane = !isCraftingRecipe() && layout.tagCount() == 9;
         String recipeMapName = getRecipeMapName();
+        PackagedRecipeType packaged = getPackagedRecipe();
         if (arcane
             && !ArcaneWorkbenchPatterns.matchesInputs(layout, getAEInventoryByName(StorageName.CRAFTING_INPUT))) {
             return false;
@@ -234,7 +260,10 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
                 IInventory patterns = getInventoryByName("pattern");
                 ItemStack encoded = patterns.getStackInSlot(1);
                 PatternRecipeMap.write(encoded, recipeMapName);
-                var runtime = shouldKeepNonConsumables() ? CircuitPatternCodec.runtime(encoded, world) : null;
+                if (packaged != null) packaged.write(encoded.getTagCompound());
+                var runtime = packaged == null && shouldKeepNonConsumables()
+                    ? CircuitPatternCodec.runtime(encoded, world)
+                    : null;
                 if (runtime != null) {
                     encoded.setTagCompound(
                         (NBTTagCompound) runtime.getPattern()

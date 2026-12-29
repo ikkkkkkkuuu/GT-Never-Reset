@@ -23,6 +23,7 @@ import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.common.terminal.TerminalIngredientEdits;
 import com.xyp.gtneverreset.compat.nei.TerminalRecipeIngredients.Ingredient;
 import com.xyp.gtneverreset.config.ClientConfig;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 
 import appeng.api.AEApi;
 import appeng.api.storage.data.AEStackTypeRegistry;
@@ -104,12 +105,15 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
             IAEStack<?>[] outputs = crafting ? new IAEStack<?>[DualTerminalGuiObject.PATTERN_SLOT_COUNT]
                 : collectStacks(transferOutputs);
             String recipeMap = null;
+            PackagedRecipeType packaged = null;
             boolean shortcut = shift;
             if (recipe instanceof GTNEIDefaultHandler gt) {
                 recipeMap = PatternRecipeMap.nameForImport(gt.getRecipeMap());
                 shortcut = GuiScreen.isShiftKeyDown();
             } else if ("smelting".equals(recipe.getOverlayIdentifier())) {
                 recipeMap = PatternRecipeMap.nameForImport(RecipeMaps.furnaceRecipes);
+            } else if (!crafting && arcaneLayout == null) {
+                packaged = PackagedRecipeType.fromOverlay(recipe.getOverlayIdentifier());
             }
             boolean hasInterchangeableInputs = hasInterchangeableInputs(recipeInputs, crafting);
             boolean encode = (shortcut || isAltDown()) && !hasInterchangeableInputs;
@@ -117,7 +121,16 @@ public final class QuickTerminalRecipeTransferHandler implements IOverlayHandler
             // GT-Never-Reset has one processing layout: every processing recipe is
             // transferred as 4x4, while crafting recipes keep their shaped 3x3 positions.
             terminal.transferRecipe(
-                new RecipeTransferPayload(crafting, encode, 4, false, inputs, outputs, arcaneLayout, recipeMap),
+                new RecipeTransferPayload(
+                    crafting,
+                    encode,
+                    4,
+                    false,
+                    inputs,
+                    outputs,
+                    arcaneLayout,
+                    recipeMap,
+                    packaged),
                 interfaceSearch,
                 recipeInputs,
                 crafting ? null : outputChances(transferOutputs));
