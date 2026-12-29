@@ -9,6 +9,7 @@ import com.gtnewhorizon.cropsnh.farming.registries.CropRegistry;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.compat.cropsnh.ExplosiveFlowerCrop;
 import com.xyp.gtneverreset.compat.cropsnh.NetherStarFlowerCrop;
+import com.xyp.gtneverreset.compat.cropsnh.RocketFuelFlowerCrop;
 import com.xyp.gtneverreset.compat.cropsnh.SunnariumFlowerCrop;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtnrlib.mod.ModList;
@@ -27,13 +28,15 @@ public final class CropLoader implements IContentLoader {
     private static void registerCrops() {
         CropRegistry.instance.register(new NetherStarFlowerCrop());
         CropRegistry.instance.register(new SunnariumFlowerCrop());
-        if (!Mods.IndustrialCraft2.isModLoaded()) return;
-        ItemStack industrialTnt = ModsItemlist.IndustrialTnt.get(1);
-        if (industrialTnt == null) {
-            GTNeverReset.LOG.warn("skipping explosive flower because industrial TNT is unavailable");
-            return;
+        if (Mods.IndustrialCraft2.isModLoaded()) {
+            ItemStack industrialTnt = ModsItemlist.IndustrialTnt.get(1);
+            if (industrialTnt == null) {
+                GTNeverReset.LOG.warn("skipping explosive flower because industrial TNT is unavailable");
+            } else {
+                CropRegistry.instance.register(new ExplosiveFlowerCrop(industrialTnt));
+            }
         }
-        CropRegistry.instance.register(new ExplosiveFlowerCrop(industrialTnt));
+        CropRegistry.instance.register(new RocketFuelFlowerCrop());
     }
 
     @Optional.Method(modid = ModList.ModIds.CROPSNH)
@@ -47,6 +50,10 @@ public final class CropLoader implements IContentLoader {
         ICropCard sunnariumFlower = CropRegistry.instance.get(SunnariumFlowerCrop.ID);
         if (sunnariumFlower != null && netherStarFlower != null) {
             new CropMutation(sunnariumFlower, netherStarFlower, CropsNHCrops.Glowheat).register();
+        }
+        ICropCard rocketFuelFlower = CropRegistry.instance.get(RocketFuelFlowerCrop.ID);
+        if (rocketFuelFlower != null) {
+            new CropMutation(rocketFuelFlower, CropsNHCrops.OilBerry, CropsNHCrops.Blazereed).register();
         }
     }
 }

@@ -34,6 +34,7 @@ public enum GTNRItemList implements IItemContainer {
     StableEndCrystal,
     AluminiumSulfateDust,
     Zsm5Plate,
+    RocketFuelLeaf,
 
     AdvancedIOBus,
     StockIOInterfacePart,
