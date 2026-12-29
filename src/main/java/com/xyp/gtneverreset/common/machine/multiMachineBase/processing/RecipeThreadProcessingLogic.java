@@ -10,6 +10,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.common.me.MERecipeFluidStack;
 
+import gregtech.api.enums.GTValues;
 import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
@@ -20,12 +21,16 @@ import gregtech.api.util.ParallelHelper;
 /** Keeps recipe consumption private until the controller has accepted the recipe thread. */
 public class RecipeThreadProcessingLogic extends ProcessingLogic {
 
+    // Most starts touch few stacks. These are initial sizes only. Shared references still use identity lookup.
+    private static final int INITIAL_ITEM_INPUTS = 4;
+    private static final int INITIAL_FLUID_INPUTS = 2;
+
     private boolean preparing;
     private long availablePower = Long.MAX_VALUE;
-    private final Map<ItemStack, ItemStack> itemCopies = new IdentityHashMap<>();
-    private final Map<FluidStack, FluidStack> fluidCopies = new IdentityHashMap<>();
-    private final Map<ItemStack, Integer> itemAmounts = new IdentityHashMap<>();
-    private final Map<FluidStack, Long> fluidAmounts = new IdentityHashMap<>();
+    private final Map<ItemStack, ItemStack> itemCopies = new IdentityHashMap<>(INITIAL_ITEM_INPUTS);
+    private final Map<FluidStack, FluidStack> fluidCopies = new IdentityHashMap<>(INITIAL_FLUID_INPUTS);
+    private final Map<ItemStack, Integer> itemAmounts = new IdentityHashMap<>(INITIAL_ITEM_INPUTS);
+    private final Map<FluidStack, Long> fluidAmounts = new IdentityHashMap<>(INITIAL_FLUID_INPUTS);
 
     public final void resetPatternInventory() {
         activeDualInv = null;
@@ -111,7 +116,7 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
     }
 
     private ItemStack[] copyItems(ItemStack[] items) {
-        if (items == null) return new ItemStack[0];
+        if (items == null || items.length == 0) return GTValues.emptyItemStackArray;
         ItemStack[] copies = new ItemStack[items.length];
         for (int i = 0; i < items.length; i++) {
             ItemStack item = items[i];
@@ -128,7 +133,7 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
     }
 
     private FluidStack[] copyFluids(FluidStack[] fluids) {
-        if (fluids == null) return new FluidStack[0];
+        if (fluids == null || fluids.length == 0) return GTValues.emptyFluidStackArray;
         FluidStack[] copies = new FluidStack[fluids.length];
         for (int i = 0; i < fluids.length; i++) {
             FluidStack fluid = fluids[i];
@@ -146,13 +151,13 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
     }
 
     public final boolean canCommitInputs() {
-        for (Map.Entry<ItemStack, ItemStack> entry : itemCopies.entrySet()) {
+        if (!itemCopies.isEmpty()) for (Map.Entry<ItemStack, ItemStack> entry : itemCopies.entrySet()) {
             ItemStack original = entry.getKey(), copy = entry.getValue();
             if (original.stackSize != itemAmounts.get(original) || copy.stackSize < 0
                 || !original.isItemEqual(copy)
                 || !ItemStack.areItemStackTagsEqual(original, copy)) return false;
         }
-        for (Map.Entry<FluidStack, FluidStack> entry : fluidCopies.entrySet()) {
+        if (!fluidCopies.isEmpty()) for (Map.Entry<FluidStack, FluidStack> entry : fluidCopies.entrySet()) {
             if (MERecipeFluidStack.getAmount(entry.getKey()) != fluidAmounts.get(entry.getKey())
                 || MERecipeFluidStack.getAmount(entry.getValue()) < 0
                 || !entry.getKey()
@@ -174,8 +179,8 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
 
     public final boolean commitInputs() {
         if (!preparing || !canCommitInputs()) return false;
-        itemCopies.forEach((original, copy) -> original.stackSize = copy.stackSize);
-        fluidCopies
+        if (!itemCopies.isEmpty()) itemCopies.forEach((original, copy) -> original.stackSize = copy.stackSize);
+        if (!fluidCopies.isEmpty()) fluidCopies
             .forEach((original, copy) -> MERecipeFluidStack.setAmount(original, MERecipeFluidStack.getAmount(copy)));
         finishRecipe();
         return true;
@@ -187,10 +192,10 @@ public class RecipeThreadProcessingLogic extends ProcessingLogic {
     }
 
     private void discardInputs() {
-        itemCopies.clear();
-        fluidCopies.clear();
-        itemAmounts.clear();
-        fluidAmounts.clear();
+        if (!itemCopies.isEmpty()) itemCopies.clear();
+        if (!fluidCopies.isEmpty()) fluidCopies.clear();
+        if (!itemAmounts.isEmpty()) itemAmounts.clear();
+        if (!fluidAmounts.isEmpty()) fluidAmounts.clear();
     }
 
     public record RecipeInputs(ItemStack[] items, FluidStack[] fluids) {}

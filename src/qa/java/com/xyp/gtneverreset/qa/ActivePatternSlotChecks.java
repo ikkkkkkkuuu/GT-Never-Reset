@@ -1,6 +1,7 @@
 package com.xyp.gtneverreset.qa;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Iterator;
 import java.util.List;
 
@@ -16,6 +17,7 @@ import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer.CircuitS
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME.PatternSlot;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputSlave;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.me.PatternInputScheduler;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternGenerator;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternSlotSuper;
@@ -36,8 +38,10 @@ import gregtech.api.GregTechAPI;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.common.tileentities.machines.IDualInputInventory;
+import gregtech.common.tileentities.machines.IDualInputInventoryWithPattern;
 
 final class ActivePatternSlotChecks {
 
@@ -202,23 +206,65 @@ final class ActivePatternSlotChecks {
         }
     }
 
+    private static void verifyRotation(SuperMTEHatchCraftingInputME hatch, IAEStack<?> item) {
+        int middle = hatch.getPatternCount() / 2;
+        int last = hatch.getPatternCount() - 1;
+        for (int index : new int[] { 0, middle, last }) {
+            require(
+                hatch.getPatternSlot(index)
+                    .insertItemsAndFluids(delivery(item)),
+                "fill sparse slot " + index);
+        }
+        var scheduler = new PatternInputScheduler();
+        var probe = new SlotProbe();
+        var success = CheckRecipeResultRegistry.SUCCESSFUL;
+        var first = hatch.getPatternSlot(0);
+        scheduler.beginPass(List.of(hatch), true);
+        require(probe.attempt(scheduler, success) == 0, "start at the first physical slot");
+        scheduler.yieldPass();
+        first.getItemInputs()[0].stackSize = 0;
+        require(!collect(hatch.activeInventories(false)).contains(first), "remove the consumed slot before resuming");
+        scheduler.beginPass(List.of(hatch), true);
+        require(probe.attempt(scheduler, success) == middle, "removing a slot must not skip its successor");
+        scheduler.yieldPass();
+        require(first.insertItemsAndFluids(delivery(item)), "refill the earlier slot");
+        scheduler.beginPass(List.of(hatch), true);
+        require(probe.attempt(scheduler, success) == last, "reinsertion must not displace the next waiting slot");
+        scheduler.endPass();
+
+        scheduler.beginPass(List.of(hatch), true);
+        require(probe.attempt(scheduler, success) == 0, "first order uses part of the available power");
+        require(
+            probe.attempt(scheduler, CheckRecipeResultRegistry.insufficientPower(64)) == middle,
+            "middle order must wait for power");
+        require(probe.attempt(scheduler, success) == last, "a cheaper order still fits in this pass");
+        scheduler.yieldPass();
+        scheduler.beginPass(List.of(hatch), true);
+        require(probe.attempt(scheduler, success) == middle, "give the power-limited order the next first attempt");
+        scheduler.endPass();
+    }
+
     private static void verifyFullBuffer(World world) {
         var hatch = (SuperMTEHatchCraftingInputME) place(world, 43, GTNRMachineID.CrossRecipeMEPatternBuffer)
             .getMetaTileEntity();
         var item = AEItemStack.create(new ItemStack(Items.clay_ball));
         for (int i = 0; i < hatch.getPatternCount(); i++)
             hatch.setInventorySlotContents(i, pattern(item, new ItemStack(Items.brick)));
+        verifyRotation(hatch, item);
         for (var slot : collect(hatch.inventories()))
-            require(slot.insertItemsAndFluids(delivery(item)), "fill each cross-recipe slot");
+            if (slot.isEmpty()) require(slot.insertItemsAndFluids(delivery(item)), "fill each cross-recipe slot");
 
         var scheduler = new PatternInputScheduler();
+        var probe = new SlotProbe();
+        var seen = new BitSet();
         var shortage = CheckRecipeResultRegistry.insufficientPower(128);
         int attempts = 0;
         do {
             scheduler.beginPass(List.of(hatch), true, RecipeMaps.compressorRecipes, null, 32);
             for (int i = 0; i < 20; i++) {
-                require(scheduler.selectNext(), "resume the next group of live slots");
-                scheduler.finishSelection(false, attempts++ == 0 ? shortage : CheckRecipeResultRegistry.NO_RECIPE);
+                int slot = probe.attempt(scheduler, attempts++ == 0 ? shortage : CheckRecipeResultRegistry.NO_RECIPE);
+                require(!seen.get(slot), "resumed scan revisited slot " + slot);
+                seen.set(slot);
             }
             scheduler.yieldPass();
         } while (attempts < 540);
@@ -227,6 +273,51 @@ final class ActivePatternSlotChecks {
             !scheduler.selectNext() && scheduler.alreadyChecked(hatch)
                 && scheduler.nativeInputResult(CheckRecipeResultRegistry.NO_RECIPE) == shortage,
             "540 failed slots must reach ordinary inputs once and retain the first slice's power failure");
+        scheduler.endPass();
+
+        scheduler.beginPass(List.of(hatch), true);
+        probe.attempt(scheduler, CheckRecipeResultRegistry.NO_RECIPE);
+        scheduler.yieldPass();
+        int last = hatch.getPatternCount() - 1;
+        require(
+            hatch.getPatternSlot(last)
+                .insertItemsAndFluids(delivery(item)),
+            "top up a previously short slot");
+        scheduler.beginPass(List.of(hatch), true);
+        require(
+            probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL) == last,
+            "a new delivery to an already active slot must clear its previous miss");
+        scheduler.endPass();
+
+        scheduler = new PatternInputScheduler();
+        scheduler.beginPass(List.of(hatch), true);
+        probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL);
+        int half = hatch.getPatternCount() / 2;
+        for (int i = 0; i < half; i++) probe.attempt(scheduler, CheckRecipeResultRegistry.NO_RECIPE);
+        scheduler.yieldPass();
+        // The first priority pass reserves its opening attempt for a full-ring probe.
+        scheduler.beginPass(List.of(hatch), true);
+        require(probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL) == 0, "probe the full ring first");
+        int waiting = probe.attempt(scheduler, CheckRecipeResultRegistry.insufficientPower(64));
+        require(waiting > half, "an untried slot gets a turn before the long run of previous misses");
+        require(
+            probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL) > waiting,
+            "another untried order fits the remaining power");
+        scheduler.yieldPass();
+        scheduler.beginPass(List.of(hatch), true);
+        require(
+            probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL) == waiting,
+            "the next non-probe pass must offer full power to the waiting order first");
+        for (int i = 0; i < 2; i++) {
+            scheduler.yieldPass();
+            scheduler.beginPass(List.of(hatch), true);
+            probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL);
+        }
+        scheduler.yieldPass();
+        scheduler.beginPass(List.of(hatch), true);
+        require(
+            probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL) == 1,
+            "full-ring rotation must retry a previous miss even without another delivery");
         scheduler.endPass();
     }
 
@@ -328,5 +419,26 @@ final class ActivePatternSlotChecks {
 
     private static void require(boolean value, String message) {
         if (!value) throw new AssertionError(message);
+    }
+
+    /** Observe the real inventory passed to processing, but control the outcome without running a GT recipe. */
+    private static final class SlotProbe extends RecipeThreadProcessingLogic {
+
+        private int index;
+
+        private int attempt(PatternInputScheduler scheduler, CheckRecipeResult result) {
+            require(scheduler.selectNext(), "expected another active pattern");
+            index = -1;
+            scheduler.processSelected(this);
+            require(index >= 0, "selected pattern must be attached to a physical slot");
+            scheduler.finishSelection(result.wasSuccessful(), result);
+            return index;
+        }
+
+        @Override
+        public boolean tryCachePossibleRecipesFromPattern(IDualInputInventoryWithPattern inventory) {
+            index = ((PatternSlot<?>) inventory).getInventoryIndex();
+            return false;
+        }
     }
 }

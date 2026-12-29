@@ -143,6 +143,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
     private static final int SLOT_MANUAL_SIZE = 9;
 
     private long patternInputRevision;
+    private long[] patternDeliveryRevisions;
     private BaseActionSource requestSource = null;
     private final PatternMEOutput meOutput = new PatternMEOutput(this);
     private final List<PatternSlot<SuperMTEHatchCraftingInputME>> pendingPatternRefunds = new ArrayList<>();
@@ -504,7 +505,21 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
 
     private void patternDeliveryInserted(int index) {
         patternInputsChanged();
-        if (index >= 0) activePatternSlots.set(index);
+        if (index < 0) return;
+        activePatternSlots.set(index);
+        if (patternDeliveryRevisions != null) patternDeliveryRevisions[index] = patternInputRevision;
+    }
+
+    /** Optional scheduling hints. Each controller tracks its own position without consuming other readers' events. */
+    public final long collectPatternDeliveries(long after, BitSet delivered) {
+        if (patternDeliveryRevisions == null) {
+            patternDeliveryRevisions = new long[internalInventory.length];
+        } else if (after != patternInputRevision) {
+            for (int i = 0; i < patternDeliveryRevisions.length; i++) {
+                if (patternDeliveryRevisions[i] > after) delivered.set(i);
+            }
+        }
+        return patternInputRevision;
     }
 
     /**
@@ -713,8 +728,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
         };
     }
 
-    /** Iterates buffered slots in physical order. The full inventory still serves pattern management. */
-    public final Iterator<PatternSlot<SuperMTEHatchCraftingInputME>> activeInventories(boolean reversed) {
+    private void ensureActivePatternSlots() {
         if (!activePatternSlotsInitialized) {
             activePatternSlots.clear();
             for (int index = 0; index < internalInventory.length; index++) {
@@ -725,6 +739,24 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
             }
             activePatternSlotsInitialized = true;
         }
+    }
+
+    /** Only slot numbers are copied. Each candidate is validated against the live buffer when selected. */
+    public final BitSet snapshotActivePatternSlots() {
+        ensureActivePatternSlots();
+        return (BitSet) activePatternSlots.clone();
+    }
+
+    public final PatternSlot<SuperMTEHatchCraftingInputME> activePatternSlot(int index) {
+        var slot = internalInventory[index];
+        if (slot != null && !slot.isEmpty()) return slot;
+        activePatternSlots.clear(index);
+        return null;
+    }
+
+    /** Iterates buffered slots in physical order. The full inventory still serves pattern management. */
+    public final Iterator<PatternSlot<SuperMTEHatchCraftingInputME>> activeInventories(boolean reversed) {
+        ensureActivePatternSlots();
         return new AbstractIterator<>() {
 
             private int index = reversed ? internalInventory.length : -1;
@@ -735,9 +767,8 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
                     index = reversed ? activePatternSlots.previousSetBit(index - 1)
                         : activePatternSlots.nextSetBit(index + 1);
                     if (index < 0) return endOfData();
-                    var slot = internalInventory[index];
-                    if (slot != null && !slot.isEmpty()) return slot;
-                    activePatternSlots.clear(index);
+                    var slot = activePatternSlot(index);
+                    if (slot != null) return slot;
                 }
             }
         };
