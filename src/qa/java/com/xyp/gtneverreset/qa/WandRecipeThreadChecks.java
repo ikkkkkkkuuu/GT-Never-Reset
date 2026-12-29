@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.qa;
 
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.nio.file.Files;
@@ -16,6 +17,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.sun.management.ThreadMXBean;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadOutputs;
 import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadTask;
@@ -31,12 +33,16 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
+import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachineWithRecipe;
+import gregtech.api.metatileentity.implementations.MTEBasicMachineWithRecipe.SpecialEffects;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.api.recipe.RecipeMaps;
 import gregtech.common.misc.WirelessNetworkManager;
 
 // Run with run-machine-stress.init.gradle and
@@ -85,8 +91,51 @@ public final class WandRecipeThreadChecks {
         checkMachine(world, GTNRMachineID.LargeOreProcessor, 2, 1);
         checkSatellite(world);
         checkWoodPlant(world);
+        checkShortRecipes(world);
         Files.writeString(Path.of(System.getProperty("gtnr.bench.output"), "result.txt"), "PASS\n");
         server.initiateShutdown();
+    }
+
+    private void checkShortRecipes(World world) throws Exception {
+        world.setBlock(7, 100, 7, GregTechAPI.sBlockMachines, 0, 3);
+        var tile = (BaseMetaTileEntity) world.getTileEntity(7, 100, 7);
+        tile.setInitialValuesAsNBT(
+            null,
+            (short) ItemList.Machine_LV_Assembler.get(1)
+                .getItemDamage());
+        tile.updateEntity();
+        var machine = new RepeatingMachine();
+        tile.setMetaTileEntity(machine);
+        machine.setBaseMetaTileEntity(tile);
+        tile.enableWorking();
+        tile.setActive(true);
+        machine.mMaxProgresstime = 1;
+        ThreadMXBean bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        long[] allocations = new long[11];
+        for (int round = -4; round < allocations.length; round++) {
+            int before = machine.completed;
+            long bytes = bean.getCurrentThreadAllocatedBytes();
+            boost(tile, 1024);
+            if (round >= 0) allocations[round] = bean.getCurrentThreadAllocatedBytes() - bytes;
+            require(
+                machine.completed == before + 1024 && machine.marked == machine.completed,
+                "each short recipe must complete once inside the acceleration scope");
+            require(
+                !UniversalWandAccelerationHandler.isUpdating(tile)
+                    && !UniversalWandAccelerationHandler.isCompletingRecipe(tile),
+                "completion leaked into normal ticks");
+        }
+        Arrays.sort(allocations);
+        System.out.println("[wand-qa] 1024 one-tick completions median bytes=" + allocations[allocations.length / 2]);
+        int before = machine.completed;
+        machine.mProgresstime = -1;
+        boost(tile, 1024);
+        require(machine.completed == before && machine.mProgresstime == -1, "accelerated low-power recovery");
+        machine.mProgresstime = 0;
+        machine.mMaxProgresstime = 5;
+        boost(tile, 12);
+        require(machine.completed == before + 2 && machine.mProgresstime == 2, "five-tick recipe remainder lost");
+        world.setBlockToAir(7, 100, 7);
     }
 
     private static BaseMetaTileEntity place(World world, GTNRMachineID id, int x, int z) {
@@ -286,5 +335,40 @@ public final class WandRecipeThreadChecks {
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    /** Keep the real GT tile update, replacing just the recipe body with a deterministic restart. */
+    private static final class RepeatingMachine extends MTEBasicMachineWithRecipe {
+
+        private int completed;
+        private int marked;
+
+        private RepeatingMachine() {
+            super(
+                "qa.wand",
+                1,
+                new String[0],
+                RecipeMaps.assemblerRecipes,
+                1,
+                1,
+                false,
+                false,
+                0,
+                1,
+                new ITexture[0][][],
+                null,
+                SpecialEffects.NONE);
+        }
+
+        @Override
+        public void onPostTick(IGregTechTileEntity base, long tick) {
+            TileEntity tile = (TileEntity) base;
+            if (UniversalWandAccelerationHandler.isUpdating(tile)
+                && UniversalWandAccelerationHandler.isCompletingRecipe(tile)) marked++;
+            if (++mProgresstime == mMaxProgresstime) {
+                completed++;
+                mProgresstime = 0;
+            }
+        }
     }
 }

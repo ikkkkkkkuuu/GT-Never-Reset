@@ -3,8 +3,10 @@ package com.xyp.gtneverreset.qa;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import net.minecraft.item.ItemStack;
@@ -13,6 +15,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.oredict.OreDictionary;
 
 import com.cleanroommc.modularui.api.RecipeViewerSettings;
 import com.cleanroommc.modularui.api.widget.IWidget;
@@ -73,6 +76,10 @@ public final class WildcardServerChecks {
             FakePlayer player = FakePlayerFactory.getMinecraft(
                 MinecraftServer.getServer()
                     .worldServerForDimension(0));
+            long start = System.nanoTime();
+            List<String> initial = WildcardMaterials.expandableMaterialNames();
+            long initialNanos = System.nanoTime() - start;
+            require(initial.equals(referenceNames()), "complete ordered material list before late registrations");
             checkPanel(player, null);
             checkPanel(player, "Iron");
             checkPanel(player, "WildcardQaMissingMaterial");
@@ -84,6 +91,7 @@ public final class WildcardServerChecks {
                 .orElseThrow(() -> new AssertionError("GT++ material required"));
             checkPanel(player, gtpp);
             checkSolidifierImport(player);
+            checkLateOreNames(initial, initialNanos);
             Files.writeString(result, "PASS\n");
         } catch (Throwable error) {
             Files.writeString(result, "FAIL " + error + "\n");
@@ -92,6 +100,67 @@ public final class WildcardServerChecks {
             MinecraftServer.getServer()
                 .initiateShutdown();
         }
+    }
+
+    private static void checkLateOreNames(List<String> initial, long initialNanos) {
+        List<String> original = List.copyOf(initial);
+        OreDictionary.getOreID("Unknown");
+        OreDictionary.getOreID("dustTinyQaOverlappingPrefix");
+        OreDictionary.getOreID("dustqaoverlappingprefix");
+        OreDictionary.getOreID("plateDoubleQaSecond");
+        OreDictionary.getOreID("notAnOrePrefixQaIgnored");
+        var names = WildcardMaterials.expandableMaterialNames();
+        require(names.contains("QaOverlappingPrefix") && names.contains("QaSecond"), "longest registered prefix");
+        require(!names.contains("qaoverlappingprefix"), "first case-insensitive occurrence wins");
+        require(names.equals(referenceNames()), "late names keep order, aliases and empty forms");
+        long[] elapsed = new long[15];
+        for (int i = 0; i < elapsed.length; i++) {
+            String material = "QaAppended" + i;
+            OreDictionary.getOreID("dust" + material);
+            long start = System.nanoTime();
+            names = WildcardMaterials.expandableMaterialNames();
+            elapsed[i] = System.nanoTime() - start;
+            require(
+                names.get(names.size() - 1)
+                    .equals(material),
+                "visible after ore ID allocation " + i);
+            require(names == WildcardMaterials.expandableMaterialNames(), "unchanged result snapshot");
+        }
+        require(names.equals(referenceNames()), "all incremental names match a fresh scan");
+        require(initial.equals(original), "previous snapshots must remain unchanged");
+        Arrays.sort(elapsed);
+        System.out.printf(
+            Locale.ROOT,
+            "[wildcard-server-qa] names=%d prefixes=%d materials=%d first=%.3f ms appendMedian=%.3f ms%n",
+            OreDictionary.getOreNames().length,
+            OrePrefixes.VALUES.length,
+            names.size(),
+            initialNanos / 1e6,
+            elapsed[elapsed.length / 2] / 1e6);
+    }
+
+    private static List<String> referenceNames() {
+        Map<String, String> names = new LinkedHashMap<>();
+        Map<String, Materials> nativeNames = new LinkedHashMap<>();
+        for (Materials material : Materials.getAll()) {
+            if (!WildcardMaterials.isRealMaterial(material)) continue;
+            String key = material.mName.toLowerCase(Locale.ROOT);
+            nativeNames.putIfAbsent(key, material);
+            if (WildcardMaterials.isExpandableMaterial(material)) names.put(key, material.mName);
+        }
+        for (String ore : OreDictionary.getOreNames()) {
+            int longest = 0;
+            for (OrePrefixes prefix : OrePrefixes.VALUES) {
+                String key = prefix.name();
+                if (key.length() > longest && key.length() < ore.length() && ore.startsWith(key))
+                    longest = key.length();
+            }
+            if (longest == 0) continue;
+            String name = ore.substring(longest);
+            String key = name.toLowerCase(Locale.ROOT);
+            if (!nativeNames.containsKey(key)) names.putIfAbsent(key, name);
+        }
+        return List.copyOf(names.values());
     }
 
     private static void checkSolidifierImport(FakePlayer player) {

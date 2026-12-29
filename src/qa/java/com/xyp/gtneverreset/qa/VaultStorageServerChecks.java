@@ -1,8 +1,11 @@
 package com.xyp.gtneverreset.qa;
 
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -29,12 +32,14 @@ import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.sun.management.ThreadMXBean;
 import com.xyp.gtneverreset.common.machine.hatch.VaultPortHatch;
 import com.xyp.gtneverreset.common.machine.multiblock.SingularityDataHub;
 import com.xyp.gtneverreset.common.me.storage.MachineStorageTransfer;
 import com.xyp.gtneverreset.loader.BlockLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
+import appeng.api.config.Actionable;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEStack;
 import appeng.util.item.AEFluidStack;
@@ -326,6 +331,7 @@ public final class VaultStorageServerChecks {
                 && fluidProbe.getStackSize() == 0
                 && other.getUsedStorageBytes() == 0,
             "AE insertion probes must be read-only");
+        checkRepeatedTransfers(other, port);
         for (int i = 0; i < 8; i++) {
             var bulk = AEItemStack.create(new ItemStack(Items.dye, 1, i))
                 .setStackSize(Long.MAX_VALUE);
@@ -341,6 +347,107 @@ public final class VaultStorageServerChecks {
             "voiding did not accept overflow");
         other.onUnload();
         require(port.controller == null, "unloaded vault retained its port");
+    }
+
+    private static void checkRepeatedTransfers(SingularityDataHub vault, RecordingPort port) {
+        var tagged = new ItemStack(Items.diamond);
+        var data = new NBTTagCompound();
+        data.setInteger("variant", 42);
+        tagged.setTagCompound(data);
+        var item = AEItemStack.create(tagged);
+        var fluid = AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 1));
+        require(
+            vault.injectItems(
+                item.copy()
+                    .setStackSize(8),
+                true) == 8,
+            "item byte boundary");
+        require(
+            vault.injectFluids(
+                fluid.copy()
+                    .setStackSize(2048),
+                true) == 2048,
+            "fluid byte boundary");
+        require(vault.getUsedStorageBytes() == 18, "two types with one byte each");
+        require(!vault.containsItems(new ItemStack(Items.diamond)), "item identity includes the tag");
+        var snapshot = vault.getStoredItem(tagged);
+        snapshot.setStackSize(0);
+        require(
+            vault.getStoredItem(tagged)
+                .getStackSize() == 8,
+            "independent stored stack");
+
+        int initialUpdates = port.updates;
+        ThreadMXBean bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        long[] times = new long[15];
+        long[] allocations = new long[times.length];
+        int warmups = 5;
+        int cycles = 2048;
+        for (int round = -warmups; round < times.length; round++) {
+            long before = bean.getCurrentThreadAllocatedBytes();
+            long start = System.nanoTime();
+            for (int i = 0; i < cycles; i++) {
+                require(port.itemHandler.canAccept(item) && port.fluidHandler.canAccept(fluid), "probe");
+                require(
+                    port.itemHandler.injectItems(item, Actionable.SIMULATE, null) == null
+                        && port.fluidHandler.injectItems(fluid, Actionable.SIMULATE, null) == null,
+                    "simulate");
+                require(vault.getUsedStorageBytes() == 18, "simulation changed byte cost");
+                require(
+                    port.itemHandler.injectItems(item, Actionable.MODULATE, null) == null
+                        && port.fluidHandler.injectItems(fluid, Actionable.MODULATE, null) == null,
+                    "insert");
+                require(vault.getUsedStorageBytes() == 20, "one extra byte per channel");
+                require(
+                    port.itemHandler.extractItems(item, Actionable.MODULATE, null)
+                        .getStackSize() == 1
+                        && port.fluidHandler.extractItems(fluid, Actionable.MODULATE, null)
+                            .getStackSize() == 1,
+                    "extract");
+            }
+            if (round >= 0) {
+                times[round] = System.nanoTime() - start;
+                allocations[round] = bean.getCurrentThreadAllocatedBytes() - before;
+            }
+        }
+        require(port.updates - initialUpdates == 4 * cycles * (warmups + times.length), "port notifications");
+        require(item.getStackSize() == 1 && fluid.getStackSize() == 1, "request sizes changed");
+        require(
+            vault.extractItems(
+                item.copy()
+                    .setStackSize(10),
+                true) == 8
+                && vault.extractFluids(
+                    fluid.copy()
+                        .setStackSize(3000),
+                    true) == 2048,
+            "exact remainder");
+        require(
+            vault.getUsedStorageBytes() == 0 && !vault.containsItems(tagged)
+                && !vault.containsFluids(new FluidStack(FluidRegistry.WATER, 1)),
+            "empty vault after final withdrawal");
+        require(vault.injectItems(new ItemStack(Items.diamond), true) == 1, "seed untagged diamond");
+        for (int i = 0; i < 32; i++) {
+            data.setInteger("variant", i);
+            var changed = AEItemStack.create(tagged);
+            changed.setTagCompound(new NBTTagCompound());
+            require(changed.getTagCompound() == null, "empty NBT must normalize to untagged");
+            require(vault.extractItems(changed, false) == 1, "stale AE hash missed an untagged item");
+            require(vault.injectItems(changed, true) == 1, "retagged insertion failed");
+        }
+        require(vault.getUsedStorageBytes() == 13, "retagged insertions created a duplicate type");
+        require(
+            vault.extractItems(AEItemStack.create(new ItemStack(Items.diamond, 64)), true) == 33
+                && vault.getUsedStorageBytes() == 0,
+            "retagged stack did not merge with original type");
+        Arrays.sort(times);
+        Arrays.sort(allocations);
+        System.out.printf(
+            Locale.ROOT,
+            "[vault-qa] cycles=%d p50=%.3f ms allocated=%d B%n",
+            cycles,
+            times[times.length / 2] / 1e6,
+            allocations[allocations.length / 2]);
     }
 
     private boolean place(ItemStack item) {

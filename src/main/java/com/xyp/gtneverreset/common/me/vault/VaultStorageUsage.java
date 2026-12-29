@@ -8,29 +8,30 @@ import java.math.BigInteger;
  */
 public final class VaultStorageUsage {
 
-    private final BigInteger capacity;
+    private final long capacity;
     private final int bytesPerType;
-    private BigInteger usedBytes = BigInteger.ZERO;
+    private long usedBytes;
+    private BigInteger overflowTotal;
 
     public VaultStorageUsage(long capacity, int bytesPerType) {
-        this.capacity = BigInteger.valueOf(capacity);
+        this.capacity = capacity;
         this.bytesPerType = bytesPerType;
     }
 
     public long usedBytes() {
-        return usedBytes.min(capacity)
-            .longValue();
+        return Math.min(usedBytes, capacity);
     }
 
     public void clear() {
-        usedBytes = BigInteger.ZERO;
+        usedBytes = 0;
+        overflowTotal = null;
     }
 
     /** Returns the accepted quantity without changing the ledger, including space in a partially used byte. */
     public long insertableAmount(long currentAmount, long requestedAmount, int amountPerByte) {
         if (requestedAmount <= 0 || currentAmount < 0) return 0;
         long limit = Math.min(requestedAmount, Long.MAX_VALUE - currentAmount);
-        long freeBytes = capacity.longValue() - usedBytes();
+        long freeBytes = capacity - usedBytes();
         if (currentAmount <= 0) freeBytes -= bytesPerType;
         if (freeBytes < 0) return 0;
         long unusedAmount = currentAmount <= 0 ? 0 : (amountPerByte - currentAmount % amountPerByte) % amountPerByte;
@@ -50,14 +51,29 @@ public final class VaultStorageUsage {
      * @param amountPerByte units fitting in one byte, for the relevant storage channel
      */
     public void update(long before, long after, int amountPerByte) {
-        usedBytes = usedBytes.subtract(cost(before, amountPerByte))
-            .add(cost(after, amountPerByte));
+        if (before == after) return;
+        long previous = before <= 0 ? 0 : 1 + (before - 1) / amountPerByte;
+        long next = after <= 0 ? 0 : 1 + (after - 1) / amountPerByte;
+        adjust(next - previous);
+        // Keep overhead separate so even a single type costing Long.MAX_VALUE + overhead is exact.
+        if (before <= 0 && after > 0) adjust(bytesPerType);
+        else if (before > 0 && after <= 0) adjust(-bytesPerType);
     }
 
-    private BigInteger cost(long amount, int amountPerByte) {
-        if (amount <= 0) return BigInteger.ZERO;
-        long dataBytes = amount / amountPerByte + (amount % amountPerByte == 0 ? 0 : 1);
-        return BigInteger.valueOf(dataBytes)
-            .add(BigInteger.valueOf(bytesPerType));
+    private void adjust(long delta) {
+        if (delta == 0) return;
+        if (overflowTotal == null && (delta < 0 || usedBytes <= Long.MAX_VALUE - delta)) {
+            usedBytes += delta;
+            return;
+        }
+        BigInteger total = (overflowTotal == null ? BigInteger.valueOf(usedBytes) : overflowTotal)
+            .add(BigInteger.valueOf(delta));
+        if (total.bitLength() > 63) {
+            overflowTotal = total;
+            usedBytes = Long.MAX_VALUE;
+        } else {
+            overflowTotal = null;
+            usedBytes = total.longValue();
+        }
     }
 }

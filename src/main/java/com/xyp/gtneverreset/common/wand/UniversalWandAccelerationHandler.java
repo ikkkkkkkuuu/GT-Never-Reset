@@ -195,7 +195,7 @@ public final class UniversalWandAccelerationHandler {
         task.mode = ItemUniversalWand.getAccelerationMode(player.getHeldItem());
         task.gtMode = ItemUniversalWand.isAccelerationGtMode(player.getHeldItem());
         task.remaining = task.mode == 0 ? DURATION : -1;
-        task.probe = new ActivityProbe();
+        task.probe = null;
         captureName(key, task);
         task.throttled = false;
         save(key, task);
@@ -261,14 +261,16 @@ public final class UniversalWandAccelerationHandler {
     private static void accelerate(TargetKey key, Task task) {
         World world = DimensionManager.getWorld(key.dimension);
         if (world == null || !loaded(world, key.x, key.z)) {
-            task.probe = new ActivityProbe();
+            task.probe = null;
             task.throttled = false;
             return;
         }
         TileEntity tile = world.getTileEntity(key.x, key.y, key.z);
+        if (tile != null && !isValid(tile)) return;
         Block block = world.getBlock(key.x, key.y, key.z);
-        if (!(tile == null ? block.getTickRandomly() : isValid(tile))) return;
+        if (tile == null && !block.getTickRandomly()) return;
         int extra = task.rate;
+        if (task.mode == 1 && task.probe == null) task.probe = new ActivityProbe();
         task.throttled = task.mode == 1 && task.probe.isIdle(tile);
         if (task.throttled) extra = Math.min(extra, 4);
         if (task.gtMode && tile instanceof IGregTechTileEntity gt && accelerateGt(gt, tile, extra)) return;
@@ -304,6 +306,7 @@ public final class UniversalWandAccelerationHandler {
             World world = tile.getWorldObj();
             Block block = world.getBlock(tile.xCoord, tile.yCoord, tile.zCoord);
             int remaining = rate;
+            Runnable completion = meta instanceof GTNRMultiBlockBase<?> ? () -> completeGtRecipe(tile) : null;
             while (remaining > 0 && isValid(tile)
                 && gt.isActive()
                 && gt.isAllowedToWork()
@@ -312,7 +315,7 @@ public final class UniversalWandAccelerationHandler {
                 && world.getTileEntity(tile.xCoord, tile.yCoord, tile.zCoord) == tile
                 && world.getBlock(tile.xCoord, tile.yCoord, tile.zCoord) == block) {
                 if (meta instanceof GTNRMultiBlockBase<?>threaded) {
-                    remaining = threaded.advanceRecipeThreads(remaining, () -> completeGtRecipe(tile));
+                    remaining = threaded.advanceRecipeThreads(remaining, completion);
                     continue;
                 }
                 int maximum = gtMaximum(meta);
@@ -338,13 +341,17 @@ public final class UniversalWandAccelerationHandler {
     }
 
     private static void completeGtRecipe(TileEntity tile) {
+        // A high rate can complete many short recipes in one tick. Reuse the thread-local entries and
+        // restore the previous scope if another completion runs inside the native update.
+        TileEntity previousUpdate = UPDATING.get();
+        TileEntity previousCompletion = COMPLETING_RECIPE.get();
         UPDATING.set(tile);
         COMPLETING_RECIPE.set(tile);
         try {
             tile.updateEntity();
         } finally {
-            COMPLETING_RECIPE.remove();
-            UPDATING.remove();
+            COMPLETING_RECIPE.set(previousCompletion);
+            UPDATING.set(previousUpdate);
         }
     }
 

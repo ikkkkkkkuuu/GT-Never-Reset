@@ -53,10 +53,10 @@ public final class StockIOGeneratorBridge {
             FluidStack probe = sample.copy();
             if (!generator.isFluidInputAllowed(probe) || generator.getFuelValue(probe) <= 0
                 || generator.consumedFluidPerOperation(probe) <= 0) continue;
-            StockIOSnapshot snapshot = logic.startRecipe(true, slot);
+            StockIOSnapshot snapshot = logic.startFuelRecipe(true, slot);
             if (snapshot == null) return false;
             try {
-                FluidStack offered = snapshot.fluids[slot];
+                FluidStack offered = snapshot.fluids[0];
                 if (offered == null) continue;
                 FluidStack fuel = offered.copy();
                 if (!generator.isFluidInputAllowed(fuel) || fuel.amount <= 0) continue;
@@ -89,10 +89,10 @@ public final class StockIOGeneratorBridge {
             if (sample == null
                 || !generator.allowPutStack(base, generator.getInputSlot(), logic.getTargetFace(), sample.copy())
                 || itemValue(generator, sample.copy()) <= 0) continue;
-            StockIOSnapshot snapshot = logic.startRecipe(false, slot);
+            StockIOSnapshot snapshot = logic.startFuelRecipe(false, slot);
             if (snapshot == null) return;
             try {
-                ItemStack offered = snapshot.items[slot];
+                ItemStack offered = snapshot.items[0];
                 if (offered == null || offered.stackSize <= 0) continue;
                 ItemStack fuel = offered.copy();
                 long energy = itemValue(generator, fuel);

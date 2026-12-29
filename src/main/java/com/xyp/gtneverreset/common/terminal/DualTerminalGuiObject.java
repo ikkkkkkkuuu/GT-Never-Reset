@@ -58,6 +58,8 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
     private static final String LEGACY_PROCESSING_INPUTS = "crafting_ex";
     private static final String LEGACY_PROCESSING_OUTPUTS = "output_ex";
     private boolean needsUpdate = true;
+    private boolean editingPattern;
+    private boolean pendingInventorySave;
     /** Suppresses output-slot layout replacement during native encoding and stored inventory restoration. */
     private boolean encodingPattern;
 
@@ -94,6 +96,24 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         }
     }
 
+    /** AE2 asks to serialize both grids after each virtual slot write, including clears of empty slots. */
+    public void batchPatternChanges(Runnable changes) {
+        boolean nested = editingPattern;
+        editingPattern = true;
+        try {
+            changes.run();
+        } finally {
+            editingPattern = nested;
+            if (!nested && pendingInventorySave) writeInventory();
+        }
+    }
+
+    @Override
+    public void saveAEStackInv() {
+        if (editingPattern) pendingInventorySave = true;
+        else super.saveAEStackInv();
+    }
+
     @Override
     public void writeInventory() {
         super.writeInventory();
@@ -102,6 +122,7 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         // AE2 writes these fields only for mode 2; retain them for the custom terminal mode as well.
         data.setBoolean("inverted", isInverted());
         data.setInteger("activePage", getActivePage());
+        pendingInventorySave = false;
     }
 
     /** Persists the pending processing recipe's layout across terminal closes and crafting-mode round trips. */
@@ -142,7 +163,8 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
     @Override
     public void loadPatternFromItem(ItemStack pattern, World world, IAEStackInventory inputs,
         IAEStackInventory outputs) {
-        super.loadPatternFromItem(CircuitPatternCodec.editablePattern(pattern), world, inputs, outputs);
+        batchPatternChanges(
+            () -> super.loadPatternFromItem(CircuitPatternCodec.editablePattern(pattern), world, inputs, outputs));
         if (!encodingPattern && pattern != null) {
             setRecipeSource(PatternRecipeMap.name(pattern), PackagedRecipeType.read(pattern.getTagCompound()));
         }
@@ -480,11 +502,13 @@ public final class DualTerminalGuiObject extends WirelessPatternTerminalGuiObjec
         NBTTagList layout = getArcaneLayout();
         var inputs = getAEInventoryByName(StorageName.CRAFTING_INPUT);
         if (isCraftingRecipe() || inputs == null || !ArcaneWorkbenchPatterns.matchesInputs(layout, inputs)) return;
-        for (int i = 0; i < inputs.getSizeInventory(); i++) {
-            inputs.putAEStackInSlot(
-                i,
-                i < 9 ? AEItemStack.create(ItemStack.loadItemStackFromNBT(layout.getCompoundTagAt(i))) : null);
-        }
+        batchPatternChanges(() -> {
+            for (int i = 0; i < inputs.getSizeInventory(); i++) {
+                inputs.putAEStackInSlot(
+                    i,
+                    i < 9 ? AEItemStack.create(ItemStack.loadItemStackFromNBT(layout.getCompoundTagAt(i))) : null);
+            }
+        });
     }
 
     /** Converts legacy terminal inventories without deleting their saved data. */

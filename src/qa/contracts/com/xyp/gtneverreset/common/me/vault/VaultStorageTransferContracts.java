@@ -5,9 +5,11 @@ import static com.xyp.gtneverreset.common.me.storage.MachineStorageTransfer.VAUL
 
 import java.io.DataOutputStream;
 import java.io.File;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.Random;
 import java.util.UUID;
 
 import net.minecraft.nbt.CompressedStreamTools;
@@ -21,6 +23,7 @@ import com.xyp.gtneverreset.common.me.storage.MachineStorageTransfer.Claim;
 public final class VaultStorageTransferContracts {
 
     public static void main(String[] args) throws Exception {
+        checkUsage();
         Path world = Files.createTempDirectory("gtnr-vault-transfer");
         try {
             String token = UUID.randomUUID().toString();
@@ -73,6 +76,57 @@ public final class VaultStorageTransferContracts {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
+    }
+
+    private static void checkUsage() {
+        VaultStorageUsage usage = new VaultStorageUsage(Long.MAX_VALUE, 8);
+        usage.update(0, Long.MAX_VALUE, 1);
+        usage.update(0, Long.MAX_VALUE, 8);
+        usage.update(Long.MAX_VALUE, 0, 8);
+        require(usage.usedBytes() == Long.MAX_VALUE, "overflow debt survives a whole type withdrawal");
+        usage.update(Long.MAX_VALUE, Long.MAX_VALUE - 10, 1);
+        require(usage.usedBytes() == Long.MAX_VALUE - 2, "recover exact remaining capacity after overflow");
+        usage.update(0, Long.MAX_VALUE, 1);
+        usage.clear();
+        require(usage.usedBytes() == 0, "clear also resets overflow");
+
+        Random random = new Random(0x4700900);
+        for (long capacity : new long[] { 12345, Long.MAX_VALUE }) {
+            usage = new VaultStorageUsage(capacity, 8);
+            BigInteger total = BigInteger.ZERO;
+            long[] quantities = new long[32];
+            for (int i = 0; i < 20_000; i++) {
+                int slot = random.nextInt(quantities.length);
+                int unit = slot % 2 == 0 ? 8 : 2048;
+                long before = quantities[slot];
+                long after = switch (random.nextInt(6)) {
+                    case 0 -> 0;
+                    case 1 -> Long.MAX_VALUE - random.nextInt(10);
+                    case 2 -> 1 + random.nextInt(unit);
+                    default -> random.nextInt(100_000);
+                };
+                total = total.subtract(cost(before, unit)).add(cost(after, unit));
+                usage.update(before, after, unit);
+                quantities[slot] = after;
+                long used = total.min(BigInteger.valueOf(capacity)).longValueExact();
+                require(usage.usedBytes() == used, "unclamped charge mismatch");
+                long requested = random.nextBoolean() ? Long.MAX_VALUE : random.nextInt(100_000);
+                long freeBytes = capacity - used - (after == 0 ? 8 : 0);
+                BigInteger available = BigInteger.valueOf(Math.max(0, freeBytes))
+                    .multiply(BigInteger.valueOf(unit))
+                    .add(BigInteger.valueOf((unit - after % unit) % unit));
+                long accepted = available.min(BigInteger.valueOf(Math.min(requested, Long.MAX_VALUE - after)))
+                    .longValueExact();
+                require(usage.insertableAmount(after, requested, unit) == accepted, "insertion simulation mismatch");
+            }
+            for (int slot = 0; slot < quantities.length; slot++)
+                usage.update(quantities[slot], 0, slot % 2 == 0 ? 8 : 2048);
+            require(usage.usedBytes() == 0, "full withdrawal restores the empty ledger");
+        }
+    }
+
+    private static BigInteger cost(long amount, int unit) {
+        return amount == 0 ? BigInteger.ZERO : BigInteger.valueOf((amount - 1) / unit + 1).add(BigInteger.valueOf(8));
     }
 
     private static void writeChunk(File world, String token, Claim receiver, NBTTagCompound stock) throws Exception {

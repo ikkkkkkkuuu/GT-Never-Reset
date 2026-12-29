@@ -67,7 +67,6 @@ import appeng.api.networking.storage.IBaseMonitor;
 import appeng.api.parts.IInterfaceTerminal;
 import appeng.api.parts.IPatternTerminalEx;
 import appeng.api.storage.ITerminalHost;
-import appeng.api.storage.StorageName;
 import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
@@ -158,6 +157,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     private final ActionHandler<Status> undoResultAction;
     private final IntSyncHandler uploadIdSync;
     private final TerminalPatternState patternState;
+    private final Runnable syncPatternSlots = super::detectAndSendChanges;
     private TerminalFluidTransactions.EmptyContainerCache emptyContainers;
     private boolean appliedCraftingMode;
     private boolean appliedCraftingModeInitialized;
@@ -317,7 +317,8 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             craftingPinRowsSync.set(getDualTerminal().getCraftingPinRows(getCraftingPinsRows().ordinal()));
             playerPinRowsSync.set(getDualTerminal().getPlayerPinRows(getPlayerPinsRows().ordinal()));
         }
-        super.detectAndSendChanges();
+        // AE2 also rebuilds the entire matrix on first sync and after loading or encoding a pattern.
+        getDualTerminal().batchPatternChanges(syncPatternSlots);
         // AE2's interface-terminal container assumes its actionable node can
         // never disappear after construction. A wireless terminal can lose
         // that node while this combined GUI is still open (for example after
@@ -455,10 +456,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             invertedSync.setLocalValue(payload.isInverted());
         }
         activePageSync.setLocalValue(0);
-        for (int slot = 0; slot < DualTerminalGuiObject.PATTERN_SLOT_COUNT; slot++) {
-            updateVirtualSlot(StorageName.CRAFTING_INPUT, slot, payload.getInput(slot));
-            updateVirtualSlot(StorageName.CRAFTING_OUTPUT, slot, payload.getOutput(slot));
-        }
+        replaceRecipeSlots(payload);
         transferRecipeAction.send(payload);
     }
 
@@ -608,22 +606,27 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         // server callback. isCraftingMode() therefore already reports the new
         // value here and cannot be used to discover the mode being left.
         boolean wasCrafting = appliedCraftingModeInitialized ? appliedCraftingMode : isCraftingMode();
-        if (patternState == null || wasCrafting == craftingMode || !Platform.isServer()) {
-            super.setCraftingMode(craftingMode);
-            appliedCraftingMode = craftingMode;
-            appliedCraftingModeInitialized = true;
+        if (patternState == null || !Platform.isServer()) {
+            applyNativeMode(craftingMode);
             return;
         }
 
-        IAEStack<?> craftingResult = wasCrafting ? getCraftingResult() : null;
-        boolean canRestoreLinkedView = patternState.rememberBeforeSwitch(wasCrafting);
+        getDualTerminal().batchPatternChanges(() -> {
+            if (wasCrafting != craftingMode) {
+                IAEStack<?> craftingResult = wasCrafting ? getCraftingResult() : null;
+                boolean canRestoreLinkedView = patternState.rememberBeforeSwitch(wasCrafting);
+                patternState.restoreMode(craftingMode, craftingResult, canRestoreLinkedView);
+                inputsSync.markDirty();
+                outputsSync.markDirty();
+            }
+            applyNativeMode(craftingMode);
+            if (wasCrafting != craftingMode) patternState.linkAndPersist();
+        });
+    }
+
+    private void applyNativeMode(boolean craftingMode) {
+        // In crafting mode AE2 copies the finished grid into SlotPatternTerm's matrix and matches it once.
         super.setCraftingMode(craftingMode);
-        patternState.restoreMode(craftingMode, craftingResult, canRestoreLinkedView);
-        inputsSync.markDirty();
-        outputsSync.markDirty();
-        // Rebuild AE2's crafting result after restoring its 3x3 input inventory.
-        if (craftingMode) super.setCraftingMode(true);
-        patternState.linkAndPersist();
         appliedCraftingMode = craftingMode;
         appliedCraftingModeInitialized = true;
     }
@@ -675,7 +678,7 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
     public void clear() {
         getDualTerminal().setArcaneLayout(null);
         getDualTerminal().setRecipeMapName(null);
-        super.clear();
+        getDualTerminal().batchPatternChanges(super::clear);
     }
 
     @Override
@@ -892,8 +895,9 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             ordered.addAll(items);
             ordered.addAll(fluids);
         }
-        TerminalPatternState.restoreInventory(inputInventory, ordered.toArray(new IAEStack<?>[0]));
-        inputInventory.markDirty();
+        getDualTerminal().batchPatternChanges(
+            () -> TerminalPatternState.restoreInventory(inputInventory, ordered.toArray(new IAEStack<?>[0])));
+        inputsSync.markDirty();
         patternState.rememberActivePattern(false);
         saveChanges();
     }
@@ -950,18 +954,19 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
 
     private void applyRecipeTransfer(RecipeTransferPayload payload) {
         pendingRecipeUpload = null;
+        // A full transfer supersedes the destination snapshot. Preserve only the grid we are leaving.
+        if (appliedCraftingMode != payload.isCrafting()) patternState.rememberActivePattern(appliedCraftingMode);
         if (!payload.isCrafting()) {
             applyProcessingGridSize(payload.getProcessingGridSize());
             applyInverted(payload.isInverted());
         }
-        setCraftingMode(payload.isCrafting());
         getExtendedPatternTerminal().setActivePage(0);
         activePageSync.set(0);
 
-        for (int slot = 0; slot < DualTerminalGuiObject.PATTERN_SLOT_COUNT; slot++) {
-            updateVirtualSlot(StorageName.CRAFTING_INPUT, slot, payload.getInput(slot));
-            updateVirtualSlot(StorageName.CRAFTING_OUTPUT, slot, payload.getOutput(slot));
-        }
+        getDualTerminal().batchPatternChanges(() -> {
+            replaceRecipeSlots(payload);
+            applyNativeMode(payload.isCrafting());
+        });
         getDualTerminal().setArcaneLayout(payload.getArcaneLayout());
         getDualTerminal().setRecipeSource(payload.getRecipeMapName(), payload.getPackagedRecipe());
         getDualTerminal().setArcaneWorkbenchView(true);
@@ -973,17 +978,34 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         if (payload.shouldEncode()) pendingRecipeUpload = quickEncode();
     }
 
+    private void replaceRecipeSlots(RecipeTransferPayload payload) {
+        IAEStackInventory inputs = inputsSync.get();
+        IAEStackInventory outputs = outputsSync.get();
+        // updateVirtualSlot would match and synchronize a partial crafting grid for every slot, even empty ones.
+        for (int slot = 0; slot < RecipeTransferPayload.SLOT_COUNT; slot++) {
+            IAEStack<?> input = payload.getInput(slot);
+            if (payload.isCrafting() && input != null) input.setStackSize(1);
+            inputs.putAEStackInSlot(slot, input);
+            outputs.putAEStackInSlot(slot, payload.getOutput(slot));
+        }
+        inputsSync.markDirty();
+        outputsSync.markDirty();
+    }
+
     private void applyRecipeIngredient(RecipeIngredientReplacement replacement) {
         boolean crafting = appliedCraftingModeInitialized ? appliedCraftingMode : isCraftingMode();
         String recipeMapName = getDualTerminal().getRecipeMapName();
         var packagedRecipe = getDualTerminal().getPackagedRecipe();
-        if (!applyRecipeIngredientToInputs(replacement, crafting)) return;
-        if (!crafting) getDualTerminal().replaceArcaneIngredient(replacement.getFrom(), replacement.getTo());
-        // Cycling a NEI alternative keeps the imported recipe's source, including cutter coolant variants.
-        getDualTerminal().setRecipeSource(recipeMapName, packagedRecipe);
-        patternState.rememberActivePattern(crafting);
-        patternState.invalidateLink();
-        saveChanges();
+        getDualTerminal().batchPatternChanges(() -> {
+            if (!applyRecipeIngredientToInputs(replacement, crafting)) return;
+            if (crafting) applyNativeMode(true);
+            else getDualTerminal().replaceArcaneIngredient(replacement.getFrom(), replacement.getTo());
+            // Cycling a NEI alternative keeps the imported recipe's source, including cutter coolant variants.
+            getDualTerminal().setRecipeSource(recipeMapName, packagedRecipe);
+            patternState.rememberActivePattern(crafting);
+            patternState.invalidateLink();
+            saveChanges();
+        });
     }
 
     private boolean applyRecipeIngredientToInputs(RecipeIngredientReplacement replacement, boolean crafting) {
@@ -1004,9 +1026,10 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
             else if (getDualTerminal().hasArcaneLayout()) {
                 replacementStack.setStackSize(current.getStackSize());
             }
-            updateVirtualSlot(StorageName.CRAFTING_INPUT, slot, replacementStack);
+            inputInventory.putAEStackInSlot(slot, replacementStack);
             changed = true;
         }
+        if (changed) inputsSync.markDirty();
         return changed;
     }
 

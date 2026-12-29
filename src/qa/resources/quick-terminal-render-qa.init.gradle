@@ -80,6 +80,11 @@ gradle.projectsEvaluated {
         systemProperty 'gtnr.quick.terminal.render.mode', renderMode
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
+        if (renderMode == '9') {
+            environment 'SDL_WINDOW_ACTIVATE_WHEN_SHOWN', '0'
+            environment 'SDL_WINDOW_ACTIVATE_WHEN_RAISED', '0'
+            timeout = java.time.Duration.ofMinutes(8)
+        }
         args '--width', '1920', '--height', (renderMode == '14' ? '1080' : '1009')
         notCompatibleWithConfigurationCache('isolated live-client verification')
         doFirst {
@@ -87,12 +92,15 @@ gradle.projectsEvaluated {
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
-            def guarded = neoEcoJar != null || renderMode in ['10', '11', '13', '14', '15', '16', '17', '18']
+            def guarded = neoEcoJar != null || renderMode in ['9', '10', '11', '13', '14', '15', '16', '17', '18']
             if (guarded) {
                 def config = new File(workingDir, 'config')
                 config.mkdirs()
                 new File(config, 'splash.properties').text = 'enabled=false\n'
                 new File(config, 'DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+                if (renderMode == '9') {
+                    new File(config, 'lwjgl3ify.cfg').text = 'window {\n    B:focused=false\n    B:showLoadingProgress=false\n}\n'
+                }
             }
             if (renderMode == '13') {
                 ['furnace-provider-routing', 'furnace-provider-uploaded', 'named-provider-routing', 'named-provider-uploaded'].each { name ->
@@ -129,7 +137,7 @@ gradle.projectsEvaluated {
             new File(workingDir, 'options.txt').setText(
                 "lang:zh_CN\nguiScale:${guiScale}\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n"
                     + (renderMode == '11' ? 'resourcePacks:["qa-dark-ae2-buttons"]\n' : '')
-                    + (renderMode in ['11', '13', '14', '15', '16', '17', '18'] ? 'showInventoryAchievementHint:false\n' : ''),
+                    + (renderMode in ['9', '11', '13', '14', '15', '16', '17', '18'] ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
             if (System.getProperty('os.name').startsWith('Windows') && guarded) {
                 def ready = new File(output, 'window-helper.ready')
@@ -140,7 +148,7 @@ gradle.projectsEvaluated {
                     '-ReadyFile', "build/${directoryName}/window-helper.ready".toString())
                     .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
                 for (int i = 0; i < 100 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
-                if (!ready.exists()) throw new GradleException('Background window guard did not start')
+                if (!ready.exists() || !helper.isAlive()) throw new GradleException('Background window guard did not start')
             } else if (System.getProperty('os.name').startsWith('Windows')) {
                 def helper = new File(output, 'HideQuickTerminalRenderClient.ps1')
                 helper.setText('''param([Parameter(Mandatory = $true)][string]$Workspace)

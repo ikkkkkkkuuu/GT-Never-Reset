@@ -434,7 +434,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     @Override
     public long injectItems(IAEItemStack aItem, boolean doInput) {
         if (locked || aItem == null || aItem.getStackSize() <= 0) return 0;
-        var aeItem = findStoredItem(aItem.getItemStack());
+        var aeItem = findStoredItem(aItem);
         long size = aeItem == null ? 0 : aeItem.getStackSize();
         long accepted = storageUsage.insertableAmount(size, aItem.getStackSize(), ITEMS_PER_BYTE);
         if (accepted <= 0) return doVoidExcess ? aItem.getStackSize() : 0;
@@ -476,7 +476,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     @Override
     public long injectFluids(IAEFluidStack aFluid, boolean doInput) {
         if (locked || aFluid == null || aFluid.getStackSize() <= 0) return 0;
-        var aeFluid = findStoredFluid(aFluid.getFluidStack());
+        var aeFluid = findStoredFluid(aFluid);
         long size = aeFluid == null ? 0 : aeFluid.getStackSize();
         long accepted = storageUsage.insertableAmount(size, aFluid.getStackSize(), FLUID_MB_PER_BYTE);
         if (accepted <= 0) return doVoidExcess ? aFluid.getStackSize() : 0;
@@ -498,7 +498,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     @Override
     public long extractItems(IAEItemStack aItem, boolean doOutput) {
         if (locked || aItem == null || aItem.getStackSize() <= 0) return 0;
-        var aeItem = findStoredItem(aItem.getItemStack());
+        var aeItem = findStoredItem(aItem);
         if (aeItem == null) return 0;
         long storedSize = aeItem.getStackSize();
         long requestSize = aItem.getStackSize();
@@ -524,7 +524,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     @Override
     public long extractFluids(IAEFluidStack aFluid, boolean doOutput) {
         if (locked || aFluid == null || aFluid.getStackSize() <= 0) return 0;
-        var aeFluid = findStoredFluid(aFluid.getFluidStack());
+        var aeFluid = findStoredFluid(aFluid);
         if (aeFluid == null) return 0;
         long storedSize = aeFluid.getStackSize();
         long requestSize = aFluid.getStackSize();
@@ -568,6 +568,16 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
         return storedItems.findPrecise(AEItemStack.create(aItem));
     }
 
+    private IAEItemStack findStoredItem(IAEItemStack item) {
+        // Only use the caller's key for lookup. New storage still gets an independent AE definition.
+        if (item instanceof AEItemStack) {
+            IAEItemStack found = storedItems.findPrecise(item);
+            if (found != null) return found;
+        }
+        // Even clearing a tag via AE2's setTagCompound can leave a stale hash. Normalize all misses.
+        return findStoredItem(item.getItemStack());
+    }
+
     @Override
     public IAEFluidStack getStoredFluid(@Nullable FluidStack aFluid) {
         IAEFluidStack stored = findStoredFluid(aFluid);
@@ -577,6 +587,11 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
     private IAEFluidStack findStoredFluid(@Nullable FluidStack aFluid) {
         if (aFluid == null) return null;
         return storedFluids.findPrecise(AEFluidStack.create(aFluid));
+    }
+
+    private IAEFluidStack findStoredFluid(IAEFluidStack fluid) {
+        if (fluid instanceof AEFluidStack && fluid.getTagCompound() == null) return storedFluids.findPrecise(fluid);
+        return findStoredFluid(fluid.getFluidStack());
     }
 
     @Override

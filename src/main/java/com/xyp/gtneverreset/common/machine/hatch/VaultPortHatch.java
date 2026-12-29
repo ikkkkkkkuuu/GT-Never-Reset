@@ -410,16 +410,13 @@ public class VaultPortHatch extends MTEHatch
 
         @Override
         public IAEItemStack injectItems(IAEItemStack input, Actionable mode, BaseActionSource src) {
-            if (input == null) return null;
-            final ItemStack inputStack = input.getItemStack();
-            if (inputStack == null) return null;
+            if (input == null || (!(input instanceof AEItemStack) && input.getItemStack() == null)) return null;
             if (controller == null || getBaseMetaTileEntity() == null || !controller.hasItem()) return input;
             if (mode != Actionable.SIMULATE) getBaseMetaTileEntity().markDirty();
             long amount = controller.injectItems(input, mode != Actionable.SIMULATE);
             if (amount == 0) return input;
             if (amount == input.getStackSize()) return null;
-            IAEItemStack result = AEItemStack.create(input.getItemStack());
-            return result.copy()
+            return AEItemStack.create(input.getItemStack())
                 .setStackSize(input.getStackSize() - amount);
         }
 
@@ -431,8 +428,7 @@ public class VaultPortHatch extends MTEHatch
             long amount = controller.extractItems(request, mode != Actionable.SIMULATE);
             if (amount == 0) return null;
             if (amount == request.getStackSize()) return request.copy();
-            IAEItemStack result = AEItemStack.create(request.getItemStack());
-            return result.copy()
+            return AEItemStack.create(request.getItemStack())
                 .setStackSize(amount);
         }
 
@@ -489,16 +485,13 @@ public class VaultPortHatch extends MTEHatch
 
         @Override
         public IAEFluidStack injectItems(IAEFluidStack input, Actionable mode, BaseActionSource src) {
-            if (input == null) return null;
-            final FluidStack inputStack = input.getFluidStack();
-            if (inputStack == null) return null;
+            if (input == null || (!(input instanceof AEFluidStack) && input.getFluidStack() == null)) return null;
             if (controller == null || getBaseMetaTileEntity() == null || !controller.hasFluid()) return input;
             if (mode != Actionable.SIMULATE) getBaseMetaTileEntity().markDirty();
             long amount = controller.injectFluids(input, mode != Actionable.SIMULATE);
             if (amount == 0) return input;
             if (amount == input.getStackSize()) return null;
-            IAEFluidStack result = AEFluidStack.create(input.getFluidStack());
-            return result.copy()
+            return AEFluidStack.create(input.getFluidStack())
                 .setStackSize(input.getStackSize() - amount);
         }
 
@@ -510,8 +503,7 @@ public class VaultPortHatch extends MTEHatch
             long amount = controller.extractFluids(request, mode != Actionable.SIMULATE);
             if (amount == 0) return null;
             if (amount == request.getStackSize()) return request.copy();
-            IAEFluidStack result = AEFluidStack.create(request.getFluidStack());
-            return result.copy()
+            return AEFluidStack.create(request.getFluidStack())
                 .setStackSize(amount);
         }
 

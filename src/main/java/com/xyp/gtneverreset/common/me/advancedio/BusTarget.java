@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.common.me.advancedio;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.inventory.ISidedInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -70,9 +71,10 @@ public final class BusTarget {
     public List<IAEStack<?>> stock() {
         List<IAEStack<?>> result = new ArrayList<>();
         if (nativeTile != null) {
+            NativeOutputSlots outputs = new NativeOutputSlots(nativeTile, face);
             for (int slot = nativeOutputStart(); slot < nativeOutputEnd(); slot++) {
                 ItemStack stack = nativeTile.getStackInSlot(slot);
-                if (canExtractNativeOutput(nativeTile, face, slot, stack)) add(result, AEItemStack.create(stack));
+                if (outputs.canExtract(slot, stack)) add(result, AEItemStack.create(stack));
             }
             FluidStack output = nativeMachine == null ? null : nativeMachine.getDrainableStack();
             if (output != null && allowsUntypedDrain(output)) {
@@ -166,9 +168,7 @@ public final class BusTarget {
 
     public static boolean canExtractNativeOutput(BaseMetaTileEntity tile, ForgeDirection face, int slot,
         ItemStack stack) {
-        if (stack == null || stack.stackSize <= 0 || !tile.canExtractItem(slot, stack, face.ordinal())) return false;
-        for (int accessible : tile.getAccessibleSlotsFromSide(face.ordinal())) if (accessible == slot) return true;
-        return false;
+        return new NativeOutputSlots(tile, face).canExtract(slot, stack);
     }
 
     private IAEItemStack extractNativeOutput(IAEItemStack requested, boolean simulate) {
@@ -199,5 +199,27 @@ public final class BusTarget {
             .isLiquidOutput(face)
             && tile.getCoverAtSide(face)
                 .letsFluidOut(requested.getFluid());
+    }
+
+    /**
+     * One read-only pass over a machine face. Recheck each stack and discard the slot list before inventory changes.
+     */
+    public static final class NativeOutputSlots {
+
+        private final ISidedInventory tile;
+        private final int side;
+        private int[] slots;
+
+        public NativeOutputSlots(ISidedInventory tile, ForgeDirection face) {
+            this.tile = tile;
+            side = face.ordinal();
+        }
+
+        public boolean canExtract(int slot, ItemStack stack) {
+            if (stack == null || stack.stackSize <= 0 || !tile.canExtractItem(slot, stack, side)) return false;
+            if (slots == null) slots = tile.getAccessibleSlotsFromSide(side);
+            for (int accessible : slots) if (accessible == slot) return true;
+            return false;
+        }
     }
 }

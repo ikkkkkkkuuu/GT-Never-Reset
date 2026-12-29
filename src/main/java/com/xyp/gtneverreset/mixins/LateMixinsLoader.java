@@ -62,6 +62,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             if (loadedMods.contains(ModList.ModIds.THAUMIC_ENERGISTICS)
                 && loadedMods.contains(ModList.ModIds.GREGTECH)) {
                 mixins.add("thaumcraft.VaultScanPrerequisitesMixin");
+                mixins.add("thaumcraft.VaultScanRecipesMixin");
                 mixins.add("thaumicenergistics.CellMicroscopeScanTargetAccessor");
                 mixins.add("thaumicenergistics.CellMicroscopeVaultMixin");
             }
@@ -193,6 +194,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                     "appliedenergistics2.ItemEncodedPatternMixin",
                     "appliedenergistics2.ExtractItemTaskMixin",
                     "appliedenergistics2.FuzzyItemListMixin",
+                    "appliedenergistics2.WirelessCraftingPreviewMixin",
                     "appliedenergistics2.PatternMultiplierHelperMixin",
                     "appliedenergistics2.MatrixWildcardPatternOptimizationMixin"));
             mixins.addAll(
