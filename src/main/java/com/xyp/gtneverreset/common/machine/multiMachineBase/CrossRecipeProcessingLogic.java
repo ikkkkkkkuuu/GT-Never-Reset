@@ -1,8 +1,6 @@
 package com.xyp.gtneverreset.common.machine.multiMachineBase;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import java.util.stream.Stream;
 
 import javax.annotation.Nonnull;
@@ -28,6 +26,8 @@ import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTUtility.FluidId;
+import gregtech.api.util.GTUtility.ItemId;
 import gregtech.api.util.OverclockCalculator;
 import gregtech.api.util.ParallelHelper;
 import gregtech.common.tileentities.machines.IDualInputInventoryWithPattern;
@@ -191,6 +191,29 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
     private boolean matchesPatternQuantities(GTRecipe recipe) {
         IAEStack<?>[] outputs = pattern.getCondensedAEOutputs();
         if (outputs == null || outputs.length == 0) return false;
+        // A single slot of the advertised type has only one possible positive yield, even for chance outputs.
+        // Multiple slots may condense into one AE stack and still need the full subset check below.
+        if (outputs.length == 1 && outputs[0] != null) {
+            long amount = outputs[0].getStackSize();
+            if (amount <= 0) return false;
+            if (outputs[0] instanceof IAEItemStack item && recipe.mOutputs != null && recipe.mOutputs.length == 1) {
+                ItemStack product = recipe.mOutputs[0];
+                return product != null && product.stackSize > 0
+                    && amount % product.stackSize == 0
+                    && ItemId.createNoCopy(item.getItemStack())
+                        .equals(ItemId.createNoCopy(product))
+                    && matchesPatternInputs(recipe, amount / product.stackSize);
+            }
+            if (outputs[0] instanceof IAEFluidStack fluid && recipe.mFluidOutputs != null
+                && recipe.mFluidOutputs.length == 1) {
+                FluidStack product = recipe.mFluidOutputs[0];
+                return product != null && product.amount > 0
+                    && amount % product.amount == 0
+                    && FluidId.create(fluid.getFluidStack())
+                        .equals(FluidId.create(product))
+                    && matchesPatternInputs(recipe, amount / product.amount);
+            }
+        }
         PatternRecipeOutputs declared = new PatternRecipeOutputs();
         for (IAEStack<?> output : outputs) {
             if (output == null || output.getStackSize() <= 0) continue;
@@ -204,24 +227,27 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
     private boolean matchesPatternInputs(GTRecipe recipe, long batches) {
         IAEStack<?>[] inputs = pattern.getCondensedAEInputs();
         if (inputs == null || inputs.length == 0) return true;
-        List<PatternInput<ItemStack>> items = new ArrayList<>();
-        List<PatternInput<FluidStack>> fluids = new ArrayList<>();
-        for (IAEStack<?> stack : inputs) {
+        PatternInput<ItemStack> items = null;
+        PatternInput<FluidStack> fluids = null;
+        // Prepend in reverse to keep AE's tie-breaking order without allocating extra lists for each candidate.
+        for (int i = inputs.length - 1; i >= 0; i--) {
+            IAEStack<?> stack = inputs[i];
             if (stack == null || stack.getStackSize() <= 0) continue;
-            if (stack instanceof IAEItemStack item) items.add(new PatternInput<>(item.getItemStack(), stack, batches));
+            if (stack instanceof IAEItemStack item)
+                items = new PatternInput<>(item.getItemStack(), stack, batches, items);
             else if (stack instanceof IAEFluidStack fluid)
-                fluids.add(new PatternInput<>(fluid.getFluidStack(), stack, batches));
+                fluids = new PatternInput<>(fluid.getFluidStack(), stack, batches, fluids);
             else return false;
         }
         return matchesItemAmounts(recipe, items) && matchesFluidAmounts(recipe, fluids);
     }
 
-    private static boolean matchesItemAmounts(GTRecipe recipe, List<PatternInput<ItemStack>> items) {
-        if (items.isEmpty()) return true;
+    private static boolean matchesItemAmounts(GTRecipe recipe, PatternInput<ItemStack> items) {
+        if (items == null) return true;
         for (GTRecipe.RecipeItemInput required : recipe.getCachedCombinedItemInputs()) {
             long remaining = required.inputAmount;
             boolean declared = false;
-            for (PatternInput<ItemStack> item : items) {
+            for (var item = items; item != null; item = item.next) {
                 if (!required.matchesRecipe(GTOreDictUnificator.getAssociation(item.type), item.type)) continue;
                 if (required.inputAmount == 0) {
                     item.catalyst = true;
@@ -236,12 +262,11 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
             }
             if (declared && remaining != 0) return false;
         }
-        return items.stream()
-            .allMatch(PatternInput::isSatisfied);
+        return items.allSatisfied();
     }
 
-    private static boolean matchesFluidAmounts(GTRecipe recipe, List<PatternInput<FluidStack>> fluids) {
-        if (fluids.isEmpty()) return true;
+    private static boolean matchesFluidAmounts(GTRecipe recipe, PatternInput<FluidStack> fluids) {
+        if (fluids == null) return true;
         if (recipe.mFluidInputs == null) return false;
         for (int i = 0; i < recipe.mFluidInputs.length; i++) {
             FluidStack[] alternatives = recipe.mAltFluidInputs != null && i < recipe.mAltFluidInputs.length
@@ -252,7 +277,7 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
             int requiredAmount = 0;
             for (FluidStack candidate : alternatives) {
                 if (candidate == null) continue;
-                for (PatternInput<FluidStack> fluid : fluids) {
+                for (var fluid = fluids; fluid != null; fluid = fluid.next) {
                     if (!candidate.isFluidEqual(fluid.type)) continue;
                     if (candidate.amount == 0) {
                         fluid.catalyst = true;
@@ -269,8 +294,7 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
                 selected.consumed = true;
             }
         }
-        return fluids.stream()
-            .allMatch(PatternInput::isSatisfied);
+        return fluids.allSatisfied();
     }
 
     @Override
@@ -294,19 +318,24 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
     private static final class PatternInput<T> {
 
         final T type;
+        final PatternInput<T> next;
         final boolean fractional;
         long amount;
         boolean catalyst;
         boolean consumed;
 
-        PatternInput(T type, IAEStack<?> stack, long batches) {
+        PatternInput(T type, IAEStack<?> stack, long batches, PatternInput<T> next) {
             this.type = type;
+            this.next = next;
             amount = stack.getStackSize() / batches;
             fractional = stack.getStackSize() % batches != 0;
         }
 
-        boolean isSatisfied() {
-            return consumed ? amount == 0 : catalyst;
+        boolean allSatisfied() {
+            for (var input = this; input != null; input = input.next) {
+                if (input.consumed ? input.amount != 0 : !input.catalyst) return false;
+            }
+            return true;
         }
     }
 }

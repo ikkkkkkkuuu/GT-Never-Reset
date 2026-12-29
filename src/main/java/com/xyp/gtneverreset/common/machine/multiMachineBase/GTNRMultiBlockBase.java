@@ -442,6 +442,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         }
         boolean completed = false;
         if (hasFinished) {
+            long deliveryStarted = System.nanoTime();
             for (Iterator<RecipeThreadTask> iterator = threadTasks.values()
                 .iterator(); iterator.hasNext();) {
                 RecipeThreadTask task = iterator.next();
@@ -456,6 +457,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
                     markDirty();
                 }
             }
+            FILL_BUDGET.recordDelivery(System.nanoTime() - deliveryStarted);
         }
         if (completed) {
             setLastWorkingTick(getTotalRuntimeInTicks());
