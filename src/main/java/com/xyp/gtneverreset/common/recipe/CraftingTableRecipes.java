@@ -39,6 +39,7 @@ import gregtech.api.enums.VoltageIndex;
 import gregtech.api.util.GTModHandler;
 import tectech.thing.CustomItemList;
 import thaumcraft.common.config.ConfigBlocks;
+import thaumcraft.common.config.ConfigItems;
 
 public final class CraftingTableRecipes {
 
@@ -128,7 +129,16 @@ public final class CraftingTableRecipes {
         registerStableEndCrystalRecipe();
         registerFragmentWorldCollectorRecipes();
         registerDisassemblerRecipes();
-        if (ModList.Thaumcraft.isModLoaded() && ModList.Forestry.isModLoaded()) registerIndustrialNodeChargerRecipes();
+        if (ModList.Thaumcraft.isModLoaded()) {
+            if (ModList.Forestry.isModLoaded()) registerIndustrialNodeChargerRecipes();
+            GTModHandler.addCraftingRecipe(
+                GTNRItemList.ResearchNoteSolverMV.get(1),
+                GTModHandler.RecipeBits.BITS,
+                new Object[] { "TST", "CHC", "WAW", 'T', new ItemStack(ConfigBlocks.blockTable), 'S',
+                    new ItemStack(ConfigItems.itemThaumometer), 'C', OrePrefixes.circuit.get(Materials.MV), 'H',
+                    ItemList.Hull_MV.get(1), 'W', OrePrefixes.cableGt01.get(Materials.AnyCopper), 'A',
+                    ItemList.Robot_Arm_MV.get(1) });
+        }
     }
 
     private static void registerIndustrialNodeChargerRecipes() {

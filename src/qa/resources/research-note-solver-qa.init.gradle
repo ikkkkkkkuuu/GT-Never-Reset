@@ -1,0 +1,65 @@
+// gradlew.bat -I src/qa/resources/research-note-solver-qa.init.gradle :runClient25 --no-configuration-cache
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def output = root.file('build/research-note-solver-qa')
+    def marker = 'gtnr.research.note.solver.qa'
+    def sourceFile = root.file('src/qa/java/com/xyp/gtneverreset/qa/ResearchNoteSolverChecks.java')
+    root.spotless.java { target sourceFile }
+    def fixture = root.tasks.register('compileResearchNoteSolverQA', JavaCompile) {
+        dependsOn root.tasks.named('classes')
+        source sourceFile
+        classpath = root.sourceSets.test.compileClasspath
+        destinationDirectory.set(new File(output, 'classes'))
+        javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-proc:none']
+    }
+    root.tasks.named('runClient25', JavaExec).configure {
+        dependsOn fixture
+        classpath += root.files(new File(output, 'classes'))
+        workingDir new File(output, 'run')
+        systemProperty marker, 'true'
+        systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
+        systemProperty 'sun.net.client.defaultReadTimeout', '15000'
+        args '--width', '1200', '--height', '810'
+        timeout = java.time.Duration.ofMinutes(8)
+        notCompatibleWithConfigurationCache('isolated research note solver verification')
+        doFirst {
+            if (!System.getProperty('os.name').startsWith('Windows')) {
+                throw new GradleException('The background window guard requires Windows')
+            }
+            workingDir.mkdirs()
+            root.copy {
+                from root.file(root.findProperty('qaFalsePatternDir') ?: 'run/client/falsepattern')
+                include '*.jar'
+                into new File(workingDir, 'falsepattern')
+            }
+            new File(workingDir, 'config').mkdirs()
+            new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
+            new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+            new File(workingDir, 'options.txt').setText(
+                'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nrenderDistance:5\nclouds:false\n' +
+                'showInventoryAchievementHint:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
+                'UTF-8')
+            ['result.txt', 'report.txt', 'screenshots/solver-block.png', 'screenshots/solver-running.png',
+                'screenshots/solver-running-1.png', 'screenshots/solver-running-3.png', 'screenshots/solver-complete.png'].each {
+                java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
+            }
+            def ready = new File(output, 'window-helper.ready')
+            java.nio.file.Files.deleteIfExists(ready.toPath())
+            def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+                '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
+                '-Workspace', root.projectDir.absolutePath, '-Marker', "-D${marker}=true".toString(),
+                '-ReadyFile', 'build/research-note-solver-qa/window-helper.ready')
+                .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
+            for (int i = 0; i < 100 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
+            if (!ready.exists() || !helper.isAlive()) throw new GradleException('Background window guard did not start')
+        }
+        doLast {
+            def result = new File(workingDir, 'result.txt')
+            if (!result.isFile() || result.text.trim() != 'PASS') {
+                throw new GradleException('Research note solver QA failed. See build/research-note-solver-qa/run.')
+            }
+        }
+    }
+}

@@ -8,6 +8,7 @@ import com.xyp.gtneverreset.common.machine.basicMachine.EndCrystalResonator;
 import com.xyp.gtneverreset.common.machine.basicMachine.FragmentWorldCollector;
 import com.xyp.gtneverreset.common.machine.basicMachine.IndustrialNodeCharger;
 import com.xyp.gtneverreset.common.machine.basicMachine.ModernFluidMachine;
+import com.xyp.gtneverreset.common.machine.basicMachine.ResearchNoteSolver;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
@@ -117,7 +118,15 @@ public final class BasicMachineLoader {
                 "gtneverreset.end_crystal_resonator.tier.14",
                 VoltageIndex.MAX));
         AnimatedTooltipHandler.addItemTooltip(GTNRItemList.EndCrystalResonatorMAX.get(1), AnimatedText.GT_NEVER_RESET);
-        if (ModList.Thaumcraft.isModLoaded()) registerIndustrialNodeChargers();
+        if (ModList.Thaumcraft.isModLoaded()) {
+            registerIndustrialNodeChargers();
+            // #tr gt.blockmachines.gtneverreset.research_note_solver.tier.2.name
+            // # Research Note Solver (MV)
+            // # zh_CN 研究笔记解析仪 (MV)
+            GTNRItemList.ResearchNoteSolverMV.set(new ResearchNoteSolver(GTNRMachineID.ResearchNoteSolverMV.id));
+            AnimatedTooltipHandler
+                .addItemTooltip(GTNRItemList.ResearchNoteSolverMV.get(1), AnimatedText.GT_NEVER_RESET);
+        }
     }
 
     private static void registerIndustrialNodeChargers() {
