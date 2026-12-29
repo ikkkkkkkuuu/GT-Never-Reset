@@ -30,6 +30,7 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThr
 import com.xyp.gtneverreset.common.machine.multiblock.LargeOreProcessor;
 import com.xyp.gtneverreset.common.machine.multiblock.OreRecipeThreadProcessingLogic;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
+import com.xyp.gtneverreset.common.me.LongCircuitBuffer;
 import com.xyp.gtneverreset.common.me.PatternInputScheduler;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.PatternRecipeRouting;
@@ -61,6 +62,7 @@ import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
+import gregtech.api.metatileentity.implementations.MTEHatchOutputBusCompressed;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMapBackend;
 import gregtech.api.recipe.RecipeMaps;
@@ -99,8 +101,10 @@ public final class RecipeCandidateCacheChecks {
             checkOreProcessingRoutes();
             checkOrePowerRetry();
             checkFillPowerAccounting();
+            checkPowerSetup();
             checkForeignStockingBusPreflight();
             checkThreadOutputs();
+            checkSingleDeliveries();
             checkAssemblies();
             ActivePatternSlotChecks.verify(
                 MinecraftServer.getServer()
@@ -242,6 +246,39 @@ public final class RecipeCandidateCacheChecks {
         if (result.wasSuccessful() || logic.shouldRetryWithMorePower(result) || input.stackSize != 3)
             throw new AssertionError("insufficient ore input cannot benefit from more power");
         logic.finishRecipe();
+    }
+
+    private static void checkPowerSetup() throws Exception {
+        var world = MinecraftServer.getServer()
+            .worldServerForDimension(0);
+        var create = GTNRMultiBlockBase.class.getDeclaredMethod("createProcessingLogic");
+        var setup = GTNRMultiBlockBase.class.getDeclaredMethod("setupProcessingLogic", ProcessingLogic.class);
+        var voltage = ProcessingLogic.class.getDeclaredField("availableVoltage");
+        var amps = ProcessingLogic.class.getDeclaredField("availableAmperage");
+        var amperageOC = ProcessingLogic.class.getDeclaredField("amperageOC");
+        for (var member : List.of(create, setup, voltage, amps, amperageOC)) member.setAccessible(true);
+        for (var id : List.of(
+            GTNRMachineID.UniversalJointFactory,
+            GTNRMachineID.PetrochemicalPlant,
+            GTNRMachineID.PlatinumProcessingPlant)) {
+            var tile = new BaseMetaTileEntity();
+            tile.setWorldObj(world);
+            tile.setInitialValuesAsNBT(null, (short) id.id);
+            var machine = (GTNRMultiBlockBase<?>) tile.getMetaTileEntity();
+            var energy = new BaseMetaTileEntity();
+            energy.setWorldObj(world);
+            energy.setInitialValuesAsNBT(
+                null,
+                (short) ItemList.Hatch_Energy_MV.get(1)
+                    .getItemDamage());
+            machine.mEnergyHatches.add((MTEHatchEnergy) energy.getMetaTileEntity());
+            var logic = create.invoke(machine);
+            setup.invoke(machine, logic);
+            boolean nativePower = id != GTNRMachineID.UniversalJointFactory;
+            if (voltage.getLong(logic) != 128 || amps.getLong(logic) != (nativePower ? 1 : 2)
+                || amperageOC.getBoolean(logic) != nativePower)
+                throw new AssertionError("power setup changed for " + id);
+        }
     }
 
     private static void checkFillPowerAccounting() throws Exception {
@@ -403,6 +440,43 @@ public final class RecipeCandidateCacheChecks {
             throw new AssertionError("foreign ME stocking bus must retain its own recipe transaction");
     }
 
+    private static void checkSingleDeliveries() {
+        var pattern = new ItemStack(Items.paper);
+        if (PatternRecipeMap.name(pattern) != null) throw new AssertionError("unmarked pattern acquired a map");
+        PatternRecipeMap.write(pattern, "test-map");
+        if (!"test-map".equals(PatternRecipeMap.name(pattern))) throw new AssertionError("explicit map was lost");
+        pattern.getTagCompound()
+            .setInteger(PatternRecipeMap.KEY, 1);
+        if (!"".equals(PatternRecipeMap.name(pattern))) throw new AssertionError("malformed map became unmarked");
+
+        var buffer = new LongCircuitBuffer(null, () -> {}, new ArrayList<>(), new ArrayList<>());
+        var molds = new ItemStack[0];
+        var table = new MEInventoryCrafting(new ContainerNull(), 2, 1);
+        var iron = AEItemStack.create(new ItemStack(Items.iron_ingot));
+        table.setInventorySlotContents(1, iron.setStackSize(Long.MAX_VALUE));
+        if (!buffer.insert(table, molds)) throw new AssertionError("initial long item delivery");
+        table.setInventorySlotContents(1, iron.setStackSize(1));
+        if (buffer.insert(table, molds) || buffer.storedItems()
+            .get(0)
+            .getStackSize() != Long.MAX_VALUE) throw new AssertionError("overflow changed buffered item total");
+        buffer.itemViews()
+            .get(0).stackSize--;
+        if (!buffer.insert(table, molds) || buffer.storedItems()
+            .get(0)
+            .getStackSize() != Long.MAX_VALUE) throw new AssertionError("partial debit was not settled before refill");
+        table.setInventorySlotContents(0, AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 144)));
+        if (buffer.insert(table, molds) || !buffer.storedFluids()
+            .isEmpty()) throw new AssertionError("failed batch retained its first ingredient");
+        table = new MEInventoryCrafting(new ContainerNull(), 1, 1);
+        table.setInventorySlotContents(0, AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 144)));
+        if (!buffer.insert(table, molds)) throw new AssertionError("single fluid delivery");
+        buffer.fluidViews()
+            .get(0).amount -= 44;
+        if (!buffer.insert(table, molds) || buffer.storedFluids()
+            .get(0)
+            .getStackSize() != 244) throw new AssertionError("partial fluid debit lost across refill");
+    }
+
     private static void checkThreadOutputs() {
         World world = MinecraftServer.getServer()
             .worldServerForDimension(0);
@@ -457,6 +531,79 @@ public final class RecipeCandidateCacheChecks {
             throw new AssertionError("fluid-only output was lost or committed twice");
         checkPartialDeliveries(controller, bus, hatch);
         checkLargeThreadOutput(controller);
+        checkSingleItemRouting(world, controller, bus);
+    }
+
+    private static void checkSingleItemRouting(World world, UniversalJointFactory controller, MTEHatchOutputBus bus) {
+        var tile = new BaseMetaTileEntity();
+        tile.setWorldObj(world);
+        tile.setInitialValuesAsNBT(
+            null,
+            (short) ItemList.CompressedOutputBusLuV.get(1)
+                .getItemDamage());
+        var compressed = (MTEHatchOutputBusCompressed) tile.getMetaTileEntity();
+        compressed.setStackLimitOverride(1);
+        var inventory = compressed.getAEInventory();
+        var product = new ItemStack(Items.diamond, 4);
+        product.setTagCompound(new NBTTagCompound());
+        product.getTagCompound()
+            .setString("order", "tagged");
+        var id = GTUtility.ItemId.create(product);
+        ItemStack[] batch = { product };
+        bus.setInventorySlotContents(0, null);
+        controller.mOutputBusses.add(compressed);
+
+        // The compressed bus was added last. A matching locked bus takes precedence over it.
+        if (!new RecipeThreadOutputs(batch, null).flush(controller) || bus.getStackInSlot(0) != null
+            || !ItemStack.areItemStacksEqual(
+                product,
+                inventory.getAEStackInSlot(0)
+                    .getItemStack()))
+            throw new AssertionError("unordered buses ignored GT output priority");
+        bus.setLockedItem(product);
+        if (!new RecipeThreadOutputs(batch, null).flush(controller)
+            || !ItemStack.areItemStacksEqual(product, bus.getStackInSlot(0))
+            || inventory.getAEStackInSlot(0)
+                .getStackSize() != 4)
+            throw new AssertionError("matching locked bus lost priority");
+        bus.setInventorySlotContents(0, null);
+        bus.setLockedItem(new ItemStack(Items.diamond));
+        if (!new RecipeThreadOutputs(batch, null).flush(controller) || bus.getStackInSlot(0) != null
+            || inventory.getAEStackInSlot(0)
+                .getStackSize() != 8)
+            throw new AssertionError("locked bus accepted a different tag");
+        bus.clearLock();
+
+        // GT's compressed transaction can consume part of a stack even when storePartial returns false.
+        controller.mOutputBusses.remove(bus);
+        controller.mOutputBusses.add(bus);
+        for (int i = 0; i < inventory.getSlots(); i++)
+            inventory.setStackInSlot(i, AEItemStack.create(id.getItemStack(i == 0 ? 63 : 64)));
+        var split = new RecipeThreadOutputs(batch, null);
+        if (!split.flush(controller) || !split.flush(controller)
+            || inventory.getAEStackInSlot(0)
+                .getStackSize() != 64
+            || !ItemStack.areItemStacksEqual(id.getItemStack(3), bus.getStackInSlot(0)))
+            throw new AssertionError("ordered buses lost or duplicated the split stack");
+
+        controller.mOutputBusses.remove(bus);
+        inventory.setStackInSlot(0, AEItemStack.create(id.getItemStack(62)));
+        var partial = new RecipeThreadOutputs(batch, null);
+        if (partial.flush(controller) || inventory.getAEStackInSlot(0)
+            .getStackSize() != 64
+            || partial.getItemAmount(product)
+                .intValueExact() != 2)
+            throw new AssertionError("compressed fallback committed a failed probe");
+        var restored = RecipeThreadOutputs.load(partial.save());
+        if (restored.flush(controller) || restored.getItemAmount(product)
+            .intValueExact() != 2) throw new AssertionError("blocked retry lost the tagged remainder");
+        inventory.setStackInSlot(0, AEItemStack.create(id.getItemStack(60)));
+        if (!restored.flush(controller) || !restored.flush(controller)
+            || !ItemStack.areItemStacksEqual(
+                id.getItemStack(62),
+                inventory.getAEStackInSlot(0)
+                    .getItemStack()))
+            throw new AssertionError("compressed remainder did not commit exactly once");
     }
 
     private static void checkPartialDeliveries(UniversalJointFactory controller, MTEHatchOutputBus bus,

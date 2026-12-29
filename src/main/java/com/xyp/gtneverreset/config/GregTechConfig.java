@@ -27,7 +27,7 @@ public final class GregTechConfig {
     // # Shared multiblock recipe launch budget per server tick (microseconds)
     // # zh_CN 多方块共用的每服务端刻配方启动预算（微秒）
     @Sync
-    @Comment("所有维度的 GTNR 配方线程机器每服务端刻共用的启动时间，单位为微秒（1000 微秒 = 1 毫秒）。根据近期产物交付耗时最多预留三分之一，余量按请求轮转分配。已开始的配方检查和扣料会完整执行。")
+    @Comment("所有维度的 GTNR 配方线程机器每服务端刻共用的启动时间，单位为微秒（1000 微秒 = 1 毫秒）。根据近期交付产物时的任务推进与交付耗时最多预留三分之一，余量按请求轮转分配。已开始的配方检查和扣料会完整执行。")
     @DefaultInt(1000)
     @RangeInt(min = 1, max = 50000)
     public static int recipeThreadFillBudgetMicros = 1000;

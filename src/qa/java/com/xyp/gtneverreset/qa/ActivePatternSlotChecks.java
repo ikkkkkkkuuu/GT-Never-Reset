@@ -319,6 +319,24 @@ final class ActivePatternSlotChecks {
             probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL) == 1,
             "full-ring rotation must retry a previous miss even without another delivery");
         scheduler.endPass();
+
+        // Leave two attempts on a split scan, then invalidate its active positions before a successful start.
+        scheduler = new PatternInputScheduler();
+        scheduler.beginPass(List.of(hatch), true);
+        for (int i = 0; i < last - 1; i++) probe.attempt(scheduler, CheckRecipeResultRegistry.NO_RECIPE);
+        scheduler.yieldPass();
+        hatch.getPatternSlot(0)
+            .getItemInputs()[0].stackSize = 0;
+        collect(hatch.activeInventories(false));
+        scheduler.beginPass(List.of(hatch), true);
+        probe.attempt(scheduler, CheckRecipeResultRegistry.NO_RECIPE);
+        require(
+            probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL) == last - 1,
+            "resume at an untried slot");
+        require(
+            probe.attempt(scheduler, CheckRecipeResultRegistry.SUCCESSFUL) == last,
+            "a stale scan count must not send the remaining slots to an unbudgeted fallback");
+        scheduler.endPass();
     }
 
     private static void verifyWildcard(World world, SuperMTEHatchCraftingInputME hatch, GTNRMachineID hatchId)

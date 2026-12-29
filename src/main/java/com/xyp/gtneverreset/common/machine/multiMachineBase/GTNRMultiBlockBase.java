@@ -136,6 +136,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     private long usedFillPower;
     private boolean checkingNativeInputs;
     private int preparingThread = -1;
+    private boolean configuringRecipeThread;
     private int firstFreeThreadHint;
     private boolean useRemainingPower;
     private boolean paused = true;
@@ -250,7 +251,12 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
 
     @Override
     protected void setupProcessingLogic(ProcessingLogic logic) {
-        super.setupProcessingLogic(logic);
+        configuringRecipeThread = true;
+        try {
+            super.setupProcessingLogic(logic);
+        } finally {
+            configuringRecipeThread = false;
+        }
         RecipeThreadProcessingLogic threadedLogic = (RecipeThreadProcessingLogic) logic;
         long power = availableThreadPower();
         long voltage = Math.min(power, processingVoltageLimit());
@@ -262,6 +268,13 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             .setEuModifier(getEUtMultiplier())
             .setOverclock(getOverclockTimeReduction(), getOverclockPowerIncrease());
         if (preparingThread >= 0) threadedLogic.prepareRecipe(power);
+    }
+
+    @Override
+    protected void setProcessingLogicPower(ProcessingLogic logic) {
+        // GT's setup invokes this hook just before we replace all three power settings.
+        // Explicit calls after setup (e.g. the petrochemical plant) still require the native calculation.
+        if (!configuringRecipeThread) super.setProcessingLogicPower(logic);
     }
 
     private long processingVoltageLimit() {
@@ -307,7 +320,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             return CheckRecipeResultRegistry.INTERNAL_ERROR;
         }
         int slot = preparingThread < 0 ? firstFreeThread() : preparingThread;
-        if (slot < 0 || slot >= getTotalRecipeThreads() || threadTasks.containsKey(slot)) {
+        if (slot < 0 || preparingThread >= 0 && (slot >= getTotalRecipeThreads() || threadTasks.containsKey(slot))) {
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
         preparingThread = slot;
@@ -376,6 +389,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
             updateThreadDisplay();
             return;
         }
+        long workStarted = threadTasks.isEmpty() ? 0L : System.nanoTime();
         int total = getTotalRecipeThreads();
         long inputPower = Math.max(0, getMaxInputEu());
         // Retain a dense traversal order only for stable jobs. A machine that replaces its jobs every tick
@@ -442,22 +456,24 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
         }
         boolean completed = false;
         if (hasFinished) {
-            long deliveryStarted = System.nanoTime();
+            boolean attemptedDelivery = false;
             for (Iterator<RecipeThreadTask> iterator = threadTasks.values()
                 .iterator(); iterator.hasNext();) {
                 RecipeThreadTask task = iterator.next();
-                if (task.isFinished() && task.getOutputs()
-                    .isDeliveryDue(tick, task.getThread()) && flushRecipeThreadOutputs(task)) {
-                    iterator.remove();
-                    invalidateThreadSnapshot();
-                    firstFreeThreadHint = Math.min(firstFreeThreadHint, task.getThread());
-                    recipesDone += task.getParallels();
-                    outputAfterRecipe();
-                    completed = true;
-                    markDirty();
-                }
+                if (!task.isFinished() || !task.getOutputs()
+                    .isDeliveryDue(tick, task.getThread())) continue;
+                attemptedDelivery = true;
+                if (!flushRecipeThreadOutputs(task)) continue;
+                iterator.remove();
+                invalidateThreadSnapshot();
+                firstFreeThreadHint = Math.min(firstFreeThreadHint, task.getThread());
+                recipesDone += task.getParallels();
+                outputAfterRecipe();
+                completed = true;
+                markDirty();
             }
-            FILL_BUDGET.recordDelivery(System.nanoTime() - deliveryStarted);
+            // Only charge ticks with real output attempts. Include the work to advance and finish those tasks.
+            if (attemptedDelivery) FILL_BUDGET.recordDelivery(System.nanoTime() - workStarted);
         }
         if (completed) {
             setLastWorkingTick(getTotalRuntimeInTicks());
@@ -541,15 +557,19 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     private void accelerateRecipeThreads(int total, long inputPower) {
-        if (threadTasks.isEmpty()) return;
-        long usedPower = usedThreadPower();
-        if (usedPower >= inputPower) return;
-        long sparePower = Math.min(inputPower, getBufferedThreadPower(inputPower)) - usedPower;
-        if (sparePower <= 0) return;
-        long voltage = processingVoltageLimit();
+        long sparePower = -1;
+        long voltage = 0;
         for (RecipeThreadTask task : tasksInOrder()) {
             if (task.getThread() >= total) break;
-            if (!task.canRun(total)) continue;
+            if (!task.canRun(total) || task.getDuration() - task.getProgress() <= 1) continue;
+            // One-tick jobs already run at the fastest possible rate.
+            if (sparePower < 0) {
+                long usedPower = usedThreadPower();
+                if (usedPower >= inputPower) return;
+                sparePower = Math.min(inputPower, getBufferedThreadPower(inputPower)) - usedPower;
+                if (sparePower <= 0) return;
+                voltage = processingVoltageLimit();
+            }
             long previousEUt = task.getEUt();
             if (task.accelerate(voltage, sparePower)) {
                 sparePower -= task.getEUt() - previousEUt;
@@ -784,7 +804,13 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     private static long maximumHatchVoltage(List<? extends MTEHatch> hatches) {
         if (hatches.isEmpty()) return 0;
         long voltage = 0;
-        for (var hatch : validMTEList(hatches)) {
+        for (int index = 0; index < hatches.size();) {
+            var hatch = hatches.get(index);
+            if (hatch == null || !hatch.isValid()) {
+                hatches.remove(index);
+                continue;
+            }
+            index++;
             voltage = Math.max(
                 voltage,
                 hatch.getBaseMetaTileEntity()
@@ -804,6 +830,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
     }
 
     protected ParameterModuleHatch parameterModule(MachineModuleType type) {
+        if (parameterModules.isEmpty()) return null;
         for (ParameterModuleHatch module : parameterModules) {
             if (module.getModuleType() == type) return module;
         }
@@ -1137,7 +1164,7 @@ public abstract class GTNRMultiBlockBase<T extends GTNRMultiBlockBase<T>> extend
 
     /** Machines may override aggregation independently of their installation limit. */
     protected int getThreadModuleBonus() {
-        if (getParameterModuleLimit(MachineModuleType.Thread) <= 0) return 0;
+        if (parameterModules.isEmpty() || getParameterModuleLimit(MachineModuleType.Thread) <= 0) return 0;
         long bonus = 0;
         for (ParameterModuleHatch module : parameterModules) {
             if (module.getModuleType() == MachineModuleType.Thread) bonus += module.getParameter();
