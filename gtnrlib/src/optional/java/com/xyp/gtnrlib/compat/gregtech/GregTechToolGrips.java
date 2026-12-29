@@ -53,7 +53,7 @@ public final class GregTechToolGrips {
 
         Blade(IDMetaTool01 id, float x, float y, float degrees) {
             this.id = id;
-            // Align the reversed-U 16px tool sprite with the sword's grip before the flourish.
+            // Align the reversed-U 16px tool sprite with the sword's grip for the shoulder draw.
             mount = new Matrix4f().translation(12.9f / 16, 2.84f / 16, .74f / 16)
                 .rotateZ((float) Math.toRadians(degrees))
                 .translate(-x / 16, -y / 16, 0);

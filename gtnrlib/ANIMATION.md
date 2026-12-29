@@ -28,7 +28,7 @@ java -cp gtnrlib/build/export com.xyp.gtnrlib.client.render.animation.ExportProj
 
 切到普通物品、方块或常规单手工具时，物品从画面下方旋转飞入。右手在约 0.4 秒时接住物品，顺势下沉，再回到握持姿势，整段约 0.75 秒。切走时沿用普通收手动作。整个过程只影响第一人称画面，玩家可以直接挥动、使用或检视物品。
 
-切到剑时，剑从画面右下方斜着翻入，右手在约 0.35 秒时接住剑柄，顺势挽一圈剑花后回到正握。整段动作约 1 秒，攻击、格挡或检视可以立即打断。该动作适用于标准握姿的剑、GT 屠刀和采用兼容渲染器的匠魂长剑等武器。匠魂战斗牌保留原动作。
+切到剑时，右手从右肩后握住剑柄向前拔出，剑尖随手臂向前带出，随后收腕回到正握。剑柄全程留在手中。整段动作约 0.55 秒，攻击、格挡或检视可以立即打断。该动作适用于标准握姿的剑、GT 屠刀和采用兼容渲染器的匠魂长剑等武器。匠魂战斗牌保留原动作。
 
 下表列出各类物品的专属切入动作。副手占用左臂时，弓、锤子和剪线钳跳过双手切入。拉弦、剪合和抛接仅改变本机画面，不会发射箭矢、剪断线缆或消耗物品。地图、鱼竿、腕臂投影终端和未适配的独立第一人称渲染器保留各自的切换方式。
 
@@ -115,7 +115,7 @@ HMI 5.1.1 在第一人称画面中按 `thirdperson_righthand` 提交物品。0.1
 
 用 `"trigger": "equip"` 绑定主手切入动作。旧物品降下、渲染器切到新物品后播放一次。首次进入第一人称、同槽同步同种物品的数量或 NBT、切出物品时都不会重播。正在挥动或使用主手物品时，操作优先。
 
-切入时依次查找精确注册名和元数据、同注册名的通配绑定、对应类别的默认绑定。类别有 `#item`、`#block`、`#handheld`、`#sword`、`#axe`、`#pickaxe`、`#knife`、`#hammer`、`#bow` 和 `#food`。GT 元工具按元数据单独绑定。剑类的[切入曲线](src/main/resources/assets/gtnrlib/animations/sword_equip.json)在 `catch` 标记处把旋转中心从剑身移到握柄。双手接弓和锤子的 `carry` 轨道定位握点，`transfer` 控制双手接取及放开。剪线钳使用 `hinge` 和 `jaw` 轨道。书页、药液与弓弦跟随对应的内置切入片段时钟。在资源包的 `assets/<域>/animations/first_person.json` 中写入具体物品的绑定即可单独覆盖它。下面是 GT 手动扳手的绑定。
+切入时依次查找精确注册名和元数据、同注册名的通配绑定、对应类别的默认绑定。类别有 `#item`、`#block`、`#handheld`、`#sword`、`#axe`、`#pickaxe`、`#knife`、`#hammer`、`#bow` 和 `#food`。GT 元工具按元数据单独绑定。剑类的[切入曲线](src/main/resources/assets/gtnrlib/animations/sword_equip.json)让剑柄始终对准右手握点。双手接弓和锤子的 `carry` 轨道定位握点，`transfer` 控制双手接取及放开。剪线钳使用 `hinge` 和 `jaw` 轨道。书页、药液与弓弦跟随对应的内置切入片段时钟。在资源包的 `assets/<域>/animations/first_person.json` 中写入具体物品的绑定即可单独覆盖它。下面是 GT 手动扳手的绑定。
 
 ```json
 {"item": "gregtech:gt.metatool.01", "damage": 16, "trigger": "equip", "clip": "gtnrlib:wrench_equip", "fadeIn": 0, "fadeOut": 0.04}

@@ -145,11 +145,13 @@ public final class AnimationToolChecks {
                 qa.require(
                     ToolGrip.resolve(blade) == ToolGrip.SWORD && actions.playing("equip"),
                     "sword draw applies to " + name);
-                player.ticksExisted += 7;
-                qa.draw(mc, "sword-catch-" + name, 0);
+                player.ticksExisted += 6;
+                qa.draw(mc, "sword-draw-" + name, 0);
                 var direction = HmiFirstPerson.INSTANCE.item.transformDirection(new Vector3f(0, .9848078f, -.1736482f))
                     .normalize();
-                qa.require(direction.x < -.4f && direction.y > .5f, "blade points up and inward on catch for " + name);
+                qa.require(
+                    direction.x < -.4f && direction.y > .5f,
+                    "blade points up and inward during the draw for " + name);
                 if (blade.getItem() == MetaGeneratedTool01.INSTANCE) {
                     qa.require(
                         HmiFirstPerson.INSTANCE.handheldTool() != null && HmiFirstPerson.INSTANCE.handheldTool()
@@ -160,16 +162,14 @@ public final class AnimationToolChecks {
                     HmiFirstPerson.INSTANCE.forgeRenderer()
                         == MinecraftForgeClient.getItemRenderer(blade, ItemRenderType.EQUIPPED_FIRST_PERSON),
                     "sword draw keeps the renderer for " + name);
-                player.ticksExisted += 10;
+                player.ticksExisted += 6;
                 qa.tickPlayer();
-                qa.require(actions.playing("equip"), "sword flourish continues after the ordinary toss for " + name);
-                player.ticksExisted += 5;
-                qa.tickPlayer();
+                qa.require(!actions.playing("equip"), "shoulder draw finishes within twelve ticks for " + name);
                 qa.draw(mc, "sword-ready-" + name, 0);
             }
             qa.equip(mc, tinkers(TinkerTools.battlesign));
             qa.tickPlayer();
-            qa.require(!actions.playing("equip"), "battle sign does not inherit the weapon flourish");
+            qa.require(!actions.playing("equip"), "battle sign does not inherit the shoulder draw");
         } finally {
             qa.equip(mc, saved);
             qa.tickPlayer();
