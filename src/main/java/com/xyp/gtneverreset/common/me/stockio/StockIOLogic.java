@@ -73,6 +73,7 @@ public final class StockIOLogic {
     private long lastRefreshTick = Long.MIN_VALUE;
     private long lastDisplayTick = Long.MIN_VALUE;
     private StockIOSnapshot activeRecipe;
+    private int[] recipeSlots = new int[0];
 
     public StockIOLogic(Host host) {
         this.host = host;
@@ -293,10 +294,11 @@ public final class StockIOLogic {
         transferring = true;
         try {
             int firstSlot = machine.getOutputSlot();
+            BusTarget.NativeOutputSlots outputs = new BusTarget.NativeOutputSlots(tile, face);
             for (int index = 0; index < machine.mOutputItems.length; index++) {
                 ItemStack item = machine.mOutputItems[index];
-                if (BusTarget.canExtractNativeOutput(tile, face, firstSlot + index, item)
-                    && queueOutput(AEItemStack.create(item))) machine.mOutputItems[index] = null;
+                if (outputs.canExtract(firstSlot + index, item) && queueOutput(AEItemStack.create(item)))
+                    machine.mOutputItems[index] = null;
             }
             FluidStack fluid = machine.mOutputFluid;
             if (fluid != null && fluid.amount > 0
@@ -517,39 +519,67 @@ public final class StockIOLogic {
 
     /** Begins one recipe check with mutable virtual inputs; no resource leaves ME at this stage. */
     public StockIOSnapshot startRecipe() {
-        return prepareRecipe(-1, false);
+        return prepareRecipe(-1, false, false);
     }
 
     /** Begins a fuel check for one admitted resource without querying the other configured marks. */
     public StockIOSnapshot startRecipe(boolean fluid, int slot) {
         checkSlot(slot);
-        return prepareRecipe(slot, fluid);
+        return prepareRecipe(slot, fluid, false);
     }
 
-    private StockIOSnapshot prepareRecipe(int selectedSlot, boolean fluidOnly) {
+    StockIOSnapshot startMachineRecipe() {
+        return prepareRecipe(-1, false, true);
+    }
+
+    StockIOSnapshot startFuelRecipe(boolean fluid, int slot) {
+        checkSlot(slot);
+        return prepareRecipe(slot, fluid, true);
+    }
+
+    /** Filters are public arrays. Validate both in one pass and never mutate a live snapshot's slot map. */
+    private int[] recipeSlots() {
+        int[] slots = recipeSlots;
+        int size = 0;
+        for (int slot = 0; slot < SLOT_COUNT; slot++) {
+            if (itemFilters[slot] == null && fluidFilters[slot] == null) continue;
+            if (slots == recipeSlots && (size == slots.length || slots[size] != slot))
+                slots = Arrays.copyOf(slots, SLOT_COUNT);
+            if (slots != recipeSlots) slots[size] = slot;
+            size++;
+        }
+        if (size != slots.length) slots = Arrays.copyOf(slots, size);
+        recipeSlots = slots;
+        return slots;
+    }
+
+    private StockIOSnapshot prepareRecipe(int selectedSlot, boolean fluidOnly, boolean compact) {
         if (!isServerSide() || !enabled || !isOnline() || transferring || activeRecipe != null || !pending.isEmpty())
             return null;
-        StockIOSnapshot snapshot = new StockIOSnapshot(this);
+        StockIOSnapshot snapshot = compact
+            ? new StockIOSnapshot(this, selectedSlot < 0 ? recipeSlots() : new int[] { selectedSlot })
+            : new StockIOSnapshot(this);
         try {
-            int firstSlot = Math.max(0, selectedSlot);
-            int endSlot = selectedSlot < 0 ? SLOT_COUNT : selectedSlot + 1;
-            for (int slot = firstSlot; slot < endSlot; slot++) {
+            int first = compact ? 0 : Math.max(0, selectedSlot);
+            int end = compact || selectedSlot < 0 ? snapshot.items.length : selectedSlot + 1;
+            for (int index = first; index < end; index++) {
+                int slot = snapshot.slot(index);
                 if ((selectedSlot < 0 || !fluidOnly) && itemFilters[slot] != null) {
                     int offered = getPolicy(false, slot)
                         .offered(available(AEItemStack.create(itemFilters[slot])), limitedMode, fixedMode);
                     if (offered > 0) {
-                        snapshot.items[slot] = itemFilters[slot].copy();
-                        snapshot.items[slot].stackSize = offered;
-                        snapshot.originalItems[slot] = snapshot.items[slot].copy();
+                        snapshot.items[index] = itemFilters[slot].copy();
+                        snapshot.items[index].stackSize = offered;
+                        snapshot.originalItems[index] = snapshot.items[index].copy();
                     }
                 }
                 if ((selectedSlot < 0 || fluidOnly) && fluidFilters[slot] != null) {
                     int offered = getPolicy(true, slot)
                         .offered(available(AEFluidStack.create(fluidFilters[slot])), limitedMode, fixedMode);
                     if (offered > 0) {
-                        snapshot.fluids[slot] = fluidFilters[slot].copy();
-                        snapshot.fluids[slot].amount = offered;
-                        snapshot.originalFluids[slot] = snapshot.fluids[slot].copy();
+                        snapshot.fluids[index] = fluidFilters[slot].copy();
+                        snapshot.fluids[index].amount = offered;
+                        snapshot.originalFluids[index] = snapshot.fluids[index].copy();
                     }
                 }
             }
@@ -602,16 +632,18 @@ public final class StockIOLogic {
         transferring = true;
         try {
             if (!enabled || !isOnline() || !pending.isEmpty()) return false;
-            for (int slot = 0; slot < SLOT_COUNT; slot++) {
-                if (!consumption(requests, snapshot.originalItems[slot], snapshot.items[slot], slot)
-                    || !consumption(requests, snapshot.originalFluids[slot], snapshot.fluids[slot], slot)) return false;
+            for (int index = 0; index < snapshot.items.length; index++) {
+                int slot = snapshot.slot(index);
+                if (!consumption(requests, snapshot.originalItems[index], snapshot.items[index], slot)
+                    || !consumption(requests, snapshot.originalFluids[index], snapshot.fluids[index], slot))
+                    return false;
             }
             for (IAEStack<?> request : requests) {
                 IAEStack actual = Platform.poweredExtraction(
                     host.getProxy()
                         .getEnergy(),
                     inventory(request),
-                    (IAEStack) request.copy(),
+                    (IAEStack) request,
                     host.getActionSource());
                 if (actual != null && actual.getStackSize() > 0) extracted.add(actual);
                 if (actual == null || actual.getStackSize() != request.getStackSize()) {
@@ -772,13 +804,15 @@ public final class StockIOLogic {
             for (int index = 0; index < pending.size();) {
                 Pending transfer = pending.get(index);
                 IMEInventory network = inventory(transfer.stack);
+                // poweredInsert copies the amount to insert before handing it to the network. Direct refunds must copy
+                // here.
                 IAEStack remainder = transfer.rollback
                     ? network.injectItems((IAEStack) transfer.stack.copy(), Actionable.MODULATE, host.getActionSource())
                     : Platform.poweredInsert(
                         host.getProxy()
                             .getEnergy(),
                         network,
-                        (IAEStack) transfer.stack.copy(),
+                        (IAEStack) transfer.stack,
                         host.getActionSource());
                 if (remainder == null || remainder.getStackSize() <= 0) {
                     pending.remove(index);

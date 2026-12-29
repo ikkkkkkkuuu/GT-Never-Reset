@@ -1,13 +1,12 @@
 package com.xyp.gtneverreset.common.me.wildcard.model;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
@@ -34,9 +33,7 @@ import gtPlusPlus.core.material.state.MaterialState;
 
 public final class WildcardMaterials {
 
-    private static final Map<String, Materials> MATERIAL_NAME_CACHE = new ConcurrentHashMap<>();
-    private static volatile List<String> cachedExpandableNames;
-    private static volatile int cachedOreNameCount = -1;
+    private static volatile MaterialIndex materialIndex;
 
     /** 判断材料是否为可用的真实材料（排除 _NULL / Empty）。 */
     public static boolean isRealMaterial(Materials material) {
@@ -55,20 +52,22 @@ public final class WildcardMaterials {
     /** 按名（大小写不敏感）查找材料，找不到返回 {@link Materials#_NULL}。 */
     public static Materials findByName(String name) {
         if (name == null || name.isEmpty()) return Materials._NULL;
-        String normalized = name.toLowerCase(Locale.ROOT);
-        Materials cached = MATERIAL_NAME_CACHE.get(normalized);
-        if (cached != null) return cached;
-        for (Materials material : Materials.getAll()) {
-            if (isRealMaterial(material)) {
-                MATERIAL_NAME_CACHE.putIfAbsent(material.mName.toLowerCase(Locale.ROOT), material);
+        return materials().byName.getOrDefault(name.toLowerCase(Locale.ROOT), Materials._NULL);
+    }
+
+    private static MaterialIndex materials() {
+        MaterialIndex index = materialIndex;
+        if (index != null && index.size == Materials.getAll()
+            .size()) return index;
+        synchronized (WildcardMaterials.class) {
+            index = materialIndex;
+            if (index == null || index.size != Materials.getAll()
+                .size()) {
+                index = new MaterialIndex();
+                materialIndex = index;
             }
+            return index;
         }
-        Materials material = MATERIAL_NAME_CACHE.get(normalized);
-        if (material == null) {
-            MATERIAL_NAME_CACHE.putIfAbsent(normalized, Materials._NULL);
-            return Materials._NULL;
-        }
-        return material;
     }
 
     /** Preserve GT identities on name collisions, but recover the native BartWorks object for its own bridge. */
@@ -120,24 +119,7 @@ public final class WildcardMaterials {
 
     /** GT materials followed by addon materials identified by a registered GT ore prefix. */
     public static synchronized List<String> expandableMaterialNames() {
-        String[] oreNames = OreDictionary.getOreNames();
-        if (cachedExpandableNames != null && cachedOreNameCount == oreNames.length) return cachedExpandableNames;
-        Map<String, String> names = new LinkedHashMap<>();
-        for (Materials material : Materials.getAll()) {
-            if (isExpandableMaterial(material)) names.put(material.mName.toLowerCase(Locale.ROOT), material.mName);
-        }
-        for (String oreName : oreNames) {
-            OrePrefixes prefix = prefixOfOreName(oreName);
-            if (prefix == null) continue;
-            String materialName = oreName.substring(
-                prefix.name()
-                    .length());
-            if (materialName.isEmpty() || isRealMaterial(findByName(materialName))) continue;
-            names.putIfAbsent(materialName.toLowerCase(Locale.ROOT), materialName);
-        }
-        cachedOreNameCount = oreNames.length;
-        cachedExpandableNames = Collections.unmodifiableList(new ArrayList<>(names.values()));
-        return cachedExpandableNames;
+        return materials().expandableNames();
     }
 
     /**
@@ -330,14 +312,13 @@ public final class WildcardMaterials {
 
     private static OrePrefixes prefixOfOreName(String oreName) {
         if (oreName == null) return null;
+        PrefixNode node = PrefixNode.ROOT;
         OrePrefixes best = null;
-        for (OrePrefixes prefix : OrePrefixes.VALUES) {
-            String name = prefix.name();
-            if (!name.isEmpty() && oreName.startsWith(name)
-                && oreName.length() > name.length()
-                && (best == null || name.length() > best.name()
-                    .length()))
-                best = prefix;
+        // Leave at least one character for the material, even when the full name is also a prefix.
+        for (int i = 0; i + 1 < oreName.length(); i++) {
+            node = node.children.get(oreName.charAt(i));
+            if (node == null) break;
+            if (node.prefix != null) best = node.prefix;
         }
         return best;
     }
@@ -452,6 +433,68 @@ public final class WildcardMaterials {
             || material == Materials.PolyurethaneResin
             || material == Materials.Epoxid
             || material == Materials.EpoxidFiberReinforced;
+    }
+
+    private static final class PrefixNode {
+
+        static final PrefixNode ROOT = new PrefixNode();
+        final Map<Character, PrefixNode> children = new HashMap<>(4);
+        OrePrefixes prefix;
+
+        static {
+            for (OrePrefixes prefix : OrePrefixes.VALUES) {
+                String name = prefix.name();
+                PrefixNode node = ROOT;
+                for (int i = 0; i < name.length(); i++) {
+                    node = node.children.computeIfAbsent(name.charAt(i), ignored -> new PrefixNode());
+                }
+                if (node.prefix == null) node.prefix = prefix;
+            }
+        }
+    }
+
+    private static final class MaterialIndex {
+
+        final int size = Materials.getAll()
+            .size();
+        final Map<String, Materials> byName = new HashMap<>();
+        final Map<String, String> addonNames = new LinkedHashMap<>();
+        int nextOreId;
+        List<String> snapshot;
+
+        MaterialIndex() {
+            for (Materials material : Materials.getAll()) {
+                if (isRealMaterial(material)) byName.putIfAbsent(material.mName.toLowerCase(Locale.ROOT), material);
+            }
+        }
+
+        // Forge 1.7.10 appends IDs even for getOres(name) without an OreRegisterEvent.
+        // Only this part of the index changes after publication, under the enclosing class lock.
+        List<String> expandableNames() {
+            int start = nextOreId;
+            while (true) {
+                String ore = OreDictionary.getOreName(nextOreId);
+                // "Unknown" is also a legal name. Never create an ID while checking the end of the dictionary.
+                if ("Unknown".equals(ore)
+                    && (!OreDictionary.doesOreNameExist(ore) || OreDictionary.getOreID(ore) != nextOreId)) break;
+                nextOreId++;
+                OrePrefixes prefix = prefixOfOreName(ore);
+                if (prefix == null) continue;
+                String material = ore.substring(
+                    prefix.name()
+                        .length());
+                String key = material.toLowerCase(Locale.ROOT);
+                if (!byName.containsKey(key)) addonNames.putIfAbsent(key, material);
+            }
+            if (snapshot != null && start == nextOreId) return snapshot;
+            Map<String, String> names = new LinkedHashMap<>();
+            for (Materials material : Materials.getAll()) {
+                if (isExpandableMaterial(material)) names.put(material.mName.toLowerCase(Locale.ROOT), material.mName);
+            }
+            names.putAll(addonNames);
+            snapshot = List.copyOf(names.values());
+            return snapshot;
+        }
     }
 
     /** 支持的材料属性（用于 property 过滤）。 */

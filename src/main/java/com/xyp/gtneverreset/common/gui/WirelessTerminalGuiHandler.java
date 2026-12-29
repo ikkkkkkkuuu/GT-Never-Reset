@@ -25,6 +25,7 @@ import appeng.container.implementations.ContainerCraftingTerm;
 import appeng.core.localization.PlayerMessages;
 import appeng.helpers.WirelessTerminalGuiObject;
 import appeng.items.contents.WirelessCraftingTerminalGuiObject;
+import appeng.items.tools.powered.ToolWirelessTerminal;
 import cpw.mods.fml.common.network.IGuiHandler;
 
 public final class WirelessTerminalGuiHandler implements IGuiHandler {
@@ -53,15 +54,16 @@ public final class WirelessTerminalGuiHandler implements IGuiHandler {
         ItemStack stack = WirelessTerminalSession.getTerminalInSlot(player, slot);
         if (stack == null || !(stack.getItem() instanceof ItemWirelessDualInterfaceTerminal handler)) return false;
         if (type == WirelessTerminalGuiType.WirelessMagnetFilter) return true;
-        // Inspect the connection without migrating any saved pattern-terminal inventory during candidate selection.
-        var host = new WirelessTerminalGuiObject(
-            handler,
-            stack.copy(),
-            player,
-            player.worldObj,
-            nativeSlot(slot),
-            0,
-            0);
+        // Candidate selection needs only the current link and range. The real open still validates the live stack.
+        String key = handler.getEncryptionKey(stack);
+        if (key == null || key.isEmpty()) return false;
+        ItemStack probe = new ItemStack(handler);
+        handler.setEncryptionKey(probe, key, "");
+        if (handler.hasInfinityRange(stack)) probe.getTagCompound()
+            .setBoolean(ToolWirelessTerminal.infinityBoosterCard, true);
+        if (handler.hasInfinityPower(stack)) probe.getTagCompound()
+            .setBoolean(ToolWirelessTerminal.infinityEnergyCard, true);
+        var host = new WirelessTerminalGuiObject(handler, probe, player, player.worldObj, nativeSlot(slot), 0, 0);
         return host.getActionableNode() != null && hasAccess(player, host, type);
     }
 

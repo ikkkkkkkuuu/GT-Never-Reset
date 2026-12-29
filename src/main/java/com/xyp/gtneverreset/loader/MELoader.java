@@ -13,6 +13,7 @@ import com.xyp.gtneverreset.common.me.request.CraftingRequests;
 import com.xyp.gtneverreset.common.me.request.FluidCraftingRequests;
 import com.xyp.gtneverreset.common.me.request.ItemCraftingRequests;
 import com.xyp.gtneverreset.common.me.routing.RecipeRoutingTasks;
+import com.xyp.gtneverreset.compat.thaumicenergistics.VaultMicroscopeScan;
 import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.AEApi;
@@ -32,6 +33,9 @@ public final class MELoader implements IContentLoader {
             .bus();
         eventBus.register(CraftingRequests.DISPATCHER);
         eventBus.register(RecipeRoutingTasks.INSTANCE);
+        if (ModList.Thaumcraft.isModLoaded() && ModList.ThaumicEnergistics.isModLoaded()) {
+            eventBus.register(VaultMicroscopeScan.INSTANCE);
+        }
         if (!ModList.AE2ConvenienceFeatures.isModLoaded()) {
             eventBus.register(CraftingCompletionService.INSTANCE);
         }
@@ -56,5 +60,8 @@ public final class MELoader implements IContentLoader {
         CraftingCompletionService.clear();
         RecipeRoutingTasks.clear();
         CraftingRequests.DISPATCHER.clear();
+        if (ModList.Thaumcraft.isModLoaded() && ModList.ThaumicEnergistics.isModLoaded()) {
+            VaultMicroscopeScan.INSTANCE.clear();
+        }
     }
 }

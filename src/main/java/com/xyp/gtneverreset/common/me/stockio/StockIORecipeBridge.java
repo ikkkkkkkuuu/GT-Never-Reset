@@ -60,7 +60,7 @@ public final class StockIORecipeBridge {
         if (active.get() != null) return original.getAsInt();
         StockIOLogic logic = find(machine.getBaseMetaTileEntity());
         if (logic == null) return original.getAsInt();
-        StockIOSnapshot snapshot = logic.startRecipe();
+        StockIOSnapshot snapshot = logic.startMachineRecipe();
         if (snapshot == null) return original.getAsInt();
         Attempt attempt = new Attempt(machine, snapshot);
         active.set(attempt);
@@ -121,6 +121,12 @@ public final class StockIORecipeBridge {
         return null;
     }
 
+    private static ItemStack[] copyItems(ItemStack[] source) {
+        ItemStack[] result = new ItemStack[source.length];
+        for (int i = 0; i < source.length; i++) if (source[i] != null) result[i] = source[i].copy();
+        return result;
+    }
+
     private static final class Attempt {
 
         private final MTEBasicMachine machine;
@@ -133,9 +139,7 @@ public final class StockIORecipeBridge {
         private Attempt(MTEBasicMachine machine, StockIOSnapshot snapshot) {
             this.machine = machine;
             inputs = new LocalInputs(snapshot);
-            outputs = Arrays.stream(machine.mOutputItems)
-                .map(stack -> stack == null ? null : stack.copy())
-                .toArray(ItemStack[]::new);
+            outputs = copyItems(machine.mOutputItems);
             outputFluid = machine.mOutputFluid == null ? null : machine.mOutputFluid.copy();
             duration = machine.mMaxProgresstime;
             eut = machine.mEUt;
@@ -167,9 +171,7 @@ public final class StockIORecipeBridge {
         ItemStack[] items(ItemStack[] local) {
             if (items != null) return items;
             itemOwners = local == null ? new ItemStack[0] : local.clone();
-            itemCopies = Arrays.stream(itemOwners)
-                .map(stack -> stack == null ? null : stack.copy())
-                .toArray(ItemStack[]::new);
+            itemCopies = copyItems(itemOwners);
             int count = itemCopies.length;
             for (ItemStack stack : snapshot.items) if (stack != null) count++;
             items = Arrays.copyOf(itemCopies, count);
@@ -181,9 +183,9 @@ public final class StockIORecipeBridge {
         FluidStack[] fluids(FluidStack[] local) {
             if (fluids != null) return fluids;
             fluidOwners = local == null ? new FluidStack[0] : local.clone();
-            fluidCopies = Arrays.stream(fluidOwners)
-                .map(stack -> stack == null ? null : stack.copy())
-                .toArray(FluidStack[]::new);
+            fluidCopies = new FluidStack[fluidOwners.length];
+            for (int i = 0; i < fluidOwners.length; i++)
+                if (fluidOwners[i] != null) fluidCopies[i] = fluidOwners[i].copy();
             int count = fluidCopies.length;
             for (FluidStack stack : snapshot.fluids) if (stack != null) count++;
             fluids = Arrays.copyOf(fluidCopies, count);
