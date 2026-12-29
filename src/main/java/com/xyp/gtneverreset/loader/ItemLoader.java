@@ -144,6 +144,19 @@ public final class ItemLoader {
             .setCreativeTab(GTNRCreativeTabs.ITEMS);
         GameRegistry.registerItem(zsm5Plate, "zsm5_plate");
         GTNRItemList.Zsm5Plate.set(zsm5Plate);
+
+        if (ModList.CropsNH.isModLoaded()) {
+            var rocketFuelLeaf = new Item()
+                // #tr item.gtneverreset.rocket_fuel_leaf.name
+                // # Rocket Fuel Leaf
+                // # zh_CN 火箭燃料叶
+                .setUnlocalizedName("gtneverreset.rocket_fuel_leaf")
+                .setTextureName("gtneverreset:rocket_fuel_leaf")
+                .setCreativeTab(GTNRCreativeTabs.ITEMS);
+            GameRegistry.registerItem(rocketFuelLeaf, "rocket_fuel_leaf");
+            GTNRItemList.RocketFuelLeaf.set(rocketFuelLeaf);
+        }
+
         var pickaxe = new VeinMiningPickaxe();
         MinecraftForge.EVENT_BUS.register(pickaxe);
         FMLCommonHandler.instance()
