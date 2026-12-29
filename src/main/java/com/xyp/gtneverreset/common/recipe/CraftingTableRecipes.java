@@ -18,6 +18,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
 
 import com.dreammaster.item.NHItemList;
+import com.gtnewhorizon.cropsnh.api.CropsNHItemList;
 import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.crafting.line.LineHardware;
 import com.xyp.gtneverreset.compat.bloodmagic.BloodMagicCompat;
@@ -28,6 +29,7 @@ import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.AEApi;
+import cpw.mods.fml.common.Optional;
 import cpw.mods.fml.common.registry.GameRegistry;
 import ggfab.GGItemList;
 import gregtech.api.enums.GTValues;
@@ -129,6 +131,7 @@ public final class CraftingTableRecipes {
         registerStableEndCrystalRecipe();
         registerFragmentWorldCollectorRecipes();
         registerDisassemblerRecipes();
+        if (GTNRItemList.MixedIndustrialFarm.hasBeenSet()) registerMixedIndustrialFarmRecipes();
         if (ModList.Thaumcraft.isModLoaded()) {
             if (ModList.Forestry.isModLoaded()) registerIndustrialNodeChargerRecipes();
             GTModHandler.addCraftingRecipe(
@@ -139,6 +142,16 @@ public final class CraftingTableRecipes {
                     ItemList.Hull_MV.get(1), 'W', OrePrefixes.cableGt01.get(Materials.AnyCopper), 'A',
                     ItemList.Robot_Arm_MV.get(1) });
         }
+    }
+
+    @Optional.Method(modid = ModList.ModIds.CROPSNH)
+    private static void registerMixedIndustrialFarmRecipes() {
+        GameRegistry.addShapelessRecipe(
+            GTNRItemList.MixedIndustrialFarm.get(1),
+            CropsNHItemList.IndustrialFarmController.get(1));
+        GameRegistry.addShapelessRecipe(
+            CropsNHItemList.IndustrialFarmController.get(1),
+            GTNRItemList.MixedIndustrialFarm.get(1));
     }
 
     private static void registerIndustrialNodeChargerRecipes() {
