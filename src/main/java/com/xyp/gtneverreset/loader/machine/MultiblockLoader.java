@@ -37,6 +37,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.MegaPresser;
 import com.xyp.gtneverreset.common.machine.multiblock.MegaWiremill;
 import com.xyp.gtneverreset.common.machine.multiblock.MicrobialDominator;
 import com.xyp.gtneverreset.common.machine.multiblock.MineralLiberationFlotationComplex;
+import com.xyp.gtneverreset.common.machine.multiblock.MixedIndustrialFarmController;
 import com.xyp.gtneverreset.common.machine.multiblock.NexusSatelliteFactory;
 import com.xyp.gtneverreset.common.machine.multiblock.OrbitalRingController;
 import com.xyp.gtneverreset.common.machine.multiblock.PetrochemicalPlantController;
@@ -57,6 +58,7 @@ import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.text.AnimatedText;
 import com.xyp.gtnrlib.mod.ModList;
 
+import cpw.mods.fml.common.Optional;
 import gregtech.api.enums.Textures;
 import gregtech.api.metatileentity.implementations.MTEEnhancedMultiBlockBase;
 import gregtech.api.render.TextureFactory;
@@ -389,6 +391,7 @@ public final class MultiblockLoader {
                 "gtneverreset.singularity_data_hub",
                 StatCollector.translateToLocal("gtnr.machine.singularity_data_hub.name")),
             AnimatedText.ORIGINAL_GT_NOT_LEISURE);
+        if (ModList.CropsNH.isModLoaded()) registerMixedIndustrialFarm();
         boolean registerBreeders = !ModList.GTNotLeisure.isModLoaded();
         if (registerBreeders && ModList.CropsNH.isModLoaded()) {
             // #tr gtnr.machine.large_crop_breeder.name
@@ -640,6 +643,13 @@ public final class MultiblockLoader {
                 key,
                 category,
                 grade));
+    }
+
+    @Optional.Method(modid = ModList.ModIds.CROPSNH)
+    private static void registerMixedIndustrialFarm() {
+        register(
+            GTNRItemList.MixedIndustrialFarm,
+            new MixedIndustrialFarmController(GTNRMachineID.MixedIndustrialFarm.id));
     }
 
     private static void register(GTNRItemList item, MTEEnhancedMultiBlockBase<?> machine) {

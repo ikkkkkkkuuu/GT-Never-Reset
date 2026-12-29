@@ -1,0 +1,73 @@
+// gradlew.bat -I src/qa/resources/mixed-industrial-farm-qa.init.gradle :runClient17 --no-configuration-cache
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def output = root.layout.buildDirectory.dir('mixed-industrial-farm-qa').get().asFile
+    def marker = 'gtnr.mixedFarm.qa'
+    def fixtures = ['MixedIndustrialFarmChecks', 'MixedFarmInventoryChecks'].collect {
+        root.file("src/qa/java/com/xyp/gtneverreset/qa/${it}.java")
+    }
+    root.spotless.java { target fixtures }
+    root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
+    root.tasks.named('compileTestJava').configure {
+        options.incremental = false
+        options.release.set(17)
+        destinationDirectory.set(new File(output, 'test-classes'))
+        setSource(root.files(fixtures))
+    }
+    def snapshot = root.tasks.register('snapshotMixedFarmQA', Sync) {
+        dependsOn root.tasks.named('testClasses')
+        from new File(output, 'test-classes')
+        include '**/MixedIndustrialFarmChecks*.class', '**/MixedFarmInventoryChecks*.class'
+        into new File(output, 'classes')
+    }
+    root.tasks.named('runClient17').configure {
+        javaLauncher.set(root.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) })
+        classpath += root.configurations.testRuntimeClasspath.filter { it.name.startsWith('jvmdowngrader-java-api-') }
+        dependsOn snapshot
+        classpath += root.files(new File(output, 'classes'))
+        workingDir new File(output, 'run')
+        systemProperty marker, 'true'
+        systemProperty 'java.io.tmpdir', new File(output, 'tmp').absolutePath
+        systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
+        systemProperty 'sun.net.client.defaultReadTimeout', '15000'
+        timeout = java.time.Duration.ofMinutes(7)
+        args '--width', '1320', '--height', '840'
+        notCompatibleWithConfigurationCache('isolated client QA')
+        doFirst {
+            new File(output, 'tmp').mkdirs()
+            def config = new File(workingDir, 'config')
+            config.mkdirs()
+            root.copy {
+                from root.file(root.providers.gradleProperty('mixedFarmQaDependencyCache').getOrElse('run/falsepattern'))
+                include '*.jar'
+                into new File(workingDir, 'falsepattern')
+            }
+            new File(config, 'splash.properties').text = 'enabled=false\n'
+            new File(config, 'DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+            new File(workingDir, 'options.txt').setText(
+                'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nrenderDistance:8\nclouds:false\nshowInventoryAchievementHint:false\n'
+                    + 'gamma:1.0\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
+                'UTF-8')
+            ['result.txt', 'report.txt', 'screenshots/mixed-farm-main.png', 'screenshots/mixed-farm-1.png', 'screenshots/mixed-farm-2.png'].each {
+                java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
+            }
+            if (System.getProperty('os.name').startsWith('Windows')) {
+                def ready = new File(output, 'window-helper.ready')
+                java.nio.file.Files.deleteIfExists(ready.toPath())
+                def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+                    '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
+                    '-Workspace', output.absolutePath, '-Marker', "-D${marker}=true".toString(),
+                    '-ReadyFile', 'window-helper.ready')
+                    .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
+                for (int i = 0; i < 150 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
+                if (!ready.exists()) throw new GradleException('Background window guard did not start')
+            }
+        }
+        doLast {
+            def result = new File(workingDir, 'result.txt')
+            if (!result.isFile() || result.text.trim() != 'PASS') {
+                throw new GradleException("Mixed farm checks failed. See ${workingDir}.")
+            }
+        }
+    }
+}

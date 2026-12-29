@@ -27,6 +27,7 @@ abstract class RightTabbedMachineGui<T extends MTEExtendedPowerMultiBlockBase<?>
     private static final IDrawable INACTIVE_TAB = panelTinted(RIGHT_TAB.getStart(false));
 
     protected final PagedWidget.Controller pages = new PagedWidget.Controller();
+    private final int bodyWidth;
     private final int bodyHeight;
     private final String prefix;
     private final int inventoryPages;
@@ -34,7 +35,13 @@ abstract class RightTabbedMachineGui<T extends MTEExtendedPowerMultiBlockBase<?>
 
     protected RightTabbedMachineGui(T multiblock, int bodyHeight, String prefix, int inventoryPages,
         boolean modeSwitch) {
+        this(multiblock, BODY_WIDTH, bodyHeight, prefix, inventoryPages, modeSwitch);
+    }
+
+    protected RightTabbedMachineGui(T multiblock, int bodyWidth, int bodyHeight, String prefix, int inventoryPages,
+        boolean modeSwitch) {
         super(multiblock);
+        this.bodyWidth = bodyWidth;
         this.bodyHeight = bodyHeight;
         this.prefix = prefix;
         this.inventoryPages = inventoryPages;
@@ -43,7 +50,7 @@ abstract class RightTabbedMachineGui<T extends MTEExtendedPowerMultiBlockBase<?>
 
     @Override
     protected final int getBasePanelWidth() {
-        return BODY_WIDTH + 2 * PANEL_PADDING;
+        return bodyWidth + 2 * PANEL_PADDING;
     }
 
     @Override
@@ -64,18 +71,18 @@ abstract class RightTabbedMachineGui<T extends MTEExtendedPowerMultiBlockBase<?>
         int inventoryTop = bodyHeight - INVENTORY_HEIGHT;
         ParentWidget<?> inventory = new ParentWidget<>().name(prefix + "_inventory")
             .pos(0, inventoryTop)
-            .size(BODY_WIDTH, INVENTORY_HEIGHT)
+            .size(bodyWidth, INVENTORY_HEIGHT)
             .childIf(
                 multiblock.doesBindPlayerInventory(),
                 () -> SlotGroupWidget.playerInventory(false)
-                    .pos((BODY_WIDTH - INVENTORY_WIDTH) / 2, 0));
+                    .pos((bodyWidth - INVENTORY_WIDTH) / 2, 0));
         Flow controls = createButtonColumn(panel, sync).name(prefix + "_controls")
             .top(inventoryTop)
             .height(INVENTORY_HEIGHT)
             .childIf(modeSwitch, () -> createModeSwitchButton(sync));
         PagedWidget<?> content = new PagedWidget<>().name(prefix + "_pages")
             .controller(pages)
-            .size(BODY_WIDTH, bodyHeight);
+            .size(bodyWidth, bodyHeight);
         addPages(content, panel, sync);
         content.onPageChange(index -> {
             inventory.setEnabled(index < inventoryPages || showInventoryOnPage(index));
@@ -85,7 +92,7 @@ abstract class RightTabbedMachineGui<T extends MTEExtendedPowerMultiBlockBase<?>
         return Flow.column()
             .padding(PANEL_PADDING)
             .child(
-                new ParentWidget<>().size(BODY_WIDTH, bodyHeight)
+                new ParentWidget<>().size(bodyWidth, bodyHeight)
                     .child(content)
                     .child(inventory)
                     .child(controls));

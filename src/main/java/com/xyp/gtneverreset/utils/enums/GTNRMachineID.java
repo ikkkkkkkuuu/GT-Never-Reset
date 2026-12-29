@@ -64,7 +64,8 @@ public enum GTNRMachineID {
     MegaWiremill(29459),
     CrystallineInfinity(29460),
     OrbitalRing(29461),
-    // 预留：29462–29499（38 个）。
+    MixedIndustrialFarm(29462),
+    // 预留：29463–29499（37 个）。
     // endregion
 
     // region 舱室
