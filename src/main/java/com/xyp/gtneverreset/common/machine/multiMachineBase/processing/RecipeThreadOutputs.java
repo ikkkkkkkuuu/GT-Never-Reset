@@ -16,6 +16,9 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.GTNeverReset;
 
+import gregtech.api.interfaces.IOutputBus;
+import gregtech.api.interfaces.IOutputBusTransaction;
+import gregtech.api.interfaces.IOutputTransaction;
 import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
@@ -236,7 +239,9 @@ public final class RecipeThreadOutputs {
     private int transferSingle(MTEMultiBlockBase machine, int units) {
         if (items.length == 1) {
             var buses = machine.getOutputBusses();
-            var helper = new ItemEjectionHelper(buses, machine.protectsExcessItem());
+            boolean protect = machine.protectsExcessItem();
+            if (items[0].getItem() != null && orderedUnfiltered(buses)) return transferItem(buses, units, protect);
+            var helper = new ItemEjectionHelper(buses, protect);
             int delivered = helper.ejectItems(Collections.singletonList(items[0]), units);
             if (delivered != units) {
                 for (var bus : buses) if (bus.getClass() != MTEHatchOutputBus.class) return -1;
@@ -251,6 +256,50 @@ public final class RecipeThreadOutputs {
             for (var hatch : hatches) if (hatch.getClass() != MTEHatchOutput.class) return -1;
         }
         if (delivered > 0) helper.commit();
+        return delivered;
+    }
+
+    /** A single item needs neither a histogram nor a priority queue when GT's output order already holds. */
+    private static boolean orderedUnfiltered(List<IOutputBus> buses) {
+        int previous = -1;
+        for (int i = 0; i < buses.size(); i++) {
+            var type = buses.get(i)
+                .getBusType();
+            if (type.isFiltered() || type.ordinal() < previous) return false;
+            previous = type.ordinal();
+        }
+        return true;
+    }
+
+    private int transferItem(List<IOutputBus> buses, int units, boolean protect) {
+        var pending = new IOutputBusTransaction[buses.size()];
+        for (int i = 0; i < pending.length; i++) {
+            var transaction = buses.get(i)
+                .createTransaction();
+            if (transaction instanceof IOutputTransaction.IRecipeCheckAware check) check.setRecipeCheck(false);
+            if (transaction instanceof IOutputTransaction.IProtectOutputAware aware) aware.setProtectOutput(protect);
+            pending[i] = transaction;
+        }
+        ItemId id = ItemId.create(items[0]);
+        ItemStack rest = id.getItemStack(units);
+        for (var transaction : pending) {
+            while (rest.stackSize > 0) {
+                if (!transaction.hasAvailableSpace()) {
+                    transaction.complete(id);
+                    break;
+                }
+                int before = rest.stackSize;
+                transaction.storePartial(id, rest, 1, 1);
+                if (rest.stackSize >= before) break;
+            }
+            if (rest.stackSize == 0) break;
+        }
+        if (protect && rest.stackSize > 0) {
+            for (var bus : buses) if (bus.getClass() != MTEHatchOutputBus.class) return -1;
+            if (rest.stackSize == units) return 0;
+        }
+        int delivered = protect ? units - rest.stackSize : units;
+        for (var transaction : pending) transaction.commit();
         return delivered;
     }
 

@@ -50,8 +50,9 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
         resetPatternInventory();
         pattern = null;
         patternRecipeMap = null;
-        if (inventory instanceof RecipeMapPatternInventory mapped && mapped.getRecipeMapName() != null) {
-            RecipeMap<?> requested = PatternRecipeMap.resolve(mapped.getRecipeMapName());
+        String requestedMap = inventory instanceof RecipeMapPatternInventory mapped ? mapped.getRecipeMapName() : null;
+        if (requestedMap != null) {
+            RecipeMap<?> requested = PatternRecipeMap.resolve(requestedMap);
             if (requested == null || !controller.getAvailableRecipeMaps()
                 .contains(requested)) return false;
             patternRecipeMap = requested;
@@ -168,12 +169,16 @@ public class CrossRecipeProcessingLogic extends RecipeThreadProcessingLogic {
     }
 
     private Stream<GTRecipe> matchesInMap(RecipeMap<?> map) {
-        Stream<GTRecipe> query = queryRecipes(map, pattern).peek(recipe -> controller.setProcessingRecipeMap(map));
-        if (pattern == null) return query;
+        Stream<GTRecipe> query = queryRecipes(map, pattern);
+        if (pattern == null) return query.peek(recipe -> controller.setProcessingRecipeMap(map));
         // A pattern is an explicit ingredient list, so an output-only match must not run a recipe that ignores some
         // of those ingredients and produce the output while leaving them behind.
-        return query.filter(this::matchesPatternQuantities)
-            .peek(recipe -> matchedPatternRecipe = recipe);
+        return query.filter(recipe -> {
+            controller.setProcessingRecipeMap(map);
+            if (!matchesPatternQuantities(recipe)) return false;
+            matchedPatternRecipe = recipe;
+            return true;
+        });
     }
 
     protected Stream<GTRecipe> queryRecipes(RecipeMap<?> map, @Nullable ICraftingPatternDetails pattern) {

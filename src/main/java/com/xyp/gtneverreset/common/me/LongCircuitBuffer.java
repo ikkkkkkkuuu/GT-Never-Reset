@@ -73,15 +73,36 @@ public final class LongCircuitBuffer {
         }
     }
 
-    /** Stages both channels together so a late type-limit or long overflow rejects the entire CPU delivery. */
     public boolean insert(MEInventoryCrafting table, ItemStack[] virtualMolds) {
+        IAEStack<?> single = null;
+        for (int i = 0; i < table.getSizeInventory(); i++) {
+            IAEStack<?> stack = table.getAEStackInSlot(i);
+            if (stack == null || stack.getStackSize() == 0) continue;
+            if (single != null) return insertBatch(table, virtualMolds);
+            single = stack;
+        }
+        if (single == null) return insertBatch(table, virtualMolds);
+        // No later ingredient can reject a single-stack delivery. Keep both channels settled before admitting it.
+        items.settle();
+        fluids.settle();
+        if (!validIngredient(single, virtualMolds)) return false;
+        if (single instanceof IAEItemStack item) return items.insertSingle(item);
+        return single instanceof IAEFluidStack fluid && fluids.insertSingle(fluid);
+    }
+
+    private static boolean validIngredient(IAEStack<?> stack, ItemStack[] virtualMolds) {
+        return stack.getStackSize() > 0 && !CircuitPatternCodec.isCircuit(stack)
+            && !CircuitPatternCodec.isMold(stack, virtualMolds);
+    }
+
+    /** Stages both channels together so a late type-limit or long overflow rejects the entire CPU delivery. */
+    private boolean insertBatch(MEInventoryCrafting table, ItemStack[] virtualMolds) {
         List<IAEItemStack> stagedItems = items.stacks();
         List<IAEFluidStack> stagedFluids = fluids.stacks();
         for (int i = 0; i < table.getSizeInventory(); i++) {
             IAEStack<?> stack = table.getAEStackInSlot(i);
             if (stack == null || stack.getStackSize() == 0) continue;
-            if (stack.getStackSize() < 0 || CircuitPatternCodec.isCircuit(stack)
-                || CircuitPatternCodec.isMold(stack, virtualMolds)) return false;
+            if (!validIngredient(stack, virtualMolds)) return false;
             if (stack instanceof IAEItemStack item) {
                 if (!add(stagedItems, item)) return false;
             } else if (stack instanceof IAEFluidStack fluid) {
@@ -262,6 +283,29 @@ public final class LongCircuitBuffer {
             replace(staged);
         }
 
+        boolean insertSingle(T stack) {
+            for (int i = 0; i < entries.size(); i++) {
+                Entry<T, V> entry = entries.get(i);
+                if (!entry.stored.isSameType(stack)) continue;
+                long before = entry.stored.getStackSize();
+                if (stack.getStackSize() > Long.MAX_VALUE - before) return false;
+                entry.stored.setStackSize(before + stack.getStackSize());
+                entry.refresh();
+                changed.run();
+                return true;
+            }
+            if (entries.size() >= MAX_TYPES_PER_CHANNEL) return false;
+            append(stack.copy());
+            changed.run();
+            return true;
+        }
+
+        private void append(T ownedStack) {
+            Entry<T, V> entry = new Entry<>(ownedStack, this);
+            entries.add(entry);
+            views.add(entry.view);
+        }
+
         void replace(List<T> stacks) {
             // Staging preserves existing entry order and only appends new types.
             int existing = entries.size();
@@ -272,14 +316,8 @@ public final class LongCircuitBuffer {
                         .getStackSize());
                 entry.refresh();
             }
-            for (int i = existing; i < stacks.size(); i++) {
-                Entry<T, V> entry = new Entry<>(
-                    stacks.get(i)
-                        .copy(),
-                    this);
-                entries.add(entry);
-                views.add(entry.view);
-            }
+            // Staging already copied every inserted stack.
+            for (int i = existing; i < stacks.size(); i++) append(stacks.get(i));
             changed.run();
         }
 
@@ -311,7 +349,9 @@ public final class LongCircuitBuffer {
         }
 
         void settle() {
-            long consumed = exposed - Math.max(0, owner.count.applyAsLong(view));
+            long visible = owner.count.applyAsLong(view);
+            if (visible == exposed) return;
+            long consumed = exposed - Math.max(0, visible);
             if (consumed > 0) {
                 stored.setStackSize(stored.getStackSize() - consumed);
                 owner.changed.run();

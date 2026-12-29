@@ -84,6 +84,9 @@ public final class PatternInputScheduler {
     private record Entry(IDualInputHatch hatch, IDualInputInventory inventory, ItemStack[] shared) {
 
         private RecipeThreadProcessingLogic.RecipeInputs inputs() {
+            if (shared != null && shared.length == 0
+                && inventory instanceof CircuitMEPatternBuffer.CircuitSlot circuit
+                && hasActiveIndex(hatch)) return circuit.recipeInputs();
             return new RecipeThreadProcessingLogic.RecipeInputs(
                 ArrayUtils.addAll(shared, inventory.getItemInputs()),
                 inventory.getFluidInputs());
@@ -437,8 +440,12 @@ public final class PatternInputScheduler {
 
     public void finishSelection(boolean started, CheckRecipeResult result) {
         if (!started) recordFailure(selected.hatch(), result);
-        if (priority != null)
+        if (priority != null) {
             priority.misses.set(selectedIndex, !started && result == CheckRecipeResultRegistry.NO_RECIPE);
+            // A delivery can invalidate a split scan, leaving fewer attempts than slots in the new mask.
+            // After a start keep the remaining slots under the budget instead of rescanning the hatch in GT.
+            if (started && !startedInPass && priority.active) untried = priority.pending.cardinality();
+        }
         // A cheaper order may fit after a skipped high-power order. Give the skipped order the next first try.
         if (!started && startedInPass
             && firstPowerWait < 0

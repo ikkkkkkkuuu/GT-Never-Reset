@@ -2,7 +2,7 @@ package com.xyp.gtneverreset.common.me;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraftforge.common.util.Constants;
+import net.minecraft.nbt.NBTTagString;
 
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
@@ -17,8 +17,9 @@ public final class PatternRecipeMap {
     /** Null means unannotated; an empty or unknown identifier remains an invalid explicit request. */
     public static String name(ItemStack pattern) {
         NBTTagCompound tag = pattern == null ? null : pattern.getTagCompound();
-        if (tag == null || !tag.hasKey(KEY)) return null;
-        return tag.hasKey(KEY, Constants.NBT.TAG_STRING) ? tag.getString(KEY) : "";
+        var type = tag == null ? null : tag.getTag(KEY);
+        if (type == null) return null;
+        return type instanceof NBTTagString name ? name.func_150285_a_() : "";
     }
 
     public static RecipeMap<?> resolve(String name) {

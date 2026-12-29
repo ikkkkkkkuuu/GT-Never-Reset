@@ -27,6 +27,7 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.xyp.gtneverreset.common.gui.modularui.hatch.CircuitMEPatternBufferGui;
+import com.xyp.gtneverreset.common.machine.multiMachineBase.processing.RecipeThreadProcessingLogic.RecipeInputs;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.CircuitSharedSupplies;
 import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
@@ -135,12 +136,14 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
     /** Physical manual slots remain reusable catalysts. */
     @Override
     public ItemStack[] getSharedItems() {
-        List<ItemStack> items = new ArrayList<>();
+        List<ItemStack> items = null;
         for (int i = getManualSlotStart(); i < getMoldSlot(); i++) {
             ItemStack stack = mInventory[i];
-            if (stack != null && stack.stackSize > 0) items.add(GTUtility.copyAmount(0, stack));
+            if (stack == null || stack.stackSize <= 0) continue;
+            if (items == null) items = new ArrayList<>();
+            items.add(GTUtility.copyAmount(0, stack));
         }
-        return items.toArray(new ItemStack[0]);
+        return items == null ? GTValues.emptyItemStackArray : items.toArray(new ItemStack[0]);
     }
 
     @Override
@@ -415,7 +418,8 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
         }
 
         private boolean insert(CircuitRecipe recipe, MEInventoryCrafting table) {
-            if (!isEmpty() && (activeRecipe == null || !Objects.equals(activeRecipe.details, recipe.details)))
+            if (activeRecipe != recipe && !isEmpty()
+                && (activeRecipe == null || !Objects.equals(activeRecipe.details, recipe.details)))
                 return CraftingDispatchDiagnostics.reject(parentMTE, Reason.PATTERN_SLOT_OCCUPIED);
             if (!buffer.insert(table, recipe.molds))
                 return CraftingDispatchDiagnostics.reject(parentMTE, Reason.INPUT_BUFFER_REJECTED);
@@ -489,11 +493,26 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
             for (ItemStack mold : activeRecipe.molds) inputs[index++] = mold.copy();
         }
 
+        /** Read both live channels together for the built-in scheduler, retaining normal ME transaction staging. */
+        public final RecipeInputs recipeInputs() {
+            var hatch = (CircuitMEPatternBuffer) parentMTE;
+            if (hatch.sharedSupplies.isCheckingNetwork()) return new RecipeInputs(getItemInputs(), getFluidInputs());
+            var items = buffer.itemViews();
+            var fluids = buffer.fluidViews();
+            if (items.isEmpty() && fluids.isEmpty())
+                return new RecipeInputs(GTValues.emptyItemStackArray, GTValues.emptyFluidStackArray);
+            return new RecipeInputs(recipeItems(items), recipeFluids(fluids));
+        }
+
         @Override
         public ItemStack[] getItemInputs() {
             List<ItemStack> items = buffer.itemViews();
             if (items.isEmpty() && buffer.fluidViews()
                 .isEmpty()) return GTValues.emptyItemStackArray;
+            return recipeItems(items);
+        }
+
+        private ItemStack[] recipeItems(List<ItemStack> items) {
             var hatch = (CircuitMEPatternBuffer) parentMTE;
             var supplies = hatch.sharedSupplies;
             var shared = supplies.itemInputs();
@@ -504,8 +523,8 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
             if (items.isEmpty() && shared.isEmpty() && network.isEmpty() && toolCount == 0)
                 return GTValues.emptyItemStackArray;
             ItemStack[] inputs = new ItemStack[items.size() + shared.size() + network.size() + toolCount];
-            int index = 0;
-            for (ItemStack stack : items) inputs[index++] = supplies.localInput(stack);
+            int index = items.size();
+            for (int i = 0; i < index; i++) inputs[i] = supplies.localInput(items.get(i));
             for (ItemStack stack : shared) if (!ordered(stack, items)) inputs[index++] = supplies.localInput(stack);
             for (ItemStack stack : network) if (!ordered(stack, items)) inputs[index++] = stack;
             addRecipeTools(inputs, index);
@@ -536,6 +555,10 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
             List<FluidStack> fluids = buffer.fluidViews();
             if (fluids.isEmpty() && buffer.itemViews()
                 .isEmpty()) return GTValues.emptyFluidStackArray;
+            return recipeFluids(fluids);
+        }
+
+        private FluidStack[] recipeFluids(List<FluidStack> fluids) {
             var hatch = (CircuitMEPatternBuffer) parentMTE;
             var supplies = hatch.sharedSupplies;
             var shared = supplies.fluidInputs();
@@ -544,8 +567,8 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
                 : Collections.<FluidStack>emptyList();
             if (fluids.isEmpty() && shared.isEmpty() && network.isEmpty()) return GTValues.emptyFluidStackArray;
             FluidStack[] inputs = new FluidStack[fluids.size() + shared.size() + network.size()];
-            int index = 0;
-            for (FluidStack fluid : fluids) inputs[index++] = supplies.localInput(fluid);
+            int index = fluids.size();
+            for (int i = 0; i < index; i++) inputs[i] = supplies.localInput(fluids.get(i));
             for (FluidStack fluid : shared) if (!ordered(fluid, fluids)) inputs[index++] = supplies.localInput(fluid);
             for (FluidStack fluid : network) if (!ordered(fluid, fluids)) inputs[index++] = fluid;
             return index == inputs.length ? inputs : Arrays.copyOf(inputs, index);
