@@ -48,9 +48,9 @@ public final class HmiPoseRenderer {
     private static final HmiPoseRenderer OFFHAND = new HmiPoseRenderer(true);
     private static final ResourceLocation MAP = new ResourceLocation("textures/map/map_background.png");
     // The 5.1.1 hand pass submits held items with THIRD_PERSON_RIGHT_HAND.
-    private static final Matrix4fc HANDHELD = display(0, 4, .5f, 0, -90, 55, .85f);
+    static final Matrix4fc HANDHELD = display(0, 4, .5f, 0, -90, 55, .85f);
     private static final Matrix4fc ROD = display(0, 4, 2.5f, 0, 90, 55, .85f);
-    private static final Matrix4fc BOW = display(-1, -2, 2.5f, -80, 260, -40, .9f);
+    static final Matrix4fc BOW = display(-1, -2, 2.5f, -80, 260, -40, .9f);
     private static final Matrix4fc GENERATED = display(0, 3, 1, 0, 0, 0, .55f);
     private static final float SHOULDER_ROLL = .1f;
     private static final Matrix4fc RIGHT_HELD_ARM = armMount(1, true);
@@ -65,7 +65,7 @@ public final class HmiPoseRenderer {
     private static final float GRIPPED_ARM_Y = -10f / 16;
     private static final float INSPECTION_ARM_AIM_DISTANCE = .12f;
     private static final Matrix4f ARM_MOUNT = new Matrix4f();
-    private static final Vector3f SHOULDER = new Vector3f(), HAND = new Vector3f(), TARGET = new Vector3f();
+    static final Vector3f SHOULDER = new Vector3f(), HAND = new Vector3f(), TARGET = new Vector3f();
     private static final Vector3f RIGHT_PALM = new Vector3f(), BLOCK_OFFSET = new Vector3f();
     private static final Quaternionf REACH_ROTATION = new Quaternionf(), FOREARM_AXIS = new Quaternionf();
     private static final Quaternionf NO_REACH_ROTATION = new Quaternionf();
@@ -174,7 +174,7 @@ public final class HmiPoseRenderer {
                             if (!rendered) {
                                 GL11.glPushMatrix();
                                 try {
-                                    draw(renderer, mc, stack);
+                                    draw(renderer, mc, stack, partial);
                                 } finally {
                                     GL11.glPopMatrix();
                                 }
@@ -299,7 +299,7 @@ public final class HmiPoseRenderer {
         reachFromShoulder(arm, motion, true);
     }
 
-    private static void inspectionArmEndpoints(Matrix4f arm, boolean left) {
+    static void inspectionArmEndpoints(Matrix4f arm, boolean left) {
         FirstPersonArmRenderer.armEndpoints(
             ARM_MOUNT.set(arm)
                 .mul(left ? LEFT_HELD_ARM : RIGHT_HELD_ARM),
@@ -309,11 +309,11 @@ public final class HmiPoseRenderer {
             HAND);
     }
 
-    private static void reachFromShoulder(Matrix4f arm, Matrix4f motion) {
+    static void reachFromShoulder(Matrix4f arm, Matrix4f motion) {
         reachFromShoulder(arm, motion, false);
     }
 
-    private static void reachFromShoulder(Matrix4f arm, Matrix4f motion, boolean matchDistance) {
+    static void reachFromShoulder(Matrix4f arm, Matrix4f motion, boolean matchDistance) {
         TARGET.sub(SHOULDER);
         HAND.sub(SHOULDER);
         boolean hasDirection = HAND.lengthSquared() > 1e-8f && TARGET.lengthSquared() > 1e-8f;
@@ -408,7 +408,9 @@ public final class HmiPoseRenderer {
         GL11.glMultMatrix(matrix.get(BUFFER));
     }
 
-    private void draw(ItemRenderer renderer, Minecraft mc, ItemStack stack) {
+    private void draw(ItemRenderer renderer, Minecraft mc, ItemStack stack, float partial) {
+        if (!offhand && FirstPersonItemActions.INSTANCE.playing("equip")
+            && (EquipItemModels.draw(stack, partial) || TwoHandedEquip.draw(stack, partial))) return;
         int used = mc.thePlayer.isUsingItem() && offhand == FirstPersonAnimations.usingOffhandItem()
             ? mc.thePlayer.getItemInUseDuration()
             : -1;

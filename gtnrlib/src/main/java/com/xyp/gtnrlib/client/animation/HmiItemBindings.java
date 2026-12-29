@@ -44,6 +44,11 @@ public final class HmiItemBindings {
             return false;
         }
 
+        /** Optional default equip binding for this model. Explicit item bindings take precedence. */
+        default String equipGroup() {
+            return null;
+        }
+
         /** Optional complete mount for a native Forge model, before Forge applies its equipped render helper. */
         default Matrix4fc equippedMount(ItemStack stack) {
             return null;

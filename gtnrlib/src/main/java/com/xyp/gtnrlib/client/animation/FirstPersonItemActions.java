@@ -4,7 +4,9 @@ import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.BLEND;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.BLOCK_INSPECT;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.CARRY;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.CROSSBOW_INSPECT;
+import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.CUTTER_EQUIP;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.CUTTER_INSPECT;
+import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.EQUIP;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.HINGE_POSITION;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.HINGE_ROTATION;
 import static com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.JAW_ROTATION;
@@ -44,6 +46,7 @@ import com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.Binding;
 import com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.Inspection;
 import com.xyp.gtnrlib.client.animation.FirstPersonActionBindings.Key;
 import com.xyp.gtnrlib.client.render.animation.HmiPoseRenderer;
+import com.xyp.gtnrlib.client.render.animation.TwoHandedEquip;
 import com.xyp.gtnrlib.compat.backhand.BackhandAnimationCompat;
 
 import cpw.mods.fml.relauncher.Side;
@@ -81,6 +84,9 @@ public final class FirstPersonItemActions {
     private World world;
     private ItemStack useStack;
     private int useSlot, useDamage;
+    private EntityPlayer equippedOwner;
+    private Item equippedItem;
+    private int equippedSlot, equippedDamage, equippedDimension;
     private boolean overridesUse, transferAllowed, inspectionLeftArm;
     private int slot, dimension, startedTick;
     private double tick;
@@ -110,6 +116,7 @@ public final class FirstPersonItemActions {
     void inspectHeld() {
         var p = Minecraft.getMinecraft().thePlayer;
         var stack = p == null ? null : held(p);
+        if (playing(EQUIP)) clear();
         if (!offhand && ProjectorMotion.inspect()) return;
         if (stack == null) return;
         String custom = rules.inspection(id(stack), stack.getItemDamage());
@@ -148,7 +155,8 @@ public final class FirstPersonItemActions {
         if (toolGrip != null && ToolGrip.resolve(stack) != toolGrip) return false;
         String id = id(stack);
         int damage = stack == null ? -1 : stack.getItemDamage();
-        Key key = new Key(id, damage, trigger);
+        var exact = new Key(id, damage, trigger);
+        Key key = exact;
         var binding = rules.get(key);
         if (binding == null || requireCustom && !binding.inspection()
             .custom()) {
@@ -157,13 +165,17 @@ public final class FirstPersonItemActions {
         }
         if (requireCustom && (binding == null || !binding.inspection()
             .custom())) return false;
+        if (binding == null && EQUIP.equals(trigger) && stack != null && !offhand) {
+            var group = HmiFirstPerson.equipGroup(stack);
+            if (group != null) binding = rules.get(new Key(group, -1, EQUIP));
+        }
         var defaultKey = INSPECTION_DEFAULTS.get(trigger);
         if (binding == null && defaultKey != null
             && (toolGrip == null
                 || MinecraftForgeClient.getItemRenderer(stack, ItemRenderType.EQUIPPED_FIRST_PERSON) == null))
             binding = rules.get(defaultKey);
         if (binding == null) {
-            if (inspecting() && switch (trigger) {
+            if ((inspecting() || playing(EQUIP)) && switch (trigger) {
                 case "attack", "mining", "interact", "place", "use" -> true;
                 default -> false;
             }) clear();
@@ -173,9 +185,14 @@ public final class FirstPersonItemActions {
         var inspection = binding.inspection();
         boolean inspecting = inspection != Inspection.NONE;
         if (inspecting && (offhand || stack == null || !canInspect(mc, p, inspection, 1))) return false;
-        var rig = inspection.rig() ? inspectionRig(stack, inspection == Inspection.CUTTER) : null;
-        if (inspection.rig() && rig == null) return false;
-        if (!matches(p, stack) || !inspecting && inspectedStack != null) clear();
+        boolean equip = EQUIP.equals(trigger);
+        boolean twoHands = equip && TwoHandedEquip.supports(binding.clipId());
+        boolean cutter = inspection == Inspection.CUTTER || equip && CUTTER_EQUIP.equals(binding.clipId());
+        if (equip && (offhand || stack == null || twoHands && FirstPersonAnimations.offhandOwnsLeftArm(1)))
+            return false;
+        var rig = inspection.rig() || cutter ? inspectionRig(stack, cutter) : null;
+        if ((inspection.rig() || cutter) && rig == null) return false;
+        if (!matches(p, stack) || !inspecting && inspectedStack != null || playing(EQUIP)) clear();
         advance(p.ticksExisted);
         boolean chaining = action != null && action.active();
         if (inspecting && chaining) return false;
@@ -183,12 +200,12 @@ public final class FirstPersonItemActions {
         world = p.worldObj;
         dimension = p.dimension;
         slot = currentSlot(p);
-        selected = inspecting ? new Key(id, damage, trigger) : key;
+        selected = inspecting || equip ? exact : key;
         activeBinding = binding;
         inspectedStack = inspection == Inspection.BLOCK || inspection.custom() ? stack.copy()
             : inspecting ? stack : null;
         inspectedRig = rig;
-        transferAllowed = inspection.transfer() && !FirstPersonAnimations.offhandOwnsLeftArm(1);
+        transferAllowed = twoHands || inspection.transfer() && !FirstPersonAnimations.offhandOwnsLeftArm(1);
         startedTick = p.ticksExisted;
         tick = Math.max(tick, p.ticksExisted);
         if (chaining) action = player.transition(
@@ -210,7 +227,7 @@ public final class FirstPersonItemActions {
         if (action == null) return;
         var mc = Minecraft.getMinecraft();
         var p = mc.thePlayer;
-        if (p == null || !matches(p, held(p)) || !inspectionValid(mc, p, partial)) {
+        if (p == null || !matches(p, held(p)) || !actionValid(mc, p, partial)) {
             clear();
             return;
         }
@@ -226,11 +243,19 @@ public final class FirstPersonItemActions {
         item.mul(local);
         item.mul(ITEM.sample(player, ahead, local));
         var inspection = activeBinding.inspection();
-        if (inspection != Inspection.NONE) {
+        if (inspection != Inspection.NONE || playing(EQUIP)) {
             if (transferAllowed && FirstPersonAnimations.offhandOwnsLeftArm(partial)) transferAllowed = false;
             var transfer = transferAllowed ? player.sample(TRANSFER, ahead) : NO_TRANSFER;
             inspectionLeftArm = transfer.z() > 0;
-            if (inspection == Inspection.TWO_HANDED) HmiPoseRenderer
+            if (playing(EQUIP) && TwoHandedEquip.supports(activeBinding.clipId())) TwoHandedEquip.pose(
+                activeBinding.clipId(),
+                main,
+                support,
+                item,
+                changeOfBasis,
+                transfer,
+                player.sample(CARRY, ahead));
+            else if (inspection == Inspection.TWO_HANDED) HmiPoseRenderer
                 .poseHeldInspection(main, support, item, changeOfBasis, transfer, player.sample(CARRY, ahead));
             else HmiPoseRenderer
                 .poseInspection(main, support, item, changeOfBasis, transfer, inspection == Inspection.BLOCK);
@@ -245,12 +270,22 @@ public final class FirstPersonItemActions {
         return inspectionLeftArm;
     }
 
+    /** Seconds on the active equip clip, or -1 when that clip is not being displayed. */
+    public double equipTime(String clipId, float partial) {
+        if (!playing(EQUIP) || !activeBinding.clipId()
+            .equals(clipId)) return -1;
+        double ahead = Math.max(0, (owner.ticksExisted + (double) partial - tick) / 20);
+        double time = action.timeAfter(ahead);
+        return time < activeBinding.clip()
+            .duration() ? time : -1;
+    }
+
     public boolean customInspection(ItemStack rendered, float partial) {
         if (activeBinding == null || !activeBinding.inspection()
             .custom() || !action.active()) return false;
         var mc = Minecraft.getMinecraft();
         var p = mc.thePlayer;
-        return p != null && matches(p, rendered) && matches(p, held(p)) && inspectionValid(mc, p, partial);
+        return p != null && matches(p, rendered) && matches(p, held(p)) && actionValid(mc, p, partial);
     }
 
     public Scene scene(ItemStack rendered, float partial) {
@@ -331,21 +366,55 @@ public final class FirstPersonItemActions {
         return playing(name) && startedTick == p.ticksExisted && matches(p, held(p));
     }
 
+    private void observeEquip(Minecraft mc, EntityPlayer p) {
+        if (p == null) {
+            equippedOwner = null;
+            return;
+        }
+        var stack = p.getHeldItem();
+        // The selected hotbar slot changes several ticks before the outgoing item has left the screen.
+        if (!(mc.entityRenderer.itemRenderer instanceof FirstPersonAnimations.EquippedStack renderer)
+            || renderer.gtnrlib$equippedStack() != stack) return;
+        Item item = stack == null ? null : stack.getItem();
+        int damage = item != null && item.getHasSubtypes() ? stack.getItemDamage() : 0;
+        int slot = p.inventory.currentItem;
+        boolean samePlayer = equippedOwner == p && equippedDimension == p.dimension;
+        if (samePlayer && item == equippedItem && slot == equippedSlot && damage == equippedDamage) return;
+        equippedOwner = p;
+        equippedDimension = p.dimension;
+        equippedSlot = slot;
+        equippedItem = item;
+        equippedDamage = damage;
+        if (samePlayer && stack != null && action == null && canEquip(mc, p)) trigger(EQUIP);
+    }
+
     void tick() {
         var mc = Minecraft.getMinecraft();
         var p = mc.gameSettings.thirdPersonView == 0 && enabled() ? mc.thePlayer : null;
         observeUse(p);
-        if (action == null) return;
-        var stack = p == null ? null : held(p);
-        if (p == null || !matches(p, stack)
-            || !inspectionValid(mc, p, 1)
-            || inspectedRig != null && !inspectedRig.canInspect(stack)) clear();
-        else advance(p.ticksExisted);
+        if (action != null) {
+            var stack = p == null ? null : held(p);
+            if (p == null || !matches(p, stack)
+                || !actionValid(mc, p, 1)
+                || inspectedRig != null && !inspectedRig.canInspect(stack)) clear();
+            else advance(p.ticksExisted);
+        }
+        if (!offhand) observeEquip(mc, p);
     }
 
-    private boolean inspectionValid(Minecraft mc, EntityPlayer p, float partial) {
+    private boolean actionValid(Minecraft mc, EntityPlayer p, float partial) {
+        if (playing(EQUIP)) {
+            boolean needsLeftArm = inspectedRig != null || TwoHandedEquip.supports(activeBinding.clipId());
+            return canEquip(mc, p) && (!needsLeftArm || !FirstPersonAnimations.offhandOwnsLeftArm(partial));
+        }
         return !inspecting() || enabled() && mc.gameSettings.thirdPersonView == 0
             && canInspect(mc, p, activeBinding.inspection(), partial);
+    }
+
+    private static boolean canEquip(Minecraft mc, EntityPlayer p) {
+        return mc.currentScreen == null && !p.isInvisible()
+            && !p.isSwingInProgress
+            && (!p.isUsingItem() || FirstPersonAnimations.usingOffhandItem());
     }
 
     private static boolean canInspect(Minecraft mc, EntityPlayer p, Inspection inspection, float partial) {
@@ -398,6 +467,7 @@ public final class FirstPersonItemActions {
     }
 
     private void reset() {
+        equippedOwner = null;
         useOwner = null;
         useStack = null;
         overridesUse = false;

@@ -93,6 +93,7 @@ final class AnimationYsmuChecks {
 
             qa.equip(mc, new ItemStack(Items.diamond_sword));
             qa.tickPlayer();
+            qa.settleEquip(mc);
             int[] idle = draw(qa, mc, "ysmu-sword-idle");
             qa.require(
                 armPixels(idle) > 100 && supportArmPixels(idle) == 0 && swordPixels(idle) > 50,
@@ -137,6 +138,7 @@ final class AnimationYsmuChecks {
 
             qa.equip(mc, new ItemStack(Items.diamond_sword));
             qa.tickPlayer();
+            qa.settleEquip(mc);
             hmi.detach();
             disableYsmuHands.setBoolean(null, true);
             int[] fallback = draw(qa, mc, "ysmu-sword-vanilla-arm");

@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "clips": {
+    "gtnrlib:block_equip": {
+      "duration": 0.75,
+      "markers": [{"time": 0.4, "name": "catch"}],
+      "tracks": [
+        {
+          "bone": "wrist", "property": "position",
+          "keys": [
+            {"time": 0, "value": [0.07832, -0.69441, 0.09368], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [0.07773, -0.66485, 0.08955], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [0.07252, -0.60613, 0.07927], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [0.05628, -0.52792, 0.07249], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [0.02988, -0.39718, 0.04613], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [-0.00962, -0.24127, 0.01203], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [-0.06861, -0.05552, -0.03664], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [-0.14663, 0.11852, -0.08044], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [-0.19742, 0.19742, -0.1023], "curve": "catmull_rom"},
+            {"time": 0.45, "value": [-0.20297, 0.09681, -0.08615], "curve": "catmull_rom"},
+            {"time": 0.5, "value": [-0.15529, 0.03115, -0.06094], "curve": "catmull_rom"},
+            {"time": 0.55, "value": [-0.08709, 0.03027, -0.03604], "curve": "catmull_rom"},
+            {"time": 0.6, "value": [-0.0301, 0.02387, -0.01401], "curve": "catmull_rom"},
+            {"time": 0.65, "value": [0.0042, 0.00307, 0.00149], "curve": "catmull_rom"},
+            {"time": 0.7, "value": [0.00341, -0.00305, 0.00188]},
+            {"time": 0.75, "value": [0, 0, 0]}
+          ]
+        },
+        {
+          "bone": "wrist", "property": "rotation",
+          "keys": [
+            {"time": 0, "value": [5, 0, -10], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [5, 0, -10], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [5, 0, -9], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [4, 0, -7], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [2, 0, -5], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [0, 0, -3], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [-2, 1, -1], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [-3, 4, 0], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [-3, 8, 0], "curve": "catmull_rom"},
+            {"time": 0.45, "value": [3, 11, -12], "curve": "catmull_rom"},
+            {"time": 0.5, "value": [4, 8, -11], "curve": "catmull_rom"},
+            {"time": 0.55, "value": [2, 5, -5], "curve": "catmull_rom"},
+            {"time": 0.6, "value": [0, 2, -1], "curve": "catmull_rom"},
+            {"time": 0.65, "value": [-0.5, 0, 0.5], "curve": "catmull_rom"},
+            {"time": 0.7, "value": [0, 0, 0]},
+            {"time": 0.75, "value": [0, 0, 0]}
+          ]
+        },
+        {
+          "bone": "item", "property": "position",
+          "keys": [
+            {"time": 0, "value": [-0.40017, -0.32, -0.31632], "curve": "catmull_rom"},
+            {"time": 0.025, "value": [-0.32615, -0.04079, -0.30215], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [-0.28929, 0.24235, -0.2853], "curve": "catmull_rom"},
+            {"time": 0.075, "value": [-0.29099, 0.51261, -0.28308], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [-0.32446, 0.7493, -0.30343], "curve": "catmull_rom"},
+            {"time": 0.125, "value": [-0.37623, 0.9372, -0.34184], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [-0.43478, 1.05733, -0.37972], "curve": "catmull_rom"},
+            {"time": 0.175, "value": [-0.49133, 1.09867, -0.39334], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [-0.53521, 1.07048, -0.37635], "curve": "catmull_rom"},
+            {"time": 0.225, "value": [-0.55914, 0.98726, -0.32869], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [-0.55507, 0.85942, -0.25221], "curve": "catmull_rom"},
+            {"time": 0.275, "value": [-0.51437, 0.69598, -0.15831], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [-0.43878, 0.51735, -0.0716], "curve": "catmull_rom"},
+            {"time": 0.325, "value": [-0.33179, 0.33919, -0.01062], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [-0.20874, 0.18488, 0.01785], "curve": "catmull_rom"},
+            {"time": 0.375, "value": [-0.08727, 0.06943, 0.01749], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [0.00297, -0.00426, -0.00277]},
+            {"time": 0.425, "value": [0, 0, 0]},
+            {"time": 0.75, "value": [0, 0, 0]}
+          ]
+        },
+        {
+          "bone": "item", "property": "rotation",
+          "keys": [
+            {"time": 0, "value": [0, 0, -360], "curve": "catmull_rom"},
+            {"time": 0.025, "value": [-4.29, -7.22, -337.5], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [-8.42, -14.16, -315], "curve": "catmull_rom"},
+            {"time": 0.075, "value": [-12.22, -20.56, -292.5], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [-15.56, -26.16, -270], "curve": "catmull_rom"},
+            {"time": 0.125, "value": [-18.29, -30.76, -247.5], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [-20.33, -34.18, -225], "curve": "catmull_rom"},
+            {"time": 0.175, "value": [-21.58, -36.29, -202.5], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [-22, -37, -180], "curve": "catmull_rom"},
+            {"time": 0.225, "value": [-21.58, -36.29, -157.5], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [-20.33, -34.18, -135], "curve": "catmull_rom"},
+            {"time": 0.275, "value": [-18.29, -30.76, -112.5], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [-15.56, -26.16, -90], "curve": "catmull_rom"},
+            {"time": 0.325, "value": [-12.22, -20.56, -67.5], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [-8.42, -14.16, -45], "curve": "catmull_rom"},
+            {"time": 0.375, "value": [-4.29, -7.22, -22.5], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [0, 0, 0]},
+            {"time": 0.425, "value": [0, 0, 0]},
+            {"time": 0.75, "value": [0, 0, 0]}
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -97,6 +97,54 @@ final class AnimationCutterChecks implements IItemRenderer {
         }
     }
 
+    static void checkEquip(AnimationClientChecks qa, ItemStack tool) throws Exception {
+        var mc = Minecraft.getMinecraft();
+        var player = mc.thePlayer;
+        var hmi = HmiFirstPerson.INSTANCE;
+        var actions = FirstPersonItemActions.INSTANCE;
+        var saved = tool.copy();
+        qa.tickPlayer();
+        qa.require(actions.equipTime("gtnrlib:wire_cutter_equip", 0) == 0, "manual cutter starts its own draw");
+        AnimationEquipChecks.record(qa, mc, "wire_cutter", 60);
+        qa.require(!actions.playing("equip") && actions.trigger("equip"), "cutter arrival plays once");
+        var probe = new AnimationCutterChecks((HmiItemBindings.TwoHandedTool) hmi.handheldTool(), hmi.forgeRenderer());
+        var model = ((RenderPlayer) RenderManager.instance.getEntityRenderObject(player)).modelBipedMain;
+        int start = player.ticksExisted;
+        try (var right = new AnimationBlockInspectChecks.ArmProbe(model, false);
+            var left = new AnimationBlockInspectChecks.ArmProbe(model, true)) {
+            var gaps = new int[6];
+            var spans = new float[6];
+            int[] ticks = { 1, 5, 10, 12, 14, 16 };
+            double launch = 0;
+            for (int i = 0; i < ticks.length; i++) {
+                player.ticksExisted = start + ticks[i];
+                qa.draw(mc, "cutter-arrival-" + i, .5f);
+                var pose = actions.sampleRigInspection(tool, .5f);
+                if (i == 0) launch = pose.position()
+                    .y();
+                if (i == 1) qa.require(
+                    pose.position()
+                        .y() > launch + .8,
+                    "cutter rises before the catch");
+                spans[i] = right.palm()
+                    .distance(left.palm());
+                gaps[i] = probe.gap(probe.view(qa, "arrival-" + i, tool, 0, false, false, true));
+            }
+            qa.require(
+                gaps[1] > gaps[0] && gaps[2] == 0 && gaps[3] > 0 && gaps[4] == 0 && gaps[5] > 0,
+                "visible jaws open in flight and close twice: " + Arrays.toString(gaps));
+            qa.require(spans[2] < spans[3] - .05f && spans[4] < spans[3] - .05f, "both grips squeeze with the blades");
+        }
+        player.ticksExisted = start + 19;
+        qa.tickPlayer();
+        qa.require(
+            !actions.playing("equip") && hmi.strokeSeconds() == 0
+                && !player.isSwingInProgress
+                && !player.isUsingItem()
+                && ItemStack.areItemStacksEqual(tool, saved),
+            "two presentation snips leave the cutter and gameplay swing untouched");
+    }
+
     static void checkInspection(AnimationClientChecks qa, ItemStack tool) throws Exception {
         var mc = Minecraft.getMinecraft();
         var player = mc.thePlayer;

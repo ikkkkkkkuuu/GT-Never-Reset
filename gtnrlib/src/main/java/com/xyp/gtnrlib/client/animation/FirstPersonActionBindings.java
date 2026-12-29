@@ -26,6 +26,7 @@ import com.xyp.gtnrlib.api.animation.AnimationClip;
 import com.xyp.gtnrlib.api.animation.AnimationClip.Channel;
 import com.xyp.gtnrlib.api.animation.AnimationClip.Property;
 import com.xyp.gtnrlib.api.animation.AnimationPlayer;
+import com.xyp.gtnrlib.client.render.animation.TwoHandedEquip;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -33,6 +34,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class FirstPersonActionBindings {
 
+    static final String EQUIP = "equip";
+    static final String CUTTER_EQUIP = "gtnrlib:wire_cutter_equip";
     static final String BLOCK_INSPECT = "gtnrlib:block_inspect";
     static final String WRENCH_INSPECT = "gtnrlib:wrench_inspect";
     static final String CUTTER_INSPECT = "gtnrlib:wire_cutter_inspect";
@@ -120,6 +123,9 @@ final class FirstPersonActionBindings {
             clips.put(clipId, candidates);
         }
         boolean repeat = key.trigger.equals("use") && inspection == Inspection.NONE;
+        boolean equip = key.trigger.equals(EQUIP);
+        var channels = equip && CUTTER_EQUIP.equals(clipId) ? Inspection.CUTTER
+            : equip && TwoHandedEquip.supports(clipId) ? Inspection.TWO_HANDED : inspection;
         var clip = candidates.stream()
             .filter(
                 candidate -> (repeat || candidate.end() == AnimationClip.End.ONCE) && !candidate.tracks()
@@ -127,7 +133,7 @@ final class FirstPersonActionBindings {
                     && candidate.tracks()
                         .keySet()
                         .stream()
-                        .allMatch(inspection::accepts)
+                        .allMatch(channels::accepts)
                     && sounds.keySet()
                         .stream()
                         .allMatch(
@@ -154,7 +160,7 @@ final class FirstPersonActionBindings {
         ResourceLocation effect = json.has("effect") ? new ResourceLocation(string(json, "effect")) : null;
         if (effect != null && !inspection.custom())
             throw new IllegalArgumentException("Render effects require an explicit inspection mode");
-        return new Binding(clip, fadeIn, fadeOut, rotation, transition, inspection, effect, sounds);
+        return new Binding(clipId, clip, fadeIn, fadeOut, rotation, transition, inspection, effect, sounds);
     }
 
     private static List<AnimationClip> loadClips(IResourceManager resources, String clipId) throws IOException {
@@ -238,6 +244,7 @@ final class FirstPersonActionBindings {
             };
             if (!json.has("inspection")) return legacy;
             if (legacy != NONE || key.item.startsWith("#")
+                || key.trigger.equals(EQUIP)
                 || key.trigger.equals("use")
                 || key.trigger.equals("attack")
                 || key.trigger.equals("mining")
@@ -279,9 +286,9 @@ final class FirstPersonActionBindings {
 
     record Key(String item, int damage, String trigger) {}
 
-    record Binding(AnimationClip clip, double fadeIn, double fadeOut, AnimationPlayer.RotationBlend rotation,
-        AnimationPlayer.Transition transition, Inspection inspection, ResourceLocation effect,
-        Map<String, SoundCue> sounds) {}
+    record Binding(String clipId, AnimationClip clip, double fadeIn, double fadeOut,
+        AnimationPlayer.RotationBlend rotation, AnimationPlayer.Transition transition, Inspection inspection,
+        ResourceLocation effect, Map<String, SoundCue> sounds) {}
 
     record SoundCue(ResourceLocation id, float volume, float pitch) {
 

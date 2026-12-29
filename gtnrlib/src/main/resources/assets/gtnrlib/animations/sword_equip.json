@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "clips": {
+    "gtnrlib:sword_equip": {
+      "duration": 0.55,
+      "tracks": [
+        {
+          "bone": "wrist", "property": "position",
+          "keys": [
+            {"time": 0, "value": [0.17361, 0.73856, 0.99846], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [0.10319, 0.80468, 0.71328], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [-0.0232, 0.74958, 0.41923], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [-0.22364, 0.54856, 0.18285], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [-0.33273, 0.37281, 0.10726], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [-0.37917, 0.25029, 0.0828], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [-0.36703, 0.15521, 0.0591], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [-0.28762, 0.04999, 0.02566], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [-0.16937, -0.00864, 0.00423], "curve": "catmull_rom"},
+            {"time": 0.45, "value": [-0.06505, -0.01086, -0.00213], "curve": "catmull_rom"},
+            {"time": 0.5, "value": [-0.00771, -0.00403, -0.00028], "curve": "catmull_rom"},
+            {"time": 0.55, "value": [0, 0, 0]}
+          ]
+        },
+        {
+          "bone": "item", "property": "position",
+          "keys": [
+            {"time": 0, "value": [-0.03242, -0.15065, 0.07048], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [-0.03443, -0.14578, 0.09905], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [-0.02016, -0.11425, 0.1155], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [-0.01118, -0.07898, 0.12135], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [-0.01695, -0.06065, 0.09706], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [-0.03386, -0.07207, 0.06583], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [-0.0489, -0.08383, 0.06153], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [-0.05981, -0.07183, 0.0514], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [-0.05354, -0.0465, 0.01908], "curve": "catmull_rom"},
+            {"time": 0.45, "value": [-0.02814, -0.01866, 0.00062], "curve": "catmull_rom"},
+            {"time": 0.5, "value": [-0.00267, -0.0019, -0.00129], "curve": "catmull_rom"},
+            {"time": 0.55, "value": [0, 0, 0]}
+          ]
+        },
+        {
+          "bone": "item", "property": "rotation",
+          "keys": [
+            {"time": 0, "value": [92, 26, -20], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [81, 32, -18], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [65, 34, -16], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [46, 42, -8], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [20, 49, 4], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [-16, 51, 24], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [-39, 50, 38], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [-37, 44, 35], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [-22, 30, 20], "curve": "catmull_rom"},
+            {"time": 0.45, "value": [-8, 13, 8], "curve": "catmull_rom"},
+            {"time": 0.5, "value": [-1, 1, 1], "curve": "catmull_rom"},
+            {"time": 0.55, "value": [0, 0, 0]}
+          ]
+        }
+      ]
+    }
+  }
+}

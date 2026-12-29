@@ -19,6 +19,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import org.joml.Vector3f;
 
+import com.xyp.gtnrlib.client.animation.FirstPersonAnimations;
 import com.xyp.gtnrlib.client.animation.FirstPersonItemActions;
 import com.xyp.gtnrlib.client.animation.HmiFirstPerson;
 import com.xyp.gtnrlib.client.input.KeyBindingLookup;
@@ -132,7 +133,10 @@ public final class AnimationWrenchChecks implements Runnable {
                     qa.require(changed > 40, "GT material changes visible wrench pixels: " + changed);
                     qa.require(gripContact > 8, "wrench handle meets the fist along " + gripContact + " pixels");
                     checkLooseningStroke();
-                    if (Boolean.getBoolean("gtnrlib.animation.qa.defaults")) checkInspection();
+                    if (Boolean.getBoolean("gtnrlib.animation.qa.defaults")) {
+                        checkInspection();
+                        checkEquip();
+                    }
                     var electric = new ItemStack(MetaGeneratedTool01.INSTANCE, 1, IDMetaTool01.WRENCH_LV.ID);
                     qa.require(
                         hmi.sample(electric, .5f, 0) && hmi.handheldTool() == null,
@@ -361,6 +365,84 @@ public final class AnimationWrenchChecks implements Runnable {
                     && !turning(),
                 "the wrench handoff and toss leave the held tool and its gameplay state alone");
         } finally {
+            player.ticksExisted = previousTick;
+            qa.equip(mc, previous);
+            qa.tickPlayer();
+            hmi.detach();
+        }
+    }
+
+    private void checkEquip() throws Exception {
+        var player = mc.thePlayer;
+        var actions = FirstPersonItemActions.INSTANCE;
+        var hmi = HmiFirstPerson.INSTANCE;
+        var inventory = player.inventory;
+        int previousTick = player.ticksExisted;
+        int other = (slot + 1) % 9;
+        var previous = player.getHeldItem();
+        var savedOther = inventory.mainInventory[other];
+        var tool = wrench(Materials.Gold);
+        var renderer = (FirstPersonAnimations.EquippedStack) mc.entityRenderer.itemRenderer;
+        try {
+            inventory.currentItem = other;
+            qa.equip(mc, new ItemStack(MetaGeneratedTool01.INSTANCE, 1, IDMetaTool01.WRENCH_LV.ID));
+            qa.tickPlayer();
+            qa.require(!actions.playing("equip"), "electric wrench keeps the standard equip motion");
+            for (int i = 0; i < 24; i++) {
+                player.ticksExisted++;
+                hmi.sample(player.getHeldItem(), 0, 0);
+            }
+            inventory.mainInventory[slot] = tool;
+            inventory.currentItem = slot;
+            for (int i = 0; i < 5 && renderer.gtnrlib$equippedStack() != tool; i++) {
+                player.ticksExisted++;
+                qa.advanceHands(mc, 1);
+                if (renderer.gtnrlib$equippedStack() != tool) {
+                    qa.require(!actions.playing("equip"), "outgoing tool lowers before the wrench flies in");
+                    qa.draw(mc, "wrench-lower-" + i, 0);
+                }
+            }
+            AnimationEquipChecks.capture(
+                qa,
+                mc,
+                "wrench",
+                new Vector3f(0, .21f, -.025f),
+                new Vector3f(0, -.046f, .083f),
+                new Vector3f(0, .419f, -.114f));
+            qa.equip(mc, tool.copy());
+            qa.tickPlayer();
+            qa.require(!actions.playing("equip"), "same-slot stack sync does not replay equip");
+            qa.equip(mc, AnimationToolChecks.screwdriver());
+            qa.tickPlayer();
+            qa.equip(mc, tool);
+            qa.tickPlayer();
+            qa.require(actions.playing("equip"), "a different GT tool subtype in the same slot starts equip");
+            mc.gameSettings.thirdPersonView = 1;
+            qa.tickPlayer();
+            mc.gameSettings.thirdPersonView = 0;
+            qa.tickPlayer();
+            qa.require(!actions.playing("equip"), "returning to first person does not replay equip");
+            for (String interrupt : new String[] { "switch", "attack", "gtneverreset:wrench_turn", INSPECT }) {
+                inventory.currentItem = other;
+                qa.equip(mc, inventory.mainInventory[other]);
+                qa.tickPlayer();
+                inventory.currentItem = slot;
+                qa.equip(mc, tool);
+                qa.tickPlayer();
+                qa.require(actions.playing("equip"), "switching back starts a new arrival before " + interrupt);
+                if (interrupt.equals("switch")) {
+                    inventory.currentItem = other;
+                    qa.tickPlayer();
+                } else actions.trigger(interrupt);
+                qa.require(
+                    !actions.playing("equip")
+                        && (interrupt.equals("switch") || interrupt.equals("attack") || actions.playing(interrupt)),
+                    "arrival yields to " + interrupt);
+            }
+        } finally {
+            inventory.currentItem = slot;
+            mc.gameSettings.thirdPersonView = 0;
+            inventory.mainInventory[other] = savedOther;
             player.ticksExisted = previousTick;
             qa.equip(mc, previous);
             qa.tickPlayer();

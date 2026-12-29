@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.init.Items;
 import net.minecraft.item.EnumAction;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemAxe;
 import net.minecraft.item.ItemBed;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemBoat;
@@ -16,7 +17,9 @@ import net.minecraft.item.ItemEgg;
 import net.minecraft.item.ItemEnderPearl;
 import net.minecraft.item.ItemFishingRod;
 import net.minecraft.item.ItemFlintAndSteel;
+import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemMap;
+import net.minecraft.item.ItemPickaxe;
 import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemRecord;
 import net.minecraft.item.ItemShears;
@@ -36,6 +39,7 @@ import org.luaj.vm2.LuaValue;
 
 import com.xyp.gtnrlib.GTNRLib;
 import com.xyp.gtnrlib.client.render.animation.DefaultItemModels;
+import com.xyp.gtnrlib.compat.animation.ToolAnimationCompat;
 import com.xyp.gtnrlib.compat.hmi.HmiPoseProgram;
 import com.xyp.gtnrlib.config.GTNRLibConfig;
 
@@ -286,6 +290,10 @@ public final class HmiFirstPerson {
             lastItem = held;
             lastDamage = damage;
             var frame = program.frame;
+            boolean customEquip = actions.playing(FirstPersonActionBindings.EQUIP) && actions.controls(p, stack);
+            // The previous tool's visual swing can outlast the player's swing flag.
+            if (customEquip && changed) swingStart = Double.NEGATIVE_INFINITY;
+            frame.set("customEquip", LuaValue.valueOf(customEquip));
             frame.set("age", p.ticksExisted);
             boolean using = stack != null && p.getItemInUse() != null
                 && stack.isItemEqual(p.getItemInUse())
@@ -323,7 +331,7 @@ public final class HmiFirstPerson {
                 true,
                 id,
                 rig == null ? progress : 0,
-                dip,
+                customEquip ? 0 : dip,
                 changed,
                 (swings & 1) != 0,
                 rig == null && hit,
@@ -367,7 +375,35 @@ public final class HmiFirstPerson {
             .toboolean() && program.renderAsBlock(id);
     }
 
-    private boolean hasItemModel(ItemStack stack, HmiItemBindings.Profile bound) {
+    static String equipGroup(ItemStack stack) {
+        Item held = stack.getItem();
+        if (held instanceof ItemMap || held instanceof ItemBow && held != Items.bow
+            || held instanceof ItemFishingRod
+            || held == Items.carrot_on_a_stick
+            || held instanceof ItemBoat
+            || ProjectorMotion.matches(stack)
+            || HmiItemBindings.resolve(stack) != null
+            || hasItemModel(stack, null)) return null;
+        var renderer = MinecraftForgeClient.getItemRenderer(stack, ItemRenderType.EQUIPPED_FIRST_PERSON);
+        var adapter = HmiItemBindings.tool(stack, renderer);
+        if (adapter != null) return adapter.equipGroup();
+        var grip = ToolGrip.resolve(stack);
+        if (renderer != null) {
+            var specific = ToolAnimationCompat.equipGroup(stack, renderer, grip);
+            if (specific != null || !OreGrip.isMaterial(stack)) return specific;
+        }
+        if (held == Items.bow) return "#bow";
+        if (held instanceof ItemBlock) return "#block";
+        if (grip == ToolGrip.SWORD) return "#sword";
+        // Drills and chainsaws share mining families but have their own geometry.
+        if (held instanceof ItemAxe) return "#axe";
+        if (held instanceof ItemPickaxe) return "#pickaxe";
+        if (held instanceof ItemFood) return "#food";
+        if (displayGrip(held, grip) != null) return "#handheld";
+        return "#item";
+    }
+
+    private static boolean hasItemModel(ItemStack stack, HmiItemBindings.Profile bound) {
         String name = bound == null ? String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem()))
             : bound.itemId();
         if (name.startsWith("etfuturum:")) name = "minecraft:" + name.substring(10);
@@ -436,12 +472,9 @@ public final class HmiFirstPerson {
                 shape instanceof ItemSnowball || shape instanceof ItemEgg
                     || shape instanceof ItemEnderPearl
                     || id.equals("minecraft:splash_potion")));
-        boolean flatUtility = shape instanceof ItemShears || shape instanceof ItemFlintAndSteel;
-        displayGrip = flatUtility ? null : grip;
-        if (displayGrip == null && (shape == Items.stick || shape == Items.bone
-            || shape == Items.blaze_rod
-            || "minecraft:bamboo".equals(id)
-            || "minecraft:breeze_rod".equals(id))) displayGrip = ToolGrip.HANDHELD;
+        displayGrip = displayGrip(shape, grip);
+        if (displayGrip == null && ("minecraft:bamboo".equals(id) || "minecraft:breeze_rod".equals(id)))
+            displayGrip = ToolGrip.HANDHELD;
         boolean handheld = displayGrip != null || shape instanceof ItemTool
             || shape instanceof ItemFishingRod
             || shape instanceof ItemBow
@@ -450,6 +483,13 @@ public final class HmiFirstPerson {
             && !(shape instanceof ItemBlock)
             && OreGrip.isMaterial(stack);
         frame.set("translate", LuaValue.valueOf(tool == null && (!handheld || flatMaterial)));
+    }
+
+    private static ToolGrip displayGrip(Item item, ToolGrip grip) {
+        if (item instanceof ItemShears || item instanceof ItemFlintAndSteel) return null;
+        if (grip == null && (item == Items.stick || item == Items.bone || item == Items.blaze_rod))
+            return ToolGrip.HANDHELD;
+        return grip;
     }
 
     private static void tag(LuaTable tags, String name, boolean present) {

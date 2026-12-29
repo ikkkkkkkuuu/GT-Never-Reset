@@ -1,9 +1,16 @@
 package com.xyp.gtnrlib;
 
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
+import com.google.gson.JsonParser;
+import com.xyp.gtnrlib.animation.resource.NativeAnimationResource;
 import com.xyp.gtnrlib.api.animation.AnimationClip;
 import com.xyp.gtnrlib.api.animation.AnimationClip.Channel;
 import com.xyp.gtnrlib.api.animation.AnimationClip.Curve;
@@ -18,7 +25,8 @@ import com.xyp.gtnrlib.api.animation.AnimationRig;
 
 final class AnimationContracts {
 
-    static void verify() {
+    static void verify() throws IOException {
+        verifyEquipResources();
         verifyCrossFade();
         verifyMarkerSources();
         verifyVelocityTransition();
@@ -132,6 +140,56 @@ final class AnimationContracts {
         var previous = library.snapshot();
         library.registerProvider("test:bad", out -> { throw new IllegalStateException("broken pack"); });
         check(!library.reload(events::add) && library.snapshot() == previous && library.find("test:spin") == clip);
+    }
+
+    private static void verifyEquipResources() throws IOException {
+        var seen = new HashSet<String>();
+        var clips = new HashMap<String, AnimationClip>();
+        try (var index = animationResource("gtnrlib:first_person")) {
+            var entries = new JsonParser().parse(index)
+                .getAsJsonObject()
+                .getAsJsonArray("bindings");
+            for (var node : entries) {
+                var entry = node.getAsJsonObject();
+                if (!entry.get("trigger")
+                    .getAsString()
+                    .equals("equip")) continue;
+                String key = entry.get("item")
+                    .getAsString() + "/"
+                    + (entry.has("damage") ? entry.get("damage")
+                        .getAsInt() : -1);
+                if (!seen.add(key)) throw new AssertionError("Duplicate equip binding " + key);
+                String id = entry.get("clip")
+                    .getAsString();
+                if (!clips.containsKey(id)) {
+                    try (var resource = animationResource(id)) {
+                        NativeAnimationResource.load(resource, clips::put);
+                    }
+                }
+                var clip = clips.get(id);
+                if (clip == null || clip.end() != End.ONCE
+                    || clip.tracks()
+                        .isEmpty())
+                    throw new AssertionError("Invalid equip clip " + id);
+                if (entry.has("sounds")) for (var cue : entry.getAsJsonObject("sounds")
+                    .entrySet()) {
+                        if (clip.markers()
+                            .stream()
+                            .noneMatch(
+                                m -> m.name()
+                                    .equals(cue.getKey())))
+                            throw new AssertionError("Missing sound marker " + cue.getKey() + " in " + id);
+                    }
+            }
+        }
+        check(!seen.isEmpty());
+    }
+
+    private static InputStreamReader animationResource(String name) {
+        String path = "/assets/" + name.replace(":", "/animations/") + ".json";
+        var stream = AnimationContracts.class.getResourceAsStream(path);
+        if (stream == null) throw new AssertionError("Missing resource " + path);
+        return new InputStreamReader(stream, StandardCharsets.UTF_8);
     }
 
     private static void verifyCrossFade() {

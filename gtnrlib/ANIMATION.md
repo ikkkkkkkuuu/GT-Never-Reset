@@ -28,7 +28,26 @@ java -cp gtnrlib/build/export com.xyp.gtnrlib.client.render.animation.ExportProj
 
 第一人称主手拿着方块时，按一次 `I` 可以检视。右臂绕肩部抬起，把方块托到面前翻面。左手空闲时，右手把方块抛给左手，左手接稳后再抛回右手，随后回到握持姿势。可在“选项 → 控制 → GTNRLib”修改“检视手持物品”按键。动作在本机播放，切换物品、打开界面或开始挥动时会中断。
 
-主手拿普通 GT 手动扳手时，同一按键会抬起扳手转动，展示扳口两侧。左手空闲时，右手将柄交给左手，左手稳住后抛回右手。抛接沿用手中扳手的材质和既有握点。
+切到普通物品、方块或常规单手工具时，物品从画面下方旋转飞入。右手在约 0.4 秒时接住物品，顺势下沉，再回到握持姿势，整段约 0.75 秒。切走时沿用普通收手动作。整个过程只影响第一人称画面，玩家可以直接挥动、使用或检视物品。
+
+切到剑时，右手从右肩后握住剑柄向前拔出，剑尖随手臂向前带出，随后收腕回到正握。剑柄全程留在手中。整段动作约 0.55 秒，攻击、格挡或检视可以立即打断。该动作适用于标准握姿的剑、GT 屠刀和采用兼容渲染器的匠魂长剑等武器。匠魂战斗牌保留原动作。
+
+下表列出各类物品的专属切入动作。副手占用左臂时，弓、锤子和剪线钳跳过双手切入。拉弦、剪合和抛接仅改变本机画面，不会发射箭矢、剪断线缆或消耗物品。地图、鱼竿、腕臂投影终端和未适配的独立第一人称渲染器保留各自的切换方式。
+
+| 物品 | 切入动作 | 关键帧 |
+| --- | --- | --- |
+| 斧头 | 从右肩后甩到身前，绕握点转半圈，手臂随斧头下沉 | [axe_equip](src/main/resources/assets/gtnrlib/animations/axe_equip.json) |
+| 镐子 | 从右侧横向旋入，接住镐柄后向外甩正 | [pickaxe_equip](src/main/resources/assets/gtnrlib/animations/pickaxe_equip.json) |
+| GT 手动螺丝刀 | 绕掌转两圈后握紧 | [screwdriver_equip](src/main/resources/assets/gtnrlib/animations/screwdriver_equip.json) |
+| GT 手动剪线钳 | 上抛时张开钳口，双手接柄后迅速剪合两次，音效跟随剪合标记 | [wire_cutter_equip](src/main/resources/assets/gtnrlib/animations/wire_cutter_equip.json) |
+| GT 硬锤、软锤和匠魂锤 | 从上方落下，双掌接住后下沉再回托 | [hammer_equip](src/main/resources/assets/gtnrlib/animations/hammer_equip.json) |
+| GT 小刀、折叠刀和匠魂匕首 | 反握抽出，绕手腕转回正握 | [knife_equip](src/main/resources/assets/gtnrlib/animations/knife_equip.json) |
+| 原版弓 | 左手抛弓，右手接住，左手轻拉弓弦再松开 | [bow_equip](src/main/resources/assets/gtnrlib/animations/bow_equip.json) |
+| 标准食物 | 手掌两次上送，食物两次腾空后落稳 | [food_equip](src/main/resources/assets/gtnrlib/animations/food_equip.json) |
+| 原版书、书与笔、成书和附魔书 | 侧面抽出，打开书封，连续翻三页再合上 | [book_equip](src/main/resources/assets/gtnrlib/animations/book_equip.json) |
+| 原版饮用和喷溅药水 | 旋转飞入，接住后瓶内液面逐渐平稳 | [potion_equip](src/main/resources/assets/gtnrlib/animations/potion_equip.json) |
+
+主手拿普通 GT 手动扳手时，按 `I` 会抬起扳手转动，展示扳口两侧。左手空闲时，右手将柄交给左手，左手稳住后抛回右手。抛接沿用手中扳手的材质和既有握点。
 
 主手拿普通 GT 手动剪线钳且左手空闲时，同一按键会让两手举起剪钳，张开钳口，转动展示铰点和刃口，再缓缓合拢一次并回到握持姿势。钳柄和手掌沿用剪线时的握点，实际操作会中断检视并播放对应的剪切动作。
 
@@ -95,6 +114,16 @@ HMI 5.1.1 在第一人称画面中按 `thirdperson_righthand` 提交物品。0.1
 ```
 
 `damage` 省略时匹配该注册名的全部元数据。精确元数据优先，然后查同物品的通配绑定。一次只替换所选触发行为，未绑定的行为继续使用默认姿势。可用触发有 `attack`（点击空气或攻击实体）、`mining`（对准方块挥动）、`place`（ItemBlock 成功放置）、`interact`（右键交互产生挥动）、`use`（物品开始持续使用）。`use` 支持持续片段，松开时淡出。已有的模组专用触发同样可写进 JSON，例如 `gtneverreset:wrench_turn`、`gtneverreset:wire_cutter_snip`。全新的业务事件需由其提供者发出一次 `FirstPersonItemActions.INSTANCE.trigger("域:事件")`。
+
+用 `"trigger": "equip"` 绑定主手切入动作。旧物品降下、渲染器切到新物品后播放一次。首次进入第一人称、同槽同步同种物品的数量或 NBT、切出物品时都不会重播。正在挥动或使用主手物品时，操作优先。
+
+切入时依次查找精确注册名和元数据、同注册名的通配绑定、对应类别的默认绑定。类别有 `#item`、`#block`、`#handheld`、`#sword`、`#axe`、`#pickaxe`、`#knife`、`#hammer`、`#bow` 和 `#food`。GT 元工具按元数据单独绑定。剑类的[切入曲线](src/main/resources/assets/gtnrlib/animations/sword_equip.json)让剑柄始终对准右手握点。双手接弓和锤子的 `carry` 轨道定位握点，`transfer` 控制双手接取及放开。剪线钳使用 `hinge` 和 `jaw` 轨道。书页、药液与弓弦跟随对应的内置切入片段时钟。在资源包的 `assets/<域>/animations/first_person.json` 中写入具体物品的绑定即可单独覆盖它。下面是 GT 手动扳手的绑定。
+
+```json
+{"item": "gregtech:gt.metatool.01", "damage": 16, "trigger": "equip", "clip": "gtnrlib:wrench_equip", "fadeIn": 0, "fadeOut": 0.04}
+```
+
+为从画面外飞入的物品设 `"fadeIn": 0`，让第一帧直接取片段起始姿势。用 `wrist` 控制伸手和回握，用 `item` 控制物品相对手掌的位移和翻转，接住时将 `item` 偏移归零。示例见[普通物品切入曲线](src/main/resources/assets/gtnrlib/animations/item_equip.json)和[扳手切入曲线](src/main/resources/assets/gtnrlib/animations/wrench_equip.json)。
 
 给物品动作填写 `"inspection": "one_handed"` 或 `"inspection": "two_handed"`，即可接入检视键。检视使用完整物品注册名、可选的元数据、独立的触发名和一次性片段。按键依次查找精确元数据、同物品的通配检视和内置类型检视。换物、切换世界、切换视角、打开界面或开始使用物品时结束检视。双手检视还要求副手空闲。
 

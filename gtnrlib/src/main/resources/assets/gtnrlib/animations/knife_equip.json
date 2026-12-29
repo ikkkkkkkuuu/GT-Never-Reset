@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "clips": {
+    "gtnrlib:knife_equip": {
+      "duration": 0.8,
+      "markers": [{"time": 0.5, "name": "grip"}],
+      "tracks": [
+        {
+          "bone": "wrist", "property": "position",
+          "keys": [
+            {"time": 0, "value": [0.34651, -0.69923, 0.25991], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [0.28488, -0.5416, 0.21989], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [0.13141, -0.16517, 0.09104], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [-0.11336, 0.33912, -0.05374], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [-0.44712, 0.73322, -0.17777], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [-0.62565, 0.82971, -0.21694], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [-0.63205, 0.7835, -0.21017], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [-0.60415, 0.7052, -0.26233], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [-0.66872, 0.55578, -0.28561], "curve": "catmull_rom"},
+            {"time": 0.45, "value": [-0.69142, 0.43115, -0.31895], "curve": "catmull_rom"},
+            {"time": 0.5, "value": [-0.63096, 0.27539, -0.30368], "curve": "catmull_rom"},
+            {"time": 0.55, "value": [-0.48558, 0.17986, -0.2529], "curve": "catmull_rom"},
+            {"time": 0.6, "value": [-0.28147, 0.0799, -0.14037], "curve": "catmull_rom"},
+            {"time": 0.65, "value": [-0.12736, 0.02264, -0.05716], "curve": "catmull_rom"},
+            {"time": 0.7, "value": [-0.03373, 0.00189, -0.00077], "curve": "catmull_rom"},
+            {"time": 0.75, "value": [0.0093, -0.0024, 0.00337]},
+            {"time": 0.8, "value": [0, 0, 0]}
+          ]
+        },
+        {
+          "bone": "item", "property": "position",
+          "keys": [
+            {"time": 0, "value": [-0.04907, -0.18475, -0.01655], "curve": "catmull_rom"},
+            {"time": 0.025, "value": [-0.05855, -0.18124, -0.01804], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [-0.06957, -0.17734, -0.01736], "curve": "catmull_rom"},
+            {"time": 0.075, "value": [-0.07645, -0.17995, -0.00952], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [-0.07357, -0.19565, 0.00187], "curve": "catmull_rom"},
+            {"time": 0.125, "value": [-0.05987, -0.22424, 0.00436], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [-0.04095, -0.24576, -0.01033], "curve": "catmull_rom"},
+            {"time": 0.175, "value": [-0.02116, -0.25226, -0.03016], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [-0.00694, -0.2519, -0.04522], "curve": "catmull_rom"},
+            {"time": 0.225, "value": [-0.00106, -0.25125, -0.0498], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [0.00247, -0.25684, -0.04848], "curve": "catmull_rom"},
+            {"time": 0.275, "value": [0.0114, -0.26411, -0.05066], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [0.01907, -0.26954, -0.05089], "curve": "catmull_rom"},
+            {"time": 0.325, "value": [0.01878, -0.27128, -0.0463], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [0.01085, -0.26293, -0.04044], "curve": "catmull_rom"},
+            {"time": 0.375, "value": [-0.00212, -0.22802, -0.03774], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [-0.00165, -0.17191, -0.03947], "curve": "catmull_rom"},
+            {"time": 0.425, "value": [0.02732, -0.11095, -0.04317], "curve": "catmull_rom"},
+            {"time": 0.45, "value": [0.08206, -0.06818, -0.04182], "curve": "catmull_rom"},
+            {"time": 0.475, "value": [0.14025, -0.05648, -0.03602], "curve": "catmull_rom"},
+            {"time": 0.5, "value": [0.18133, -0.06272, -0.0262], "curve": "catmull_rom"},
+            {"time": 0.525, "value": [0.19348, -0.06977, -0.02067], "curve": "catmull_rom"},
+            {"time": 0.55, "value": [0.18615, -0.06927, -0.02005], "curve": "catmull_rom"},
+            {"time": 0.575, "value": [0.15484, -0.05667, -0.02442], "curve": "catmull_rom"},
+            {"time": 0.6, "value": [0.11218, -0.03935, -0.02668], "curve": "catmull_rom"},
+            {"time": 0.625, "value": [0.07348, -0.02545, -0.02442], "curve": "catmull_rom"},
+            {"time": 0.65, "value": [0.04162, -0.01517, -0.01892], "curve": "catmull_rom"},
+            {"time": 0.675, "value": [0.01959, -0.00827, -0.01214], "curve": "catmull_rom"},
+            {"time": 0.7, "value": [0.00658, -0.00375, -0.00582], "curve": "catmull_rom"},
+            {"time": 0.725, "value": [0.00102, -0.00135, -0.00186], "curve": "catmull_rom"},
+            {"time": 0.75, "value": [0, 0, 0], "curve": "catmull_rom"},
+            {"time": 0.775, "value": [0, 0, 0]},
+            {"time": 0.8, "value": [0, 0, 0]}
+          ]
+        },
+        {
+          "bone": "item", "property": "rotation",
+          "keys": [
+            {"time": 0, "value": [-17.41473, 43.09349, 177.17665], "curve": "catmull_rom"},
+            {"time": 0.025, "value": [-11.31856, 43.34745, 171.23176], "curve": "catmull_rom"},
+            {"time": 0.05, "value": [-2.65064, 42.63435, 162.93517], "curve": "catmull_rom"},
+            {"time": 0.075, "value": [6.42271, 40.48391, 154.44951], "curve": "catmull_rom"},
+            {"time": 0.1, "value": [14.02809, 37.38803, 147.53408], "curve": "catmull_rom"},
+            {"time": 0.125, "value": [20.67026, 33.59267, 141.79912], "curve": "catmull_rom"},
+            {"time": 0.15, "value": [26.66422, 28.93842, 137.00044], "curve": "catmull_rom"},
+            {"time": 0.175, "value": [31.09138, 24.29229, 133.66154], "curve": "catmull_rom"},
+            {"time": 0.2, "value": [33.54293, 20.74266, 131.64755], "curve": "catmull_rom"},
+            {"time": 0.225, "value": [33.45282, 19.16648, 129.52307], "curve": "catmull_rom"},
+            {"time": 0.25, "value": [30.60537, 19.5311, 129.09575], "curve": "catmull_rom"},
+            {"time": 0.275, "value": [26.80031, 17.48188, 131.58279], "curve": "catmull_rom"},
+            {"time": 0.3, "value": [22.90224, 14.18548, 133.0293], "curve": "catmull_rom"},
+            {"time": 0.325, "value": [18.84231, 10.46853, 130.492], "curve": "catmull_rom"},
+            {"time": 0.35, "value": [15.95221, 6.63969, 122.95101], "curve": "catmull_rom"},
+            {"time": 0.375, "value": [17.15639, 2.3401, 107.23455], "curve": "catmull_rom"},
+            {"time": 0.4, "value": [20.9216, -5.46779, 88.18266], "curve": "catmull_rom"},
+            {"time": 0.425, "value": [23.72117, -19.47842, 68.87297], "curve": "catmull_rom"},
+            {"time": 0.45, "value": [21.37325, -37.0966, 50.34262], "curve": "catmull_rom"},
+            {"time": 0.475, "value": [8.13884, -52.86898, 29.14027], "curve": "catmull_rom"},
+            {"time": 0.5, "value": [-15.28751, -60.39844, 1.39222], "curve": "catmull_rom"},
+            {"time": 0.525, "value": [-29.73121, -59.14378, -15.12643], "curve": "catmull_rom"},
+            {"time": 0.55, "value": [-31.90135, -54.82564, -18.85215], "curve": "catmull_rom"},
+            {"time": 0.575, "value": [-24.44899, -46.84706, -12.84515], "curve": "catmull_rom"},
+            {"time": 0.6, "value": [-15.62505, -37.05828, -5.19959], "curve": "catmull_rom"},
+            {"time": 0.625, "value": [-9.71585, -27.23241, -0.7936], "curve": "catmull_rom"},
+            {"time": 0.65, "value": [-5.73047, -17.97537, 1.36943], "curve": "catmull_rom"},
+            {"time": 0.675, "value": [-3.27862, -9.89431, 1.4365], "curve": "catmull_rom"},
+            {"time": 0.7, "value": [-1.54425, -4.10069, 0.95687], "curve": "catmull_rom"},
+            {"time": 0.725, "value": [-0.51712, -1.12806, 0.54092], "curve": "catmull_rom"},
+            {"time": 0.75, "value": [0, 0, 0], "curve": "catmull_rom"},
+            {"time": 0.775, "value": [0, 0, 0]},
+            {"time": 0.8, "value": [0, 0, 0]}
+          ]
+        }
+      ]
+    }
+  }
+}

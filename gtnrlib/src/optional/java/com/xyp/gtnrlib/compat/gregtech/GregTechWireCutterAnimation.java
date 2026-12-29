@@ -106,6 +106,11 @@ public final class GregTechWireCutterAnimation
             HmiItemBindings.TwoHandedTool.super.renderGripped(stack, renderer, partial, hands);
             return;
         }
+        double time = FirstPersonItemActions.INSTANCE.equipTime("gtnrlib:wire_cutter_equip", partial);
+        if (time >= 0 && time < .4) {
+            reachForHandles(hands, time);
+            hands = null;
+        }
         renderPose(
             stack,
             renderer,
@@ -114,6 +119,29 @@ public final class GregTechWireCutterAnimation
             inspection.rotation(),
             inspection.jawRotation()
                 .z());
+    }
+
+    private static void reachForHandles(HmiItemBindings.GripHands hands, double time) {
+        // Keep the palms below the airborne tool, meeting its two open grips together at the catch.
+        double reach = Math.max(0, (time - .16) / .24);
+        double remaining = 1 - reach * reach * (3 - 2 * reach);
+        GL11.glPushMatrix();
+        try {
+            GL11.glTranslated(.03, .175 - .92 * remaining, -1.26 + .22 * remaining);
+            GL11.glRotatef(-38, 1, 0, 0);
+            for (int side = -1; side <= 1; side += 2) {
+                GL11.glPushMatrix();
+                try {
+                    GL11.glTranslated(side * .13 * remaining, 0, 0);
+                    GL11.glRotatef(side * (REST_OPEN_DEGREES + 7), 0, 0, 1);
+                    grip(hands, side);
+                } finally {
+                    GL11.glPopMatrix();
+                }
+            }
+        } finally {
+            GL11.glPopMatrix();
+        }
     }
 
     @Override
@@ -157,13 +185,17 @@ public final class GregTechWireCutterAnimation
                 section(stack, renderer, left ? LEFT : RIGHT, HANDLES, depthBias);
                 section(stack, renderer, left ? RIGHT : LEFT, JAWS, depthBias);
             }
-            GL11.glTranslatef(side * GRIP_X, GRIP_Y - HINGE_Y, .015f);
-            GL11.glRotatef(side * 38, 0, 0, 1);
-            GL11.glRotatef(-22, 1, 0, 0);
-            hands.draw(left);
+            if (hands != null) grip(hands, side);
         } finally {
             GL11.glPopMatrix();
         }
+    }
+
+    private static void grip(HmiItemBindings.GripHands hands, int side) {
+        GL11.glTranslatef(side * GRIP_X, GRIP_Y - HINGE_Y, .015f);
+        GL11.glRotatef(side * 38, 0, 0, 1);
+        GL11.glRotatef(-22, 1, 0, 0);
+        hands.draw(side < 0);
     }
 
     private static void section(ItemStack stack, IItemRenderer renderer, DoubleBuffer first, DoubleBuffer second,
