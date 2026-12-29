@@ -6,11 +6,14 @@ import java.util.Locale;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.xyp.gtneverreset.api.packaged.PackagedCoreRegistry;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.me.routing.machine.Worlds;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 
 import appeng.api.networking.IGridNode;
 import appeng.api.storage.data.IAEStackType;
@@ -46,6 +49,38 @@ public final class ProviderCompat {
 
     public static boolean isCraftingProvider(IInterfaceViewable view) {
         return view.isCraftingPatternProvider();
+    }
+
+    public static ChatComponentTranslation packagedCoreProblem(ItemStack core, PackagedRecipeType type) {
+        if (PackagedCoreRegistry.get(core) != null && (type == null || type.accepts(core))) return null;
+        if (type == PackagedRecipeType.ARCANE_WORKBENCH) {
+            // #tr gtnr.terminal.routing.arcane_core
+            // # Install an Arcane Workbench Packaged Core in this provider before uploading the pattern.
+            // # zh_CN 请先在此供应器中安装奥术工作台封包核心，再上传样板。
+            return new ChatComponentTranslation("gtnr.terminal.routing.arcane_core");
+        }
+        if (type == PackagedRecipeType.ASSEMBLY_LINE) {
+            // #tr gtnr.terminal.routing.assembly_core
+            // # Install an Assembly Line or Advanced Assembly Line Packaged Core before uploading the pattern.
+            // # zh_CN 请先在此供应器中安装装配线封包核心或进阶装配线封包核心，再上传样板。
+            return new ChatComponentTranslation("gtnr.terminal.routing.assembly_core");
+        }
+        if (type != null && type.primaryCore()
+            .hasBeenSet()) {
+            // #tr gtnr.terminal.routing.required_core
+            // # Install %s in this provider before uploading the pattern.
+            // # zh_CN 请先在此供应器中安装%s，再上传样板。
+            return new ChatComponentTranslation(
+                "gtnr.terminal.routing.required_core",
+                new ChatComponentTranslation(
+                    type.primaryCore()
+                        .getItem()
+                        .getUnlocalizedName() + ".name"));
+        }
+        // #tr gtnr.terminal.routing.no_core
+        // # Install the appropriate packaged core in this provider before uploading the pattern.
+        // # zh_CN 请先在此供应器中安装对应的封包核心，再上传样板。
+        return new ChatComponentTranslation("gtnr.terminal.routing.no_core");
     }
 
     public static boolean isCustomNamed(IInterfaceViewable view) {

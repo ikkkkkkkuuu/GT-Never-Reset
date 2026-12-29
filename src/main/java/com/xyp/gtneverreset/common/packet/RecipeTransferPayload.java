@@ -6,6 +6,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 
 import appeng.api.storage.data.IAEStack;
 import appeng.container.sync.StreamCodec;
@@ -39,6 +40,8 @@ public final class RecipeTransferPayload {
     private final NBTTagList arcaneLayout;
     @Getter
     private final String recipeMapName;
+    @Getter
+    private final PackagedRecipeType packagedRecipe;
 
     public RecipeTransferPayload(boolean crafting, boolean encode, int processingGridSize, boolean inverted,
         IAEStack<?>[] inputs, IAEStack<?>[] outputs) {
@@ -52,6 +55,12 @@ public final class RecipeTransferPayload {
 
     public RecipeTransferPayload(boolean crafting, boolean encode, int processingGridSize, boolean inverted,
         IAEStack<?>[] inputs, IAEStack<?>[] outputs, NBTTagList arcaneLayout, String recipeMapName) {
+        this(crafting, encode, processingGridSize, inverted, inputs, outputs, arcaneLayout, recipeMapName, null);
+    }
+
+    public RecipeTransferPayload(boolean crafting, boolean encode, int processingGridSize, boolean inverted,
+        IAEStack<?>[] inputs, IAEStack<?>[] outputs, NBTTagList arcaneLayout, String recipeMapName,
+        PackagedRecipeType packagedRecipe) {
         this.crafting = crafting;
         this.encode = encode;
         this.processingGridSize = 4;
@@ -61,7 +70,10 @@ public final class RecipeTransferPayload {
         this.arcaneLayout = !crafting && arcaneLayout != null && arcaneLayout.tagCount() == 9
             ? (NBTTagList) arcaneLayout.copy()
             : new NBTTagList();
-        this.recipeMapName = !crafting && recipeMapName != null && recipeMapName.length() <= 256 ? recipeMapName : null;
+        boolean processing = !crafting && !hasArcaneLayout();
+        this.recipeMapName = processing && recipeMapName != null && recipeMapName.length() <= 256 ? recipeMapName
+            : null;
+        this.packagedRecipe = processing && recipeMapName == null ? packagedRecipe : null;
     }
 
     public boolean hasArcaneLayout() {
@@ -112,6 +124,7 @@ public final class RecipeTransferPayload {
         NBTTagCompound layout = new NBTTagCompound();
         layout.setTag("Grid", payload.arcaneLayout);
         if (payload.recipeMapName != null) layout.setString("RecipeMap", payload.recipeMapName);
+        if (payload.packagedRecipe != null) payload.packagedRecipe.write(layout);
         ByteBufUtils.writeTag(buffer, layout);
     }
 
@@ -137,6 +150,7 @@ public final class RecipeTransferPayload {
             inputs,
             outputs,
             layout == null ? null : layout.getTagList("Grid", 10),
-            layout != null && layout.hasKey("RecipeMap", 8) ? layout.getString("RecipeMap") : null);
+            layout != null && layout.hasKey("RecipeMap", 8) ? layout.getString("RecipeMap") : null,
+            layout == null ? null : PackagedRecipeType.read(layout));
     }
 }

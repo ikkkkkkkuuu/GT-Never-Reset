@@ -15,6 +15,9 @@ import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.PatternRecipeOutputs;
 import com.xyp.gtneverreset.common.me.routing.RoutingItems;
+import com.xyp.gtneverreset.compat.thaumcraft.ArcaneWorkbenchPatterns;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
+import com.xyp.gtnrlib.mod.ModList;
 
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
@@ -41,6 +44,8 @@ public final class PatternContents {
     private ItemStack outItem;
     private FluidStack outFluid;
     private boolean craftingPattern;
+    private PackagedRecipeType packagedRecipe;
+    private boolean validPackagedPattern;
 
     private PatternContents() {}
 
@@ -49,6 +54,7 @@ public final class PatternContents {
         if (pattern == null || !(pattern.getItem() instanceof ICraftingPatternItem patternItem) || world == null)
             return pc;
         try {
+            pc.packagedRecipe = PackagedRecipeType.fromPattern(pattern);
             ICraftingPatternDetails d = patternItem.getPatternForItem(pattern, world);
             if (d == null) return pc;
             pc.craftingPattern = d.isCraftable();
@@ -63,7 +69,8 @@ public final class PatternContents {
                     pc.virtualSetup.add(copy);
                 }
             }
-            for (IAEStack<?> st : d.getCondensedAEInputs()) {
+            IAEStack<?>[] inputs = d.getCondensedAEInputs();
+            for (IAEStack<?> st : inputs) {
                 if (st instanceof IAEItemStack item) pc.items.add(item.getItemStack());
                 else if (st instanceof IAEFluidStack fluid) pc.fluids.add(fluid.getFluidStack());
             }
@@ -78,6 +85,21 @@ public final class PatternContents {
                     if (pc.itemOutputs.isEmpty() && pc.fluidOutputs.isEmpty()) pc.outFluid = stack;
                     pc.fluidOutputs.add(stack);
                 }
+            }
+            if (pc.packagedRecipe != null && !pc.craftingPattern
+                && !pc.isEmpty()
+                && pc.itemOutputs.size() == 1
+                && pc.fluidOutputs.isEmpty()) {
+                pc.validPackagedPattern = switch (pc.packagedRecipe) {
+                    case ARCANE_WORKBENCH -> ModList.Thaumcraft.isModLoaded() && PatternRecipeMap.name(pattern) == null
+                        && pc.virtualSetup.isEmpty()
+                        && ArcaneWorkbenchPatterns.matchesInputs(
+                            pattern.getTagCompound()
+                                .getTagList(ArcaneWorkbenchPatterns.GRID, 10),
+                            inputs);
+                    case ASSEMBLY_LINE, CIRCUIT_ASSEMBLY_LINE -> true;
+                    default -> pc.virtualSetup.isEmpty() && !pc.items.isEmpty();
+                };
             }
         } catch (Throwable t) {
             GTNeverReset.LOG.debug("Cannot decode pattern: {}", t.toString());
@@ -130,6 +152,18 @@ public final class PatternContents {
     /** Crafting (workbench) pattern, run by molecular assemblers. */
     public boolean isCraftingPattern() {
         return craftingPattern;
+    }
+
+    public PackagedRecipeType packagedRecipe() {
+        return packagedRecipe;
+    }
+
+    public boolean requiresPackagedProvider() {
+        return packagedRecipe != null && packagedRecipe.requiresPackagedProvider();
+    }
+
+    public boolean isValidPackagedPattern() {
+        return validPackagedPattern;
     }
 
     public boolean hasFluidInputs() {

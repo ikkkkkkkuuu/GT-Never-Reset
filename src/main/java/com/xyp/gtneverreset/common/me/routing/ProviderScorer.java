@@ -14,6 +14,8 @@ import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
 
 import com.xyp.gtneverreset.GTNeverReset;
+import com.xyp.gtneverreset.api.packaged.PackagedCoreRegistry;
+import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.multiblock.IntegratedAssembler;
@@ -62,17 +64,59 @@ public final class ProviderScorer {
         List<ItemStack> nonConsumables, ItemStack pattern, ItemStack output, PatternContents contents,
         boolean collectConflicts) {
         if (contents.explicitMap() != null) wanted = contents.explicitMap();
-        if (view instanceof CircuitMEPatternBuffer) contents = contents.withVirtualSetup();
-        else if (nonConsumables.isEmpty()) nonConsumables = contents.virtualSetup();
         ProviderScore s = new ProviderScore(view);
         readIdentity(s, view);
         countSlots(s, view, patterns, pattern, output, collectConflicts);
+        if (view instanceof TileEntityPackagedProvider provider) {
+            scorePackaged(s, provider, contents);
+            return s;
+        }
+        if (contents.requiresPackagedProvider()) {
+            s.machineSeen = true;
+            s.requiresRecipeMatch = true;
+            return s;
+        }
+        if (view instanceof CircuitMEPatternBuffer) contents = contents.withVirtualSetup();
+        else if (nonConsumables.isEmpty()) nonConsumables = contents.virtualSetup();
         if (view instanceof PartP2PInterface && !contents.isCraftingPattern()) {
             scoreTunnel(s, wanted, nonConsumables, pattern, contents);
         } else {
             scoreMachine(s, wanted, nonConsumables, pattern, contents);
         }
         return s;
+    }
+
+    private static void scorePackaged(ProviderScore score, TileEntityPackagedProvider provider,
+        PatternContents contents) {
+        var type = contents.packagedRecipe();
+        var core = provider.getStackInSlot(TileEntityPackagedProvider.CORE);
+        if (type != null) {
+            score.requiresRecipeMatch = true;
+            score.machineSeen = true;
+            if (!contents.isValidPackagedPattern()) return;
+            if (PackagedCoreRegistry.get(core) == null) {
+                score.flags |= ProviderScore.RECIPE_MATCH;
+            } else if (type.accepts(core)) {
+                // A GT pool match alone does not verify the bound line's setup or research.
+                score.flags |= ProviderScore.RECIPE_MATCH;
+                if (contents.requiresPackagedProvider()) score.flags |= ProviderScore.SETUP_FITS;
+                score.setupItems.add(core.copy());
+                return;
+            } else {
+                // A named line provider can explain a conflict, but a name never overrides its core.
+                if (contents.requiresPackagedProvider()) return;
+                score.machineSeen = false;
+            }
+        } else if (contents.explicitMap() != null && PackagedCoreRegistry.get(core) != null) {
+            score.machineSeen = true;
+            score.requiresRecipeMatch = true;
+            return;
+        }
+        var problem = ProviderCompat.packagedCoreProblem(core, type);
+        if (problem != null) {
+            score.flags |= ProviderScore.SETUP_CONFLICTS;
+            score.reason = MachineLimits.Reason.ours(problem).wire;
+        }
     }
 
     private static void scoreTunnel(ProviderScore score, RecipeMap<?> wanted, List<ItemStack> nonConsumables,
@@ -151,16 +195,16 @@ public final class ProviderScorer {
         // the map for its lookup, but a cross-recipe chamber would still receive the original tagged pattern.
         if (view instanceof CrossRecipeMEPatternBuffer && contents.explicitMap() == null
             && PatternRecipeMap.name(pattern) != null) {
-            s.chamberPoolRestricted = true;
+            s.requiresRecipeMatch = true;
             s.machineSeen = true;
             return;
         }
         MachineModes modes = MachineLocator.recipeMapsFed(view, contents);
         RecipeMap<?> chamberMap = assignedChamberPool(view, modes);
-        s.chamberPoolRestricted = chamberMap != null;
+        s.requiresRecipeMatch = chamberMap != null;
         if (modes.isEmpty()) {
             s.feedsUnformedMultiblock = MachineLocator.feedsUnformedMultiblock(view);
-            s.machineSeen = s.chamberPoolRestricted;
+            s.machineSeen = s.requiresRecipeMatch;
             return;
         }
         s.machineSeen = true;

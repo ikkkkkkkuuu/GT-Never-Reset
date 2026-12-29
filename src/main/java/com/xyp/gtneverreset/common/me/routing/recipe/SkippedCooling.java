@@ -23,7 +23,8 @@ public final class SkippedCooling {
      */
     public static PatternContents beforeFreezer(PatternContents contents) {
         ItemStack out = contents.outputItem();
-        if (out == null || out.stackSize <= 0 || contents.isCraftingPattern()) return null;
+        if (out == null || out.stackSize <= 0 || contents.isCraftingPattern() || contents.packagedRecipe() != null)
+            return null;
         try {
             for (GTRecipe r : gregtech.api.recipe.RecipeMaps.vacuumFreezerRecipes.getAllRecipes()) {
                 ItemStack hot = singleItemInput(r);

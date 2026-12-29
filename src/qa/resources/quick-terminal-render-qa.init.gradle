@@ -8,6 +8,7 @@
 // Add -Dgtnr.quick.terminal.render.mode=15 to verify replacing and undoing wireless pattern uploads.
 // Add -Dgtnr.quick.terminal.render.mode=16 to verify NEI bookmark chain pulls from a live ME drive.
 // Add -Dgtnr.quick.terminal.render.mode=17 to verify hotkey opening, search focus and inventory-key closing.
+// Add -Dgtnr.quick.terminal.render.mode=18 to check arcane workbench pattern encoding and uploads.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.16-dev.jar to check upload buttons, circuit routing and undo.
 // Combine with -PpatternProgrammableHatchesTest=true and its dev jar in build/proghatches-qa/dependencies.
@@ -40,7 +41,8 @@ gradle.projectsEvaluated {
         : renderMode == '14' ? 'quick-terminal-pin-sync-qa'
         : renderMode == '15' ? 'quick-terminal-pattern-replacement-qa'
         : renderMode == '16' ? 'quick-terminal-bookmark-qa'
-        : renderMode == '17' ? 'quick-terminal-search-focus-qa' : 'quick-terminal-render-qa'
+        : renderMode == '17' ? 'quick-terminal-search-focus-qa'
+        : renderMode == '18' ? 'quick-terminal-arcane-provider-qa' : 'quick-terminal-render-qa'
     def marker = neoEcoJar != null ? 'gtnr.quick.terminal.neoeco.qa'
         : sorting ? 'gtnr.quick.terminal.sorting.qa' : 'gtnr.quick.terminal.render.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
@@ -52,12 +54,14 @@ gradle.projectsEvaluated {
         setSource(root.files("src/qa/java/com/xyp/gtneverreset/qa/${fixture}.java"))
         if (!sorting) {
             source root.file('src/qa/java/com/xyp/gtneverreset/qa/NeoEcoPatternUploadChecks.java')
+            source root.file('src/qa/java/com/xyp/gtneverreset/qa/PackagedRecipeChecks.java')
         }
     }
     def snapshot = root.tasks.register('snapshotQuickTerminalRenderQA', Sync) {
         dependsOn root.tasks.named('testClasses')
         from qaDirectory.map { it.dir('test-classes') }
         include "**/${fixture}*.class"
+        if (renderMode == '18') include '**/PackagedRecipeChecks*.class'
         if (neoEcoJar != null) include '**/NeoEcoPatternUploadChecks*.class'
         into qaDirectory.map { it.dir('classes') }
     }
@@ -83,7 +87,7 @@ gradle.projectsEvaluated {
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
-            def guarded = neoEcoJar != null || renderMode in ['11', '13', '14', '15', '16', '17']
+            def guarded = neoEcoJar != null || renderMode in ['10', '11', '13', '14', '15', '16', '17', '18']
             if (guarded) {
                 def config = new File(workingDir, 'config')
                 config.mkdirs()
@@ -125,7 +129,7 @@ gradle.projectsEvaluated {
             new File(workingDir, 'options.txt').setText(
                 "lang:zh_CN\nguiScale:${guiScale}\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n"
                     + (renderMode == '11' ? 'resourcePacks:["qa-dark-ae2-buttons"]\n' : '')
-                    + (renderMode in ['11', '13', '14', '15', '16', '17'] ? 'showInventoryAchievementHint:false\n' : ''),
+                    + (renderMode in ['11', '13', '14', '15', '16', '17', '18'] ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
             if (System.getProperty('os.name').startsWith('Windows') && guarded) {
                 def ready = new File(output, 'window-helper.ready')

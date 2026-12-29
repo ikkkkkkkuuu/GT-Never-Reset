@@ -10,6 +10,7 @@ import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
 import com.xyp.gtneverreset.config.ClientConfig;
 import com.xyp.gtneverreset.loader.ConfigLoader;
+import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 
 import codechicken.lib.config.ConfigFile;
 import codechicken.lib.config.ConfigTag;
@@ -41,8 +42,10 @@ public final class NEIWirelessTerminalConfig implements IConfigureNEI {
             }
         });
         for (String identifier : new String[] { "crafting", "crafting2x2", "smelting", "brewing",
-            "thaumcraft.arcane.shaped", "thaumcraft.arcane.shapeless", "thaumcraft.wands", "thaumcraft.alchemy",
-            "thaumcraft.infusion", TerminalRecipeIngredients.PETAL_APOTHECARY }) register(identifier);
+            "thaumcraft.arcane.shaped", "thaumcraft.arcane.shapeless", "thaumcraft.wands" }) register(identifier);
+        for (var type : PackagedRecipeType.values()) {
+            if (type.overlay() != null) register(type.overlay());
+        }
         for (RecipeCategory category : RecipeCategory.ALL_RECIPE_CATEGORIES.values())
             register(category.unlocalizedName);
     }
