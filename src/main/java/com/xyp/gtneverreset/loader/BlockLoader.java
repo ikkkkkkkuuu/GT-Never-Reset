@@ -13,6 +13,7 @@ import com.xyp.gtneverreset.common.block.blocks.BlockLineModule;
 import com.xyp.gtneverreset.common.block.blocks.BlockOverloadedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockPackagedProvider;
 import com.xyp.gtneverreset.common.block.blocks.BlockStockIOInterface;
+import com.xyp.gtneverreset.common.block.blocks.BlockWorldCore;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockFluxConnector;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockLineModule;
 import com.xyp.gtneverreset.common.block.blocks.item.ItemBlockPackagedProvider;
@@ -38,6 +39,7 @@ public final class BlockLoader {
     public static BlockEddingtonCasing eddingtonWallCasing;
     public static BlockLineModule lineModule;
     public static BlockLifeGeneratorCell lifeGeneratorCell;
+    public static BlockWorldCore worldCore;
 
     public static void registerBlocks() {
         BlockIcons.registerIcons();
@@ -71,6 +73,9 @@ public final class BlockLoader {
         GameRegistry.registerTileEntity(
             TileEntityLifeGeneratorCell.class,
             ModList.GTNeverReset.getResourcePath(BlockLifeGeneratorCell.REGISTRY_NAME));
+        worldCore = new BlockWorldCore();
+        GameRegistry.registerBlock(worldCore, BlockWorldCore.REGISTRY_NAME);
+        GTNRItemList.WorldCore.set(new ItemStack(worldCore));
     }
 
     private static void registerFluxBlocks() {

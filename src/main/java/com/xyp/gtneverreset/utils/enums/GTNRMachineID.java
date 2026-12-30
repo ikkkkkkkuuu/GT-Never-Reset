@@ -65,7 +65,8 @@ public enum GTNRMachineID {
     CrystallineInfinity(29460),
     OrbitalRing(29461),
     MixedIndustrialFarm(29462),
-    // 预留：29463–29499（37 个）。
+    UniversalSteamMachine(29463),
+    // 预留：29464–29499（36 个）。
     // endregion
 
     // region 舱室

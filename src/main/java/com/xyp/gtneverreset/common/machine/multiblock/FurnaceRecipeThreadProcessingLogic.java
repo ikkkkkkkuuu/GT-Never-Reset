@@ -18,6 +18,10 @@ public final class FurnaceRecipeThreadProcessingLogic extends RecipeThreadProces
     @Override
     protected Stream<GTRecipe> findRecipeMatches(RecipeMap<?> map) {
         if (map != RecipeMaps.furnaceRecipes) return super.findRecipeMatches(map);
+        return findSmeltingRecipes(inputItems);
+    }
+
+    static Stream<GTRecipe> findSmeltingRecipes(ItemStack[] inputItems) {
         // The furnace backend examines only the first input stack in each query.
         List<ItemStack> inputs = new ArrayList<>();
         for (ItemStack stack : inputItems) {
@@ -27,7 +31,7 @@ public final class FurnaceRecipeThreadProcessingLogic extends RecipeThreadProces
         }
         return inputs.stream()
             .flatMap(
-                stack -> map.findRecipeQuery()
+                stack -> RecipeMaps.furnaceRecipes.findRecipeQuery()
                     .items(stack)
                     .findAll());
     }
