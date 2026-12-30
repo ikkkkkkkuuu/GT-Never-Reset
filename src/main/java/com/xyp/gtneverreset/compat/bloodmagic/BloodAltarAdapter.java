@@ -58,8 +58,9 @@ public final class BloodAltarAdapter implements PackagedCoreRegistry.Adapter {
         if (expected == null) return null;
         access.gtnr$holdResult(expected);
         altar.setInventorySlotContents(0, input.copy());
+        // Match manual insertion. A dry altar still owns the input and must keep its receipt.
+        altar.startCycle();
         altar.markDirty();
-        // Let the altar's normal tick start processing, retaining its native cooldown and LP consumption.
         return expected;
     }
 
