@@ -12,7 +12,9 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.xyp.gtneverreset.api.packaged.PackagedCoreRegistry;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.me.routing.machine.Worlds;
+import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
 import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 
 import appeng.api.networking.IGridNode;
@@ -133,6 +135,12 @@ public final class ProviderCompat {
     public static boolean isActive(IInterfaceViewable view, IGridNode listed) {
         IGridNode node = view == listed.getMachine() ? listed : node(view);
         return node != null && node.isActive();
+    }
+
+    public static boolean acceptsFluidInputs(IInterfaceViewable view, PatternContents contents) {
+        if (!contents.hasFluidInputs()) return true;
+        // The matrix handles substituted crafting ingredients itself, outside its item-only ME interface.
+        return view instanceof AssemblerMatrix ? contents.usesFluidSubstitution() : acceptsFluids(view);
     }
 
     /** Fluid capability refers to the provider that receives the pattern, including the two GTNR hatch families. */

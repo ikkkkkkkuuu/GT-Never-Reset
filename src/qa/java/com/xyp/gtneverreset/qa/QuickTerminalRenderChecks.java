@@ -54,6 +54,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import org.lwjgl.input.Keyboard;
 
+import com.dreammaster.recipes.ShapedUniversalRecipe;
 import com.glodblock.github.loader.ItemAndBlockHolder;
 import com.xyp.gtneverreset.api.packaged.PackagedTarget;
 import com.xyp.gtneverreset.client.gui.PatternRoutingPanel;
@@ -66,10 +67,12 @@ import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
 import com.xyp.gtneverreset.common.machine.hatch.CircuitMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
+import com.xyp.gtneverreset.common.machine.multiblock.AssemblerMatrix;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
 import com.xyp.gtneverreset.common.me.AssemblerMatrixPatternState;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
+import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.CapacityCards;
 import com.xyp.gtneverreset.common.me.routing.ProviderScore;
@@ -77,6 +80,7 @@ import com.xyp.gtneverreset.common.me.routing.RecipeRoutingSearch;
 import com.xyp.gtneverreset.common.me.routing.RememberedChoices;
 import com.xyp.gtneverreset.common.me.routing.ae2.GridAccess;
 import com.xyp.gtneverreset.common.me.routing.ae2.Patterns;
+import com.xyp.gtneverreset.common.me.routing.ae2.ProviderCompat;
 import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
 import com.xyp.gtneverreset.common.packet.InterfacePatternTarget;
 import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
@@ -207,6 +211,7 @@ public final class QuickTerminalRenderChecks {
     private static final int ARCANE_PROVIDER_MODE = 18;
     private static final int AE2THING_FLUID_MODE = 19;
     private static final int GTNR_FLUID_MODE = 20;
+    private static final int MATRIX_FLUID_MODE = 21;
     private static final String AE2THING_BUTTON = "com.asdflj.ae2thing.client.gui.widget.FluidSubstitutionButton";
     private static final String GTNR_BUTTON = "com.xyp.gtneverreset.client.terminal.FluidSubstitutionButton";
     private static final String ARCANE_TITLE = "有序奥术合成";
@@ -238,6 +243,7 @@ public final class QuickTerminalRenderChecks {
     private TileDrive panelLayoutDrive;
     private TileInterface panelLayoutInterface;
     private TileMolecularAssembler fluidAssembler;
+    private AssemblerMatrix fluidMatrix;
     private Future<ICraftingJob> fluidPlan;
     private ICraftingCPU fluidCpu;
     private TileInterface recipeBadgeInterface;
@@ -298,6 +304,18 @@ public final class QuickTerminalRenderChecks {
                 Items.stick,
                 'L',
                 Items.leather);
+        } else if (mode == MATRIX_FLUID_MODE) {
+            // ScriptMinecraft requires mods outside the isolated runtime. Use its paper recipe and recipe class.
+            GameRegistry.addRecipe(
+                new ShapedUniversalRecipe(
+                    new ItemStack(Items.paper, 2),
+                    "DDD",
+                    "DWD",
+                    "DDD",
+                    'D',
+                    "dustWood",
+                    'W',
+                    new ItemStack(Items.water_bucket)));
         } else if (isFluidSubstitutionTest()) {
             GameRegistry
                 .addShapedRecipe(new ItemStack(Items.slime_ball), "W F", 'W', Items.water_bucket, 'F', Items.flint);
@@ -544,6 +562,7 @@ public final class QuickTerminalRenderChecks {
                     frames = 0;
                     if (mode == PIN_SYNC_MODE) checkPinSyncClient(mc);
                     else if (mode == BOOKMARK_MODE) checkBookmarkClient(mc);
+                    else if (mode == MATRIX_FLUID_MODE) checkMatrixFluidClient(mc);
                     else if (isFluidSubstitutionTest()) checkFluidSubstitutionClient(mc);
                     else if (mode == SEARCH_FOCUS_MODE) checkSearchFocusClient(mc);
                     else checkPanelLayoutClient(mc);
@@ -1730,7 +1749,7 @@ public final class QuickTerminalRenderChecks {
                 x,
                 y,
                 z + 1,
-                isFluidSubstitutionTest() ? new ItemStack(ItemAndBlockHolder.INTERFACE)
+                isFluidSubstitutionTest() && mode != MATRIX_FLUID_MODE ? new ItemStack(ItemAndBlockHolder.INTERFACE)
                     : blocks.iface()
                         .maybeStack(1)
                         .get());
@@ -1746,6 +1765,16 @@ public final class QuickTerminalRenderChecks {
                         .maybeStack(1)
                         .get());
                 fluidAssembler = (TileMolecularAssembler) world.getTileEntity(x, y, z + 2);
+                if (mode == MATRIX_FLUID_MODE) {
+                    // Keep the ordinary interface and its assembler as a negative control on the same grid.
+                    var tile = placeFactoryPart(player, x + 2, y, z, GTNRItemList.AssemblerMatrix.get(1));
+                    tile.setFrontFacing(ForgeDirection.WEST);
+                    fluidMatrix = (AssemblerMatrix) tile.getMetaTileEntity();
+                    fluidMatrix.construct(new ItemStack(Items.stick), false);
+                    fluidMatrix.setMachineMode(AssemblerMatrix.MODE_OPERATING);
+                    tile.enableWorking();
+                    if (!fluidMatrix.checkStructure(true, tile)) throw new AssertionError("matrix did not form");
+                }
             }
             if (mode == PIN_SYNC_MODE || isFluidSubstitutionTest()) {
                 placeFixtureBlock(
@@ -1768,7 +1797,8 @@ public final class QuickTerminalRenderChecks {
             return;
         }
         if (isFluidSubstitutionTest() && panelLayoutFixtureStep != 0) {
-            checkFluidSubstitutionServer(player);
+            if (mode == MATRIX_FLUID_MODE) checkMatrixFluidServer(player);
+            else checkFluidSubstitutionServer(player);
             return;
         }
         if (panelLayoutFixtureStep == 0) {
@@ -1787,6 +1817,8 @@ public final class QuickTerminalRenderChecks {
             if (isFluidSubstitutionTest()) {
                 if (!fluidAssembler.getProxy()
                     .isActive()) return;
+                if (mode == MATRIX_FLUID_MODE && (fluidMatrix.isBusy() || fluidMatrix.getProxy()
+                    .getGrid() != recipePoolAccess.getGrid())) return;
                 var container = openFixtureTerminal(player, "Fluid substitution QA");
                 encodedPatterns(container).setInventorySlotContents(0, blankPattern());
                 container.detectAndSendChanges();
@@ -1862,7 +1894,155 @@ public final class QuickTerminalRenderChecks {
     }
 
     private boolean isFluidSubstitutionTest() {
-        return mode == AE2THING_FLUID_MODE || mode == GTNR_FLUID_MODE;
+        return mode == AE2THING_FLUID_MODE || mode == GTNR_FLUID_MODE || mode == MATRIX_FLUID_MODE;
+    }
+
+    private static ItemStack woodDust(int count) {
+        return GTOreDictUnificator.get(OrePrefixes.dust, Materials.Wood, count);
+    }
+
+    private void checkMatrixFluidServer(EntityPlayerMP player) throws Exception {
+        if (!(player.openContainer instanceof QuickEncodingTerminalContainer terminal)) return;
+        var grid = recipePoolAccess.getGrid();
+        var storage = grid.<IStorageGrid>getCache(IStorageGrid.class);
+        var source = new PlayerSource(player, recipePoolAccess);
+        var paper = AEItemStack.create(new ItemStack(Items.paper, 2));
+        var water = AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 2000));
+        if (panelLayoutFixtureStep == 1) {
+            var pattern = terminal.getEncodedPatternOutput();
+            if (pattern == null) return;
+            expectedUploadedPattern = pattern.copy();
+            var details = ((ICraftingPatternItem) pattern.getItem()).getPatternForItem(pattern, player.worldObj);
+            assertWater(details.getAEInputs()[4], 1000);
+            if (!details.isCraftable() || !paper.isSameType(details.getAEOutputs()[0])
+                || details.getAEOutputs()[0].getStackSize() != 2) throw new AssertionError("unexpected paper recipe");
+            if (ProviderCompat.acceptsFluidInputs(panelLayoutInterface, PatternContents.of(pattern, player.worldObj)))
+                throw new AssertionError("item-only interface accepted fluid substitution");
+            var processing = PatternContents.of(fluidRoutingPattern(), player.worldObj);
+            if (!processing.hasFluidInputs() || ProviderCompat.acceptsFluidInputs(fluidMatrix, processing))
+                throw new AssertionError("matrix accepted a fluid processing pattern");
+            System.out.println("[matrix-fluid-qa] encoded paper recipe with 1000 mB water in the center");
+            panelLayoutFixtureStep++;
+            return;
+        }
+        if (panelLayoutFixtureStep == 2) {
+            if (terminal.getEncodedPatternOutput() != null) return;
+            assertPatternInventory(fluidMatrix.getPatterns(), expectedUploadedPattern, "assembler matrix");
+            assertPatternInventory(panelLayoutInterface.getPatterns(), null, "item-only interface");
+            System.out.println("[matrix-fluid-qa] verified upload to matrix and empty item-only interface");
+            if (storage.getItemInventory()
+                .injectItems(AEItemStack.create(woodDust(8)), Actionable.MODULATE, source) != null
+                || storage.getFluidInventory()
+                    .injectItems(water, Actionable.MODULATE, source) != null)
+                throw new AssertionError("matrix inputs rejected");
+            panelLayoutFixtureStep++;
+        }
+        var crafting = grid.<ICraftingGrid>getCache(ICraftingGrid.class);
+        if (fluidPlan == null) {
+            if (crafting.getCpus()
+                .isEmpty()
+                || crafting.getCraftingFor(paper, null, 0, player.worldObj)
+                    .stream()
+                    .noneMatch(DireCraftingPatternDetails.class::isInstance))
+                return;
+            fluidPlan = crafting.beginCraftingJob(player.worldObj, grid, source, paper, null);
+            return;
+        }
+        if (fluidCpu == null) {
+            if (!fluidPlan.isDone()) return;
+            var job = fluidPlan.get();
+            fluidCpu = crafting.getCpus()
+                .iterator()
+                .next();
+            if (job.isSimulation() || crafting.submitJob(job, null, fluidCpu, false, source) == null)
+                throw new AssertionError("matrix CPU order failed");
+            System.out.println("[matrix-fluid-qa] submitted ME CPU order for 2 paper");
+            return;
+        }
+        if (fluidCpu.isBusy()) return;
+        var items = storage.getItemInventory()
+            .getStorageList();
+        var output = items.findPrecise(paper);
+        if (output == null || output.getStackSize() < 2) return;
+        if (output.getStackSize() != 2 || fluidMatrix.recipesDone != 2) throw new AssertionError(
+            "matrix production mismatch: " + output + ", completed=" + fluidMatrix.recipesDone);
+        assertWater(
+            storage.getFluidInventory()
+                .getStorageList()
+                .findPrecise(water),
+            1000);
+        for (var item : List.of(woodDust(1), new ItemStack(Items.bucket), new ItemStack(Items.water_bucket))) {
+            var leftover = items.findPrecise(AEItemStack.create(item));
+            if (leftover != null && leftover.getStackSize() != 0) throw new AssertionError("unexpected " + leftover);
+        }
+        assertPatternInventory(fluidMatrix.getPatterns(), expectedUploadedPattern, "assembler matrix after order");
+        checked = true;
+    }
+
+    private void checkMatrixFluidClient(Minecraft minecraft) throws Exception {
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+        var panel = PatternRoutingPanel.INSTANCE;
+        var matches = container.getRecipePoolMatches();
+        switch (step) {
+            case 0 -> {
+                if (encodedPatterns(container).getStackInSlot(0) == null) return;
+                ClientConfig.wirelessTerminal.autoOpenPatternRouting = true;
+                var inputs = new IAEStack<?>[9];
+                for (int i = 0; i < inputs.length; i++) {
+                    inputs[i] = AEItemStack.create(i == 4 ? new ItemStack(Items.water_bucket) : woodDust(1));
+                }
+                terminal.transferRecipe(new RecipeTransferPayload(true, false, 4, false, inputs, null), null);
+            }
+            case 1 -> {
+                if (!container.isCraftingMode() || container.inputsSync.get()
+                    .getAEStackInSlot(4) == null) return;
+                screenshot("matrix-grid");
+                container.quickEncodeAction.send();
+            }
+            case 2 -> {
+                if (panelLayoutFixtureStep != 2 || matches == null
+                    || field(PatternRoutingPanel.class, "observedResult").get(panel) != matches
+                    || !field(PatternRoutingPanel.class, "visible").getBoolean(panel)
+                    || !panelButtons(panel, "rows").get(0).visible) return;
+                assertRecipePoolStatus(matches, RecipePoolMatches.Status.READY);
+                screenshot("matrix-routing");
+                var pos = fluidMatrix.getLocation();
+                int target = machineIndexAt(matches, pos.x, pos.y, pos.z);
+                assertFluidRoutingRow(matches, target, true);
+                if (!fluidMatrix.getLocalNameKey()
+                    .equals(
+                        matches.machines()
+                            .get(target)
+                            .providerName()))
+                    throw new AssertionError("matrix upload label did not identify the controller");
+                // Incompatible rows can be hidden once a compatible target is found.
+                for (int i = 0; i < matches.machines()
+                    .size(); i++) {
+                    if (i != target) assertFluidRoutingRow(matches, i, false);
+                }
+                clickPanelRow(
+                    terminal,
+                    panel,
+                    method(QuickEncodingTerminalGui.class, "mouseClicked", int.class, int.class, int.class),
+                    target);
+            }
+            case 3 -> {
+                if (panelLayoutFixtureStep < 3 || matches == null || container.getEncodedPatternOutput() != null)
+                    return;
+                assertRecipePoolStatus(matches, RecipePoolMatches.Status.UPLOADED);
+                screenshot("matrix-uploaded");
+            }
+            case 4 -> {
+                if (!checked) return;
+                screenshot("matrix-crafted");
+                System.out.println(
+                    "[quick-terminal-render-qa] PASS matrix upload and CPU order: 8 wood dust, "
+                        + "water 2000 -> 1000 mB, 2 paper, no bucket, ordinary interface rejected");
+                finish(null);
+            }
+        }
+        step++;
     }
 
     private void checkFluidSubstitutionServer(EntityPlayerMP player) throws Exception {

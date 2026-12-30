@@ -12,6 +12,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
+import com.xyp.gtneverreset.common.me.FluidSubstitution;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.PatternRecipeOutputs;
 import com.xyp.gtneverreset.common.me.routing.RoutingItems;
@@ -44,6 +45,7 @@ public final class PatternContents {
     private ItemStack outItem;
     private FluidStack outFluid;
     private boolean craftingPattern;
+    private boolean fluidSubstitution;
     private PackagedRecipeType packagedRecipe;
     private boolean validPackagedPattern;
 
@@ -74,6 +76,7 @@ public final class PatternContents {
                 if (st instanceof IAEItemStack item) pc.items.add(item.getItemStack());
                 else if (st instanceof IAEFluidStack fluid) pc.fluids.add(fluid.getFluidStack());
             }
+            pc.fluidSubstitution = pc.hasFluidInputs() && FluidSubstitution.hasFluids(d);
             IAEStack<?>[] outs = d.getCondensedAEOutputs();
             if (outs != null) for (IAEStack<?> output : outs) {
                 if (output instanceof IAEItemStack item) {
@@ -168,6 +171,10 @@ public final class PatternContents {
 
     public boolean hasFluidInputs() {
         return !fluids.isEmpty();
+    }
+
+    public boolean usesFluidSubstitution() {
+        return fluidSubstitution;
     }
 
     public boolean matchesVanillaSmelting() {
