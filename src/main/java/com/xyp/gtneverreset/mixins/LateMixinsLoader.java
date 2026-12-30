@@ -247,6 +247,9 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 mixins.add("appliedenergistics2.LargeInterfaceTerminalRowsMixin");
                 mixins.add("gregtech.MEOutputAssemblyMultiblockMixin");
                 mixins.add("gregtech.MEOutputAssemblyHatchElementMixin");
+                if (loadedMods.contains(ModList.GTPlusPlus.ID)) {
+                    mixins.add("gregtech.MEOutputAssemblyGTPPMixin");
+                }
                 mixins.add("gregtech.BasicMachineStockIOMixin");
                 mixins.add("gregtech.BasicGeneratorStockIOMixin");
                 mixins.add("appliedenergistics2.MTEHatchCraftingInputMEMixin");
