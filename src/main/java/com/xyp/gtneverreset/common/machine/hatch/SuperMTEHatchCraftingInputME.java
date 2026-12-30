@@ -63,6 +63,7 @@ import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.me.MEOutputAcceleration;
 import com.xyp.gtneverreset.common.me.MoldDataManager;
 import com.xyp.gtneverreset.common.me.PatternMEOutput;
+import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternAlternatives;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternGenerator;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternSlotSuper;
 
@@ -162,6 +163,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
     // a hash map for faster lookup of pattern slots, not necessarily all valid.
     private final Map<ICraftingPatternDetails, PatternSlot<SuperMTEHatchCraftingInputME>> patternDetailsPatternSlotMap = new HashMap<>(
         getPatternCount());
+    private final WildcardPatternAlternatives<PatternSlot<SuperMTEHatchCraftingInputME>> wildcardAlternatives = new WildcardPatternAlternatives<>();
 
     private boolean needPatternSync = true;
     private boolean justHadNewItems = false;
@@ -334,12 +336,13 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
         if (!isActive()) return;
 
         patternDetailsPatternSlotMap.clear();
+        wildcardAlternatives.clear();
         for (PatternSlot<SuperMTEHatchCraftingInputME> slot : internalInventory) {
             if (slot == null) continue;
             if (slot instanceof WildcardPatternSlotSuper wildcardSlot) {
                 for (ICraftingPatternDetails details : wildcardSlot
                     .getExpandedDetails(slot.pattern, getBaseMetaTileEntity().getWorld())) {
-                    patternDetailsPatternSlotMap.put(details, slot);
+                    wildcardAlternatives.register(patternDetailsPatternSlotMap, details, slot);
                     craftingTracker.addCraftingOption(this, details);
                 }
                 continue;
@@ -382,20 +385,26 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
             if (!requestedId.isEmpty()) {
                 for (Map.Entry<ICraftingPatternDetails, PatternSlot<SuperMTEHatchCraftingInputME>> entry : patternDetailsPatternSlotMap
                     .entrySet()) {
-                    if (requestedId.equals(
-                        WildcardPatternGenerator.getGeneratedPatternId(
-                            entry.getKey()
-                                .getPattern()))) {
+                    if (WildcardPatternGenerator.samePattern(
+                        patternDetails.getPattern(),
+                        entry.getKey()
+                            .getPattern())) {
                         slot = entry.getValue();
                         break;
                     }
                 }
             }
         }
-        if (slot instanceof WildcardPatternSlotSuper wildcardSlot) {
-            if (!wildcardSlot.canAcceptPattern(patternDetails))
+        if (slot instanceof WildcardPatternSlotSuper) {
+            slot = wildcardAlternatives.select(
+                patternDetails,
+                slot,
+                PatternSlot::isEmpty,
+                candidate -> candidate instanceof WildcardPatternSlotSuper other
+                    && other.canAcceptPattern(patternDetails));
+            if (!(slot instanceof WildcardPatternSlotSuper selected))
                 return CraftingDispatchDiagnostics.reject(this, Reason.PATTERN_SLOT_OCCUPIED);
-            wildcardSlot.setActivePatternDetails(patternDetails);
+            selected.setActivePatternDetails(patternDetails);
         }
         if (slot == null) {
             scheduledReason = ScheduledReason.SOMETHING_STUCK;
@@ -451,6 +460,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
                 }
                 patternDetailsPatternSlotMap.values()
                     .removeIf(slot -> slot == originalPattern);
+                wildcardAlternatives.removeIf(patternDetailsPatternSlotMap, slot -> slot == originalPattern);
                 patternInputsChanged();
                 setPatternSlot(index, null);
                 needPatternSync = true;
@@ -485,7 +495,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
         if (slot instanceof WildcardPatternSlotSuper wildcardSlot) {
             for (ICraftingPatternDetails details : wildcardSlot
                 .getExpandedDetails(slot.pattern, getBaseMetaTileEntity().getWorld()))
-                patternDetailsPatternSlotMap.put(details, slot);
+                wildcardAlternatives.register(patternDetailsPatternSlotMap, details, slot);
         } else if (slot.getPatternDetails() != null) {
             patternDetailsPatternSlotMap.put(slot.getPatternDetails(), slot);
         }
@@ -1351,6 +1361,7 @@ public class SuperMTEHatchCraftingInputME extends MTEHatchInputBus
         activePatternSlotsInitialized = false;
         patternInputsChanged();
         patternDetailsPatternSlotMap.clear();
+        wildcardAlternatives.clear();
         for (PatternSlot<SuperMTEHatchCraftingInputME> patternSlot : internalInventory) {
             if (patternSlot != null) registerPatternOptions(patternSlot);
         }

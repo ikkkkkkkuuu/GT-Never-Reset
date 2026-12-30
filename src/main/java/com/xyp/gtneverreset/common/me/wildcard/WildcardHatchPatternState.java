@@ -26,6 +26,7 @@ import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
 public final class WildcardHatchPatternState {
 
     private final MTEHatchCraftingInputME owner;
+    private final WildcardPatternAlternatives<MTEHatchCraftingInputME.PatternSlot<MTEHatchCraftingInputME>> alternatives = new WildcardPatternAlternatives<>();
     private MTEHatchCraftingInputME.PatternSlot<MTEHatchCraftingInputME>[] internalInventory;
     private Map<ICraftingPatternDetails, MTEHatchCraftingInputME.PatternSlot<MTEHatchCraftingInputME>> patternDetailsPatternSlotMap;
     private boolean supportFluids;
@@ -44,6 +45,7 @@ public final class WildcardHatchPatternState {
     }
 
     public boolean provideCrafting(ICraftingProviderHelper craftingTracker) {
+        alternatives.clear();
         if (!hasWildcardPattern()) {
             return false;
         }
@@ -67,7 +69,7 @@ public final class WildcardHatchPatternState {
             if (WildcardPatternGenerator.isWildcardPattern(stack)) {
                 List<ICraftingPatternDetails> detailsList = getExpandedDetails(slot, stack, world);
                 for (ICraftingPatternDetails details : detailsList) {
-                    this.patternDetailsPatternSlotMap.put(details, slot);
+                    alternatives.register(patternDetailsPatternSlotMap, details, slot);
                     craftingTracker.addCraftingOption(owner, details);
                 }
                 continue;
@@ -109,13 +111,6 @@ public final class WildcardHatchPatternState {
         if (!hasWildcardPattern && !isWildcardRequest) {
             return null;
         }
-        if (slot instanceof WildcardPatternSlotGT wildcardSlot) {
-            if (!wildcardSlot.canAcceptPattern(patternDetails)) {
-                return CraftingDispatchDiagnostics.reject(owner, Reason.PATTERN_SLOT_OCCUPIED);
-            }
-            wildcardSlot.setActivePatternDetails(patternDetails);
-        }
-
         if (!owner.isActive()) {
             return CraftingDispatchDiagnostics.reject(owner, Reason.PROVIDER_OFFLINE);
         }
@@ -127,6 +122,17 @@ public final class WildcardHatchPatternState {
             return CraftingDispatchDiagnostics.reject(owner, Reason.UNSUPPORTED_INPUT);
         }
 
+        if (slot instanceof WildcardPatternSlotGT) {
+            slot = alternatives.select(
+                patternDetails,
+                slot,
+                MTEHatchCraftingInputME.PatternSlot::isEmpty,
+                candidate -> candidate instanceof WildcardPatternSlotGT other
+                    && other.canAcceptPattern(patternDetails));
+            if (!(slot instanceof WildcardPatternSlotGT selected))
+                return CraftingDispatchDiagnostics.reject(owner, Reason.PATTERN_SLOT_OCCUPIED);
+            selected.setActivePatternDetails(patternDetails);
+        }
         if (!slot.insertItemsAndFluids(meTable)) {
             return CraftingDispatchDiagnostics.reject(owner, Reason.INPUT_BUFFER_REJECTED);
         }
@@ -135,6 +141,7 @@ public final class WildcardHatchPatternState {
     }
 
     public boolean load(NBTTagCompound tag) {
+        alternatives.clear();
         IInventory patterns = owner.getPatterns();
         Map<Integer, NBTTagCompound> activePatternTags = readSavedActivePatternTags(tag);
         boolean hasItems = false;
@@ -178,6 +185,7 @@ public final class WildcardHatchPatternState {
     }
 
     public void registerExpandedPatterns(int index, ItemStack stack) {
+        removeDetachedWildcardMappings();
         registerExpandedPatterns(index, stack, null);
     }
 
@@ -185,8 +193,6 @@ public final class WildcardHatchPatternState {
         if (index < 0 || index >= this.internalInventory.length) {
             return;
         }
-
-        removeDetachedWildcardMappings();
 
         if (!WildcardPatternGenerator.isWildcardPattern(stack)) {
             return;
@@ -196,6 +202,7 @@ public final class WildcardHatchPatternState {
         if (targetSlot != null) {
             this.patternDetailsPatternSlotMap.values()
                 .removeIf(s -> s == targetSlot);
+            alternatives.removeIf(patternDetailsPatternSlotMap, s -> s == targetSlot);
         }
 
         MTEHatchCraftingInputME.PatternSlot<MTEHatchCraftingInputME> slot = getOrCreateWildcardSlot(index);
@@ -213,13 +220,14 @@ public final class WildcardHatchPatternState {
             wildcardSlot.restoreActivePatternDetails(savedActivePatternTag, detailsList);
         }
         for (ICraftingPatternDetails details : detailsList) {
-            this.patternDetailsPatternSlotMap.put(details, slot);
+            alternatives.register(patternDetailsPatternSlotMap, details, slot);
         }
     }
 
     private void removeDetachedWildcardMappings() {
         this.patternDetailsPatternSlotMap.values()
             .removeIf(s -> s instanceof WildcardPatternSlotGT && !isCurrentInternalSlot(s));
+        alternatives.removeIf(patternDetailsPatternSlotMap, s -> !isCurrentInternalSlot(s));
     }
 
     private boolean isCurrentInternalSlot(MTEHatchCraftingInputME.PatternSlot<MTEHatchCraftingInputME> slot) {
@@ -266,7 +274,7 @@ public final class WildcardHatchPatternState {
             }
 
             for (ICraftingPatternDetails generated : getExpandedDetails(slot, stack, world)) {
-                if (arePatternDetailsEqual(generated, patternDetails)) {
+                if (WildcardPatternGenerator.samePattern(generated.getPattern(), requestedPattern)) {
                     return slot;
                 }
             }
@@ -301,41 +309,6 @@ public final class WildcardHatchPatternState {
             return wildcardSlot.getExpandedDetails(stack, world);
         }
         return WildcardPatternGenerator.generateAllDetails(stack, world);
-    }
-
-    private static boolean arePatternDetailsEqual(ICraftingPatternDetails left, ICraftingPatternDetails right) {
-        if (left == right) {
-            return true;
-        }
-        if (left == null || right == null) {
-            return false;
-        }
-        ItemStack leftPattern = left.getPattern();
-        ItemStack rightPattern = right.getPattern();
-        if (leftPattern == rightPattern) {
-            return true;
-        }
-        if (leftPattern == null || rightPattern == null) {
-            return false;
-        }
-        if (leftPattern.getItem() != rightPattern.getItem()
-            || leftPattern.getItemDamage() != rightPattern.getItemDamage()) {
-            return false;
-        }
-        String leftId = WildcardPatternGenerator.getGeneratedPatternId(leftPattern);
-        String rightId = WildcardPatternGenerator.getGeneratedPatternId(rightPattern);
-        if (!leftId.isEmpty() || !rightId.isEmpty()) {
-            return leftId.equals(rightId);
-        }
-        NBTTagCompound leftTag = leftPattern.getTagCompound();
-        NBTTagCompound rightTag = rightPattern.getTagCompound();
-        if (leftTag == rightTag) {
-            return true;
-        }
-        if (leftTag == null || rightTag == null) {
-            return false;
-        }
-        return leftTag.equals(rightTag);
     }
 
     private World getWorld() {

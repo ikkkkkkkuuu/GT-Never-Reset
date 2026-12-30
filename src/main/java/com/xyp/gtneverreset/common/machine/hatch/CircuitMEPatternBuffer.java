@@ -34,6 +34,7 @@ import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics;
 import com.xyp.gtneverreset.common.me.CraftingDispatchDiagnostics.Reason;
 import com.xyp.gtneverreset.common.me.LongCircuitBuffer;
 import com.xyp.gtneverreset.common.me.PatternMEOutput;
+import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternAlternatives;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternCache;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternGenerator;
 
@@ -65,6 +66,7 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
     public static final int PATTERN_COUNT = 540;
     private final List<CircuitSlot> pendingRefunds = new ArrayList<>();
     private final Map<ICraftingPatternDetails, CircuitRecipe> craftingSlots = new HashMap<>();
+    private final WildcardPatternAlternatives<CircuitRecipe> wildcardAlternatives = new WildcardPatternAlternatives<>();
     private final CircuitSharedSupplies sharedSupplies = new CircuitSharedSupplies(
         this::markDirty,
         this::sharedConfigurationChanged);
@@ -113,6 +115,12 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
         if (craftingSlotsDirty) rebuildCraftingSlots();
         CircuitRecipe recipe = craftingSlots.get(details);
         if (recipe == null) return CraftingDispatchDiagnostics.reject(this, Reason.PATTERN_UNAVAILABLE);
+        recipe = wildcardAlternatives.select(
+            details,
+            recipe,
+            candidate -> candidate.slot.isEmpty(),
+            candidate -> candidate.slot.canAccept(candidate));
+        if (recipe == null) return CraftingDispatchDiagnostics.reject(this, Reason.PATTERN_SLOT_OCCUPIED);
         if (!recipe.slot.insert(recipe, meTable)) return false;
         inputsChanged = true;
         return true;
@@ -252,6 +260,7 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
             pendingRefunds.add(circuitSlot.takeRecoveryRefund());
         }
         craftingSlots.clear();
+        wildcardAlternatives.clear();
         craftingSlotsDirty = true;
         inputsChanged = iterableSlots().stream()
             .anyMatch(slot -> !slot.isEmpty());
@@ -306,9 +315,13 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
 
     private void rebuildCraftingSlots() {
         craftingSlots.clear();
+        wildcardAlternatives.clear();
         for (PatternSlot<SuperMTEHatchCraftingInputME> slot : iterableSlots()) {
             if (!(slot instanceof CircuitSlot circuitSlot)) continue;
-            for (CircuitRecipe recipe : circuitSlot.recipes()) craftingSlots.put(recipe.details, recipe);
+            for (CircuitRecipe recipe : circuitSlot.recipes()) {
+                if (circuitSlot.wildcard) wildcardAlternatives.register(craftingSlots, recipe.details, recipe);
+                else craftingSlots.put(recipe.details, recipe);
+            }
         }
         craftingSlotsDirty = false;
     }
@@ -359,17 +372,17 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
             if (!wildcard) activeRecipe = decodeRecipe(pattern);
             else if (saved != null && !isEmpty()) {
                 String savedId = saved.getString(KEY_ACTIVE_PATTERN_ID);
+                ItemStack active = ItemStack.loadItemStackFromNBT(saved.getCompoundTag(KEY_ACTIVE_PATTERN));
                 for (CircuitRecipe recipe : recipes()) {
-                    if (!savedId.isEmpty()
-                        && savedId.equals(WildcardPatternGenerator.getGeneratedPatternId(recipe.original))) {
+                    if (active != null ? WildcardPatternGenerator.samePattern(active, recipe.original)
+                        : !savedId.isEmpty()
+                            && savedId.equals(WildcardPatternGenerator.getGeneratedPatternId(recipe.original))) {
                         activeRecipe = recipe;
                         break;
                     }
                 }
-                if (activeRecipe == null && saved.hasKey(KEY_ACTIVE_PATTERN, Constants.NBT.TAG_COMPOUND)) {
-                    ItemStack active = ItemStack.loadItemStackFromNBT(saved.getCompoundTag(KEY_ACTIVE_PATTERN));
-                    if (WildcardPatternGenerator.isGeneratedPattern(active)) activeRecipe = decodeRecipe(active);
-                }
+                if (activeRecipe == null && WildcardPatternGenerator.isGeneratedPattern(active))
+                    activeRecipe = decodeRecipe(active);
             }
         }
 
@@ -417,10 +430,12 @@ public class CircuitMEPatternBuffer extends SuperMTEHatchCraftingInputME impleme
             return refund;
         }
 
+        private boolean canAccept(CircuitRecipe recipe) {
+            return activeRecipe == recipe || isEmpty()
+                || activeRecipe != null && Objects.equals(activeRecipe.details, recipe.details);
+        }
+
         private boolean insert(CircuitRecipe recipe, MEInventoryCrafting table) {
-            if (activeRecipe != recipe && !isEmpty()
-                && (activeRecipe == null || !Objects.equals(activeRecipe.details, recipe.details)))
-                return CraftingDispatchDiagnostics.reject(parentMTE, Reason.PATTERN_SLOT_OCCUPIED);
             if (!buffer.insert(table, recipe.molds))
                 return CraftingDispatchDiagnostics.reject(parentMTE, Reason.INPUT_BUFFER_REJECTED);
             activeRecipe = recipe;

@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.WeakHashMap;
 
 import net.minecraft.item.Item;
@@ -74,7 +75,8 @@ public final class WildcardPatternGenerator {
         List<IWildcardFilterComponent> filters = WildcardModelState.getFilters(stack);
 
         List<ICraftingPatternDetails> result = new ArrayList<>();
-        for (WildcardExpansion.Expanded expanded : WildcardExpansion.expand(inputs, outputs, filters)) {
+        for (WildcardExpansion.Expanded expanded : WildcardExpansion
+            .expand(inputs, outputs, filters, PatternRecipeMap.name(stack))) {
             ItemStack generated = createPatternStack(stack, expanded.materialName, expanded.inputs, expanded.outputs);
             if (generated == null) {
                 continue;
@@ -107,7 +109,8 @@ public final class WildcardPatternGenerator {
             () -> WildcardExpansion.countExpanded(
                 WildcardModelState.getInputs(stack),
                 WildcardModelState.getOutputs(stack),
-                WildcardModelState.getFilters(stack)));
+                WildcardModelState.getFilters(stack),
+                PatternRecipeMap.name(stack)));
     }
 
     public static ICraftingPatternDetails createDetailForCurrentStack(ItemStack stack, World world) {
@@ -161,6 +164,20 @@ public final class WildcardPatternGenerator {
             return generatedId;
         }
         return getStackFingerprint(stack);
+    }
+
+    /** The saved ID contains tag hashes. Equal IDs still need an exact comparison of the generated recipe. */
+    public static boolean samePattern(ItemStack left, ItemStack right) {
+        if (left == right) return true;
+        if (left == null || right == null || !left.isItemEqual(right)) return false;
+        String id = getGeneratedPatternId(left);
+        if (id.isEmpty()) return ItemStack.areItemStackTagsEqual(left, right);
+        if (!id.equals(getGeneratedPatternId(right))) return false;
+        NBTTagCompound a = left.getTagCompound();
+        NBTTagCompound b = right.getTagCompound();
+        return Objects.equals(a.getTag("in"), b.getTag("in")) && Objects.equals(a.getTag("out"), b.getTag("out"))
+            && a.getBoolean("substitute") == b.getBoolean("substitute")
+            && a.getBoolean("beSubstitute") == b.getBoolean("beSubstitute");
     }
 
     private static ICraftingPatternDetails getDisplayDetails(ItemStack stack) {

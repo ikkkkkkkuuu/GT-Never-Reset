@@ -46,7 +46,9 @@ public final class StringFilterComponent extends AbstractFilterComponent {
     }
 
     public void setPattern(String pattern) {
-        this.pattern = pattern == null ? "" : pattern.trim();
+        String edited = pattern == null ? "" : pattern.trim();
+        if (!edited.equals(this.pattern)) exact = false;
+        this.pattern = edited;
     }
 
     @Override

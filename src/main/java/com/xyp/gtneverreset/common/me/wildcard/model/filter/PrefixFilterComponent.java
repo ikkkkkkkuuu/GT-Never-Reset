@@ -35,15 +35,13 @@ public final class PrefixFilterComponent extends AbstractFilterComponent {
 
     @Override
     protected boolean matches(Materials material) {
-        return prefix != null && prefix.doGenerateItem(material);
+        return WildcardMaterials.makePrefixStack(prefix, material, 1) != null;
     }
 
     @Override
     public boolean test(String materialName) {
-        Materials material = WildcardMaterials.findByName(materialName);
-        boolean matches = WildcardMaterials.isRealMaterial(material) ? matches(material)
-            : WildcardMaterials.makePrefixStack(prefix, materialName, 1) != null;
-        return materialName != null && isWhitelist() == matches;
+        return materialName != null
+            && isWhitelist() == (WildcardMaterials.makePrefixStack(prefix, materialName, 1) != null);
     }
 
     @Override

@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
@@ -22,8 +23,10 @@ import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.PageButton;
 import com.cleanroommc.modularui.widgets.menu.AbstractMenuButton;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.glodblock.github.common.item.ItemFluidDrop;
 import com.xyp.gtneverreset.common.gui.WildcardPatternGui.DropWidget;
+import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternGenerator;
 import com.xyp.gtneverreset.common.me.wildcard.model.WildcardExpansion;
 import com.xyp.gtneverreset.common.me.wildcard.model.WildcardMaterials;
@@ -32,6 +35,7 @@ import com.xyp.gtneverreset.common.me.wildcard.model.WildcardModelState;
 import com.xyp.gtneverreset.common.me.wildcard.model.filter.PropertyFilterComponent;
 import com.xyp.gtneverreset.common.me.wildcard.model.filter.SubTagFilterComponent;
 import com.xyp.gtneverreset.common.me.wildcard.model.io.PrefixIOComponent;
+import com.xyp.gtneverreset.common.me.wildcard.model.io.SimpleIOComponent;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtnrlib.gui.widget.ItemStackSlot;
 import com.xyp.gtnrlib.gui.widget.ScrollingDropdown;
@@ -45,10 +49,13 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.FluidState;
+import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.SubTag;
+import gregtech.api.recipe.RecipeMaps;
 import gtPlusPlus.core.material.Material;
+import gtPlusPlus.core.material.MaterialsElements;
 import gtPlusPlus.core.material.state.MaterialState;
 
 @Mod(modid = "wildcardfilterqa", name = "Wildcard Filter QA", version = "1", dependencies = "after:gtneverreset")
@@ -128,6 +135,37 @@ public final class WildcardFilterChecks {
                         subTag.test("Iron") && !subTag.test(sampleName),
                         "native tag reaches server without GT++ fake tags");
                     acknowledged = 3;
+                }
+            }
+            if (request == 5 && acknowledged == 4 && player.openContainer == player.inventoryContainer) {
+                ItemStack stack = player.getHeldItem();
+                WildcardModelState.setFilters(stack, List.of());
+                WildcardModelState.setInputs(
+                    stack,
+                    List.of(
+                        new PrefixIOComponent(OrePrefixes.ingot, 64),
+                        new SimpleIOComponent(ItemList.Shape_Extruder_Rod.get(1), 1)));
+                WildcardModelState.setOutputs(stack, List.of(new PrefixIOComponent(OrePrefixes.stick, 128)));
+                PatternRecipeMap.write(stack, RecipeMaps.extruderRecipes.unlocalizedName);
+                player.inventoryContainer.detectAndSendChanges();
+                open(player);
+                acknowledged = 5;
+            }
+            if (request == 6 && acknowledged == 5) {
+                require(
+                    ItemStack.areItemStacksEqual(ItemList.Shape_Extruder_Rod.get(1), fixedInput(player)),
+                    "editing a fixed ingredient does not change the server item before save");
+                acknowledged = 6;
+            }
+            if (request == 7 && acknowledged == 6) {
+                ItemStack saved = fixedInput(player);
+                if (!ItemStack.areItemStacksEqual(ItemList.Shape_Extruder_Rod.get(1), saved)) {
+                    require(ItemStack.areItemStacksEqual(taggedDie(), saved), "server retains complete fixed item NBT");
+                    require(
+                        PatternRecipeMap.name(player.getHeldItem()) == null,
+                        "edited ingredient clears the old recipe map");
+                    open(player);
+                    acknowledged = 7;
                 }
             }
         } catch (Throwable error) {
@@ -314,7 +352,10 @@ public final class WildcardFilterChecks {
         if (event.phase != TickEvent.Phase.END || finished) return;
         Minecraft mc = Minecraft.getMinecraft();
         try {
-            if (!launched && mc.currentScreen instanceof GuiMainMenu) {
+            if (!launched && mc.currentScreen != null
+                && (mc.currentScreen instanceof GuiMainMenu || mc.currentScreen.getClass()
+                    .getSimpleName()
+                    .equals("GSGuiMainMenu"))) {
                 launched = true;
                 mc.launchIntegratedServer(
                     "wildcard-" + System.currentTimeMillis(),
@@ -327,6 +368,10 @@ public final class WildcardFilterChecks {
             ModularScreen screen = ModularScreen.getCurrent();
             if (screen == null) return;
             var panel = screen.getMainPanel();
+            if (stage >= 11) {
+                checkRodPattern(screen);
+                return;
+            }
             var selectors = find(panel, ScrollingDropdown.class);
             if (selectors.size() != 2) return;
             ScrollingDropdown property = selectors.get(0);
@@ -366,10 +411,8 @@ public final class WildcardFilterChecks {
                         .getCandidates()
                         .equals(List.of("无标记")),
                     "GT++ flag fallback remains localized in the Chinese client");
-                Method display = ItemStackSlot.class.getDeclaredMethod("displayStack");
-                display.setAccessible(true);
                 for (DropWidget drop : drops)
-                    require(display.invoke(drop) != null, "GT++ filter example renders an item");
+                    require(displayStack(drop) != null, "GT++ filter example renders an item");
                 property.onMousePressed(0);
                 stage = 1;
                 frames = 0;
@@ -386,12 +429,7 @@ public final class WildcardFilterChecks {
                     Property.GTPlusPlus.displayName()
                         .equals(property.getSelectedValue()),
                     "selecting origin updates dropdown");
-                List<ButtonWidget> saves = new ArrayList<>();
-                for (ButtonWidget button : find(panel, ButtonWidget.class)) {
-                    if (button.getArea().width == 30 && button.getArea().height == 20) saves.add(button);
-                }
-                saves.get(saves.size() - 1)
-                    .onMousePressed(0);
+                save(panel);
                 request = 1;
                 stage = 2;
             } else if (stage == 2 && acknowledged == 1) {
@@ -458,12 +496,7 @@ public final class WildcardFilterChecks {
                 frames = 0;
             } else if (stage == 7 && ++frames > 8) {
                 choose(selectors.get(1), SubTag.METAL.mName);
-                List<ButtonWidget> saves = new ArrayList<>();
-                for (ButtonWidget button : find(panel, ButtonWidget.class)) {
-                    if (button.getArea().width == 30 && button.getArea().height == 20) saves.add(button);
-                }
-                saves.get(saves.size() - 1)
-                    .onMousePressed(0);
+                save(panel);
                 request = 3;
                 stage = 8;
             } else if (stage == 8 && acknowledged == 3) {
@@ -486,11 +519,105 @@ public final class WildcardFilterChecks {
                 frames = 0;
             } else if (stage == 10 && ++frames > 8) {
                 shot("native-filter-reopened.png");
-                finish(null);
+                previousScreen = screen;
+                mc.thePlayer.closeScreen();
+                request = 5;
+                stage = 11;
+                frames = 0;
             }
         } catch (Throwable error) {
             finish(error);
         }
+    }
+
+    private static ItemStack fixedInput(EntityPlayerMP player) {
+        return ((SimpleIOComponent) WildcardModelState.getInputs(player.getHeldItem())
+            .get(1)).getStack();
+    }
+
+    private static ItemStack taggedDie() {
+        ItemStack die = ItemList.Shape_Extruder_Rod.get(1);
+        die.setStackDisplayName("杆 \"A\" \\ B");
+        die.getTagCompound()
+            .setByteArray("Data", new byte[] { 0, -1, 7, 127 });
+        return die;
+    }
+
+    private void checkRodPattern(ModularScreen screen) throws ReflectiveOperationException {
+        if (screen == previousScreen || ++frames <= 8) return;
+        var panel = screen.getMainPanel();
+        if (stage == 11 && acknowledged == 5) {
+            find(panel, TextFieldWidget.class).stream()
+                .filter(IWidget::areAncestorsEnabled)
+                .findFirst()
+                .orElseThrow()
+                .getStringValue()
+                .setStringValue(MaterialsElements.STANDALONE.BLACK_METAL.getLocalizedName());
+        } else if (stage == 12) {
+            shot("gtplusplus-rod-preview.png");
+            checkRodPreview(panel);
+            find(panel, PageButton.class).get(1)
+                .onMousePressed(0);
+        } else if (stage == 13) {
+            DropWidget slot = fixedSlot(panel);
+            require(slot.handleDragAndDrop(taggedDie(), 0), "drop a fixed ingredient with nested NBT");
+            require(ItemStack.areItemStacksEqual(taggedDie(), displayStack(slot)), "fixed slot holds the edited die");
+            request = 6;
+        } else if (stage == 14 && acknowledged == 6) {
+            save(panel);
+            previousScreen = screen;
+            request = 7;
+        } else if (stage == 15 && acknowledged == 7) {
+            find(panel, PageButton.class).get(1)
+                .onMousePressed(0);
+        } else if (stage == 16) {
+            shot("fixed-item-nbt-reopened.png");
+            require(
+                ItemStack.areItemStacksEqual(taggedDie(), displayStack(fixedSlot(panel))),
+                "fixed input retains quotes, backslash and byte array after reopening");
+            finish(null);
+        } else return;
+        stage++;
+        frames = 0;
+    }
+
+    private static void save(IWidget panel) {
+        // The add-fluid button has the same dimensions. Save is the rightmost button on the active page.
+        find(panel, ButtonWidget.class).stream()
+            .filter(IWidget::areAncestorsEnabled)
+            .filter(button -> button.getArea().width == 30 && button.getArea().height == 20)
+            .max(Comparator.comparingInt(button -> button.getArea().x))
+            .orElseThrow()
+            .onMousePressed(0);
+    }
+
+    private static DropWidget fixedSlot(IWidget panel) throws ReflectiveOperationException {
+        ItemStack die = ItemList.Shape_Extruder_Rod.get(1);
+        for (DropWidget slot : find(panel, DropWidget.class)) {
+            if (slot.areAncestorsEnabled() && die.isItemEqual(displayStack(slot))) return slot;
+        }
+        throw new AssertionError("fixed rod die slot missing");
+    }
+
+    private static ItemStack displayStack(ItemStackSlot slot) throws ReflectiveOperationException {
+        Method display = ItemStackSlot.class.getDeclaredMethod("displayStack");
+        display.setAccessible(true);
+        return (ItemStack) display.invoke(slot);
+    }
+
+    private static void checkRodPreview(IWidget panel) throws ReflectiveOperationException {
+        var slots = find(panel, ItemStackSlot.class).stream()
+            .filter(IWidget::areAncestorsEnabled)
+            .toList();
+        Material material = MaterialsElements.STANDALONE.BLACK_METAL;
+        ItemStack rods = material.getRod(1);
+        rods.stackSize = 128;
+        // Preview slots alternate between input and output.
+        require(
+            ItemStack.areItemStacksEqual(material.getIngot(64), displayStack(slots.get(0)))
+                && ItemStack.areItemStacksEqual(rods, displayStack(slots.get(1)))
+                && ItemStack.areItemStacksEqual(ItemList.Shape_Extruder_Rod.get(1), displayStack(slots.get(2))),
+            "localized search finds 64 Black Metal ingots, one extruder die and 128 rods");
     }
 
     private static void choose(ScrollingDropdown selector, String value) throws Exception {

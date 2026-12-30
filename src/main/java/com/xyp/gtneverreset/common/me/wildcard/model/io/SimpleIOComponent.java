@@ -51,7 +51,11 @@ public final class SimpleIOComponent implements IWildcardIOComponent {
     }
 
     public ItemStack getStack() {
-        return stack == null ? null : stack.copy();
+        if (stack == null) return null;
+        // The serialized ItemStack count is only a byte. The component owns the editable batch amount.
+        ItemStack result = stack.copy();
+        result.stackSize = (int) Math.min(Integer.MAX_VALUE, amount);
+        return result;
     }
 
     public void setAmount(long amount) {
@@ -75,9 +79,7 @@ public final class SimpleIOComponent implements IWildcardIOComponent {
                 .setTag("FluidTag", copy.tag.copy());
             return result;
         }
-        ItemStack result = stack.copy();
-        result.stackSize = (int) Math.max(1L, Math.min(Integer.MAX_VALUE, amount));
-        return result;
+        return getStack();
     }
 
     @Override
@@ -87,7 +89,7 @@ public final class SimpleIOComponent implements IWildcardIOComponent {
 
     @Override
     public ItemStack getDisplayStack() {
-        return stack == null ? null : stack.copy();
+        return getStack();
     }
 
     @Override

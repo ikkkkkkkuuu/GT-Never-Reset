@@ -103,7 +103,10 @@ public final class WildcardMaterials {
             ItemStack part = nativeMaterial.getPart(prefix, amount);
             if (part != null && part.getItem() != null) {
                 for (ItemStack ore : ores) {
-                    if (ore != null && OreDictionary.itemMatches(ore, part, false)) return part;
+                    if (ore != null && OreDictionary.itemMatches(ore, part, false)) {
+                        // GT++ can cap getPart at 64. AE needs the full batch to match the recipe yield.
+                        return part.stackSize == amount ? part : GTUtility.copyAmountUnsafe(amount, part);
+                    }
                 }
             }
         }

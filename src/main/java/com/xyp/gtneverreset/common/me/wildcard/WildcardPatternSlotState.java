@@ -70,14 +70,14 @@ public final class WildcardPatternSlotState {
         if (patternDetails == null || empty.getAsBoolean()) {
             return true;
         }
-        String requestedId = WildcardPatternGenerator.getGeneratedPatternId(patternDetails.getPattern());
-        if (requestedId.isEmpty()) {
+        ItemStack requested = patternDetails.getPattern();
+        if (!WildcardPatternGenerator.isGeneratedPattern(requested)) {
             return false;
         }
         if (this.activeGeneratedPatternId.isEmpty()) {
             setActivePatternDetails(recoverActiveDetails(getCachedOrGeneratedDetails()));
         }
-        return requestedId.equals(this.activeGeneratedPatternId);
+        return WildcardPatternGenerator.samePattern(requested, activePatternStack);
     }
 
     public void restoreActivePatternDetails(NBTTagCompound savedActivePatternTag,
@@ -90,15 +90,10 @@ public final class WildcardPatternSlotState {
         if (savedActivePatternTag != null && savedActivePatternTag.hasKey(KEY_ACTIVE_PATTERN, NBT.TAG_COMPOUND)) {
             savedActivePattern = ItemStack
                 .loadItemStackFromNBT(savedActivePatternTag.getCompoundTag(KEY_ACTIVE_PATTERN));
-            if (savedId.isEmpty()) {
-                savedId = WildcardPatternGenerator.getGeneratedPatternId(savedActivePattern);
-            }
         }
 
-        ICraftingPatternDetails restored = findMatchingPatternDetails(savedId, detailsList);
-        if (restored == null) {
-            restored = findMatchingPatternDetails(savedActivePattern, detailsList);
-        }
+        ICraftingPatternDetails restored = savedActivePattern == null ? findMatchingPatternDetails(savedId, detailsList)
+            : findMatchingPatternDetails(savedActivePattern, detailsList);
         if (restored == null && savedActivePattern != null) {
             ICraftingPatternDetails savedDetails = createDetailsFromPattern(savedActivePattern);
             if (savedDetails != null && inputsMatchSlot(savedDetails)) {
@@ -170,7 +165,8 @@ public final class WildcardPatternSlotState {
             if (!inputsMatchSlot(details)) {
                 continue;
             }
-            if (recovered != null && !arePatternStacksEqual(recovered.getPattern(), details.getPattern())) {
+            if (recovered != null
+                && !WildcardPatternGenerator.samePattern(recovered.getPattern(), details.getPattern())) {
                 return null;
             }
             recovered = details;
@@ -254,34 +250,11 @@ public final class WildcardPatternSlotState {
             return null;
         }
         for (ICraftingPatternDetails details : detailsList) {
-            if (details != null && arePatternStacksEqual(savedActivePattern, details.getPattern())) {
+            if (details != null && WildcardPatternGenerator.samePattern(savedActivePattern, details.getPattern())) {
                 return details;
             }
         }
         return null;
-    }
-
-    private static boolean arePatternStacksEqual(ItemStack left, ItemStack right) {
-        if (left == right) {
-            return true;
-        }
-        if (left == null || right == null) {
-            return false;
-        }
-        if (left.getItem() != right.getItem() || left.getItemDamage() != right.getItemDamage()) {
-            return false;
-        }
-        String leftId = WildcardPatternGenerator.getGeneratedPatternId(left);
-        String rightId = WildcardPatternGenerator.getGeneratedPatternId(right);
-        if (!leftId.isEmpty() || !rightId.isEmpty()) {
-            return leftId.equals(rightId);
-        }
-        NBTTagCompound leftTag = left.getTagCompound();
-        NBTTagCompound rightTag = right.getTagCompound();
-        if (leftTag == rightTag) {
-            return true;
-        }
-        return leftTag != null && leftTag.equals(rightTag);
     }
 
     public static GTDualInputPattern getPatternInputs(ICraftingPatternDetails details, ItemStack[] sharedItems) {

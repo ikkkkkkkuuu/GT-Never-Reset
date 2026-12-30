@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.gui;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,11 +12,11 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.JsonToNBT;
-import net.minecraft.nbt.NBTException;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.StatCollector;
+import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.api.IThemeApi;
@@ -34,7 +35,6 @@ import com.cleanroommc.modularui.value.DoubleValue;
 import com.cleanroommc.modularui.value.LongValue;
 import com.cleanroommc.modularui.value.StringValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
-import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.value.sync.SyncHandler;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
@@ -47,6 +47,7 @@ import com.cleanroommc.modularui.widgets.ScrollingTextWidget;
 import com.cleanroommc.modularui.widgets.SlotGroupWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtnewhorizon.gtnhlib.util.ServerThreadUtil;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.wildcard.WildcardPatternGenerator;
@@ -71,12 +72,14 @@ import com.xyp.gtnrlib.gui.theme.ScreenTheme;
 import com.xyp.gtnrlib.gui.widget.ItemStackSlot;
 import com.xyp.gtnrlib.gui.widget.ScrollingDropdown;
 
+import appeng.util.ReadableNumberConverter;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.enums.FluidState;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.SubTag;
+import gregtech.api.interfaces.IOreMaterial;
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.util.GTUtility;
 
@@ -84,6 +87,7 @@ public class WildcardPatternGui {
 
     private static final int MAX_IO_COMPONENTS = 6;
     private static final int MAX_FILTER_COMPONENTS = 64;
+    private static final int SAVE_CONFIG = 0;
     private static final int PANEL_W = 196;
     private static final int TAB_WIDTH = 24;
     private static final int PREVIEW_HEIGHT = 80;
@@ -107,7 +111,9 @@ public class WildcardPatternGui {
 
     private ItemStack backingStack;
     private String recipeMapName;
-    private StringSyncValue configSync;
+    private List<Object> sourceInputs;
+    private List<Object> sourceOutputs;
+    private ConfigSyncHandler configSync;
 
     private PreviewPage previewPage;
     private ListWidget<IWidget, ?> inputCards;
@@ -124,10 +130,7 @@ public class WildcardPatternGui {
         this.backingStack = data.getUsedItemStack();
         loadFromStack();
 
-        // C2S 配置同步：客户端 getter 序列化工作副本；服务端 setter 解析并写回真实物品。
-        // setter 是纯数据写入，不触碰任何 widget/面板结构。
-        this.configSync = new StringSyncValue(this::serializeConfig, cfg -> applyConfigOnServer(data, cfg));
-        this.configSync.allowC2S();
+        this.configSync = new ConfigSyncHandler(data).allowC2S();
         syncManager.syncValue("wildcardConfig", this.configSync);
         syncManager.syncValue("wildcardImport", new RecipeImportSyncHandler(this));
 
@@ -246,10 +249,10 @@ public class WildcardPatternGui {
         inputs.addAll(template.getInputs());
         outputs.clear();
         outputs.addAll(template.getOutputs());
-        this.recipeMapName = recipeMapName;
+        rememberRecipeMap(recipeMapName);
         rebuildIOCards(inputCards, inputs);
         rebuildIOCards(outputCards, outputs);
-        previewPage.refresh(WildcardExpansion.expand(inputs, outputs, filters));
+        previewPage.refresh(WildcardExpansion.expand(inputs, outputs, filters, recipeMapName));
         controller.setPage(1);
         return true;
     }
@@ -268,14 +271,14 @@ public class WildcardPatternGui {
     }
 
     private IWidget buildPreviewPage() {
-        previewPage = new PreviewPage(this::excludePreviewMaterial);
-        previewPage.refresh(WildcardExpansion.expand(inputs, outputs, filters));
+        previewPage = new PreviewPage();
+        previewPage.refresh(WildcardExpansion.expand(inputs, outputs, filters, recipeMapName));
         return previewPage;
     }
 
     /** Adds an exact-name blacklist entry once, saves through the existing C2S path and refreshes both views. */
     private void excludePreviewMaterial(String materialName) {
-        if (materialName == null) return;
+        if (materialName == null || filters.size() >= MAX_FILTER_COMPONENTS) return;
         for (IWildcardFilterComponent filter : filters) {
             if (filter instanceof StringFilterComponent) {
                 StringFilterComponent name = (StringFilterComponent) filter;
@@ -735,10 +738,15 @@ public class WildcardPatternGui {
 
     /** 把当前工作副本推送到服务端（C2S），并同步写回本地物品副本（tooltip/预览即时反映）。 */
     private void pushConfig() {
-        if (configSync != null) {
-            configSync.setValue(serializeConfig(), true, true);
-        }
-        List<WildcardExpansion.Expanded> expanded = WildcardExpansion.expand(inputs, outputs, filters);
+        if (configSync == null || !configSync.isValid()
+            || !configSync.getSyncManager()
+                .isClient())
+            return;
+        if (recipeMapName != null
+            && (!retainsIngredients(sourceInputs, inputs) || !retainsIngredients(sourceOutputs, outputs)))
+            recipeMapName = null;
+        configSync.syncToServer(SAVE_CONFIG, buffer -> buffer.writeNBTTagCompoundToBuffer(serializeConfig()));
+        List<WildcardExpansion.Expanded> expanded = WildcardExpansion.expand(inputs, outputs, filters, recipeMapName);
         saveToLocalStack(expanded.size());
         if (previewPage != null) previewPage.refresh(expanded);
     }
@@ -751,41 +759,96 @@ public class WildcardPatternGui {
         WildcardModelState.setFilters(backingStack, filters);
         WildcardModelState.setExpandedCount(backingStack, expandedCount);
         PatternRecipeMap.write(backingStack, recipeMapName);
+        rememberRecipeMap(recipeMapName);
     }
 
-    private String serializeConfig() {
+    /** Quantity edits, shared inputs and omitted byproducts retain the imported map. A different recipe does not. */
+    private void rememberRecipeMap(String name) {
+        recipeMapName = name;
+        if (name == null) return;
+        sourceInputs = ingredientKeys(inputs);
+        sourceOutputs = ingredientKeys(outputs);
+    }
+
+    private static List<Object> ingredientKeys(List<IWildcardIOComponent> components) {
+        List<Object> keys = new ArrayList<>();
+        for (IWildcardIOComponent component : components) {
+            if (component.isEmpty()) continue;
+            if (component instanceof PrefixIOComponent prefix) keys.add(prefix.getPrefix());
+            else if (component instanceof FluidIOComponent fluid) keys.add(fluid.getState());
+            else if (component instanceof SimpleIOComponent fixed)
+                keys.add(GTUtility.ItemId.createNoCopy(fixed.getStack()));
+        }
+        return keys;
+    }
+
+    private static boolean retainsIngredients(List<Object> source, List<IWildcardIOComponent> components) {
+        List<Object> current = ingredientKeys(components);
+        if (current.isEmpty()) return false;
+        List<Object> remaining = new ArrayList<>(source);
+        for (Object key : current) if (!remaining.remove(key)) return false;
+        return true;
+    }
+
+    private NBTTagCompound serializeConfig() {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setTag(WildcardModelState.KEY_INPUT, WildcardComponentCodec.writeIO(inputs));
         tag.setTag(WildcardModelState.KEY_OUTPUT, WildcardComponentCodec.writeIO(outputs));
         tag.setTag(WildcardModelState.KEY_FILTER, WildcardComponentCodec.writeFilters(filters));
         if (recipeMapName != null) tag.setString(PatternRecipeMap.KEY, recipeMapName);
-        return tag.toString();
+        return tag;
     }
 
-    /** 服务端 setter：解析配置并写回真实物品。纯数据写入，不触碰面板结构。 */
-    private void applyConfigOnServer(PlayerInventoryGuiData data, String cfg) {
-        if (data.getPlayer().worldObj.isRemote || cfg == null || cfg.isEmpty()) return;
-        NBTTagCompound parsed;
-        try {
-            parsed = (NBTTagCompound) JsonToNBT.func_150315_a(cfg);
-        } catch (NBTException e) {
-            return;
-        }
+    private void applyConfigOnServer(PlayerInventoryGuiData data, NBTTagCompound parsed) {
+        if (data.getPlayer().worldObj.isRemote) return;
         ItemStack stack = data.getUsedItemStack();
-        if (stack == null) return;
+        if (stack != backingStack || !WildcardPatternGenerator.isWildcardPattern(stack) || !stack.hasTagCompound())
+            return;
+        // Older preview exclusions could exceed the editor limit. Keep those lists editable without growing them.
+        int oldFilters = stack.getTagCompound()
+            .getTagList(WildcardModelState.KEY_FILTER, Constants.NBT.TAG_COMPOUND)
+            .tagCount();
+        if (!(parsed.getTag(WildcardModelState.KEY_INPUT) instanceof NBTTagList inputTags)
+            || !(parsed.getTag(WildcardModelState.KEY_OUTPUT) instanceof NBTTagList outputTags)
+            || !(parsed.getTag(WildcardModelState.KEY_FILTER) instanceof NBTTagList filterTags)
+            || inputTags.tagCount() > MAX_IO_COMPONENTS
+            || outputTags.tagCount() > MAX_IO_COMPONENTS
+            || filterTags.tagCount() > Math.max(MAX_FILTER_COMPONENTS, oldFilters)) return;
+        List<IWildcardIOComponent> in = WildcardComponentCodec.readIO(inputTags);
+        List<IWildcardIOComponent> out = WildcardComponentCodec.readIO(outputTags);
+        List<IWildcardFilterComponent> fil = WildcardComponentCodec.readFilters(filterTags);
+        if (in.size() != inputTags.tagCount() || out.size() != outputTags.tagCount()
+            || fil.size() != filterTags.tagCount()) return;
         WildcardPatternGenerator.markAsWildcard(stack);
-        List<IWildcardIOComponent> in = WildcardComponentCodec.readIO(parsed, WildcardModelState.KEY_INPUT);
-        List<IWildcardIOComponent> out = WildcardComponentCodec.readIO(parsed, WildcardModelState.KEY_OUTPUT);
-        List<IWildcardFilterComponent> fil = WildcardComponentCodec.readFilters(parsed, WildcardModelState.KEY_FILTER);
-        WildcardModelState.ensureInitialized(stack);
         WildcardModelState.setInputs(stack, in);
         WildcardModelState.setOutputs(stack, out);
         WildcardModelState.setFilters(stack, fil);
-        WildcardModelState.setExpandedCount(stack, WildcardExpansion.countExpanded(in, out, fil));
         String recipeMap = parsed.hasKey(PatternRecipeMap.KEY, 8) ? parsed.getString(PatternRecipeMap.KEY) : null;
         if (recipeMap != null && recipeMap.length() > 256) recipeMap = "";
+        WildcardModelState.setExpandedCount(stack, WildcardExpansion.countExpanded(in, out, fil, recipeMap));
         PatternRecipeMap.write(stack, recipeMap);
         data.getPlayer().inventory.markDirty();
+    }
+
+    /** Send only committed edits. Binary NBT preserves nested item tags that do not round-trip as text. */
+    private final class ConfigSyncHandler extends SyncHandler<ConfigSyncHandler> {
+
+        private final PlayerInventoryGuiData data;
+
+        private ConfigSyncHandler(PlayerInventoryGuiData data) {
+            this.data = data;
+        }
+
+        @Override
+        public void readOnClient(int id, PacketBuffer buffer) {}
+
+        @Override
+        public void readOnServer(int id, PacketBuffer buffer) throws IOException {
+            if (id != SAVE_CONFIG) return;
+            NBTTagCompound config = buffer.readNBTTagCompoundFromBuffer();
+            if (config == null || buffer.isReadable()) return;
+            ServerThreadUtil.addScheduledTask(() -> applyConfigOnServer(data, config));
+        }
     }
 
     private void loadFromStack() {
@@ -797,7 +860,7 @@ public class WildcardPatternGui {
         inputs.addAll(WildcardModelState.getInputs(backingStack));
         outputs.addAll(WildcardModelState.getOutputs(backingStack));
         filters.addAll(WildcardModelState.getFilters(backingStack));
-        recipeMapName = PatternRecipeMap.name(backingStack);
+        rememberRecipeMap(PatternRecipeMap.name(backingStack));
     }
 
     public static final class RecipeImportSyncHandler extends SyncHandler<RecipeImportSyncHandler> {
@@ -836,7 +899,7 @@ public class WildcardPatternGui {
      * Advances once per 20 active client updates. Slots are display-only and never consume items.
      * Refresh receives a committed preview snapshot, so editing another tab does not mutate it before saving.
      */
-    private static final class PreviewPage extends ParentWidget<PreviewPage> {
+    private final class PreviewPage extends ParentWidget<PreviewPage> {
 
         private static final int PREVIEW_TICKS = 20;
 
@@ -845,7 +908,7 @@ public class WildcardPatternGui {
         private String search = "";
         private int ticks, index;
 
-        private PreviewPage(Consumer<String> excludeMaterial) {
+        private PreviewPage() {
             size(158, PREVIEW_HEIGHT);
             child(
                 // #tr gtnr.gui.wildcardpattern.available_count
@@ -861,7 +924,9 @@ public class WildcardPatternGui {
                 new ButtonWidget<>().pos(140, 2)
                     .size(14)
                     .overlay(GuiTextures.CLOSE)
-                    .onUpdateListener(button -> button.setEnabled(currentMaterialName() != null))
+                    .onUpdateListener(
+                        button -> button
+                            .setEnabled(filters.size() < MAX_FILTER_COMPONENTS && currentMaterialName() != null))
                     .tooltipBuilder(
                         tooltip -> tooltip.addLine(
                             // #tr gtnr.gui.wildcardpattern.exclude_current
@@ -871,17 +936,12 @@ public class WildcardPatternGui {
                     .onMousePressed(mouse -> {
                         if (mouse != 0) return false;
                         String materialName = currentMaterialName();
-                        if (materialName != null) excludeMaterial.accept(materialName);
+                        if (materialName != null) excludePreviewMaterial(materialName);
                         return true;
                     }));
             for (int i = 0; i < 6; i++) {
-                final int slot = i;
-                child(
-                    new ItemStackSlot(() -> WildcardMaterials.toDisplayStack(stack(true, slot))).itemTooltip()
-                        .pos(10 + i % 3 * 18, 18 + i / 3 * 18));
-                child(
-                    new ItemStackSlot(() -> WildcardMaterials.toDisplayStack(stack(false, slot))).itemTooltip()
-                        .pos(94 + i % 3 * 18, 18 + i / 3 * 18));
+                child(previewSlot(true, i).pos(10 + i % 3 * 18, 18 + i / 3 * 18));
+                child(previewSlot(false, i).pos(94 + i % 3 * 18, 18 + i / 3 * 18));
             }
             child(
                 new ProgressWidget().value(new DoubleValue.Dynamic(() -> (double) ticks / (PREVIEW_TICKS - 1), null))
@@ -904,6 +964,23 @@ public class WildcardPatternGui {
                         search = text == null ? "" : text;
                         filterPatterns();
                     })));
+        }
+
+        private ItemStackSlot previewSlot(boolean input, int slot) {
+            return new ItemStackSlot(() -> WildcardMaterials.toDisplayStack(stack(input, slot))).itemTooltip()
+                .overlay((context, x, y, width, height, theme) -> {
+                    ItemStack item = stack(input, slot);
+                    // GT's fluid display already renders its volume.
+                    if (item == null || item.stackSize <= 1 || FluidDropCompat.isFluidDrop(item)) return;
+                    String amount = item.stackSize < 10_000 ? Integer.toString(item.stackSize)
+                        : ReadableNumberConverter.INSTANCE.toWideReadableForm(item.stackSize);
+                    IKey.str(amount)
+                        .scale(amount.length() <= 3 ? 0.75f : 0.5f)
+                        .alignment(Alignment.BottomRight)
+                        .color(0xFFFFFFFF)
+                        .shadow(true)
+                        .draw(context, x + 1, y + 1, width - 2, height - 2, theme);
+                });
         }
 
         private void refresh(List<WildcardExpansion.Expanded> snapshot) {
@@ -929,18 +1006,33 @@ public class WildcardPatternGui {
                 .toLowerCase(Locale.ROOT);
             List<WildcardExpansion.Expanded> matches = new ArrayList<>();
             for (WildcardExpansion.Expanded pattern : allPatterns) {
-                String materialName = pattern.materialName;
-                Materials material = WildcardMaterials.findByName(materialName);
-                if (query.isEmpty() || materialName.toLowerCase(Locale.ROOT)
-                    .contains(query)
-                    || (WildcardMaterials.isRealMaterial(material) && material.getLocalizedName()
-                        .toLowerCase(Locale.ROOT)
-                        .contains(query)))
-                    matches.add(pattern);
+                if (matchesSearch(pattern, query)) matches.add(pattern);
             }
             patterns = matches;
             ticks = 0;
             index = 0;
+        }
+
+        private boolean matchesSearch(WildcardExpansion.Expanded pattern, String query) {
+            if (query.isEmpty()) return true;
+            if (!pattern.materialBased) {
+                return containsItemName(pattern.inputs, query) || containsItemName(pattern.outputs, query);
+            }
+            String name = pattern.materialName;
+            if (name.toLowerCase(Locale.ROOT)
+                .contains(query)) return true;
+            IOreMaterial material = WildcardMaterials.findOreMaterial(name);
+            return material != null && material.getLocalizedName()
+                .toLowerCase(Locale.ROOT)
+                .contains(query);
+        }
+
+        private boolean containsItemName(List<ItemStack> items, String query) {
+            for (ItemStack item : items) {
+                if (safeName(item).toLowerCase(Locale.ROOT)
+                    .contains(query)) return true;
+            }
+            return false;
         }
 
         private ItemStack stack(boolean input, int slot) {
@@ -951,7 +1043,7 @@ public class WildcardPatternGui {
         }
 
         private String currentMaterialName() {
-            return patterns.isEmpty() ? null : patterns.get(index).materialName;
+            return patterns.isEmpty() || !patterns.get(index).materialBased ? null : patterns.get(index).materialName;
         }
 
     }
