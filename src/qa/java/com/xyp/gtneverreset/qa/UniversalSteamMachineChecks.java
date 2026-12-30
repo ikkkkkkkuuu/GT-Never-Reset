@@ -51,6 +51,7 @@ import gregtech.api.enums.Materials;
 import gregtech.api.enums.MetaTileEntityIDs;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.modularui2.GTGuiThemes;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTOreDictUnificator;
@@ -488,6 +489,15 @@ public final class UniversalSteamMachineChecks {
             var grid = WidgetTree.findFirstWithName(popup, "steamModeGrid", ScrollWidget.class);
             int firstRow = grid.getScrollY() / 24;
             if (selected == 0 && !scrolledPopup) {
+                var standard = GTGuiThemes.STANDARD.getId();
+                require(
+                    standard.equals(
+                        panel.getTheme()
+                            .getId())
+                        && standard.equals(
+                            popup.getTheme()
+                                .getId()),
+                    "standard GT theme for controller and selector");
                 require(
                     grid.getArea()
                         .h() == 94 && grid.getScrollY() % 24 == 0

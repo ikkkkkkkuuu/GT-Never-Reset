@@ -14,8 +14,8 @@ import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.drawable.DynamicDrawable;
+import com.cleanroommc.modularui.drawable.GuiTextures;
 import com.cleanroommc.modularui.drawable.Icon;
-import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -37,6 +37,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.UniversalSteamMachineContr
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.MetaTileEntityIDs;
 import gregtech.api.modularui2.GTGuiTextures;
+import gregtech.api.modularui2.GTGuiThemes;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.common.modularui2.panel.GTPopUpPanel;
@@ -80,6 +81,11 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
             machine::getParallelLimit,
             value -> { if (baseMetaTileEntity.isServerSide() && value >= 0) machine.setParallelLimit(value); })
                 .allowC2S();
+    }
+
+    @Override
+    protected boolean useStandardGTTheme() {
+        return true;
     }
 
     @Override
@@ -218,7 +224,9 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
                 scroll.scrollBy(grid.getScrollArea(), -direction.modifier * ROW_STEP);
                 return true;
             }
-        }.size(2 * ROW_WIDTH + 26, 24 + VISIBLE_ROWS * ROW_STEP);
+        }.themeOverride(GTGuiThemes.STANDARD.getId())
+            .background(GTGuiTextures.BACKGROUND_POPUP_STANDARD)
+            .size(2 * ROW_WIDTH + 26, 24 + VISIBLE_ROWS * ROW_STEP);
         panel.child(
             // #tr gtnr.gui.universal_steam_machine.choose
             // # Choose a recipe map
@@ -226,7 +234,7 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
             IKey.lang("gtnr.gui.universal_steam_machine.choose")
                 .asWidget()
                 .pos(7, 6)
-                .color(0xFF202020));
+                .color(0xFF404040));
         for (int index = 0; index < icons.size(); index++) {
             grid.child(modeButton(index, mode, handler).pos((index % 2) * (ROW_WIDTH + 4), (index / 2) * ROW_STEP));
         }
@@ -240,12 +248,12 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
                 .get(index).unlocalizedName)
             .alignment(Alignment.CenterLeft)
             .color(() -> mode.getIntValue() == index ? 0xFF55FF55 : 0xFFFFFFFF)
-            .shadow(false)
+            .shadow(true)
             .scale(0.9F);
         return new ButtonWidget<>().name("steamMode_" + index)
             .size(ROW_WIDTH, ROW_HEIGHT)
-            .background(GTGuiTextures.TT_BACKGROUND_TEXT_FIELD)
-            .hoverBackground(GTGuiTextures.TT_BACKGROUND_TEXT_FIELD, new Rectangle().color(0x4055FFFF))
+            .background(GuiTextures.MC_BUTTON)
+            .hoverBackground(GuiTextures.MC_BUTTON_HOVERED)
             .overlay(
                 new Icon(label).margin(25, 15, 1, 1),
                 new Icon(
@@ -257,8 +265,8 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
             .child(
                 controllerIcon().name("steamIcon_" + index)
                     .item(icon)
-                    .pos(2, 2)
-                    .background(GTGuiTextures.TT_BUTTON_CELESTIAL_32x32)
+                    .pos(3, 2)
+                    .background(GTGuiTextures.SLOT_ITEM_STANDARD)
                     .disableHoverBackground())
             .onMousePressed(button -> {
                 if (button != 0) return false;
