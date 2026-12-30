@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
@@ -36,7 +37,9 @@ import com.xyp.gtneverreset.common.me.wildcard.model.WildcardExpansion;
 import com.xyp.gtneverreset.common.me.wildcard.model.WildcardMaterials;
 import com.xyp.gtneverreset.common.me.wildcard.model.WildcardModelState;
 import com.xyp.gtneverreset.common.me.wildcard.model.WildcardRecipeTemplate;
+import com.xyp.gtneverreset.common.me.wildcard.model.filter.PrefixFilterComponent;
 import com.xyp.gtneverreset.common.me.wildcard.model.filter.PropertyFilterComponent;
+import com.xyp.gtneverreset.common.me.wildcard.model.filter.StringFilterComponent;
 import com.xyp.gtneverreset.common.me.wildcard.model.filter.SubTagFilterComponent;
 import com.xyp.gtneverreset.common.me.wildcard.model.io.FluidIOComponent;
 import com.xyp.gtneverreset.common.me.wildcard.model.io.PrefixIOComponent;
@@ -90,6 +93,10 @@ public final class WildcardServerChecks {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("GT++ material required"));
             checkPanel(player, gtpp);
+            checkExtruderRods(player);
+            checkExpansionCounts(player);
+            checkImportMaterials();
+            checkFixedIngredients(player);
             checkSolidifierImport(player);
             checkLateOreNames(initial, initialNanos);
             Files.writeString(result, "PASS\n");
@@ -161,6 +168,186 @@ public final class WildcardServerChecks {
             if (!nativeNames.containsKey(key)) names.putIfAbsent(key, name);
         }
         return List.copyOf(names.values());
+    }
+
+    private static void checkExtruderRods(FakePlayer player) {
+        ItemStack mold = ItemList.Shape_Extruder_Rod.get(0);
+        ItemStack pattern = GTNRItemList.WildcardPattern.get(1);
+        WildcardPatternGenerator.markAsWildcard(pattern);
+        PatternRecipeMap.write(pattern, RecipeMaps.extruderRecipes.unlocalizedName);
+        List<String> materials = List.of("BlackMetal", "BloodSteel", "Hypogen", "Iron");
+        WildcardModelState
+            .setFilters(pattern, List.of(new StringFilterComponent("^(" + String.join("|", materials) + ")$", true)));
+        for (int ingots : new int[] { 1, 32, 33, 64, 128 }) {
+            WildcardModelState.setInputs(
+                pattern,
+                List.of(new PrefixIOComponent(OrePrefixes.ingot, ingots), new SimpleIOComponent(mold, 1)));
+            WildcardModelState.setOutputs(pattern, List.of(new PrefixIOComponent(OrePrefixes.stick, ingots * 2)));
+            List<String> checked = new ArrayList<>();
+            for (var details : WildcardPatternGenerator.generateAllDetails(pattern, player.worldObj)) {
+                String name = WildcardMaterials.parseItem(details.getOutputs()[0].getItemStack()).materialName;
+                var runtime = CircuitPatternCodec.runtime(details.getPattern(), player.worldObj);
+                require(
+                    runtime != null && runtime.getAEInputs().length == 1
+                        && runtime.getInputs()[0].getStackSize() == ingots
+                        && runtime.getOutputs()[0].getStackSize() == ingots * 2L,
+                    "AE requests only " + ingots + " ingots for " + name + " rods");
+                ItemStack[] molds = CircuitPatternCodec.molds(runtime);
+                require(
+                    molds.length == 1 && molds[0].stackSize == 0 && GTUtility.areStacksEqual(mold, molds[0]),
+                    "non-consumable rod die for " + name);
+                checked.add(name);
+            }
+            require(
+                checked.size() == materials.size() && checked.containsAll(materials),
+                "extruder materials: " + checked);
+            System.out
+                .println("[wildcard-server-qa] PASS " + ingots + " ingots -> " + ingots * 2 + " rods: " + checked);
+        }
+        WildcardModelState.setOutputs(pattern, List.of(new PrefixIOComponent(OrePrefixes.stick, 128)));
+        checkCount(player, pattern, 0);
+        PatternRecipeMap.write(pattern, null);
+        checkCount(player, pattern, materials.size());
+        for (var details : WildcardPatternGenerator.generateAllDetails(pattern, player.worldObj)) {
+            require(CircuitPatternCodec.molds(details).length == 0, "invalid rod yield must not grant a virtual die");
+        }
+        WildcardModelState.setFilters(pattern, List.of(new StringFilterComponent("^(Iron|IronMagnetic)$", true)));
+        WildcardModelState
+            .setInputs(pattern, List.of(new SimpleIOComponent(mold, 1), new PrefixIOComponent(OrePrefixes.ingot, 64)));
+        checkCount(player, pattern, 2);
+        PatternRecipeMap.write(pattern, RecipeMaps.extruderRecipes.unlocalizedName);
+        checkCount(player, pattern, 1);
+        WildcardModelState.setInputs(
+            pattern,
+            List.of(
+                SimpleIOComponent.empty(),
+                new SimpleIOComponent(mold, 1),
+                PrefixIOComponent.empty(),
+                new PrefixIOComponent(OrePrefixes.ingot, 64)));
+        WildcardModelState
+            .setOutputs(pattern, List.of(new PrefixIOComponent(OrePrefixes.stick, 128), SimpleIOComponent.empty()));
+        checkCount(player, pattern, 1);
+        WildcardModelState.setInputs(pattern, List.of(new PrefixIOComponent(OrePrefixes.ingot, 64)));
+        checkCount(player, pattern, 2);
+    }
+
+    private static void checkExpansionCounts(FakePlayer player) {
+        ItemStack pattern = GTNRItemList.WildcardPattern.get(1);
+        WildcardPatternGenerator.markAsWildcard(pattern);
+        WildcardModelState.setFilters(pattern, List.of(new StringFilterComponent("^(Tin|Lead)$", true)));
+        WildcardModelState.setInputs(pattern, List.of(new PrefixIOComponent(OrePrefixes.wireGt01, 1)));
+        checkCount(player, pattern, 0);
+        WildcardModelState.setOutputs(pattern, List.of(new PrefixIOComponent(OrePrefixes.cableGt01, 1)));
+        checkCount(player, pattern, 2);
+        WildcardModelState.setInputs(pattern, List.of(PrefixIOComponent.empty()));
+        checkCount(player, pattern, 0);
+        WildcardModelState.setInputs(pattern, List.of(new SimpleIOComponent(new ItemStack(Items.clay_ball), 1)));
+        WildcardModelState.setOutputs(pattern, List.of(new SimpleIOComponent(new ItemStack(Items.brick), 1)));
+        checkCount(player, pattern, 1);
+        WildcardModelState.setFilters(pattern, List.of(new StringFilterComponent("NonexistentQaMaterial", true)));
+        checkCount(player, pattern, 0);
+
+        var wire = new PrefixFilterComponent(OrePrefixes.wireGt01, true);
+        require(wire.test("Tin") && wire.test(Materials.Tin), "registered tin wires pass prefix filters");
+        var exclude = StringFilterComponent.exactBlacklist("Iron");
+        exclude.setPattern("Iron");
+        require(!exclude.test("Iron") && exclude.test("WroughtIron"), "unchanged exclusion stays exact");
+        exclude.setPattern("*Iron*");
+        require(!exclude.test("Iron") && !exclude.test("WroughtIron"), "edited exclusion accepts wildcards");
+        System.out.println("[wildcard-server-qa] PASS preview, tooltip, AE counts and filters");
+    }
+
+    private static void checkCount(FakePlayer player, ItemStack pattern, int expected) {
+        var expanded = WildcardExpansion.expand(
+            WildcardModelState.getInputs(pattern),
+            WildcardModelState.getOutputs(pattern),
+            WildcardModelState.getFilters(pattern),
+            PatternRecipeMap.name(pattern));
+        require(
+            expanded.size() == expected && WildcardPatternGenerator.countActualPatternsAfterExclude(pattern) == expected
+                && WildcardPatternGenerator.generateAllDetails(pattern, player.worldObj)
+                    .size() == expected,
+            "expected " + expected + " matching preview, tooltip and AE entries");
+    }
+
+    private static void checkImportMaterials() {
+        ItemStack wire = Materials.Tin.getPart(OrePrefixes.wireGt01, 1);
+        ItemStack cable = Materials.Tin.getPart(OrePrefixes.cableGt01, 1);
+        ItemStack rubber = Materials.Rubber.getPlates(1);
+        ItemStack molten = ItemFluidDrop.newStack(Materials.Rubber.getMolten(144));
+        for (ItemStack insulation : List.of(rubber, molten)) {
+            var template = WildcardRecipeTemplate.create(List.of(wire, insulation), List.of(cable));
+            for (Materials metal : List.of(Materials.Tin, Materials.Lead)) {
+                require(
+                    ItemStack.areItemStacksEqual(
+                        template.getInputs()
+                            .get(0)
+                            .apply(metal),
+                        metal.getPart(OrePrefixes.wireGt01, 1))
+                        && ItemStack.areItemStacksEqual(
+                            template.getInputs()
+                                .get(1)
+                                .apply(metal),
+                            insulation)
+                        && ItemStack.areItemStacksEqual(
+                            template.getOutputs()
+                                .get(0)
+                                .apply(metal),
+                            metal.getPart(OrePrefixes.cableGt01, 1)),
+                    "cable insulation remains fixed for " + metal.mName);
+            }
+        }
+        for (Materials metal : List.of(Materials.SuperconductorUVBase, Materials.SuperconductorUHVBase)) {
+            ItemStack rod = metal.getPart(OrePrefixes.stick, 2);
+            var template = WildcardRecipeTemplate
+                .create(List.of(metal.getIngots(1), ItemList.Shape_Extruder_Rod.get(0)), List.of(rod));
+            require(
+                template.getOutputs()
+                    .get(0) instanceof PrefixIOComponent component && component.getPrefix() == OrePrefixes.stick,
+                "material names beginning with Long do not turn rods into long rods");
+        }
+        for (ItemStack cell : OreDictionary.getOres("cellNeon", false)) {
+            var template = WildcardRecipeTemplate.create(List.of(cell), List.of(new ItemStack(Items.apple)));
+            require(
+                GTUtility.areStacksEqual(
+                    cell,
+                    template.getInputs()
+                        .get(0)
+                        .apply("Neon")),
+                "preserve distinct neon cells");
+        }
+        System.out.println("[wildcard-server-qa] PASS cable insulation, superconductor rods and cell identities");
+    }
+
+    private static void checkFixedIngredients(FakePlayer player) {
+        var drop = new SimpleIOComponent(ItemFluidDrop.newStack(Materials.Water.getFluid(1000)), 1000);
+        drop = SimpleIOComponent.readData(drop.writeData());
+        require(drop.getDisplayStack().stackSize == 1000, "display count survives byte-sized item NBT");
+        drop.setAmount(1_500_000_000L);
+        ItemStack pattern = GTNRItemList.WildcardPattern.get(1);
+        WildcardPatternGenerator.markAsWildcard(pattern);
+        WildcardModelState.setFilters(pattern, List.of(new StringFilterComponent("Iron", true, true)));
+        WildcardModelState.setInputs(pattern, List.of(drop, drop));
+        WildcardModelState.setOutputs(pattern, List.of(new PrefixIOComponent(OrePrefixes.plate, 1), drop, drop));
+        var fluids = WildcardPatternGenerator.generateAllDetails(pattern, player.worldObj)
+            .get(0);
+        require(
+            fluids.getCondensedAEInputs()[0].getStackSize() == 3_000_000_000L
+                && fluids.getCondensedAEOutputs()[1].getStackSize() == 3_000_000_000L
+                && fluids.getAEInputs()[0].getStackSize() == drop.getAmount(),
+            "AE combines identical fluid channels without truncation or changing individual amounts");
+
+        ItemStack book = new ItemStack(Items.book);
+        book.setStackDisplayName("Aa");
+        WildcardModelState.setInputs(pattern, List.of(new SimpleIOComponent(book, 1)));
+        var first = WildcardPatternGenerator.generateAllDetails(pattern, player.worldObj)
+            .get(0);
+        book.setStackDisplayName("BB");
+        WildcardModelState.setInputs(pattern, List.of(new SimpleIOComponent(book, 1)));
+        var second = WildcardPatternGenerator.generateAllDetails(pattern, player.worldObj)
+            .get(0);
+        require(!first.equals(second), "fixed item NBT with identical hash codes remains distinct");
+        System.out.println("[wildcard-server-qa] PASS fixed ingredients, NBT identity and long fluid totals");
     }
 
     private static void checkSolidifierImport(FakePlayer player) {

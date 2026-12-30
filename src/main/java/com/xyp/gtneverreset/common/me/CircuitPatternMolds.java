@@ -19,8 +19,10 @@ import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.GTValues;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMapBackend;
+import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipe.RecipeItemInput;
@@ -152,6 +154,26 @@ public final class CircuitPatternMolds {
             }
         }
         return commonMolds == null ? new ItemStack[0] : copy(commonMolds.toArray(new ItemStack[0]));
+    }
+
+    public static boolean isExtruderDie(ItemStack stack) {
+        return moldIndex(stack) >= 0 && RecipeMaps.extruderRecipes.containsInput(stack);
+    }
+
+    /** Check a complete extrusion against the bound map before advertising it to AE. */
+    public static boolean matchesExtrusion(ItemStack feed, ItemStack die, ItemStack product) {
+        Map<Ingredient, Long> expected = Map.of(new Ingredient(product), (long) product.stackSize);
+        try (Stream<GTRecipe> candidates = RecipeMaps.extruderRecipes.findRecipeQuery()
+            .items(feed.copy(), die.copy())
+            .findAll()) {
+            return candidates.anyMatch(recipe -> {
+                long batches = outputBatches(recipe, expected);
+                if (batches <= 0) return false;
+                ItemStack tool = isNonConsumed(recipe, die) ? GTUtility.copyAmount(0, die) : die;
+                return CircuitRecipeInputs
+                    .batches(recipe, null, new ItemStack[] { feed, tool }, GTValues.emptyFluidStackArray) == batches;
+            });
+        }
     }
 
     public static boolean isNonConsumed(GTRecipe recipe, ItemStack mold) {

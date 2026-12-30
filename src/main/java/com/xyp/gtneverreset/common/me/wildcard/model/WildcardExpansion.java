@@ -5,8 +5,13 @@ import java.util.List;
 
 import net.minecraft.item.ItemStack;
 
+import com.xyp.gtneverreset.common.me.CircuitPatternMolds;
 import com.xyp.gtneverreset.common.me.wildcard.model.io.FluidIOComponent;
 import com.xyp.gtneverreset.common.me.wildcard.model.io.PrefixIOComponent;
+import com.xyp.gtneverreset.common.me.wildcard.model.io.SimpleIOComponent;
+
+import gregtech.api.enums.OrePrefixes;
+import gregtech.api.recipe.RecipeMaps;
 
 public final class WildcardExpansion {
 
@@ -20,63 +25,74 @@ public final class WildcardExpansion {
      */
     public static List<Expanded> expand(List<IWildcardIOComponent> inputs, List<IWildcardIOComponent> outputs,
         List<IWildcardFilterComponent> filters) {
-        if (inputs == null || outputs == null || (!hasNonEmpty(inputs) && !hasNonEmpty(outputs)))
-            return new ArrayList<>();
-        return expand(
-            inputs,
-            outputs,
-            filters,
-            WildcardMaterials.expandableMaterialNames(),
-            hasMaterialForm(inputs) || hasMaterialForm(outputs));
+        return expand(inputs, outputs, filters, null);
     }
 
-    /** Runs the same expansion against supplied names for tests without a Forge registry. */
-    static List<Expanded> expand(List<IWildcardIOComponent> inputs, List<IWildcardIOComponent> outputs,
-        List<IWildcardFilterComponent> filters, Iterable<String> materialNames, boolean addonForms) {
+    public static List<Expanded> expand(List<IWildcardIOComponent> inputs, List<IWildcardIOComponent> outputs,
+        List<IWildcardFilterComponent> filters, String recipeMap) {
         List<Expanded> result = new ArrayList<>();
-        if (inputs == null || outputs == null) return result;
-
-        boolean hasInput = hasNonEmpty(inputs);
-        boolean hasOutput = hasNonEmpty(outputs);
-        if (!hasInput && !hasOutput) return result;
-        for (String materialName : materialNames) {
-            if (!addonForms && !WildcardMaterials.isRealMaterial(WildcardMaterials.findByName(materialName))) continue;
-            if (!passesFilters(materialName, filters)) continue;
-
-            List<ItemStack> inStacks = applyAll(inputs, materialName);
-            if (inStacks == null) continue; // 某个输入组件产不出 → 跳过材料
-            List<ItemStack> outStacks = applyAll(outputs, materialName);
-            if (outStacks == null) continue;
-            if (inStacks.isEmpty() && outStacks.isEmpty()) continue;
-
-            result.add(new Expanded(materialName, inStacks, outStacks));
-        }
+        collect(inputs, outputs, filters, recipeMap, result);
         return result;
     }
 
-    /** Counts valid materials without retaining expanded recipes or allocating per-material lists. */
     public static int countExpanded(List<IWildcardIOComponent> inputs, List<IWildcardIOComponent> outputs,
         List<IWildcardFilterComponent> filters) {
-        if (inputs == null || outputs == null || (!hasNonEmpty(inputs) && !hasNonEmpty(outputs))) return 0;
-        return countExpanded(
-            inputs,
-            outputs,
-            filters,
-            WildcardMaterials.expandableMaterialNames(),
-            hasMaterialForm(inputs) || hasMaterialForm(outputs));
+        return countExpanded(inputs, outputs, filters, null);
     }
 
-    /** Counts against supplied names with the same rules as production expansion. */
-    static int countExpanded(List<IWildcardIOComponent> inputs, List<IWildcardIOComponent> outputs,
-        List<IWildcardFilterComponent> filters, Iterable<String> materialNames, boolean addonForms) {
-        if (inputs == null || outputs == null || (!hasNonEmpty(inputs) && !hasNonEmpty(outputs))) return 0;
+    public static int countExpanded(List<IWildcardIOComponent> inputs, List<IWildcardIOComponent> outputs,
+        List<IWildcardFilterComponent> filters, String recipeMap) {
+        return collect(inputs, outputs, filters, recipeMap, null);
+    }
+
+    /** Preview, tooltip and AE must agree even when material forms exist without a matching recipe. */
+    private static int collect(List<IWildcardIOComponent> inputs, List<IWildcardIOComponent> outputs,
+        List<IWildcardFilterComponent> filters, String recipeMap, List<Expanded> result) {
+        if (!hasNonEmpty(inputs) || !hasNonEmpty(outputs)) return 0;
+        boolean variable = hasMaterialForm(inputs) || hasMaterialForm(outputs);
+        int die = extruderDieIndex(inputs, outputs, recipeMap);
         int count = 0;
-        for (String materialName : materialNames) {
-            if (!addonForms && !WildcardMaterials.isRealMaterial(WildcardMaterials.findByName(materialName))) continue;
-            if (passesFilters(materialName, filters) && canApplyAll(inputs, materialName)
-                && canApplyAll(outputs, materialName)) count++;
+        for (String name : WildcardMaterials.expandableMaterialNames()) {
+            if (!variable && !WildcardMaterials.isRealMaterial(WildcardMaterials.findByName(name))) continue;
+            if (!passesFilters(name, filters)) continue;
+            if (result == null && die < 0) {
+                if (!canApplyAll(inputs, name) || !canApplyAll(outputs, name)) continue;
+            } else {
+                List<ItemStack> in = applyAll(inputs, name);
+                if (in == null) continue;
+                List<ItemStack> out = applyAll(outputs, name);
+                if (out == null) continue;
+                if (die >= 0 && !CircuitPatternMolds.matchesExtrusion(in.get(1 - die), in.get(die), out.get(0)))
+                    continue;
+                if (result != null) result.add(new Expanded(name, variable, in, out));
+            }
+            count++;
+            // A fully fixed recipe is identical for every material. Keep its first eligible legacy identity.
+            if (!variable) break;
         }
         return count;
+    }
+
+    /** Limit recipe validation to explicit ingot + die templates. Shared supplies may complete other patterns. */
+    private static int extruderDieIndex(List<IWildcardIOComponent> inputs, List<IWildcardIOComponent> outputs,
+        String recipeMap) {
+        if (recipeMap == null || !recipeMap.equals(RecipeMaps.extruderRecipes.unlocalizedName)) return -1;
+        // Like applyAll, ignore unfinished editor rows when locating the die in the generated stacks.
+        var in = populated(inputs);
+        var out = populated(outputs);
+        if (in.size() != 2 || out.size() != 1 || !(out.get(0) instanceof PrefixIOComponent)) return -1;
+        for (int i = 0; i < 2; i++) {
+            if (in.get(i) instanceof SimpleIOComponent tool && in.get(1 - i) instanceof PrefixIOComponent feed
+                && feed.getPrefix() == OrePrefixes.ingot
+                && CircuitPatternMolds.isExtruderDie(tool.getStack())) return i;
+        }
+        return -1;
+    }
+
+    private static List<IWildcardIOComponent> populated(List<IWildcardIOComponent> components) {
+        return components.stream()
+            .filter(component -> component != null && !component.isEmpty())
+            .toList();
     }
 
     /** Uses the same stack validity checks as expansion, including unavailable forms and fluids. */
@@ -113,6 +129,7 @@ public final class WildcardExpansion {
     }
 
     private static boolean hasNonEmpty(List<IWildcardIOComponent> components) {
+        if (components == null) return false;
         for (IWildcardIOComponent component : components) {
             if (component != null && !component.isEmpty()) return true;
         }
@@ -131,11 +148,13 @@ public final class WildcardExpansion {
     public static final class Expanded {
 
         public final String materialName;
+        public final boolean materialBased;
         public final List<ItemStack> inputs;
         public final List<ItemStack> outputs;
 
-        Expanded(String materialName, List<ItemStack> inputs, List<ItemStack> outputs) {
+        Expanded(String materialName, boolean materialBased, List<ItemStack> inputs, List<ItemStack> outputs) {
             this.materialName = materialName;
+            this.materialBased = materialBased;
             this.inputs = inputs;
             this.outputs = outputs;
         }

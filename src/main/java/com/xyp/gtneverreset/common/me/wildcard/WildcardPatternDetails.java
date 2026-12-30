@@ -5,7 +5,6 @@ import java.util.List;
 
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -69,7 +68,8 @@ public class WildcardPatternDetails implements ICraftingPatternDetails {
     @Override
     public IAEStack<?>[] getCondensedAEInputs() {
         if (this.cachedCondensedAeInputs == null) {
-            this.cachedCondensedAeInputs = convertToAeStacks(this.delegate.getCondensedInputs());
+            // Convert drops before summing: a merged fluid amount may exceed an ItemStack's int count.
+            this.cachedCondensedAeInputs = PatternHelper.convertToCondensedAEList(getAEInputs());
         }
         return this.cachedCondensedAeInputs;
     }
@@ -85,7 +85,7 @@ public class WildcardPatternDetails implements ICraftingPatternDetails {
     @Override
     public IAEStack<?>[] getCondensedAEOutputs() {
         if (this.cachedCondensedAeOutputs == null) {
-            this.cachedCondensedAeOutputs = convertToAeStacks(this.delegate.getCondensedOutputs());
+            this.cachedCondensedAeOutputs = PatternHelper.convertToCondensedAEList(getAEOutputs());
         }
         return this.cachedCondensedAeOutputs;
     }
@@ -152,7 +152,7 @@ public class WildcardPatternDetails implements ICraftingPatternDetails {
         if (!(obj instanceof WildcardPatternDetails other)) {
             return false;
         }
-        return arePatternStacksEqual(this.getPattern(), other.getPattern());
+        return WildcardPatternGenerator.samePattern(this.getPattern(), other.getPattern());
     }
 
     private IAEStack<?>[] convertToAeStacks(IAEItemStack[] items) {
@@ -185,29 +185,4 @@ public class WildcardPatternDetails implements ICraftingPatternDetails {
         return result.toArray(new IAEStack<?>[0]);
     }
 
-    private static boolean arePatternStacksEqual(ItemStack left, ItemStack right) {
-        if (left == right) {
-            return true;
-        }
-        if (left == null || right == null) {
-            return false;
-        }
-        if (left.getItem() != right.getItem() || left.getItemDamage() != right.getItemDamage()) {
-            return false;
-        }
-        String leftId = WildcardPatternGenerator.getGeneratedPatternId(left);
-        String rightId = WildcardPatternGenerator.getGeneratedPatternId(right);
-        if (!leftId.isEmpty() || !rightId.isEmpty()) {
-            return leftId.equals(rightId);
-        }
-        NBTTagCompound leftTag = left.getTagCompound();
-        NBTTagCompound rightTag = right.getTagCompound();
-        if (leftTag == rightTag) {
-            return true;
-        }
-        if (leftTag == null || rightTag == null) {
-            return false;
-        }
-        return leftTag.equals(rightTag);
-    }
 }

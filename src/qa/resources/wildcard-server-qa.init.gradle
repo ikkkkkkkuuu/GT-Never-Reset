@@ -1,10 +1,15 @@
 // Run with: gradlew.bat -I src/qa/resources/wildcard-server-qa.init.gradle :runServer25 --no-configuration-cache
+// Add -PwildcardDispatch to check wildcard deliveries through powered ME hatches.
+// Add -PwildcardOrder for automatic AE rod orders on a working industrial extruder.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
-    def output = root.layout.buildDirectory.dir('wildcard-server-qa').get().asFile
-    def fixture = root.tasks.register('compileWildcardServerQA', JavaCompile) {
+    def suite = root.hasProperty('wildcardOrder') ? 'Order' :
+        root.hasProperty('wildcardDispatch') ? 'Dispatch' : 'Server'
+    def name = suite.toLowerCase(Locale.ROOT)
+    def output = root.layout.buildDirectory.dir("wildcard-${name}-qa").get().asFile
+    def fixture = root.tasks.register("compileWildcard${suite}QA", JavaCompile) {
         dependsOn root.tasks.named('classes')
-        source root.file('src/qa/java/com/xyp/gtneverreset/qa/WildcardServerChecks.java')
+        source root.file("src/qa/java/com/xyp/gtneverreset/qa/Wildcard${suite}Checks.java")
         classpath = root.sourceSets.test.compileClasspath
         destinationDirectory.set(new File(output, 'classes'))
         javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
@@ -24,7 +29,8 @@ gradle.projectsEvaluated {
             java.nio.file.Files.deleteIfExists(new File(output, 'result.txt').toPath())
             new File(workingDir, 'eula.txt').setText('eula=true\n', 'UTF-8')
             new File(workingDir, 'server.properties').setText(
-                'server-ip=127.0.0.1\nserver-port=0\nlevel-type=FLAT\nview-distance=2\n', 'UTF-8')
+                'server-ip=127.0.0.1\nserver-port=0\nlevel-type=FLAT\nview-distance=2\n' +
+                (suite == 'Server' ? '' : "level-name=${name}-${System.currentTimeMillis()}\n"), 'UTF-8')
         }
         doLast {
             def result = new File(output, 'result.txt')
