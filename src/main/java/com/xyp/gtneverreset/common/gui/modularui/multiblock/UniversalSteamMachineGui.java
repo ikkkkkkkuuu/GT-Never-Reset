@@ -165,8 +165,8 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
             .tooltipBuilder(t -> {
                 createModeSwitchTooltip(t);
                 // #tr gtnr.gui.universal_steam_machine.select_hint
-                // # Left-click to choose a recipe map, scroll to switch, or right-click for the previous mode.
-                // # zh_CN 左键选择配方池，滚轮切换模式，右键切换至上一项。
+                // # Left-click to choose a recipe map, scroll to switch, or right-click for the previous one.
+                // # zh_CN 左键选择配方池，滚轮切换，右键切回上一个。
                 t.addLine(IKey.lang("gtnr.gui.universal_steam_machine.select_hint"));
             });
     }

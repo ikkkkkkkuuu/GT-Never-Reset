@@ -364,8 +364,8 @@ public final class UniversalSteamMachineController extends CrossRecipeMultiblock
         String[] lines = Arrays.copyOf(base, base.length + 1);
         lines[base.length] = StatCollector.translateToLocalFormatted(
             // #tr gtnr.gui.universal_steam_machine.steam
-            // # Steam %s L Usage %s L/t
-            // # zh_CN 蒸汽 %s L 消耗 %s L/t
+            // # Steam: %s L, Usage: %s L/t
+            // # zh_CN 蒸汽：%s L，消耗：%s L/t
             "gtnr.gui.universal_steam_machine.steam",
             formatNumber(getStoredSteam()),
             formatNumber(getSteamUsage()));
