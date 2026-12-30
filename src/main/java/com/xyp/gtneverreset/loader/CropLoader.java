@@ -9,8 +9,11 @@ import com.gtnewhorizon.cropsnh.farming.registries.CropRegistry;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.compat.cropsnh.ExplosiveFlowerCrop;
 import com.xyp.gtneverreset.compat.cropsnh.NetherStarFlowerCrop;
+import com.xyp.gtneverreset.compat.cropsnh.PrismaticFlowerCrop;
 import com.xyp.gtneverreset.compat.cropsnh.RocketFuelFlowerCrop;
 import com.xyp.gtneverreset.compat.cropsnh.SunnariumFlowerCrop;
+import com.xyp.gtneverreset.compat.thaumcraft.ThaumcraftCompat;
+import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtnrlib.mod.ModList;
 
@@ -22,6 +25,12 @@ public final class CropLoader implements IContentLoader {
     @Override
     public void init() {
         if (ModList.CropsNH.isModLoaded()) registerCrops();
+    }
+
+    @Override
+    public void loadComplete() {
+        // Include aspects registered by Thaumcraft addons during post-init.
+        if (GTNRItemList.PrismaticFruit.hasBeenSet()) ThaumcraftCompat.registerPrismaticFruitAspects();
     }
 
     @Optional.Method(modid = ModList.ModIds.CROPSNH)
@@ -37,6 +46,7 @@ public final class CropLoader implements IContentLoader {
             }
         }
         CropRegistry.instance.register(new RocketFuelFlowerCrop());
+        if (GTNRItemList.PrismaticFruit.hasBeenSet()) CropRegistry.instance.register(new PrismaticFlowerCrop());
     }
 
     @Optional.Method(modid = ModList.ModIds.CROPSNH)
@@ -54,6 +64,10 @@ public final class CropLoader implements IContentLoader {
         ICropCard rocketFuelFlower = CropRegistry.instance.get(RocketFuelFlowerCrop.ID);
         if (rocketFuelFlower != null) {
             new CropMutation(rocketFuelFlower, CropsNHCrops.OilBerry, CropsNHCrops.Blazereed).register();
+        }
+        ICropCard prismaticFlower = CropRegistry.instance.get(PrismaticFlowerCrop.ID);
+        if (prismaticFlower != null && CropsNHCrops.ManaBean != null && CropsNHCrops.Shimmerleaf != null) {
+            new CropMutation(prismaticFlower, CropsNHCrops.ManaBean, CropsNHCrops.Shimmerleaf).register();
         }
     }
 }
