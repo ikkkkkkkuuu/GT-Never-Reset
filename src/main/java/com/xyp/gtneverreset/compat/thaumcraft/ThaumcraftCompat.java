@@ -12,6 +12,9 @@ import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import thaumcraft.api.ThaumcraftApi;
+import thaumcraft.api.aspects.Aspect;
+import thaumcraft.api.aspects.AspectList;
 import thaumcraft.common.config.ConfigBlocks;
 
 public final class ThaumcraftCompat {
@@ -37,6 +40,12 @@ public final class ThaumcraftCompat {
         PackagedCoreRegistry.register("thaumcraft_crucible", new ThaumcraftCrucibleAdapter());
         PackagedCoreRegistry.register("arcane_workbench", new ArcaneWorkbenchAdapter());
         PackagedCoreRegistry.register("thaumcraft_infusion", new ThaumcraftInfusionAdapter());
+    }
+
+    public static void registerPrismaticFruitAspects() {
+        AspectList aspects = new AspectList();
+        for (Aspect aspect : Aspect.aspects.values()) aspects.add(aspect, 1);
+        ThaumcraftApi.registerObjectTag(GTNRItemList.PrismaticFruit.get(1), aspects);
     }
 
     @SideOnly(Side.CLIENT)

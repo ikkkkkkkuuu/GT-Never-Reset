@@ -16,6 +16,7 @@ import com.xyp.gtneverreset.common.item.items.ItemWirelessConnector;
 import com.xyp.gtneverreset.common.item.items.ItemWirelessDualInterfaceTerminal;
 import com.xyp.gtneverreset.common.item.items.MultiblockProjector;
 import com.xyp.gtneverreset.common.item.items.PermanentMagnetRing;
+import com.xyp.gtneverreset.common.item.items.PrismaticFruitItem;
 import com.xyp.gtneverreset.common.item.items.StableEndCrystalItem;
 import com.xyp.gtneverreset.common.item.items.VeinMiningPickaxe;
 import com.xyp.gtneverreset.common.item.items.WildcardPatternItem;
@@ -155,6 +156,12 @@ public final class ItemLoader {
                 .setCreativeTab(GTNRCreativeTabs.ITEMS);
             GameRegistry.registerItem(rocketFuelLeaf, "rocket_fuel_leaf");
             GTNRItemList.RocketFuelLeaf.set(rocketFuelLeaf);
+
+            if (ModList.Thaumcraft.isModLoaded()) {
+                var fruit = new PrismaticFruitItem();
+                GameRegistry.registerItem(fruit, PrismaticFruitItem.REGISTRY_NAME);
+                GTNRItemList.PrismaticFruit.set(fruit);
+            }
         }
 
         var pickaxe = new VeinMiningPickaxe();

@@ -47,6 +47,9 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             mixins.add("cropsnh.MixinSeedStats");
             mixins.add("cropsnh.MixinSubSoilRequirement");
             mixins.add("cropsnh.MixinTileEntityCropSticks");
+            if (loadedMods.contains(ModList.ModIds.THAUMCRAFT)) {
+                mixins.add("thaumcraft.PrismaticFruitAspectsMixin");
+            }
         }
         if (loadedMods.contains(ModList.ModIds.BLOOD_MAGIC)) {
             mixins.add("bloodmagic.MixinPackagedBloodAltar");

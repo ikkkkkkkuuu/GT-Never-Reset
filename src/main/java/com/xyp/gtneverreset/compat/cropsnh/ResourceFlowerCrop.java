@@ -32,10 +32,18 @@ abstract class ResourceFlowerCrop extends CropCard {
 
     protected ResourceFlowerCrop(String name, int primaryColor, int secondaryColor, String substrateKey,
         ItemStack substrate) {
+        this(
+            name,
+            primaryColor,
+            secondaryColor,
+            SubSoilRequirement.get(substrateKey)
+                .addBlock(new BlockWithMeta(Block.getBlockFromItem(substrate.getItem()), substrate.getItemDamage())));
+    }
+
+    protected ResourceFlowerCrop(String name, int primaryColor, int secondaryColor, SubSoilRequirement subSoil) {
         super(GTNeverReset.MODID, name, primaryColor, secondaryColor);
         this.name = name;
-        subSoil = SubSoilRequirement.get(substrateKey)
-            .addBlock(new BlockWithMeta(Block.getBlockFromItem(substrate.getItem()), substrate.getItemDamage()));
+        this.subSoil = subSoil;
         addGrowthRequirement(subSoil);
     }
 
