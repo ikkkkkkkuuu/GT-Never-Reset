@@ -9,6 +9,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import com.xyp.gtneverreset.client.GTNRCreativeTabs;
+import com.xyp.gtneverreset.compat.bloodmagic.BloodMagicCompat;
 import com.xyp.gtneverreset.compat.botania.BotaniaCompat;
 import com.xyp.gtnrlib.mod.ModList;
 
@@ -167,6 +168,20 @@ public final class ItemPackagedCore extends Item {
                 // # Does not charge Blood Orbs or chain multiple Blood Altar tiers in one pattern
                 // # zh_CN 不支持给气血宝珠充能，也不能用一张样板跳多步连续转化
                 lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.blood_altar_limit"));
+            }
+            case BloodMagicCompat.BLOOD_ALCHEMY -> {
+                // #tr gtnr.tooltip.packaged.blood_alchemy
+                // # Leave a bound {\\YELLOW}Blood Orb{\\RESET} of sufficient tier in the set to supply LP
+                // # zh_CN 在{\\AQUA}炼金术台{\\RESET}内常驻一颗等级足够、已绑定的{\\YELLOW}气血宝珠{\\RESET}，由宝珠主人的灵魂网络提供 LP
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.blood_alchemy"));
+                // #tr gtnr.tooltip.packaged.blood_alchemy_pattern
+                // # Encode one recipe (up to 5 items) and its output. Omit the orb. Flask brewing is unsupported.
+                // # zh_CN 处理样板只写单次配方的原料（最多 5 件）和产物，无需填写宝珠，不支持药瓶调制
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.blood_alchemy_pattern"));
+                // #tr gtnr.tooltip.packaged.blood_alchemy_returns
+                // # Enable auto-collection for products and empty containers. Replenish LP to resume a stalled craft.
+                // # zh_CN 请开启自动回收以收取成品和返还的容器。LP 不足时补充 LP 即可继续合成
+                lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.blood_alchemy_returns"));
             }
             case "" -> {
                 // #tr gtnr.tooltip.packaged.basic_core

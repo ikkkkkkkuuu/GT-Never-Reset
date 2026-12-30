@@ -227,6 +227,7 @@ public final class QuickTerminalRenderChecks {
     private volatile List<List<PacketEntry>> updates;
     private volatile Throwable failure;
     private volatile int recipePoolFixtureStep;
+    private volatile boolean checkedBloodAlchemy;
     private boolean missingArcaneCoreWarning;
     private boolean triedStaleUpload;
     private boolean triedStaleExtraction;
@@ -942,6 +943,7 @@ public final class QuickTerminalRenderChecks {
                 return;
 
             if (mode == ARCANE_PROVIDER_MODE) {
+                player.inventory.setInventorySlotContents(2, GTNRItemList.BloodAlchemyCore.get(1));
                 var container = openFixtureTerminal(player, "Arcane provider QA");
                 PackagedRecipeChecks.checkTransfers(container);
                 encodedPatterns(container).setInventorySlotContents(0, blankPattern());
@@ -989,6 +991,10 @@ public final class QuickTerminalRenderChecks {
 
     private void checkArcaneProviderServer(EntityPlayerMP player) throws Exception {
         if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) return;
+        if (!checkedBloodAlchemy) {
+            checkedBloodAlchemy = PackagedRecipeChecks.checkBloodAlchemyDraft(container);
+            return;
+        }
         ItemStack encoded = container.getEncodedPatternOutput();
         if (recipePoolFixtureStep == 1 && encoded != null) {
             if (PatternRecipeMap.name(encoded) != null || !goldCapTransfer().getArcaneLayout()
@@ -1071,6 +1077,8 @@ public final class QuickTerminalRenderChecks {
             List.of(GTNRItemList.PetalApothecaryCore),
             "altarrecipes",
             List.of(GTNRItemList.BloodAltarCore),
+            "alchemicalwizardry.alchemy",
+            List.of(GTNRItemList.BloodAlchemyCore),
             "arcane",
             List.of(GTNRItemList.ArcaneWorkbenchCore),
             RecipeMaps.assemblylineVisualRecipes.unlocalizedName,
@@ -1105,7 +1113,7 @@ public final class QuickTerminalRenderChecks {
                 }
             }
         }
-        System.out.println("[quick-terminal-render-qa] PASS all 56 recipe source / unnamed core pairs");
+        System.out.println("[quick-terminal-render-qa] PASS all 72 recipe source / unnamed core pairs");
     }
 
     private static RecipeTransferPayload goldCapTransfer() {
@@ -1129,8 +1137,12 @@ public final class QuickTerminalRenderChecks {
         if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
         var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
         if (step == 0) {
-            if (container.getEncodedPatternOutput() != null || encodedPatterns(container).getStackInSlot(0) == null
+            if (!NEIClientConfig.isLoaded() || container.getEncodedPatternOutput() != null
+                || encodedPatterns(container).getStackInSlot(0) == null
                 || ++frames < 8) return;
+            if (frames == 8) PackagedRecipeChecks.transferBloodAlchemy(terminal);
+            if (!checkedBloodAlchemy || frames < 16) return;
+            screenshot("blood-alchemy");
             for (var type : PackagedRecipeType.values()) {
                 if (type.overlay() != null
                     && !codechicken.nei.api.API.hasGuiOverlayHandler(QuickEncodingTerminalGui.class, type.overlay()))

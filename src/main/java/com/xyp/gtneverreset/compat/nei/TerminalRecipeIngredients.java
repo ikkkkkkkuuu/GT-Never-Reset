@@ -43,6 +43,11 @@ final class TerminalRecipeIngredients {
             stacks,
             isThaumcraft(identifier),
             positioned -> selectedInput(positioned, identifier));
+        if (PackagedRecipeType.BLOOD_ALCHEMY.overlay()
+            .equals(identifier)) {
+            // TEWritingTable consumes one item per matched slot, even if NEI displays a larger stack.
+            for (var input : ingredients) if (input.getStack() instanceof ItemStack item) item.stackSize = 1;
+        }
         if (fluidsFirst) ingredients.sort(
             (first, second) -> Boolean
                 .compare(!(first.getStack() instanceof FluidStack), !(second.getStack() instanceof FluidStack)));
@@ -52,9 +57,13 @@ final class TerminalRecipeIngredients {
     }
 
     static List<Ingredient<?>> outputs(IRecipeHandler recipe, int index, boolean allResults) {
-        boolean thaumcraft = isThaumcraft(recipe.getOverlayIdentifier());
+        String identifier = recipe.getOverlayIdentifier();
+        boolean thaumcraft = isThaumcraft(identifier);
         List<PositionedStack> stacks;
-        if (allResults && !thaumcraft) {
+        // Blood Magic displays the installed orb as an auxiliary stack. Never use it as a fallback result.
+        if (allResults && !thaumcraft
+            && !PackagedRecipeType.BLOOD_ALCHEMY.overlay()
+                .equals(identifier)) {
             stacks = safeList(recipe.getResultStacks(index));
         } else {
             PositionedStack result = recipe.getResultStack(index);

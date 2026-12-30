@@ -16,6 +16,9 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 public final class BloodMagicCompat {
 
+    public static final String BLOOD_ALCHEMY = "blood_alchemy";
+    private static final String ALCHEMY_CORE = "blood_alchemy_packaged_core";
+
     public static void registerPackagedCores() {
 
         // #tr item.blood_altar_packaged_core.name
@@ -25,10 +28,22 @@ public final class BloodMagicCompat {
         GameRegistry.registerItem(ItemLoader.bloodAltarCore, "blood_altar_packaged_core");
         GTNRItemList.BloodAltarCore.set(ItemLoader.bloodAltarCore);
         PackagedCoreRegistry.register("blood_altar", new BloodAltarAdapter());
+
+        // #tr item.blood_alchemy_packaged_core.name
+        // # Alchemic Chemistry Set Packaged Core
+        // # zh_CN 血魔法炼金术台封包核心
+        var alchemyCore = new ItemPackagedCore(BLOOD_ALCHEMY, ALCHEMY_CORE);
+        GameRegistry.registerItem(alchemyCore, ALCHEMY_CORE);
+        GTNRItemList.BloodAlchemyCore.set(alchemyCore);
+        PackagedCoreRegistry.register(BLOOD_ALCHEMY, new BloodAlchemyAdapter());
     }
 
     public static ItemStack altarStack() {
         return new ItemStack(ModBlocks.blockAltar);
+    }
+
+    public static ItemStack alchemyStack() {
+        return new ItemStack(ModBlocks.blockWritingTable);
     }
 
     @SideOnly(Side.CLIENT)
@@ -37,5 +52,8 @@ public final class BloodMagicCompat {
         MinecraftForgeClient.registerItemRenderer(
             GTNRItemList.BloodAltarCore.getItem(),
             new PackagedCoreRenderer(BloodMagicCompat::altarStack));
+        MinecraftForgeClient.registerItemRenderer(
+            GTNRItemList.BloodAlchemyCore.getItem(),
+            new PackagedCoreRenderer(BloodMagicCompat::alchemyStack));
     }
 }

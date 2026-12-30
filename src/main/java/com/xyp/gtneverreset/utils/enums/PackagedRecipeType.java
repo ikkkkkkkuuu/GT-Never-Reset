@@ -17,6 +17,7 @@ public enum PackagedRecipeType {
     INFUSION("thaumcraft.infusion", GTNRItemList.ThaumcraftInfusionCore),
     PETAL_APOTHECARY("botania.petalApothecary", GTNRItemList.PetalApothecaryCore),
     BLOOD_ALTAR("altarrecipes", GTNRItemList.BloodAltarCore),
+    BLOOD_ALCHEMY("alchemicalwizardry.alchemy", GTNRItemList.BloodAlchemyCore),
     ASSEMBLY_LINE(null, GTNRItemList.AssemblyLineCore, GTNRItemList.AdvancedAssemblyLineCore),
     CIRCUIT_ASSEMBLY_LINE(null, GTNRItemList.CircuitAssemblyLineCore);
 
@@ -33,7 +34,7 @@ public enum PackagedRecipeType {
         return overlay;
     }
 
-    /** Only the four processing overlays without a GT map or a saved workbench layout need an extra tag. */
+    /** Processing overlays without a GT map or a saved workbench layout need an extra tag. */
     public static PackagedRecipeType fromOverlay(String identifier) {
         if (identifier == null || identifier.isEmpty()) return null;
         for (var type : values()) if (identifier.equals(type.overlay)) return type;

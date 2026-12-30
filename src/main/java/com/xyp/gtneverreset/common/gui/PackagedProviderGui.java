@@ -367,13 +367,13 @@ public final class PackagedProviderGui {
         }
         if (lock == PackagedCraftingLock.Result) {
             // #tr gtnr.gui.packaged.result_collection
-            // # Assembly lines and altars require auto-collection with the return lock.
-            // # zh_CN 等待成品返回模式下，装配线和祭坛需开启自动回收才能派单。
+            // # Assembly lines, altars and Alchemic Chemistry Sets require auto-collection with the return lock.
+            // # zh_CN 等待成品返回模式下，装配线、祭坛和炼金术台需开启自动回收才能派单。
             return StatCollector.translateToLocal("gtnr.gui.packaged.result_collection");
         }
         // #tr gtnr.gui.packaged.external_output
-        // # When off, route assembly line outputs to ME yourself. Prefetch and altar dispatch pause.
-        // # zh_CN 关闭后请自行将装配线成品送回 ME 网络。装配线暂停预取，祭坛暂停派单。
+        // # When off, route assembly line outputs to ME yourself. Prefetch, altar and alchemy jobs pause.
+        // # zh_CN 关闭后请自行将装配线成品送回 ME 网络。装配线暂停预取，祭坛和炼金术台暂停派单。
         return StatCollector.translateToLocal("gtnr.gui.packaged.external_output");
     }
 

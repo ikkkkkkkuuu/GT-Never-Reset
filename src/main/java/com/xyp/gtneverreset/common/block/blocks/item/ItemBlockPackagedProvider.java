@@ -20,8 +20,8 @@ public final class ItemBlockPackagedProvider extends ItemBlock {
     @SuppressWarnings({ "rawtypes", "unchecked" })
     public void addInformation(ItemStack stack, EntityPlayer player, List lines, boolean advanced) {
         // #tr gtnr.tooltip.packaged.provider.role
-        // # {\\GOLD}Packaged Pattern Provider{\\RESET}: dispatches patterns to assembly lines & magic altars
-        // # zh_CN {\\GOLD}无线封包样板供应器{\\RESET}：无线把处理样板发给装配线或魔法祭坛，并自动回收成品
+        // # {\\GOLD}Packaged Pattern Provider{\\RESET} feeds assembly lines, altars and crafting stations
+        // # zh_CN {\\GOLD}无线封包样板供应器{\\RESET}：向装配线、魔法祭坛和工作台无线派单，并自动回收成品
         lines.add(StatCollector.translateToLocal("gtnr.tooltip.packaged.provider.role"));
         // #tr gtnr.tooltip.packaged.provider.capacity
         // # Provides {\\AQUA}%s{\\RESET} processing pattern slots, 9 return slots, and 1 core slot (1 ME channel)

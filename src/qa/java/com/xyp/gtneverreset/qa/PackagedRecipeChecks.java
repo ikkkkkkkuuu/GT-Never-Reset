@@ -6,7 +6,11 @@ import java.util.Arrays;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.client.IItemRenderer.ItemRenderType;
+import net.minecraftforge.client.MinecraftForgeClient;
 
+import com.xyp.gtneverreset.client.gui.QuickEncodingTerminalGui;
+import com.xyp.gtneverreset.client.render.PackagedCoreRenderer;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.recipe.PatternContents;
@@ -14,8 +18,12 @@ import com.xyp.gtneverreset.common.packet.RecipeTransferPayload;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.utils.enums.PackagedRecipeType;
 
+import WayofTime.alchemicalWizardry.ModItems;
+import WayofTime.alchemicalWizardry.api.items.interfaces.IBloodOrb;
+import WayofTime.alchemicalWizardry.client.nei.NEIAlchemyRecipeHandler;
 import appeng.api.AEApi;
 import appeng.api.storage.StorageName;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.items.misc.ItemEncodedPattern;
 import appeng.util.item.AEItemStack;
@@ -49,6 +57,14 @@ final class PackagedRecipeChecks {
                 PackagedRecipeType.BLOOD_ALTAR,
                 GTModHandler.getModItem(Mods.BloodMagic.ID, "reinforcedSlate", 1, 0),
                 GTModHandler.getModItem(Mods.BloodMagic.ID, "blankSlate", 1, 0));
+            check(
+                container,
+                apply,
+                "alchemicalwizardry.alchemy",
+                PackagedRecipeType.BLOOD_ALCHEMY,
+                new ItemStack(ModItems.weakBindingAgent),
+                new ItemStack(ModItems.simpleCatalyst, 2),
+                new ItemStack(Items.clay_ball));
             check(
                 container,
                 apply,
@@ -93,7 +109,52 @@ final class PackagedRecipeChecks {
                 .isEmpty()) {
             throw new AssertionError("packaged transfer checks left a recipe in the fixture terminal");
         }
-        System.out.println("[quick-terminal-render-qa] four packaged recipe transfers, reloads and edits passed");
+        System.out.println("[quick-terminal-render-qa] five packaged recipe transfers, reloads and edits passed");
+    }
+
+    static void transferBloodAlchemy(QuickEncodingTerminalGui terminal) {
+        var core = PackagedRecipeType.BLOOD_ALCHEMY.primaryCore()
+            .get(1);
+        if (!(MinecraftForgeClient.getItemRenderer(core, ItemRenderType.INVENTORY) instanceof PackagedCoreRenderer)
+            || !"血魔法炼金术台封包核心".equals(core.getDisplayName())) {
+            throw new AssertionError("missing blood alchemy core renderer or translation: " + core.getDisplayName());
+        }
+        var handler = new NEIAlchemyRecipeHandler();
+        handler.loadCraftingRecipes(new ItemStack(ModItems.weakBindingAgent));
+        if (handler.numRecipes() == 0 || handler.getOtherStacks(0)
+            .stream()
+            .noneMatch(slot -> slot.item != null && slot.item.getItem() instanceof IBloodOrb)) {
+            throw new AssertionError("missing native blood alchemy recipe or auxiliary blood orb");
+        }
+        handler.getOverlayHandler(terminal, 0)
+            .overlayRecipe(terminal, handler, 0, false);
+    }
+
+    static boolean checkBloodAlchemyDraft(QuickEncodingTerminalContainer container) {
+        var terminal = (DualTerminalGuiObject) container.getPatternTerminal();
+        if (terminal.getPackagedRecipe() != PackagedRecipeType.BLOOD_ALCHEMY) return false;
+        var inputs = terminal.getAEInventoryByName(StorageName.CRAFTING_INPUT);
+        var outputs = terminal.getAEInventoryByName(StorageName.CRAFTING_OUTPUT);
+        long catalysts = 0, clay = 0;
+        for (int i = 0; i < inputs.getSizeInventory(); i++) {
+            var input = inputs.getAEStackInSlot(i);
+            if (input == null) continue;
+            if (input instanceof IAEItemStack item && item.getItem() == ModItems.simpleCatalyst) {
+                catalysts += input.getStackSize();
+            } else if (input instanceof IAEItemStack item && item.getItem() == Items.clay_ball) {
+                clay += input.getStackSize();
+            } else throw new AssertionError("unexpected alchemy input: " + input);
+        }
+        if (catalysts != 2 || clay != 1
+            || !(outputs.getAEStackInSlot(0) instanceof IAEItemStack result)
+            || !ItemStack.areItemStacksEqual(result.getItemStack(), new ItemStack(ModItems.weakBindingAgent))) {
+            throw new AssertionError("blood alchemy transfer lost its duplicate input or output");
+        }
+        for (int i = 1; i < outputs.getSizeInventory(); i++) {
+            if (outputs.getAEStackInSlot(i) != null) throw new AssertionError("unexpected extra alchemy output");
+        }
+        System.out.println("[quick-terminal-render-qa] PASS blood alchemy NEI transfer excludes the orb");
+        return true;
     }
 
     private static void check(QuickEncodingTerminalContainer container, Method apply, String overlay,

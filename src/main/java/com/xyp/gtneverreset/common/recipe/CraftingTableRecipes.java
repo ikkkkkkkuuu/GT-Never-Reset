@@ -273,7 +273,7 @@ public final class CraftingTableRecipes {
                 .maybeStack(1)
                 .get());
         if (ModList.Thaumcraft.isModLoaded()) registerInfusion();
-        if (ModList.BloodMagic.isModLoaded()) registerBloodAltar();
+        if (ModList.BloodMagic.isModLoaded()) registerBloodMagicCores();
         if (ModList.Botania.isModLoaded()) {
             GameRegistry.addShapelessRecipe(
                 GTNRItemList.PetalApothecaryCore.get(1),
@@ -310,12 +310,15 @@ public final class CraftingTableRecipes {
             new ItemStack(ConfigBlocks.blockStoneDevice, 1, 2));
     }
 
-    /** Requires the actual altar, preserving its existing progression gate. */
-    private static void registerBloodAltar() {
+    private static void registerBloodMagicCores() {
         GameRegistry.addShapelessRecipe(
             GTNRItemList.BloodAltarCore.get(1),
             GTNRItemList.BasicPackagedCore.get(1),
             BloodMagicCompat.altarStack());
+        GameRegistry.addShapelessRecipe(
+            GTNRItemList.BloodAlchemyCore.get(1),
+            GTNRItemList.BasicPackagedCore.get(1),
+            BloodMagicCompat.alchemyStack());
     }
 
     private static void registerWirelessTerminalRecipes(ItemStack terminal) {

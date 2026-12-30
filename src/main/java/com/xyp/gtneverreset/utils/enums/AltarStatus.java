@@ -47,6 +47,18 @@ public enum AltarStatus {
     // # Blood Altar: recipe mismatch; check altar tier, single-step input, and output
     // # zh_CN 血祭坛：配方不匹配，请检查祭坛等级、单步原料和样板产物
     BloodRecipe("gtnr.gui.packaged.blood_recipe"),
+    // #tr gtnr.gui.packaged.alchemy_occupied
+    // # Alchemic Chemistry Set is busy. Clear its input and output slots.
+    // # zh_CN 炼金术台正在工作或有残留物品，请清空原料槽和产物槽
+    AlchemyOccupied("gtnr.gui.packaged.alchemy_occupied"),
+    // #tr gtnr.gui.packaged.alchemy_orb
+    // # Place a bound Blood Orb in the Alchemic Chemistry Set.
+    // # zh_CN 请在炼金术台的宝珠槽放入已绑定的气血宝珠
+    AlchemyOrb("gtnr.gui.packaged.alchemy_orb"),
+    // #tr gtnr.gui.packaged.alchemy_recipe
+    // # Check the Blood Orb tier, ingredients and output for one alchemy recipe.
+    // # zh_CN 炼金术台配方不匹配，请检查宝珠等级、单次配方的原料和产物数量
+    AlchemyRecipe("gtnr.gui.packaged.alchemy_recipe"),
     // #tr gtnr.gui.packaged.arcane_owner
     // # Arcane Workbench: check the placer and target permissions, including fake player access
     // # zh_CN 奥术工作台：请检查供应器放置者和目标交互权限，离线时需允许假人操作
