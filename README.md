@@ -175,6 +175,7 @@
 把**无线物品终端 + 接口终端 + 快捷样板编码台**三合为一，出门在外一个界面干完所有 AE 活儿！
 
 - **三栏同屏，可自由拖动缩放**：左边拿东西、中间查机器接口放样板、右边直接从 NEI 拖配方编码；自带浅色/深色按钮主题。
+- **合成样板支持流体替代**。导入带水桶等可返还容器的工作台配方，点击清空键下方的流体替代按钮切换。开启后，每个水桶改为从 ME 请求 1,000 mB 水，合成后不返空桶。使用分子装配室时，请通过双通道接口供料。关闭后按原配方请求水桶。重新放入样板会恢复它的设置，没有标记的旧样板默认关闭。GTNR 自带此功能，同时安装支持流体替代的 AE2Thing 时沿用它的开关和编码逻辑。
 - **编完样板智能推荐往哪放**：编码时自动记录目标配方池和电路/模具号，编码完侧边栏自动弹出匹配该配方的机器和供应器，点一下就传过去，不用再在几十排接口里翻半天。
 - **按书签整链取料**。鼠标移到 NEI 书签组上，默认按 `V` 从 ME 取料，按 `Shift + V` 先扣掉背包里已有的材料。配方链会优先使用网络中已有的中间产物。
 - **原位替换和撤销**。遇到同产物的不同样板，在冲突列表点「替换」并确认，旧样板会退回背包。保持终端打开，30 秒内可撤销最近一次上传或替换。撤销替换前请把旧样板留在原背包格。额外取出的重复样板和已装入的扩容卡不随撤销回退。
@@ -812,6 +813,7 @@ NEI 配方页：标明电路号、本页基础总产量，悬停矿石还能直�
 | [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) / [GTNH 分支](https://github.com/GTNewHorizons/Applied-Energistics-2-Unofficial) | AlgorithmX2、TeamAppliedEnergistics、Ridanisaurus Rid 及贡献者 |
 | [AdvancedAE](https://github.com/pedroksl/AdvancedAE) | pedroksl 及贡献者 |
 | [AE2AddonLib](https://github.com/pedroksl/AE2AddonLib) | pedroksl 及贡献者 |
+| [AE2Things](licenses/ports/ae2things/SOURCE.md) 合成样板流体替代 | asdflj、vcwdfca、GTNotLeisure 及贡献者 |
 | [Flux Networks](https://github.com/SonarSonic/Flux-Networks) | Ollie Lansdell / SonarSonic、BloCamLimb 及贡献者 |
 | [Modernity GTNH UI](https://github.com/ModernityGTNH/Modernity-GTNH-UI) / [Dark UI](https://github.com/ModernityGTNH/Modernity-GTNH-Dark-UI) | ModernityGTNH 贡献者 |
 | [AE2 Lightning Tech Reborn](https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn) 无线频率卡贴图 | MOAKIEE、CystrySU、gjmhmm8、\_leng、TedXenon、MHanHanBing 等贡献者 |

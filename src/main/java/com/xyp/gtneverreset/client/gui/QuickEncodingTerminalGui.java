@@ -50,6 +50,8 @@ import com.glodblock.github.client.gui.GuiFCImgButton;
 import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.api.mixinHelper.CraftingCompletionRepoAccess;
 import com.xyp.gtneverreset.api.mixinHelper.CraftingCompletionTerminalAccess;
+import com.xyp.gtneverreset.client.terminal.FluidPatternDisplay;
+import com.xyp.gtneverreset.client.terminal.FluidSubstitutionButton;
 import com.xyp.gtneverreset.common.gui.WirelessTerminalMagnetGui;
 import com.xyp.gtneverreset.common.gui.container.QuickEncodingTerminalContainer;
 import com.xyp.gtneverreset.common.packet.InterfacePatternTarget;
@@ -61,6 +63,7 @@ import com.xyp.gtneverreset.common.packet.TeleportToInterfacePacket;
 import com.xyp.gtneverreset.common.packet.ToggleInterfaceVisibilityPacket;
 import com.xyp.gtneverreset.common.terminal.DualTerminalGuiObject;
 import com.xyp.gtneverreset.compat.ae2conveniencefeatures.AE2ConvenienceCompletion;
+import com.xyp.gtneverreset.compat.ae2thing.AE2ThingCompat;
 import com.xyp.gtneverreset.compat.nei.NeiCraftingFluid;
 import com.xyp.gtneverreset.compat.nei.QuickTerminalRecipeTransferHandler;
 import com.xyp.gtneverreset.compat.tenkeitech.TenkeiTechTerminalCompat;
@@ -70,6 +73,7 @@ import com.xyp.gtneverreset.loader.ConfigLoader;
 import com.xyp.gtneverreset.mixins.early.client.AccessorGuiContainer;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorAEBaseGui;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorGuiMEMonitorable;
+import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorGuiPatternTerm;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.AccessorGuiScrollbar;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.InterfaceEntryViewportAccessor;
 import com.xyp.gtneverreset.utils.enums.WirelessTerminalGuiType;
@@ -209,7 +213,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private static final Field ITEM_REPO_LIST = findField(ItemRepo.class, "list");
     private static final Field ITEM_VIEW_UPDATE_PENDING = findField(GuiMEMonitorable.class, "needsViewUpdate");
     private static final Field TYPE_TOGGLE_BUTTONS = findField(GuiMEMonitorable.class, "typeToggleButtons");
-    private static final Field PATTERN_GUI_CRAFTING_MODE = findField(GuiPatternTerm.class, "craftingMode");
 
     private final QuickEncodingTerminalContainer patternContainer;
     private final EmbeddedInterfaceTerminal interfaceTerminal;
@@ -246,6 +249,7 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
     private GuiFCImgButton combineDisabledButton;
     private GuiFCImgButton prioritizeEnabledButton;
     private GuiFCImgButton prioritizeDisabledButton;
+    private GuiButton fluidSubstitutionButton;
     private KeepNonConsumablesButton keepNonConsumablesButton;
     private GuiImgButton pinStateButton;
     private GuiTabButton craftingModeButton;
@@ -477,9 +481,15 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         storageButtons.clear();
         patternButtons.clear();
         pinStateButton = null;
+        fluidSubstitutionButton = null;
 
         for (GuiButton button : buttons) {
-            if (button.xPosition < oldLeft) {
+            if (button instanceof FluidSubstitutionButton
+                || AE2ThingCompat.ownsFluidSubstitution() && AE2ThingCompat.Client.isFluidButton(button)) {
+                // Keep the original button so the active implementation handles both clicks and sync.
+                fluidSubstitutionButton = button;
+                patternButtons.add(button);
+            } else if (button.xPosition < oldLeft) {
                 storageButtons.add(button);
             } else if (button instanceof GuiTabButton && button.yPosition > oldTop + 20) {
                 // Replaced below with three always-visible, directly selectable
@@ -825,6 +835,10 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
                 }
             }
         }
+        if (fluidSubstitutionButton != null) {
+            fluidSubstitutionButton.xPosition = right + 66;
+            fluidSubstitutionButton.yPosition = panelTop + 21;
+        }
         if (keepNonConsumablesButton != null) {
             keepNonConsumablesButton.xPosition = right + 97;
             keepNonConsumablesButton.yPosition = panelTop + 68;
@@ -846,7 +860,10 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
     private void layoutPatternSlots() {
         boolean crafting = isWorkbenchView();
-        synchronizeNativeCraftingMode(patternContainer.isCraftingMode());
+        AccessorGuiPatternTerm nativeGui = (AccessorGuiPatternTerm) (Object) this;
+        nativeGui.gtnr$setCraftingMode(patternContainer.isCraftingMode());
+        // The floating panels replace GuiPatternTerm.drawFG, including its refresh of addon buttons.
+        nativeGui.gtnr$updateButtonVisibility();
         int panelY = patternPanelY();
         if (craftingSlots != null) {
             for (int i = 0; i < craftingSlots.length; i++) {
@@ -890,10 +907,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
             Enum<?> value = image.getCurrentValue();
             if (value == ActionItems.DOUBLE) button.visible = !crafting;
             if (value instanceof PatternSlotConfig) button.visible = !crafting;
-            if (value == ItemSubstitution.ENABLED) button.visible = patternContainer.substituteSync.get();
-            if (value == ItemSubstitution.DISABLED) button.visible = !patternContainer.substituteSync.get();
-            if (value == PatternBeSubstitution.ENABLED) button.visible = patternContainer.beSubstituteSync.get();
-            if (value == PatternBeSubstitution.DISABLED) button.visible = !patternContainer.beSubstituteSync.get();
             if (patternContainer.arcaneModeSync.get()
                 && (value instanceof ItemSubstitution || value instanceof PatternBeSubstitution
                     || value == ActionItems.DOUBLE))
@@ -908,13 +921,6 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
         if (prioritizeDisabledButton != null)
             prioritizeDisabledButton.visible = !crafting && !patternContainer.isPrioritizeFluidsEnabled();
         updateNonConsumablesButton();
-    }
-
-    private void synchronizeNativeCraftingMode(boolean crafting) {
-        if (PATTERN_GUI_CRAFTING_MODE == null) return;
-        try {
-            PATTERN_GUI_CRAFTING_MODE.setBoolean(this, crafting);
-        } catch (IllegalAccessException ignored) {}
     }
 
     public void transferRecipe(RecipeTransferPayload payload, String interfaceSearch) {
@@ -3153,7 +3159,8 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         @Override
         public IAEStack<?> getAEStack() {
-            return ingredientSlot.getAEStack();
+            return AE2ThingCompat.ownsFluidSubstitution() ? AE2ThingCompat.Client.displayedIngredient(ingredientSlot)
+                : FluidPatternDisplay.ingredient(ingredientSlot, ingredientSlot.getAEStack());
         }
 
         @Override
@@ -3163,8 +3170,9 @@ public final class QuickEncodingTerminalGui extends GuiPatternTerm
 
         @Override
         public boolean drawStackAndOverlay(Minecraft minecraft, int mouseX, int mouseY) {
-            IAEStack<?> ingredient = ingredientSlot.getAEStack();
-            if (ingredientSlot.isHidden() || !isCraftableOnNetwork(ingredient)) return false;
+            if (ingredientSlot.isHidden()) return false;
+            IAEStack<?> ingredient = getAEStack();
+            if (!isCraftableOnNetwork(ingredient)) return false;
 
             IAEStack<?> overlay = ingredient.copy();
             if (overlay.getStackSize() <= 0) overlay.setStackSize(1);

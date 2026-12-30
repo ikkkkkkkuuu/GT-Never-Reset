@@ -8,6 +8,7 @@ import java.util.Set;
 import com.gtnewhorizon.gtnhmixins.ILateMixinLoader;
 import com.gtnewhorizon.gtnhmixins.LateMixin;
 import com.xyp.gtneverreset.asm.PatternRecipeCallTransformer;
+import com.xyp.gtneverreset.compat.ae2thing.AE2ThingCompat;
 import com.xyp.gtnrlib.mod.ModList;
 
 import cpw.mods.fml.relauncher.FMLLaunchHandler;
@@ -146,6 +147,28 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             mixins.add("structurelib.TooltipLazyStructureElementMixin");
         }
         if (loadedMods.contains(ModList.ModIds.APPLIED_ENERGISTICS_2)) {
+            AE2ThingCompat.detectFluidSubstitution(loadedMods);
+            if (!AE2ThingCompat.ownsFluidSubstitution()) {
+                mixins.add("appliedenergistics2.fluid.FluidPatternMixin");
+                mixins.add("appliedenergistics2.fluid.FluidPatternEncodingMixin");
+                mixins.add("appliedenergistics2.fluid.FluidPatternLoadMixin");
+                mixins.add("appliedenergistics2.fluid.FluidPatternContainerMixin");
+                mixins.add("appliedenergistics2.fluid.PartFluidSettingsMixin");
+                mixins.add("appliedenergistics2.fluid.WirelessFluidSettingsMixin");
+                mixins.add("appliedenergistics2.fluid.FluidCraftingContextMixin");
+                mixins.add("appliedenergistics2.fluid.FluidCraftingTaskMixin");
+                mixins.add("appliedenergistics2.fluid.FluidInterfaceDispatchMixin");
+                mixins.add("appliedenergistics2.fluid.FluidMolecularAssemblerMixin");
+                if (loadedMods.contains(ModList.ModIds.GREGTECH)) {
+                    mixins.add("gregtech.FluidLargeMolecularAssemblerMixin");
+                }
+                if (FMLLaunchHandler.side()
+                    .isClient()) {
+                    mixins.add("appliedenergistics2.fluid.FluidPatternGuiMixin");
+                    mixins.add("appliedenergistics2.fluid.FluidPatternSlotMixin");
+                    mixins.add("appliedenergistics2.fluid.FluidPatternTooltipMixin");
+                }
+            }
             if (loadedMods.contains(ModList.NeoEcoAEExtension.ID) && loadedMods.contains(ModList.GTNotLeisure.ID)
                 && loadedMods.contains(ModList.ModIds.GREGTECH)
                 && LateMixinsLoader.class.getResource(
@@ -245,6 +268,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 "appliedenergistics2.AccessorAEBaseGui",
                 "appliedenergistics2.AccessorGuiScrollbar",
                 "appliedenergistics2.AccessorGuiMEMonitorable",
+                "appliedenergistics2.AccessorGuiPatternTerm",
                 "appliedenergistics2.AccessorContainerMEMonitorable",
                 "appliedenergistics2.WirelessCraftingSlotSyncMixin",
                 "appliedenergistics2.MixinGuiCraftingTerm",

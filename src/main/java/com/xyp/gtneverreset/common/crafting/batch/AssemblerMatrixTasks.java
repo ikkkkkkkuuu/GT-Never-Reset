@@ -19,7 +19,9 @@ import com.xyp.gtneverreset.api.mixinHelper.LargeInventoryCrafting;
 import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
 
 import appeng.api.networking.crafting.ICraftingPatternDetails;
+import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.util.inv.MEInventoryCrafting;
 import appeng.util.item.AEItemStack;
 
 public final class AssemblerMatrixTasks {
@@ -56,11 +58,15 @@ public final class AssemblerMatrixTasks {
                 for (int slot = 0; slot < table.getSizeInventory(); slot++) {
                     ItemStack stack = table.getStackInSlot(slot);
                     if (stack == null) continue;
+                    // AE removes empty slots from batched recipes. Use the delivered stack for both type and amount.
+                    var delivered = table instanceof MEInventoryCrafting me ? me.getAEStackInSlot(slot) : null;
+                    if (delivered instanceof IAEFluidStack) continue;
                     ItemStack containerItem = containerResolver.apply(stack);
                     if (containerItem == null) continue;
                     IAEItemStack patternInput = slot < patternInputs.length ? patternInputs[slot] : null;
-                    long containerAmount = patternInput == null ? assemblerSize
-                        : multiplyStackSize(patternInput.getStackSize(), assemblerSize);
+                    long containerAmount = delivered instanceof IAEItemStack item ? item.getStackSize()
+                        : patternInput == null ? assemblerSize
+                            : multiplyStackSize(patternInput.getStackSize(), assemblerSize);
                     batchInputs.add(
                         AEItemStack.create(containerItem)
                             .setStackSize(containerAmount));

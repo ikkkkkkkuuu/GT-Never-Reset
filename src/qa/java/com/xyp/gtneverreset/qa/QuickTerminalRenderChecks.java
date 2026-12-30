@@ -68,6 +68,7 @@ import com.xyp.gtneverreset.common.machine.hatch.CrossRecipeMEPatternBuffer;
 import com.xyp.gtneverreset.common.machine.hatch.SuperMTEHatchCraftingInputME;
 import com.xyp.gtneverreset.common.machine.multiblock.HadronCatalyticRefinery;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
+import com.xyp.gtneverreset.common.me.AssemblerMatrixPatternState;
 import com.xyp.gtneverreset.common.me.CircuitPatternCodec;
 import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.common.me.routing.CapacityCards;
@@ -108,6 +109,7 @@ import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ITerminalHost;
+import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IAEStackType;
@@ -128,11 +130,13 @@ import appeng.container.slot.SlotRestrictedInput;
 import appeng.core.AEConfig;
 import appeng.core.sync.packets.PacketInterfaceTerminalUpdate;
 import appeng.core.sync.packets.PacketInterfaceTerminalUpdate.PacketEntry;
+import appeng.crafting.v2.CraftingContext;
 import appeng.helpers.InventoryAction;
 import appeng.helpers.WirelessTerminalGuiObject;
 import appeng.parts.PartPlacement;
 import appeng.parts.misc.PartPatternRepeater;
 import appeng.parts.p2p.PartP2PInterface;
+import appeng.tile.crafting.TileMolecularAssembler;
 import appeng.tile.misc.TileInterface;
 import appeng.tile.networking.TileCreativeEnergyCell;
 import appeng.tile.networking.TileWireless;
@@ -201,6 +205,10 @@ public final class QuickTerminalRenderChecks {
     private static final int BOOKMARK_MODE = 16;
     private static final int SEARCH_FOCUS_MODE = 17;
     private static final int ARCANE_PROVIDER_MODE = 18;
+    private static final int AE2THING_FLUID_MODE = 19;
+    private static final int GTNR_FLUID_MODE = 20;
+    private static final String AE2THING_BUTTON = "com.asdflj.ae2thing.client.gui.widget.FluidSubstitutionButton";
+    private static final String GTNR_BUTTON = "com.xyp.gtneverreset.client.terminal.FluidSubstitutionButton";
     private static final String ARCANE_TITLE = "有序奥术合成";
     private static final int RECIPE_POOL_TARGETS = 6;
     private static final String REMEMBERED_CHAMBER = "QA Remembered Chamber";
@@ -229,6 +237,9 @@ public final class QuickTerminalRenderChecks {
     private PartPatternRepeater accessorRepeater;
     private TileDrive panelLayoutDrive;
     private TileInterface panelLayoutInterface;
+    private TileMolecularAssembler fluidAssembler;
+    private Future<ICraftingJob> fluidPlan;
+    private ICraftingCPU fluidCpu;
     private TileInterface recipeBadgeInterface;
     private RecipeBadgePixels terminalBadgePixels;
     private PanelLayout savedItemLayout;
@@ -276,7 +287,7 @@ public final class QuickTerminalRenderChecks {
     }
 
     @Mod.EventHandler
-    public void addNeiBadgeFixtureRecipe(FMLLoadCompleteEvent event) {
+    public void addFixtureRecipes(FMLLoadCompleteEvent event) {
         if (mode == NEI_RECIPE_BADGE_MODE) {
             GameRegistry.addShapedRecipe(
                 new ItemStack(Items.item_frame),
@@ -287,6 +298,9 @@ public final class QuickTerminalRenderChecks {
                 Items.stick,
                 'L',
                 Items.leather);
+        } else if (isFluidSubstitutionTest()) {
+            GameRegistry
+                .addShapedRecipe(new ItemStack(Items.slime_ball), "W F", 'W', Items.water_bucket, 'F', Items.flint);
         }
     }
 
@@ -323,6 +337,7 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE
                 || mode == BOOKMARK_MODE
+                || isFluidSubstitutionTest()
                 || mode == SEARCH_FOCUS_MODE) {
                 checkPanelLayoutServer(player);
                 return;
@@ -523,11 +538,13 @@ public final class QuickTerminalRenderChecks {
             }
             if (mode == PANEL_LAYOUT_MODE || mode == PIN_SYNC_MODE
                 || mode == BOOKMARK_MODE
+                || isFluidSubstitutionTest()
                 || mode == SEARCH_FOCUS_MODE) {
                 if (++frames >= 8) {
                     frames = 0;
                     if (mode == PIN_SYNC_MODE) checkPinSyncClient(mc);
                     else if (mode == BOOKMARK_MODE) checkBookmarkClient(mc);
+                    else if (isFluidSubstitutionTest()) checkFluidSubstitutionClient(mc);
                     else if (mode == SEARCH_FOCUS_MODE) checkSearchFocusClient(mc);
                     else checkPanelLayoutClient(mc);
                 }
@@ -1713,11 +1730,24 @@ public final class QuickTerminalRenderChecks {
                 x,
                 y,
                 z + 1,
-                blocks.iface()
-                    .maybeStack(1)
-                    .get());
+                isFluidSubstitutionTest() ? new ItemStack(ItemAndBlockHolder.INTERFACE)
+                    : blocks.iface()
+                        .maybeStack(1)
+                        .get());
             panelLayoutInterface = (TileInterface) world.getTileEntity(x, y, z + 1);
-            if (mode == PIN_SYNC_MODE) {
+            if (isFluidSubstitutionTest()) {
+                panelLayoutDrive.setInventorySlotContents(1, new ItemStack(ItemAndBlockHolder.CELL1K));
+                placeFixtureBlock(
+                    world,
+                    x,
+                    y,
+                    z + 2,
+                    blocks.molecularAssembler()
+                        .maybeStack(1)
+                        .get());
+                fluidAssembler = (TileMolecularAssembler) world.getTileEntity(x, y, z + 2);
+            }
+            if (mode == PIN_SYNC_MODE || isFluidSubstitutionTest()) {
                 placeFixtureBlock(
                     world,
                     x,
@@ -1737,6 +1767,10 @@ public final class QuickTerminalRenderChecks {
             checkBookmarkServer(player);
             return;
         }
+        if (isFluidSubstitutionTest() && panelLayoutFixtureStep != 0) {
+            checkFluidSubstitutionServer(player);
+            return;
+        }
         if (panelLayoutFixtureStep == 0) {
             if (++networkTicks > 240) throw new AssertionError("panel layout fixture network did not activate");
             if (!recipePoolAccess.isActive() || recipePoolAccess.getLocatableSerial() == 0
@@ -1748,6 +1782,15 @@ public final class QuickTerminalRenderChecks {
             if (mode == SEARCH_FOCUS_MODE) {
                 giveFixtureTerminal(player, "Search focus QA");
                 checked = true;
+                return;
+            }
+            if (isFluidSubstitutionTest()) {
+                if (!fluidAssembler.getProxy()
+                    .isActive()) return;
+                var container = openFixtureTerminal(player, "Fluid substitution QA");
+                encodedPatterns(container).setInventorySlotContents(0, blankPattern());
+                container.detectAndSendChanges();
+                panelLayoutFixtureStep = 1;
                 return;
             }
             var storage = recipePoolAccess.getGrid()
@@ -1816,6 +1859,233 @@ public final class QuickTerminalRenderChecks {
                 panelLayoutFixtureStep = 9;
             }
         }
+    }
+
+    private boolean isFluidSubstitutionTest() {
+        return mode == AE2THING_FLUID_MODE || mode == GTNR_FLUID_MODE;
+    }
+
+    private void checkFluidSubstitutionServer(EntityPlayerMP player) throws Exception {
+        if (!(player.openContainer instanceof QuickEncodingTerminalContainer container)) return;
+        var patterns = encodedPatterns(container);
+        if (panelLayoutFixtureStep == 5 || panelLayoutFixtureStep == 7) return;
+        if (panelLayoutFixtureStep == 6) {
+            if (container.isCraftingMode()) return;
+            container.getSlotFromInventory(patterns, 1)
+                .putStack(player.inventory.decrStackSize(1, 1));
+            container.detectAndSendChanges();
+            assertBucketGrid(container);
+            panelLayoutFixtureStep = 7;
+            return;
+        }
+        if (panelLayoutFixtureStep == 8) {
+            ItemStack legacy = player.inventory.decrStackSize(2, 1);
+            legacy.getTagCompound()
+                .removeTag("substituteFluids");
+            container.getSlotFromInventory(patterns, 1)
+                .putStack(legacy);
+            container.detectAndSendChanges();
+            assertBucketGrid(container);
+            checked = true;
+            panelLayoutFixtureStep = 9;
+            return;
+        }
+        boolean enabled = panelLayoutFixtureStep <= 2;
+        var grid = recipePoolAccess.getGrid();
+        var source = new PlayerSource(player, recipePoolAccess);
+        var storage = grid.<IStorageGrid>getCache(IStorageGrid.class);
+        var items = storage.getItemInventory();
+        var water = AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 2000));
+        if (panelLayoutFixtureStep == 2 || panelLayoutFixtureStep == 4) {
+            var crafting = grid.<ICraftingGrid>getCache(ICraftingGrid.class);
+            var request = AEItemStack.create(new ItemStack(Items.slime_ball));
+            if (fluidPlan == null) {
+                if (crafting.getCpus()
+                    .isEmpty()
+                    || crafting.getCraftingFor(request, null, 0, player.worldObj)
+                        .stream()
+                        .noneMatch(
+                            pattern -> pattern.getPattern()
+                                .getTagCompound()
+                                .getBoolean("substituteFluids") == enabled))
+                    return;
+                fluidPlan = crafting.beginCraftingJob(player.worldObj, grid, source, request, null);
+                return;
+            }
+            if (fluidCpu == null) {
+                if (!fluidPlan.isDone()) return;
+                var job = fluidPlan.get();
+                fluidCpu = crafting.getCpus()
+                    .iterator()
+                    .next();
+                if (job.isSimulation() || crafting.submitJob(job, null, fluidCpu, false, source) == null)
+                    throw new AssertionError(
+                        "could not start the bucket recipe on a real CPU, substitution=" + enabled);
+                return;
+            }
+            if (fluidCpu.isBusy()) return;
+            // Wait for the powered assembler to return the product and any container through its interface.
+            var inventory = items.getStorageList();
+            var product = inventory.findPrecise(request);
+            if (product == null || product.getStackSize() < (enabled ? 1 : 2)) return;
+            var bucket = inventory.findPrecise(AEItemStack.create(new ItemStack(Items.bucket)));
+            if (!enabled && (bucket == null || bucket.getStackSize() == 0)) return;
+            assertWater(
+                storage.getFluidInventory()
+                    .getStorageList()
+                    .findPrecise(water),
+                1000);
+            var filled = inventory.findPrecise(AEItemStack.create(new ItemStack(Items.water_bucket)));
+            if (filled != null && filled.getStackSize() != 0)
+                throw new AssertionError("unexpected water bucket after crafting, substitution=" + enabled);
+            if ((bucket == null ? 0 : bucket.getStackSize()) != (enabled ? 0 : 1))
+                throw new AssertionError("unexpected empty bucket count with substitution=" + enabled);
+            for (int slot = 0; slot < 10; slot++) {
+                if (fluidAssembler.getInternalInventory()
+                    .getStackInSlot(slot) != null) throw new AssertionError("assembler retained an item at " + slot);
+            }
+            player.inventory.setInventorySlotContents(enabled ? 1 : 2, patterns.decrStackSize(1, 1));
+            if (enabled) patterns.setInventorySlotContents(0, blankPattern());
+            container.detectAndSendChanges();
+            fluidPlan = null;
+            fluidCpu = null;
+            panelLayoutFixtureStep++;
+            return;
+        }
+        var pattern = patterns.getStackInSlot(1);
+        if (pattern == null) return;
+        var tag = pattern.getTagCompound();
+        if (!tag.getBoolean("crafting") || !tag.hasKey("substituteFluids")
+            || tag.getBoolean("substituteFluids") != enabled)
+            throw new AssertionError("unexpected encoded fluid flag at step " + panelLayoutFixtureStep + ": " + tag);
+        var details = ((ICraftingPatternItem) pattern.getItem()).getPatternForItem(pattern, player.worldObj);
+        var context = new CraftingContext(player.worldObj, grid, source);
+        if (context.isPatternComplex(details) == enabled)
+            throw new AssertionError("unexpected bucket remainder in the crafting plan, substitution=" + enabled);
+        var inputs = details.getAEInputs();
+        if (inputs[1] != null || !(inputs[2] instanceof IAEItemStack flint) || flint.getItem() != Items.flint)
+            throw new AssertionError("encoded pattern lost the gap before flint");
+        if (enabled) {
+            assertWater(inputs[0], 1000);
+            if (details
+                .isValidItemForSlot(0, AEFluidStack.create(new FluidStack(FluidRegistry.WATER, 999)), player.worldObj)
+                || details.isValidItemForSlot(
+                    0,
+                    AEFluidStack.create(new FluidStack(FluidRegistry.LAVA, 1000)),
+                    player.worldObj))
+                throw new AssertionError("accepted insufficient water or a different fluid");
+            var matrix = new AssemblerMatrixPatternState();
+            matrix.setPatternMultiply(3);
+            var scaled = matrix.decodePattern(pattern, player.worldObj);
+            assertWater(scaled.getAEInputs()[0], 3000);
+            assertWater(scaled.getCondensedAEInputs()[0], 3000);
+            scaled.setMultiply(2);
+            assertWater(scaled.getAEInputs()[0], 2000);
+        } else if (!(inputs[0] instanceof IAEItemStack bucket) || bucket.getItem() != Items.water_bucket)
+            throw new AssertionError("disabled pattern did not request a water bucket");
+        var provider = panelLayoutInterface.getInterfaceDuality();
+        provider.getPatterns()
+            .setInventorySlotContents(0, pattern.copy());
+        provider.updateCraftingList();
+        // The first job has only fluid, and the second has both fluid and a filled bucket available.
+        if (items.injectItems(AEItemStack.create(new ItemStack(Items.flint)), Actionable.MODULATE, source) != null
+            || (enabled ? storage.getFluidInventory()
+                .injectItems(water, Actionable.MODULATE, source)
+                : items.injectItems(AEItemStack.create(new ItemStack(Items.water_bucket)), Actionable.MODULATE, source))
+                != null)
+            throw new AssertionError("ME rejected the crafting inputs");
+        panelLayoutFixtureStep++;
+    }
+
+    private static void assertWater(IAEStack<?> stack, int amount) {
+        if (!(stack instanceof IAEFluidStack fluid) || fluid.getFluid() != FluidRegistry.WATER
+            || fluid.getStackSize() != amount)
+            throw new AssertionError("expected " + amount + " mB water, got " + stack);
+    }
+
+    private static void assertBucketGrid(QuickEncodingTerminalContainer container) {
+        var grid = container.inputsSync.get();
+        if (!container.isCraftingMode() || !(grid.getAEStackInSlot(0) instanceof IAEItemStack water)
+            || water.getItem() != Items.water_bucket
+            || grid.getAEStackInSlot(1) != null
+            || !(grid.getAEStackInSlot(2) instanceof IAEItemStack flint)
+            || flint.getItem() != Items.flint)
+            throw new AssertionError("reloaded crafting grid did not preserve water bucket, gap, flint");
+    }
+
+    private void checkFluidSubstitutionClient(Minecraft minecraft) throws Exception {
+        if (!(minecraft.currentScreen instanceof QuickEncodingTerminalGui terminal)) return;
+        var container = (QuickEncodingTerminalContainer) terminal.inventorySlots;
+        var panel = field(QuickEncodingTerminalGui.class, "patternPanel").get(terminal);
+        var buttons = ((List<?>) field(GuiScreen.class, "buttonList").get(terminal)).stream()
+            .filter(
+                button -> button.getClass()
+                    .getSimpleName()
+                    .equals("FluidSubstitutionButton"))
+            .map(GuiButton.class::cast)
+            .toList();
+        String expected = mode == AE2THING_FLUID_MODE ? AE2THING_BUTTON : GTNR_BUTTON;
+        if (buttons.size() != 1 || !buttons.get(0)
+            .getClass()
+            .getName()
+            .equals(expected)) throw new AssertionError("expected only " + expected + ", got " + buttons);
+        var toggle = buttons.get(0);
+        switch (step) {
+            case 0 -> {
+                if (encodedPatterns(container).getStackInSlot(0) == null) return;
+                ClientConfig.wirelessTerminal.autoOpenPatternRouting = false;
+                IAEStack<?>[] inputs = { AEItemStack.create(new ItemStack(Items.water_bucket)), null,
+                    AEItemStack.create(new ItemStack(Items.flint)) };
+                terminal.transferRecipe(new RecipeTransferPayload(true, false, 4, false, inputs, null), null);
+            }
+            case 1, 3 -> {
+                assertFluidToggle(toggle, step == 1);
+                screenshot(step == 1 ? "fluid-enabled" : "fluid-disabled");
+                container.quickEncodeAction.send();
+            }
+            case 2 -> {
+                if (panelLayoutFixtureStep != 3) return;
+                clickAt(terminal, mapPanelPoint(panel, toggle.xPosition + 4, toggle.yPosition + 4));
+            }
+            case 4 -> {
+                if (panelLayoutFixtureStep != 5) return;
+                var tab = (GuiButton) field(QuickEncodingTerminalGui.class, "craftingModeButton").get(terminal);
+                clickAt(terminal, mapPanelPoint(panel, tab.xPosition + 8, tab.yPosition + 8));
+            }
+            case 5 -> {
+                if (terminal.isCraftingEncodingMode() || toggle.visible)
+                    throw new AssertionError("fluid substitution button did not hide in processing mode");
+                screenshot("fluid-processing");
+                panelLayoutFixtureStep = 6;
+            }
+            case 6 -> {
+                if (panelLayoutFixtureStep != 7 || container.getEncodedPatternOutput() == null) return;
+                assertFluidToggle(toggle, true);
+                assertBucketGrid(container);
+                screenshot("fluid-restored");
+                panelLayoutFixtureStep = 8;
+            }
+            case 7 -> {
+                if (panelLayoutFixtureStep != 9 || container.getEncodedPatternOutput() == null
+                    || container.getEncodedPatternOutput()
+                        .getTagCompound()
+                        .hasKey("substituteFluids"))
+                    return;
+                assertFluidToggle(toggle, false);
+                assertBucketGrid(container);
+                System.out.println(
+                    "[quick-terminal-render-qa] PASS " + expected
+                        + ", CPU orders, water 2000 -> 1000 -> 1000 mB, bucket return, matrix scaling, molecular assembler, shaped and legacy pattern reload");
+                finish(null);
+            }
+        }
+        step++;
+    }
+
+    private static void assertFluidToggle(GuiButton toggle, boolean enabled) throws Exception {
+        if (!toggle.visible || !toggle.enabled
+            || (boolean) method(toggle.getClass(), "getState").invoke(toggle) != enabled)
+            throw new AssertionError("expected interactive fluid substitution button with state " + enabled);
     }
 
     private void checkBookmarkClient(Minecraft minecraft) {
