@@ -1,27 +1,31 @@
 package com.xyp.gtneverreset.common.gui.modularui.multiblock;
 
+import static gregtech.api.metatileentity.BaseTileEntity.TOOLTIP_DELAY;
+
 import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Items;
-import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
 import org.jetbrains.annotations.NotNull;
 
-import com.cleanroommc.modularui.api.UpOrDown;
+import com.cleanroommc.modularui.api.IPanelHandler;
 import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
-import com.cleanroommc.modularui.api.layout.IViewportStack;
+import com.cleanroommc.modularui.api.widget.IWidget;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.drawable.DynamicDrawable;
 import com.cleanroommc.modularui.drawable.GuiDraw;
-import com.cleanroommc.modularui.drawable.ItemDrawable;
+import com.cleanroommc.modularui.drawable.GuiTextures;
 import com.cleanroommc.modularui.drawable.Rectangle;
+import com.cleanroommc.modularui.drawable.UITexture;
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
@@ -29,13 +33,10 @@ import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
-import com.cleanroommc.modularui.value.sync.InteractionSyncHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
-import com.cleanroommc.modularui.widget.ScrollWidget;
-import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
-import com.cleanroommc.modularui.widgets.PageButton;
-import com.cleanroommc.modularui.widgets.PagedWidget;
+import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.ListWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
@@ -43,125 +44,105 @@ import com.gtnewhorizon.cropsnh.init.CropsNHUITextures;
 import com.gtnewhorizon.cropsnh.items.ItemGenericSeed;
 import com.gtnewhorizon.cropsnh.tileentity.multi.MTEIndustrialFarm;
 import com.xyp.gtneverreset.common.machine.multiblock.MixedIndustrialFarmController;
-import com.xyp.gtneverreset.common.machine.multiblock.crop.MixedFarmInventory.Entry;
-import com.xyp.gtneverreset.utils.enums.GTNRItemList;
+import com.xyp.gtneverreset.common.machine.multiblock.crop.MixedFarmInventory;
 
+import gregtech.api.enums.Mods;
 import gregtech.api.modularui2.GTGuiTextures;
-import gregtech.api.modularui2.GTGuiThemes;
+import gregtech.api.modularui2.GTWidgetThemes;
 import gregtech.common.modularui2.widget.SlotLikeButtonWidget;
 
-public final class MixedIndustrialFarmGui extends RightTabbedMachineGui<MixedIndustrialFarmController> {
+public final class MixedIndustrialFarmGui extends GTNRMultiBlockBaseGui<MixedIndustrialFarmController> {
 
-    private static final int FARM_WIDTH = 280;
-    private static final int BODY_HEIGHT = 224;
     private static final int SLOT_SIZE = 18;
-    private static final int COLUMNS = 12;
-    private static final int VISIBLE_ROWS = 3;
-    private static final int VISIBLE_CROPS = COLUMNS * VISIBLE_ROWS;
-    private static final int ROW_HEIGHT = 2 * SLOT_SIZE + 6;
-    private static final int GRID_TOP = 18;
-    private static final int GAP_TOP = GRID_TOP + VISIBLE_ROWS * ROW_HEIGHT - SLOT_SIZE;
+    private static final int COLUMNS = 9;
+    private static final int PAGE_SIZE = COLUMNS * 4;
+    private static final int NAV_HEIGHT = 14;
+    private static final String CONFIG_PANEL = "farmConfigPanel";
+    private static final UITexture INVENTORY_ICON = UITexture
+        .fullImage(Mods.ModIDs.KUBA_TECH, "gui/overlay_button/bee_list");
     private static final IDrawable LOCKED = new Rectangle().color(0x80000000);
-    private GenericListSyncHandler<Entry> rows;
+
+    private GenericListSyncHandler<ItemStack> rows;
     private IntSyncValue count;
-    private BooleanSyncValue unlocked;
-    private int firstRow;
-    private int requestedRow;
+    private BooleanSyncValue running;
+    private BooleanSyncValue modulesUnlocked;
+    private boolean showSeeds;
+    private int page;
     private int revision;
 
     public MixedIndustrialFarmGui(MixedIndustrialFarmController farm) {
-        super(farm, FARM_WIDTH, BODY_HEIGHT, "farm", 2, false);
-        withMachineModeIcons(
-            GTGuiTextures.OVERLAY_BUTTON_ALLOW_INPUT,
-            GTGuiTextures.OVERLAY_BUTTON_CYCLIC,
-            GTGuiTextures.OVERLAY_BUTTON_ALLOW_OUTPUT);
+        super(farm);
     }
 
     @Override
     public ModularPanel build(PosGuiData data, PanelSyncManager sync, UISettings settings) {
+        showSeeds = baseMetaTileEntity.isActive();
         settings.customContainer(FarmContainer::new);
-        ModularPanel panel = super.build(data, sync, settings);
-        settings.useTheme(GTGuiThemes.STANDARD.getId());
-        return panel;
+        return super.build(data, sync, settings);
     }
 
     @Override
     protected void registerSyncValues(PanelSyncManager sync) {
         super.registerSyncValues(sync);
-        sync.registerSlotGroup("farmModules", 2);
+        running = new BooleanSyncValue(this::isGrowing);
+        sync.syncValue("farmRunning", running);
+        modulesUnlocked = new BooleanSyncValue(() -> !multiblock.isAllowedToWork() && multiblock.mMaxProgresstime == 0);
+        sync.syncValue("farmModulesUnlocked", modulesUnlocked);
         sync.syncValue(
             "farmModulesEnabled",
             new IntSyncValue(
                 () -> multiblock.environmentalEnhancementUnitCount,
                 value -> multiblock.environmentalEnhancementUnitCount = value));
-        sync.syncValue(
-            "farmCapacity",
-            new IntSyncValue(() -> multiblock.seedCapacity, value -> multiblock.seedCapacity = value));
-        unlocked = new BooleanSyncValue(this::canEdit);
-        sync.syncValue("farmUnlocked", unlocked);
         count = new IntSyncValue(
             () -> multiblock.getFarmInventory()
                 .entries()
                 .size());
         sync.syncValue("farmCount", count);
+        sync.syncValue(
+            "farmCapacity",
+            new IntSyncValue(() -> multiblock.seedCapacity, capacity -> multiblock.seedCapacity = capacity));
         rows = new GenericListSyncHandler<>(
-            this::visibleRows,
+            this::visibleSeeds,
             null,
-            buffer -> new Entry(readRecipeOutputItem(buffer), readRecipeOutputItem(buffer)),
-            (buffer, entry) -> {
-                writeRecipeOutputItem(buffer, entry.seed());
-                writeRecipeOutputItem(buffer, entry.subSoil());
-            },
-            MixedIndustrialFarmGui::sameEntry,
-            entry -> new Entry(
-                entry.seed()
-                    .copy(),
-                ItemStack.copyItemStack(entry.subSoil())));
+            GTNRMultiBlockBaseGui::readRecipeOutputItem,
+            GTNRMultiBlockBaseGui::writeRecipeOutputItem,
+            ItemStack::areItemStacksEqual,
+            ItemStack::copyItemStack);
         rows.setChangeListener(() -> { if (!sync.isClient()) revision++; });
         sync.syncValue("farmRows", rows);
-        sync.syncValue("farmFirstRow", new IntSyncValue(() -> firstRow, value -> firstRow = value));
-        sync.registerSyncedAction("farmScroll", false, true, buffer -> {
-            if (buffer.readableBytes() != Integer.BYTES || !isViewingFarm(sync)) return;
-            firstRow = Math.max(
-                0,
-                Math.min(
-                    buffer.readInt(),
-                    lastRow(
-                        multiblock.getFarmInventory()
-                            .entries()
-                            .size())));
-        });
+        sync.syncValue("farmPage", new IntSyncValue(() -> page, value -> page = value));
         sync.syncValue("farmRevision", new IntSyncValue(() -> revision, value -> revision = value));
         sync.registerSyncedAction("farmSeedClick", false, true, buffer -> clickSeed(sync, buffer));
+        sync.registerSyncedAction("farmTurn", false, true, buffer -> {
+            if (!isViewingFarm(sync) || buffer.readableBytes() != 1) return;
+            int last = lastPage(
+                multiblock.getFarmInventory()
+                    .entries()
+                    .size());
+            page = Math.max(0, Math.min(last, page + (buffer.readBoolean() ? 1 : -1)));
+        });
+        sync.registerSyncedAction("farmChangeMode", false, true, buffer -> {
+            if (!isViewingFarm(sync) || buffer.readableBytes() != 1 || multiblock.mMaxProgresstime > 0) return;
+            // CropsNH numbers the modes in the reverse order of the apiary's selector.
+            multiblock.setMachineMode(Math.floorMod(multiblock.getMachineMode() + (buffer.readBoolean() ? 1 : -1), 3));
+            baseMetaTileEntity.markDirty();
+        });
     }
 
-    private List<Entry> visibleRows() {
-        List<Entry> all = multiblock.getFarmInventory()
+    private boolean isGrowing() {
+        return multiblock.getMachineMode() == MTEIndustrialFarm.MODE_FARM && multiblock.mMaxProgresstime > 0;
+    }
+
+    private static int lastPage(int size) {
+        return Math.max(0, size - 1) / PAGE_SIZE;
+    }
+
+    private List<ItemStack> visibleSeeds() {
+        var entries = multiblock.getFarmInventory()
             .entries();
-        firstRow = Math.min(firstRow, lastRow(all.size()));
-        int first = firstRow * COLUMNS;
-        return all.subList(first, Math.min(first + VISIBLE_CROPS, all.size()));
-    }
-
-    private static int lastRow(int size) {
-        return Math.max(0, (size - 1) / COLUMNS + 1 - VISIBLE_ROWS);
-    }
-
-    private static boolean sameEntry(Entry a, Entry b) {
-        return ItemStack.areItemStacksEqual(a.seed(), b.seed())
-            && ItemStack.areItemStacksEqual(a.subSoil(), b.subSoil());
-    }
-
-    private boolean canEdit() {
-        return !multiblock.isAllowedToWork() && multiblock.mMaxProgresstime == 0;
-    }
-
-    private ItemStack insertSeeds(ItemStack held) {
-        if (!canEdit() || held == null || held.stackSize <= 0) return held;
-        ItemStack remainder = multiblock.getFarmInventory()
-            .insertManual(multiblock, held, false);
-        if (remainder != held) baseMetaTileEntity.markDirty();
-        return remainder;
+        page = Math.min(page, lastPage(entries.size()));
+        int first = page * PAGE_SIZE;
+        return entries.subList(first, Math.min(entries.size(), first + PAGE_SIZE));
     }
 
     private static boolean isViewingFarm(PanelSyncManager sync) {
@@ -171,284 +152,266 @@ public final class MixedIndustrialFarmGui extends RightTabbedMachineGui<MixedInd
     }
 
     private void clickSeed(PanelSyncManager sync, PacketBuffer buffer) {
-        if (buffer.readableBytes() != 3 * Integer.BYTES || !isViewingFarm(sync) || !canEdit()) return;
-        if (buffer.readInt() != revision || buffer.readInt() != firstRow) return;
-        int row = buffer.readInt();
-        if (row < 0 || row >= VISIBLE_CROPS) return;
-        if (sync.getCursorItem() != null) {
-            insertHeldSeeds(sync);
+        if (buffer.readableBytes() != 3 * Integer.BYTES + 2 || !isViewingFarm(sync) || isGrowing()) return;
+        if (buffer.readInt() != revision || buffer.readInt() != page) return;
+        int slot = buffer.readInt();
+        int button = buffer.readUnsignedByte();
+        boolean shift = buffer.readBoolean();
+        if (slot < 0 || slot >= PAGE_SIZE || button > 2) return;
+        MixedFarmInventory inventory = multiblock.getFarmInventory();
+        int index = page * PAGE_SIZE + slot;
+        List<ItemStack> visible = rows.getValue();
+        List<ItemStack> actual = inventory.entries();
+        ItemStack held = sync.getCursorItem();
+        if (slot == visible.size() && index == actual.size()) {
+            if (held != null && button != 2) insertHeldSeeds(sync, held, button == 1);
             return;
         }
-        if (row >= rows.getValue()
-            .size()) return;
-        int index = firstRow * COLUMNS + row;
-        List<Entry> actual = multiblock.getFarmInventory()
-            .entries();
-        // Another viewer or an output cycle may have moved a different crop into the clicked row.
-        if (index >= actual.size() || !sameEntry(
-            actual.get(index),
-            rows.getValue()
-                .get(row)))
+        if (slot >= visible.size() || index >= actual.size()) return;
+        ItemStack seed = actual.get(index);
+        if (!ItemStack.areItemStacksEqual(seed, visible.get(slot))) return;
+
+        EntityPlayer player = sync.getPlayer();
+        if (button == 2) {
+            if (player.capabilities.isCreativeMode && held == null) {
+                ItemStack picked = seed.copy();
+                picked.stackSize = picked.getMaxStackSize();
+                sync.setCursorItem(picked);
+            }
             return;
-        ItemStack taken = multiblock.getFarmInventory()
-            .extractManual(
-                index,
-                actual.get(index)
-                    .seed()
-                    .getMaxStackSize(),
-                false);
-        if (taken == null) return;
-        sync.setCursorItem(taken);
+        }
+        if (shift) {
+            ItemStack taken = inventory.extractManual(index, seed.getMaxStackSize(), false);
+            if (!player.inventory.addItemStackToInventory(taken) && taken.stackSize > 0)
+                player.entityDropItem(taken, 0);
+            player.inventory.markDirty();
+        } else if (held == null) {
+            sync.setCursorItem(inventory.extractManual(index, seed.getMaxStackSize(), false));
+        } else {
+            if (held.stackSize != 1 || inventory.insertManual(multiblock, held, false) != null) return;
+            sync.setCursorItem(inventory.extractManual(index, 1, false));
+        }
+        baseMetaTileEntity.markDirty();
+    }
+
+    private void insertHeldSeeds(PanelSyncManager sync, ItemStack held, boolean single) {
+        ItemStack input = held.copy();
+        if (single) input.stackSize = 1;
+        ItemStack remainder = multiblock.getFarmInventory()
+            .insertManual(multiblock, input, false);
+        int added = input.stackSize - (remainder == null ? 0 : remainder.stackSize);
+        if (added <= 0) return;
+        ItemStack left = held.copy();
+        left.stackSize -= added;
+        sync.setCursorItem(left.stackSize > 0 ? left : null);
         baseMetaTileEntity.markDirty();
     }
 
     @Override
-    protected PageButton[] createPageTabs() {
-        return new PageButton[] {
-            // #tr gtnr.mixed_farm.controller
-            // # Controller
-            // # zh_CN 主机
-            tab(0, new ItemDrawable(GTNRItemList.MixedIndustrialFarm.get(1)), "gtnr.mixed_farm.controller"),
-            // #tr gtnr.mixed_farm.seeds
-            // # Seeds and sub-soil
-            // # zh_CN 种子与底土
-            tab(1, new ItemDrawable(Items.wheat_seeds), "gtnr.mixed_farm.seeds") };
+    protected ListWidget<IWidget, ?> createTerminalTextWidget(PanelSyncManager sync, ModularPanel panel) {
+        return super.createTerminalTextWidget(sync, panel).setEnabledIf(w -> !showSeeds);
     }
 
     @Override
-    protected void addPages(PagedWidget<?> content, ModularPanel panel, PanelSyncManager sync) {
-        content.addPage(controllerPage(panel, sync))
-            .addPage(seedPage(sync));
-    }
-
-    private ParentWidget<?> controllerPage(ModularPanel panel, PanelSyncManager sync) {
-        return farmPage().child(createTerminalRow(panel, sync).pos(0, GRID_TOP))
-            .child(
-                createPanelGap(panel, sync).pos(0, GAP_TOP)
-                    .size(FARM_WIDTH, SLOT_SIZE));
-    }
-
-    private ParentWidget<?> farmPage() {
-        int labelWidth = FARM_WIDTH / 2 - 2;
-        return new ParentWidget<>().size(FARM_WIDTH, GRID_TOP + VISIBLE_ROWS * ROW_HEIGHT)
-            // #tr gtnr.mixed_farm.crops
-            // # %d crop types
-            // # zh_CN 已种植 %d 种作物
-            .child(
-                IKey.lang("gtnr.mixed_farm.crops", () -> new Object[] { count.getIntValue() })
-                    .asWidget()
-                    .pos(2, 0)
-                    .size(labelWidth, 16)
-                    .textAlign(Alignment.CenterLeft)
-                    .color(0xFF143D29))
-            // #tr gtnr.mixed_farm.per_crop
-            // # %d plants per crop
-            // # zh_CN 每种按 %d 株生产
-            .child(
-                IKey.lang("gtnr.mixed_farm.per_crop", () -> new Object[] { multiblock.seedCapacity })
-                    .asWidget()
-                    .pos(FARM_WIDTH / 2, 0)
-                    .size(labelWidth, 16)
-                    .textAlign(Alignment.CenterRight)
-                    .color(0xFF202840));
-    }
-
-    @Override
-    protected int getTerminalRowWidth() {
-        return FARM_WIDTH;
-    }
-
-    @Override
-    protected int getTerminalRowHeight() {
-        return GAP_TOP - GRID_TOP - 4;
-    }
-
-    private ParentWidget<?> seedPage(PanelSyncManager sync) {
-        SeedGrid grid = new SeedGrid(sync);
-        for (int row = 0; row < VISIBLE_ROWS; row++) {
-            int y = row * ROW_HEIGHT + 3;
-            // #tr gtnr.mixed_farm.seed_slot
-            // # Seeds
-            // # zh_CN 种子槽
-            grid.child(
-                IKey.lang("gtnr.mixed_farm.seed_slot")
-                    .asWidget()
-                    .pos(0, y)
-                    .size(48, SLOT_SIZE)
-                    .textAlign(Alignment.Center));
-            // #tr gtnr.mixed_farm.soil_slot
-            // # Sub-soil
-            // # zh_CN 底土槽
-            grid.child(
-                IKey.lang("gtnr.mixed_farm.soil_slot")
-                    .asWidget()
-                    .pos(0, y + SLOT_SIZE)
-                    .size(48, SLOT_SIZE)
-                    .textAlign(Alignment.Center));
-            for (int column = 0; column < COLUMNS; column++) {
-                int x = 50 + column * SLOT_SIZE;
-                int index = row * COLUMNS + column;
-                grid.child(
-                    cropSlot(sync, index, false).pos(x, y)
-                        .onMouseScrolled(grid::onMouseScroll));
-                grid.child(
-                    cropSlot(sync, index, true).pos(x, y + SLOT_SIZE)
-                        .onMouseScrolled(grid::onMouseScroll));
-            }
+    protected ParentWidget<?> createTerminalParentWidget(ModularPanel panel, PanelSyncManager sync) {
+        ParentWidget<?> inventory = new ParentWidget<>()
+            .size(getTerminalWidgetWidth() - 4, getTerminalWidgetHeight() - 8)
+            .setEnabledIf(w -> showSeeds);
+        for (int i = 0; i < PAGE_SIZE; i++) {
+            inventory.child(seedSlot(sync, i).pos(i % COLUMNS * SLOT_SIZE, i / COLUMNS * SLOT_SIZE));
         }
-        return farmPage().child(grid);
+        inventory.child(
+            Flow.row()
+                .bottom(0)
+                .widthRel(1f)
+                .height(NAV_HEIGHT)
+                .mainAxisAlignment(Alignment.MainAxis.CENTER)
+                .crossAxisAlignment(Alignment.CrossAxis.CENTER)
+                .setEnabledIf(w -> count.getIntValue() > PAGE_SIZE)
+                .child(pageButton(sync, false))
+                .child(
+                    IKey.dynamic(() -> (page + 1) + " / " + (lastPage(count.getIntValue()) + 1))
+                        .asWidget()
+                        .size(50, NAV_HEIGHT)
+                        .textAlign(Alignment.Center))
+                .child(pageButton(sync, true)));
+        return super.createTerminalParentWidget(panel, sync).child(inventory);
     }
 
-    private ItemStack displayed(int row, boolean soil) {
-        List<Entry> visible = rows.getValue();
-        if (row >= visible.size()) return null;
-        return soil ? visible.get(row)
-            .subSoil()
-            : visible.get(row)
-                .seed();
+    private ButtonWidget<?> pageButton(PanelSyncManager sync, boolean forward) {
+        return new ButtonWidget<>().name(forward ? "farm_next" : "farm_prev")
+            .size(NAV_HEIGHT)
+            .overlay(IKey.str(forward ? ">" : "<"))
+            .onMousePressed(button -> {
+                sync.callSyncedAction("farmTurn", b -> b.writeBoolean(forward));
+                return true;
+            });
     }
 
-    private SlotLikeButtonWidget cropSlot(PanelSyncManager sync, int row, boolean soil) {
-        return new SlotLikeButtonWidget(() -> displayed(row, soil)) {
+    private ItemStack seedAt(int index) {
+        List<ItemStack> visible = rows.getValue();
+        return index < visible.size() ? visible.get(index) : null;
+    }
+
+    private SlotLikeButtonWidget seedSlot(PanelSyncManager sync, int index) {
+        return new SlotLikeButtonWidget(() -> seedAt(index)) {
 
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
                 super.draw(context, theme);
-                ItemStack stack = displayed(row, soil);
-                if (stack == null || stack.stackSize <= 1) return;
-                String amount = Integer.toString(stack.stackSize);
-                float scale = amount.length() > 3 ? 0.6F : 0.8F;
-                float width = context.getFontRenderer()
-                    .getStringWidth(amount) * scale;
-                GuiDraw.drawText(amount, SLOT_SIZE - 1 - width, SLOT_SIZE - 1 - 8 * scale, scale, 0xFFFFFFFF, true);
+                ItemStack stack = seedAt(index);
+                GuiDraw.drawStandardSlotAmountText(
+                    stack == null ? multiblock.seedCapacity : stack.stackSize,
+                    null,
+                    getArea());
+                if (running.getValue()) GuiDraw.drawRect(0, 0, SLOT_SIZE, SLOT_SIZE, 0x80000000);
             }
         }.size(SLOT_SIZE)
-            .name((soil ? "farm_soil_" : "farm_seed_") + row)
-            .backgroundOverlay(
-                new DynamicDrawable(
-                    () -> displayed(row, soil) != null ? IDrawable.EMPTY
-                        : soil ? GTGuiTextures.OVERLAY_SLOT_BLOCK_STANDARD
-                            : CropsNHUITextures.OVERLAY_SLOT_SEED_STANDARD))
+            .name("farm_seed_" + index)
+            .setEnabledIf(
+                widget -> index <= rows.getValue()
+                    .size())
             .tooltipAutoUpdate(true)
-            .tooltipBuilder(t -> {
-                ItemStack stack = displayed(row, soil);
-                if (stack == null) {
-                    t.addLine(IKey.lang(soil ? "gtnr.mixed_farm.soil_slot" : "gtnr.mixed_farm.seed_slot"));
-                    return;
-                }
-                t.addFromItem(stack);
-                if (displayed(row, true) != null) {
-                    // #tr gtnr.mixed_farm.return_pair
-                    // # Use output mode to retrieve paired crops.
-                    // # zh_CN 已配对的种子和底土请用输出模式取回
-                    t.addLine(IKey.lang("gtnr.mixed_farm.return_pair"));
-                } else {
-                    // #tr gtnr.mixed_farm.take
-                    // # Stop the farm and left-click with an empty cursor to take one stack.
-                    // # zh_CN 停机后空手左键取出一组。
-                    t.addLine(IKey.lang("gtnr.mixed_farm.take"));
-                }
-            })
+            .tooltipBuilder(t -> seedTooltip(t, seedAt(index)))
             .onMousePressed(button -> {
-                if (button == 0 && !soil && requestedRow == firstRow) {
+                if (!running.getValue()) {
                     sync.callSyncedAction(
                         "farmSeedClick",
                         buffer -> buffer.writeInt(revision)
-                            .writeInt(firstRow)
-                            .writeInt(row));
+                            .writeInt(page)
+                            .writeInt(index)
+                            .writeByte(button)
+                            .writeBoolean(Interactable.hasShiftDown()));
                 }
                 return true;
             });
     }
 
-    private void insertHeldSeeds(PanelSyncManager sync) {
-        ItemStack held = sync.getCursorItem();
-        ItemStack remainder = insertSeeds(held);
-        if (remainder != held) sync.setCursorItem(remainder);
+    private void seedTooltip(RichTooltip tooltip, ItemStack seed) {
+        if (running.getValue()) {
+            // #tr gtnr.mixed_farm.locked
+            // # Seed slots are locked while the farm is running
+            // # zh_CN 种植时种子槽已锁定
+            tooltip.addLine(EnumChatFormatting.RED + StatCollector.translateToLocal("gtnr.mixed_farm.locked"));
+        } else if (seed == null) {
+            // #tr gtnr.mixed_farm.insert
+            // # Insert analyzed seeds
+            // # zh_CN 放入已分析的种子
+            tooltip.addLine(IKey.lang("gtnr.mixed_farm.insert"));
+            // #tr gtnr.mixed_farm.per_crop
+            // # %d plants per crop, unlimited crop types
+            // # zh_CN 每种按 %d 株生产，种类不限
+            tooltip.addLine(
+                EnumChatFormatting.DARK_PURPLE
+                    + StatCollector.translateToLocalFormatted("gtnr.mixed_farm.per_crop", multiblock.seedCapacity));
+        } else {
+            tooltip.addLine(seed.getDisplayName());
+            if (seed.stackSize > 1) {
+                // #tr gtnr.mixed_farm.amount
+                // # %d identical seeds
+                // # zh_CN 共有 %d 粒相同的种子
+                tooltip.addLine(
+                    EnumChatFormatting.DARK_PURPLE
+                        + StatCollector.translateToLocalFormatted("gtnr.mixed_farm.amount", seed.stackSize));
+            }
+        }
     }
 
     @Override
-    protected Flow createLeftPanelGapRow(ModularPanel parent, PanelSyncManager sync) {
-        return super.createLeftPanelGapRow(parent, sync)
-            // #tr gtnr.mixed_farm.plant
-            // # Planting
-            // # zh_CN 种子 / 底土
+    protected Flow createRightPanelGapRow(ModularPanel parent, PanelSyncManager sync) {
+        IPanelHandler config = sync
+            .syncedPanel(CONFIG_PANEL, true, (local, handler) -> configuration(parent, local, sync));
+        return super.createRightPanelGapRow(parent, sync).child(
+            new ButtonWidget<>().name("farm_toggle")
+                .size(SLOT_SIZE)
+                .overlay(new DynamicDrawable(() -> showSeeds ? GTGuiTextures.OVERLAY_BUTTON_WHITELIST : INVENTORY_ICON))
+                .onMousePressed(button -> {
+                    showSeeds = !showSeeds;
+                    return true;
+                })
+                // #tr gtnr.mixed_farm.show_inventory
+                // # Show seed inventory
+                // # zh_CN 显示种子库存
+                .tooltipBuilder(
+                    t -> t.addLine(
+                        IKey.dynamic(
+                            () -> StatCollector.translateToLocal(
+                                showSeeds ? "kubatech.gui.text.mia.show_machine_status"
+                                    : "gtnr.mixed_farm.show_inventory"))))
+                .tooltipShowUpTimer(TOOLTIP_DELAY))
             .child(
-                IKey.lang("gtnr.mixed_farm.plant")
+                new ButtonWidget<>().name("farm_config")
+                    .size(SLOT_SIZE)
+                    .overlay(GuiTextures.GEAR)
+                    .onMousePressed(button -> {
+                        if (config.isPanelOpen()) config.closePanel();
+                        else config.openPanel();
+                        return true;
+                    })
+                    .tooltipBuilder(t -> t.addLine(IKey.lang("kubatech.gui.text.configuration")))
+                    .tooltipShowUpTimer(TOOLTIP_DELAY));
+    }
+
+    @Override
+    protected Flow createButtonColumn(ModularPanel panel, PanelSyncManager sync) {
+        return Flow.column()
+            .width(SLOT_SIZE)
+            .leftRel(1, -2, 1)
+            .mainAxisAlignment(Alignment.MainAxis.END)
+            .reverseLayout(true)
+            .child(createPowerSwitchButton())
+            .child(createStructureUpdateButton(sync));
+    }
+
+    private ModularPanel configuration(ModularPanel parent, PanelSyncManager local, PanelSyncManager sync) {
+        local.registerSlotGroup("farmModules", 2);
+        return new ModularPanel(CONFIG_PANEL).relative(parent)
+            .leftRel(1)
+            .topRel(0)
+            .size(90, 70)
+            .widgetTheme(GTWidgetThemes.BACKGROUND_POPUP)
+            .child(
+                IKey.str(
+                    EnumChatFormatting.UNDERLINE + StatCollector.translateToLocal("kubatech.gui.text.configuration"))
                     .asWidget()
-                    .size(50, 18)
+                    .pos(4, 4)
+                    .size(82, 10)
                     .textAlign(Alignment.Center))
             .child(
-                new SlotLikeButtonWidget(() -> null).size(18)
-                    .name("farm_insert")
-                    .backgroundOverlay(CropsNHUITextures.OVERLAY_SLOT_SEED_STANDARD)
-                    .overlay(new DynamicDrawable(() -> unlocked.getValue() ? IDrawable.EMPTY : LOCKED))
-                    // #tr gtnr.mixed_farm.insert
-                    // # Stop the farm to insert analyzed seeds here or shift-click them in your inventory.
-                    // # zh_CN 停机后手持已分析的种子点击此处，或在背包中按住 Shift 点击种子。
-                    .tooltip(
-                        t -> t.addLine(IKey.lang("gtnr.mixed_farm.insert"))
-                            .addLine(IKey.lang("gtnr.mixed_farm.soil_hint")))
-                    .syncHandler(new InteractionSyncHandler().setOnMousePressed(mouse -> {
-                        if (mouse.isClient() || mouse.mouseButton != 0 || !isViewingFarm(sync)) return;
-                        insertHeldSeeds(sync);
-                    })))
-            .child(subSoilSlot())
+                IKey.lang("kubatech.gui.text.mia.primary_mode")
+                    .asWidget()
+                    .pos(4, 15)
+                    .size(82, 9))
+            .child(
+                new ButtonWidget<>().name("farm_mode")
+                    .pos(4, 26)
+                    .size(65, 12)
+                    .overlay(
+                        new DynamicDrawable(
+                            () -> IKey.str(multiblock.getMachineModeName())
+                                .alignment(Alignment.Center)
+                                .color(multiblock.mMaxProgresstime > 0 ? 0xFFA0A0A0 : 0xFFFFFFFF)))
+                    .onMousePressed(button -> {
+                        if (button == 0 || button == 1)
+                            sync.callSyncedAction("farmChangeMode", b -> b.writeBoolean(button == 1));
+                        return true;
+                    })
+                    .tooltipBuilder(t -> {
+                        t.setAutoUpdate(true);
+                        t.addLine(multiblock.getMachineModeName());
+                        if (multiblock.mMaxProgresstime > 0)
+                            t.addLine(IKey.lang("GT5U.gui.text.cannot_change_when_running"));
+                    }))
             // #tr gtnr.mixed_farm.environment
             // # Environment
             // # zh_CN 环境模块
             .child(
                 IKey.lang("gtnr.mixed_farm.environment")
                     .asWidget()
-                    .size(53, 18)
-                    .textAlign(Alignment.Center))
-            .child(moduleSlot(0))
-            .child(moduleSlot(1));
-    }
-
-    private ItemSlot subSoilSlot() {
-        // Only unpaired blocks go in this slot. Planted sub-soil leaves with its seed via output mode.
-        ModularSlot input = new ModularSlot(multiblock.ifStackHandler, MTEIndustrialFarm.SLOT_SUB_SOIL) {
-
-            @Override
-            public boolean isItemValid(ItemStack stack) {
-                return canEdit() && stack != null && stack.getItem() instanceof ItemBlock;
-            }
-
-            @Override
-            public int getSlotStackLimit() {
-                return 64;
-            }
-
-            @Override
-            public int getItemStackLimit(ItemStack stack) {
-                return Math.min(getSlotStackLimit(), stack.getMaxStackSize());
-            }
-
-            @Override
-            public boolean canTakeStack(EntityPlayer player) {
-                return canEdit();
-            }
-
-            @Override
-            public ItemStack decrStackSize(int amount) {
-                ItemStack stack = getStack();
-                if (!canEdit() || stack == null || amount <= 0) return null;
-                ItemStack taken = stack.splitStack(Math.min(amount, stack.stackSize));
-                putStack(stack.stackSize == 0 ? null : stack);
-                return taken;
-            }
-        };
-        return new ItemSlot().name("farm_subsoil")
-            .slot(input.singletonSlotGroup())
-            .backgroundOverlay(GTGuiTextures.OVERLAY_SLOT_BLOCK_STANDARD)
-            .overlay(new DynamicDrawable(() -> unlocked.getValue() ? IDrawable.EMPTY : LOCKED))
-            // #tr gtnr.mixed_farm.soil_hint
-            // # Place matching sub-soil here before planting. Each seed uses one block.
-            // # zh_CN 需要底土的作物，请先在底土槽放入对应方块，每粒种子配一个。
-            .tooltip(
-                t -> t.addLine(IKey.lang("gtnr.mixed_farm.soil_slot"))
-                    .addLine(IKey.lang("gtnr.mixed_farm.soil_hint")));
+                    .pos(4, 40)
+                    .size(82, 9))
+            .child(moduleSlot(0).pos(4, 50))
+            .child(moduleSlot(1).pos(22, 50));
     }
 
     private ItemSlot moduleSlot(int index) {
@@ -459,7 +422,8 @@ public final class MixedIndustrialFarmGui extends RightTabbedMachineGui<MixedInd
             .backgroundOverlay(CropsNHUITextures.OVERLAY_SLOT_ENVIRONMENTAL_MODULE_STANDARD)
             .overlay(
                 new DynamicDrawable(
-                    () -> unlocked.getValue() && multiblock.environmentalEnhancementUnitCount > index ? IDrawable.EMPTY
+                    () -> modulesUnlocked.getValue() && multiblock.environmentalEnhancementUnitCount > index
+                        ? IDrawable.EMPTY
                         : LOCKED))
             .tooltipDynamic(t -> {
                 t.addLine(StatCollector.translateToLocal("cropsnh_tooltip.industrialFarm.environmentalModule"));
@@ -471,66 +435,6 @@ public final class MixedIndustrialFarmGui extends RightTabbedMachineGui<MixedInd
             });
     }
 
-    @Override
-    protected boolean shouldDisplayInputSeparation() {
-        return false;
-    }
-
-    @Override
-    protected boolean shouldDisplayBatchMode() {
-        return false;
-    }
-
-    @Override
-    protected boolean shouldDisplayRecipeLock() {
-        return false;
-    }
-
-    private final class SeedGrid extends ScrollWidget<SeedGrid> {
-
-        private final PanelSyncManager sync;
-
-        private SeedGrid(PanelSyncManager sync) {
-            super(new VerticalScrollData(false, 8));
-            this.sync = sync;
-            name("farm_scroll").pos(0, GRID_TOP)
-                .size(FARM_WIDTH, VISIBLE_ROWS * ROW_HEIGHT)
-                .showScrollShadows(false);
-        }
-
-        @Override
-        public void transformChildren(IViewportStack stack) {
-            // The same slot widgets display each server-confirmed row. Only the scrollbar moves in pixels.
-        }
-
-        @Override
-        public void onUpdate() {
-            if (sync.isClient()) {
-                VerticalScrollData scroll = getScrollArea().getScrollY();
-                int last = lastRow(count.getIntValue());
-                scroll.setScrollSize((last + VISIBLE_ROWS) * ROW_HEIGHT);
-                scroll.clamp(getScrollArea());
-                requestRow(Math.round((float) getScrollY() / ROW_HEIGHT));
-            }
-            super.onUpdate();
-        }
-
-        @Override
-        public boolean onMouseScroll(UpOrDown direction, int amount) {
-            requestRow(requestedRow - direction.modifier);
-            getScrollArea().getScrollY()
-                .scrollTo(getScrollArea(), requestedRow * ROW_HEIGHT);
-            return true;
-        }
-
-        private void requestRow(int row) {
-            int next = Math.max(0, Math.min(row, lastRow(count.getIntValue())));
-            if (next == requestedRow) return;
-            requestedRow = next;
-            sync.callSyncedAction("farmScroll", buffer -> buffer.writeInt(next));
-        }
-    }
-
     private final class FarmContainer extends ModularContainer {
 
         @Override
@@ -540,9 +444,16 @@ public final class MixedIndustrialFarmGui extends RightTabbedMachineGui<MixedInd
             if (!ModularSlot.isPlayerSlot(slot) || stack == null || !(stack.getItem() instanceof ItemGenericSeed)) {
                 return super.transferStackInSlot(player, index);
             }
-            if (!isClient() && player.openContainer == this && canInteractWith(player) && slot.canTakeStack(player)) {
-                ItemStack remainder = insertSeeds(stack);
-                if (remainder != stack) slot.putStack(remainder);
+            if (!isClient() && player.openContainer == this
+                && canInteractWith(player)
+                && slot.canTakeStack(player)
+                && !isGrowing()) {
+                ItemStack remainder = multiblock.getFarmInventory()
+                    .insertManual(multiblock, stack, false);
+                if (remainder != stack) {
+                    slot.putStack(remainder);
+                    baseMetaTileEntity.markDirty();
+                }
             }
             return null;
         }

@@ -41,9 +41,11 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             mixins.add("spiceoflife.MixinFoodModifier");
         }
         if (loadedMods.contains(ModList.ModIds.CROPSNH)) {
+            mixins.add("cropsnh.MixinIndustrialFarmPower");
             mixins.add("cropsnh.MixinMutationLoader");
             mixins.add("cropsnh.MixinMutationRegistry");
             mixins.add("cropsnh.MixinSeedStats");
+            mixins.add("cropsnh.MixinSubSoilRequirement");
             mixins.add("cropsnh.MixinTileEntityCropSticks");
         }
         if (loadedMods.contains(ModList.ModIds.BLOOD_MAGIC)) {

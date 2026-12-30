@@ -48,7 +48,8 @@ gradle.projectsEvaluated {
                 'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nrenderDistance:8\nclouds:false\nshowInventoryAchievementHint:false\n'
                     + 'gamma:1.0\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
                 'UTF-8')
-            ['result.txt', 'report.txt', 'screenshots/mixed-farm-main.png', 'screenshots/mixed-farm-1.png', 'screenshots/mixed-farm-2.png'].each {
+            ['result.txt', 'report.txt', 'screenshots/mixed-farm-main.png', 'screenshots/mixed-farm-1.png', 'screenshots/mixed-farm-2.png',
+             'screenshots/mixed-farm-amount.png', 'screenshots/mixed-farm-config.png', 'screenshots/mixed-farm-single.png'].each {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
             }
             if (System.getProperty('os.name').startsWith('Windows')) {

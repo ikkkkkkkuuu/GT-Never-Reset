@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.entity.item.EntityItem;
@@ -24,19 +25,22 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ScreenShotHelper;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
-import com.cleanroommc.modularui.api.UpOrDown;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.api.widget.Interactable;
+import com.cleanroommc.modularui.drawable.text.RichText;
+import com.cleanroommc.modularui.screen.ClientScreenHandler;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
-import com.cleanroommc.modularui.screen.ModularPanel;
-import com.cleanroommc.modularui.screen.viewport.LocatedWidget;
+import com.cleanroommc.modularui.screen.RichTooltipEvent;
 import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
@@ -53,7 +57,7 @@ import com.gtnewhorizon.cropsnh.utility.CropsNHUtils;
 import com.gtnewhorizon.cropsnh.utility.IFDropTable;
 import com.gtnewhorizon.structurelib.alignment.constructable.ChannelDataAccessor;
 import com.xyp.gtneverreset.common.machine.multiblock.MixedIndustrialFarmController;
-import com.xyp.gtneverreset.common.machine.multiblock.crop.MixedFarmInventory.Entry;
+import com.xyp.gtneverreset.common.machine.multiblock.crop.MixedFarmInventory;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 
 import bartworks.common.loaders.ItemRegistry;
@@ -65,6 +69,8 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
+import gregtech.api.enums.MetaTileEntityIDs;
+import gregtech.api.enums.VoltageIndex;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
@@ -79,22 +85,27 @@ import gregtech.common.modularui2.widget.SlotLikeButtonWidget;
 public final class MixedIndustrialFarmChecks {
 
     private static final int Y = 80;
-    private static final int COLUMNS = 12;
-    private static final int VISIBLE = 3 * COLUMNS;
+    private static final int COLUMNS = 9;
+    private static final int VISIBLE = 4 * COLUMNS;
     private static final int PLANTED = VISIBLE + 1;
+    private static final int SINGLE_PAGE_COUNT = 15;
     private final StringBuilder report = new StringBuilder();
-    private volatile boolean ready, captured, done;
+    private volatile boolean ready, captured, done, singlePageChecked;
+    private boolean expanded;
     private int serverTicks, clientTicks, frames, uiStep;
     private boolean launched;
     private Object cofhListener;
     private MixedIndustrialFarmController ev, mv;
+    private MTEIndustrialFarm original;
     private BaseMetaTileEntity energy;
     private ItemStack[] seeds, expected;
     private List<ItemStack> initialSeeds;
     private boolean returning;
+    private String drawnTooltip;
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        MinecraftForge.EVENT_BUS.register(this);
         FMLCommonHandler.instance()
             .bus()
             .register(this);
@@ -114,17 +125,26 @@ public final class MixedIndustrialFarmChecks {
                 player.sendPlayerAbilities();
                 player.playerNetServerHandler.setPlayerLocation(.5, Y, -3.5, 0, 0);
                 checkCrafting(player.worldObj);
-                ev = build(player, 8, 3);
-                mv = build(player, 0, 1);
+                original = build(player, -8, 3, CropsNHItemList.IndustrialFarmController.get(1));
+                ev = (MixedIndustrialFarmController) build(player, 8, 3, GTNRItemList.MixedIndustrialFarm.get(1));
+                mv = (MixedIndustrialFarmController) build(player, 0, 1, GTNRItemList.MixedIndustrialFarm.get(1));
             }
             energy.setStoredEU(((MTEHatchEnergy) energy.getMetaTileEntity()).maxEUStore());
             if (serverTicks < 100) return;
             if (serverTicks == 100) {
+                checkEnergyHatches(player);
                 MixedFarmInventoryChecks.run(ev);
-                require(true, "inventory and sub-soil checks");
+                require(true, "inventory checks");
+                checkFerrofern();
                 checkProduction();
                 openFarm(player);
                 return;
+            }
+            if (singlePageChecked && !expanded) {
+                var farm = mv.getFarmInventory();
+                farm.clear();
+                for (var stack : initialSeeds) requireInserted(farm, stack);
+                expanded = true;
             }
             ItemStack[] bus = ev.mOutputBusses.get(0).mInventory;
             if (!returning && count(bus) > 0) {
@@ -141,21 +161,16 @@ public final class MixedIndustrialFarmChecks {
                 require(sameContents(seeds, bus), "returned exactly 1, 23 and 7 real seeds");
                 var planted = mv.getFarmInventory()
                     .entries();
-                var paired = planted.get(0);
                 require(
-                    paired.seed().stackSize == 13 && paired.subSoil().stackSize == 13 && mv.getSubSoilStack() == null,
-                    "manual planting paired two more ferroferns and returned unused sub-soil");
+                    ItemStack.areItemStacksEqual(planted.get(0), seed(CropsNHCrops.Ferrofern, 13)),
+                    "shift-click added two more ferroferns with no iron blocks");
                 require(
-                    planted.size() == PLANTED + 1 && ItemStack.areItemStacksEqual(
-                        planted.get(PLANTED)
-                            .seed(),
-                        seed(CropsNHCrops.Pumpkin, 4)),
+                    planted.size() == PLANTED + 1
+                        && ItemStack.areItemStacksEqual(planted.get(PLANTED), seed(CropsNHCrops.Pumpkin, 4)),
                     "server stored four extra pumpkin seeds as one new crop");
                 for (int i = 1; i < PLANTED; i++) {
-                    if (!ItemStack.areItemStacksEqual(
-                        planted.get(i)
-                            .seed(),
-                        initialSeeds.get(i))) throw new AssertionError("server crop changed at " + i);
+                    if (!ItemStack.areItemStacksEqual(planted.get(i), initialSeeds.get(i)))
+                        throw new AssertionError("server crop changed at " + i);
                 }
                 checkDrops(player.worldObj);
                 finish(null);
@@ -167,10 +182,9 @@ public final class MixedIndustrialFarmChecks {
 
     private void checkDrops(World world) {
         var fern = seed(CropsNHCrops.Ferrofern, 66);
-        var soil = new ItemStack(Blocks.iron_block, 66);
         var inventory = ev.getFarmInventory();
         require(
-            inventory.insert(ev, List.of(fern.copy(), soil.copy(), seeds[0].copy()))
+            inventory.insert(ev, List.of(fern.copy(), seeds[0].copy()))
                 .wasSuccessful(),
             "stored two crops before breaking");
         require(world.setBlockToAir(8, Y, 0), "removed EV controller");
@@ -183,8 +197,8 @@ public final class MixedIndustrialFarmChecks {
         }
         require(
             inventory.entries()
-                .isEmpty() && sameContents(new ItemStack[] { fern, soil, seeds[0] }, drops.toArray(new ItemStack[0])),
-            "breaking returned exact seed and sub-soil quantities");
+                .isEmpty() && sameContents(new ItemStack[] { fern, seeds[0] }, drops.toArray(new ItemStack[0])),
+            "breaking returned real seeds only, split into legal stacks");
     }
 
     private void checkTooltip() {
@@ -200,6 +214,12 @@ public final class MixedIndustrialFarmChecks {
         require(
             !info.isEmpty() && !info.contains("gtnr.") && tooltip.getStructureInformation().length > 2,
             "controller tooltip contains both operation and structure pages");
+        String limit = StatCollector.translateToLocalFormatted(
+            "gtnr.machine.mixed_industrial_farm.structure.power",
+            MTEIndustrialFarm.MAX_MULTIAMP_EHATCH_AMOUNT);
+        require(
+            !limit.contains("gtnr.") && structure.contains(limit),
+            "structure tooltip shows the combined special hatch limit");
     }
 
     private void checkCrafting(World world) {
@@ -227,25 +247,21 @@ public final class MixedIndustrialFarmChecks {
         require(ItemStack.areItemStacksEqual(recipes.findMatchingRecipe(grid, world), original), "mixed to original");
     }
 
-    private MixedIndustrialFarmController build(EntityPlayerMP player, int x, int slices) {
+    private MTEIndustrialFarm build(EntityPlayerMP player, int x, int slices, ItemStack controller) {
         World world = player.worldObj;
-        var tile = place(world, x, Y, GTNRItemList.MixedIndustrialFarm.get(1));
+        var tile = place(world, x, Y, controller);
         tile.setOwnerName(player.getCommandSenderName());
         tile.setOwnerUuid(player.getUniqueID());
         tile.disableWorking();
-        var machine = (MixedIndustrialFarmController) tile.getMetaTileEntity();
+        var machine = (MTEIndustrialFarm) tile.getMetaTileEntity();
         machine.fixAllIssues();
         var trigger = new ItemStack(Items.stick, slices);
         ChannelDataAccessor.setChannelData(trigger, CropsNHStructureChannels.IFTier.get(), slices);
         machine.construct(trigger, false);
-        for (int z = 1; z <= slices; z++) {
-            for (int dir : new int[] { -1, 1 }) {
-                world.setBlock(x + 2 * dir, Y + 1, z, ItemRegistry.bw_realglas, 1, 3);
-                world.setBlock(x + dir, Y + 2, z, ItemRegistry.bw_realglas, 1, 3);
-            }
-        }
-        var power = place(world, x, Y + 2, (slices == 1 ? ItemList.Hatch_Energy_MV : ItemList.Hatch_Energy_EV).get(1));
-        if (slices == 3) energy = power;
+        int tier = VoltageIndex.MV + slices - 1;
+        setGlass(world, x, slices, Math.max(tier, VoltageIndex.EV));
+        var power = place(world, x, Y + 2, ItemList.HATCHES_ENERGY[tier].get(1));
+        if (slices == 3 && machine instanceof MixedIndustrialFarmController) energy = power;
         place(world, x - 1, Y + 1, ItemList.Hatch_Input_EV.get(1));
         place(world, x + 1, Y + 1, ItemList.Hatch_Input_EV.get(1));
         place(world, x, Y + 1, ItemList.Hatch_Maintenance.get(1));
@@ -253,7 +269,8 @@ public final class MixedIndustrialFarmChecks {
         place(world, x + 1, Y, ItemList.Hatch_Output_Bus_UV.get(1));
         boolean formed = machine.checkStructure(true, tile);
         require(
-            formed && machine.seedCapacity == (slices == 1 ? 225 : 529),
+            formed && machine.upgradeTier == tier
+                && machine.seedCapacity == (slices == 1 ? 225 : slices == 3 ? 529 : 1225),
             "formed " + slices
                 + " slices, glass "
                 + machine.glassTier
@@ -264,12 +281,170 @@ public final class MixedIndustrialFarmChecks {
         return machine;
     }
 
+    private static void setGlass(World world, int x, int slices, int tier) {
+        int meta = tier - VoltageIndex.HV;
+        for (int z = 1; z <= slices; z++) {
+            for (int dir : new int[] { -1, 1 }) {
+                world.setBlock(x + 2 * dir, Y + 1, z, ItemRegistry.bw_realglas, meta, 3);
+                world.setBlock(x + dir, Y + 2, z, ItemRegistry.bw_realglas, meta, 3);
+            }
+        }
+    }
+
     private static BaseMetaTileEntity place(World world, int x, int y, ItemStack machine) {
-        world.setBlock(x, y, 0, GregTechAPI.sBlockMachines, 0, 3);
-        var tile = (BaseMetaTileEntity) world.getTileEntity(x, y, 0);
+        return place(world, x, y, 0, machine);
+    }
+
+    private static BaseMetaTileEntity place(World world, int x, int y, int z, ItemStack machine) {
+        world.setBlockToAir(x, y, z);
+        world.setBlock(x, y, z, GregTechAPI.sBlockMachines, 0, 3);
+        var tile = (BaseMetaTileEntity) world.getTileEntity(x, y, z);
         tile.setInitialValuesAsNBT(null, (short) machine.getItemDamage());
-        tile.setFrontFacing(ForgeDirection.NORTH);
+        tile.setFrontFacing(z == 0 ? ForgeDirection.NORTH : ForgeDirection.SOUTH);
         return tile;
+    }
+
+    private void checkEnergyHatches(EntityPlayerMP player) {
+        World world = player.worldObj;
+        int x = 16;
+        int slices = VoltageIndex.ZPM - VoltageIndex.MV + 1;
+        var farm = build(player, x, slices, GTNRItemList.MixedIndustrialFarm.get(1));
+        var controller = farm.getBaseMetaTileEntity();
+        var multi = new ItemStack(GregTechAPI.sBlockMachines, 1, MetaTileEntityIDs.UV4AEnergyHatch.ID);
+        var laser = new ItemStack(GregTechAPI.sBlockMachines, 1, MetaTileEntityIDs.UV256AtLaserTargetHatch.ID);
+        long baseEUt = farm.expectedEUt;
+        require(baseEUt > 0 && farm.expectedOCs == 0, "standard ZPM power baseline");
+        setGlass(world, -8, 3, VoltageIndex.UV);
+        for (ItemStack hatch : List.of(multi, laser)) {
+            place(world, -8, Y + 2, hatch);
+            require(
+                !original.checkStructure(true, original.getBaseMetaTileEntity()),
+                "original farm still rejects " + hatch.getDisplayName() + " without overclock upgrade");
+            place(world, x, Y + 2, hatch);
+            require(!farm.checkStructure(true, controller), "ZPM glass rejects " + hatch.getDisplayName());
+        }
+        place(world, -8, Y + 2, ItemList.Hatch_Energy_EV.get(1));
+        setGlass(world, -8, 3, VoltageIndex.EV);
+        require(original.checkStructure(true, original.getBaseMetaTileEntity()), "restored original EV farm");
+
+        setGlass(world, x, slices, VoltageIndex.UV);
+        int rear = slices + 1;
+        var casing = world.getBlock(x, Y + 2, rear);
+        int meta = world.getBlockMetadata(x, Y + 2, rear);
+        checkPoweredFarm(farm, place(world, x, Y + 2, laser), baseEUt, "front UV 256A laser");
+        var front = place(world, x, Y + 2, multi);
+        checkPoweredFarm(farm, front, baseEUt, "front UV 4A");
+        place(world, x, Y + 2, rear, ItemList.Hatch_Energy_ZPM.get(1));
+        require(!farm.checkStructure(true, controller), "normal and multi-amp hatches cannot mix");
+        place(world, x, Y + 2, rear, multi);
+        require(!farm.checkStructure(true, controller), "second multi-amp hatch rejected");
+        var target = place(world, x, Y + 2, rear, laser);
+        require(!farm.checkStructure(true, controller), "multi-amp and laser share one hatch limit");
+        place(world, x, Y + 2, ItemList.Hatch_Energy_ZPM.get(1));
+        require(!farm.checkStructure(true, controller), "normal and laser hatches cannot mix");
+        world.setBlock(x, Y + 2, 0, casing, meta, 3);
+        checkPoweredFarm(farm, target, baseEUt, "rear UV 256A laser");
+        world.setBlock(x, Y + 2, rear, casing, meta, 3);
+        require(!farm.checkStructure(true, controller), "missing energy input rejected");
+
+        var upgrade = CropsNHItemList.OverclockedGrowthAccelerationUnit_ZPM.get(1);
+        world.setBlock(x, Y + 2, 1, Block.getBlockFromItem(upgrade.getItem()), upgrade.getItemDamage(), 3);
+        place(world, x, Y + 2, multi);
+        require(
+            farm.checkStructure(true, controller) && farm.overclockedGrowthAccelerationUnitCount == 1
+                && farm.expectedOCs > 0
+                && farm.expectedEUt > baseEUt,
+            "overclock upgrade still overclocks with multi-amp input");
+        place(world, x, Y + 2, laser);
+        require(!farm.checkStructure(true, controller), "overclock upgrade still rejects laser input");
+    }
+
+    private void checkPoweredFarm(MTEIndustrialFarm farm, BaseMetaTileEntity input, long baseEUt, String label) {
+        require(
+            farm.checkStructure(true, farm.getBaseMetaTileEntity()) && farm.glassTier == VoltageIndex.UV
+                && farm.overclockedGrowthAccelerationUnitCount == 0
+                && farm.expectedOCs == 0
+                && farm.expectedEUt == baseEUt,
+            label + " forms without overclocking at " + baseEUt + " EU/t");
+        input.setStoredEU(baseEUt * 2);
+        require(
+            farm.drainEnergyInput(baseEUt) && input.getStoredEU() == baseEUt,
+            label + " supplies one tick of power");
+        input.setStoredEU(0);
+    }
+
+    private void checkFerrofern() {
+        var fern = seed(CropsNHCrops.Ferrofern, 1);
+        var cane = seed(CropsNHCrops.SugarCane, 1);
+        var input = original.mInputBusses.get(0).mInventory;
+        original.setMachineMode(MTEIndustrialFarm.MODE_INPUT);
+        input[0] = fern.copy();
+        require(
+            original.checkProcessing() == MTEIndustrialFarm.CHECK_RECIPE_RESULT_SUB_SOIL_NOT_FOUND
+                && ItemStack.areItemStacksEqual(input[0], fern),
+            "original farm still rejects bare ferrofern");
+        input[1] = new ItemStack(Blocks.iron_block);
+        require(
+            original.checkProcessing()
+                .wasSuccessful() && original.getSubSoilStack() != null,
+            "original farm accepts ferrofern with iron");
+        original.setMachineMode(MTEIndustrialFarm.MODE_FARM);
+        ItemStack iron = original.getSubSoilStack();
+        original.setSubSoilStack(null);
+        require(
+            original.checkProcessing() == MTEIndustrialFarm.CHECK_RECIPE_RESULT_SUB_SOIL_MISMATCH_FARM,
+            "original farm still enforces the iron growth requirement");
+        original.setSubSoilStack(iron);
+        original.mInputHatches.get(0).mFluid = new FluidStack(FluidRegistry.WATER, 207);
+        original.mInputHatches.get(1).mFluid = new FluidStack(CropsNHFluids.fertilizer, 207);
+        require(
+            original.checkProcessing()
+                .wasSuccessful(),
+            "original farm grows ferrofern with iron");
+        checkBareHarvest(fern);
+        checkBareHarvest(fern, cane);
+        checkBareHarvest(cane, fern);
+    }
+
+    private void checkBareHarvest(ItemStack... crops) {
+        ev.setMachineMode(MTEIndustrialFarm.MODE_INPUT);
+        var input = ev.mInputBusses.get(0).mInventory;
+        for (var crop : crops) {
+            input[0] = crop.copy();
+            require(
+                ev.checkProcessing()
+                    .wasSuccessful() && count(input) == 0,
+                "loaded bare " + crop.getDisplayName());
+        }
+        var tag = new NBTTagCompound();
+        ev.saveNBTData(tag);
+        ev.getFarmInventory()
+            .clear();
+        ev.loadNBTData(tag);
+        var stored = ev.getFarmInventory()
+            .entries();
+        require(
+            stored.size() == crops.length && ItemStack.areItemStacksEqual(stored.get(0), crops[0]),
+            "restored bare crops in insertion order");
+        ev.setMachineMode(MTEIndustrialFarm.MODE_FARM);
+        ev.mInputHatches.get(0).mFluid = new FluidStack(FluidRegistry.WATER, 207);
+        ev.mInputHatches.get(1).mFluid = new FluidStack(CropsNHFluids.fertilizer, 207);
+        require(
+            ev.checkProcessing()
+                .wasSuccessful() && sameContents(fullHarvest(crops), ev.mOutputItems),
+            "full harvest without iron for " + crops.length + " crops, first " + crops[0].getDisplayName());
+        // These probes check the scheduled stacks. The next scenario runs an entire cycle through a real output bus.
+        ev.getFarmInventory()
+            .clear();
+        ev.mOutputItems = null;
+        ev.mMaxProgresstime = 0;
+    }
+
+    private ItemStack[] fullHarvest(ItemStack[] crops) {
+        var drops = new IFDropTable();
+        for (var stack : crops) ev.getDropsPerCycle(CropsNHUtils.getSeedData(stack, false, true))
+            .addTo(drops, 529);
+        return drops.getDrops(false);
     }
 
     private void checkProduction() {
@@ -305,7 +480,6 @@ public final class MixedIndustrialFarmChecks {
                 ev.getFarmInventory()
                     .entries()
                     .stream()
-                    .map(e -> e.seed())
                     .toArray(ItemStack[]::new)),
             "controller NBT restored real counts");
         ev.setMachineMode(MTEIndustrialFarm.MODE_FARM);
@@ -332,10 +506,7 @@ public final class MixedIndustrialFarmChecks {
                 && ev.lEUt == -1920
                 && ev.mMaxProgresstime == 100,
             "one 100-tick cycle costs 1920 EU/t, 207 L water and 207 L fertilizer");
-        var drops = new IFDropTable();
-        for (var stack : seeds) ev.getDropsPerCycle(CropsNHUtils.getSeedData(stack, false, true))
-            .addTo(drops, 529);
-        expected = drops.getDrops(false);
+        expected = fullHarvest(seeds);
         require(
             expected.length >= 3 && sameContents(expected, ev.mOutputItems),
             "confirmed actual full-load items for all three crops");
@@ -358,7 +529,6 @@ public final class MixedIndustrialFarmChecks {
             CropsNHCrops.Ferrofern);
         var input = mv.mInputBusses.get(0).mInventory;
         for (int i = 0; i < crops.size(); i++) input[i] = seed(crops.get(i), i + 1);
-        input[crops.size()] = new ItemStack(Blocks.iron_block, 11);
         mv.setMachineMode(MTEIndustrialFarm.MODE_INPUT);
         require(
             mv.checkProcessing()
@@ -367,7 +537,7 @@ public final class MixedIndustrialFarmChecks {
                     .entries()
                     .size() == crops.size(),
             "MV accepts 11 distinct species");
-        // One crop beyond the viewport lets us check the scroll limit when that crop is removed.
+        // Removing the only crop on the second page must return the user to the first.
         var farm = mv.getFarmInventory();
         for (var crop : CropRegistry.instance.getAllInRegistrationOrder()) {
             if (farm.entries()
@@ -381,16 +551,32 @@ public final class MixedIndustrialFarmChecks {
         }
         initialSeeds = farm.entries()
             .stream()
-            .map(
-                entry -> entry.seed()
-                    .copy())
+            .map(ItemStack::copy)
             .toList();
-        require(initialSeeds.size() == PLANTED, "MV accepted 37 distinct crops including one beyond the viewport");
+        require(
+            initialSeeds.size() == PLANTED
+                && ItemStack.areItemStacksEqual(initialSeeds.get(0), seed(CropsNHCrops.Ferrofern, 11)),
+            "MV accepted 37 distinct crops with bare ferrofern first");
+        farm.clear();
+        for (int i = 0; i < SINGLE_PAGE_COUNT; i++) {
+            var stack = initialSeeds.get(i)
+                .copy();
+            stack.stackSize = switch (i) {
+                case 2 -> 12;
+                case 5 -> 48;
+                case 9 -> 3;
+                default -> 1;
+            };
+            requireInserted(farm, stack);
+        }
         player.inventory.mainInventory[9] = seed(CropsNHCrops.Pumpkin, 4);
-        player.inventory.mainInventory[10] = new ItemStack(Blocks.iron_block, 3);
         player.inventory.mainInventory[11] = seed(CropsNHCrops.Ferrofern, 2);
         require(mv.onRightclick(mv.getBaseMetaTileEntity(), player), "opened live MV GUI");
         ready = true;
+    }
+
+    private void requireInserted(MixedFarmInventory farm, ItemStack seed) {
+        if (farm.insertManual(mv, seed, false) != null) throw new AssertionError("failed to populate seed inventory");
     }
 
     private static ItemStack seed(ICropCard crop, int count) {
@@ -463,6 +649,33 @@ public final class MixedIndustrialFarmChecks {
     }
 
     @SubscribeEvent
+    public void hover(GuiScreenEvent.DrawScreenEvent.Pre event) {
+        if (done || !ready || !(event.gui instanceof GuiContainerWrapper gui)) return;
+        var screen = gui.getScreen();
+        var area = screen.getMainPanel()
+            .getArea();
+        int x = area.x - 2;
+        int y = area.y - 2;
+        if (uiStep == 2) {
+            var slot = visible(screen.getMainPanel(), "farm_seed_0").getArea();
+            x = slot.x + slot.width / 2;
+            y = slot.y + slot.height / 2;
+        }
+        drawnTooltip = null;
+        event.setCanceled(true);
+        screen.getContext()
+            .updateState(x, y, event.renderPartialTicks);
+        ClientScreenHandler.drawScreen(screen, gui, x, y, event.renderPartialTicks);
+    }
+
+    @SubscribeEvent
+    public void tooltip(RichTooltipEvent.PostText event) {
+        if (uiStep == 2 && event.getTooltip() instanceof RichText text) {
+            drawnTooltip = String.join("\n", text.getAsStrings());
+        }
+    }
+
+    @SubscribeEvent
     public void render(TickEvent.RenderTickEvent event) {
         if (done || !ready || captured || event.phase != TickEvent.Phase.END) return;
         var mc = Minecraft.getMinecraft();
@@ -476,120 +689,160 @@ public final class MixedIndustrialFarmChecks {
                 .getIntValue();
             var rows = sync.findSyncHandler("farmRows", GenericListSyncHandler.class)
                 .getValue();
-            int first = sync.findSyncHandler("farmFirstRow", IntSyncValue.class)
+            int page = sync.findSyncHandler("farmPage", IntSyncValue.class)
                 .getIntValue();
+            var inventory = mc.thePlayer.inventory;
             switch (uiStep) {
                 case 0 -> {
                     require(
-                        count == PLANTED && sync.findSyncHandler("farmCapacity", IntSyncValue.class)
+                        count == SINGLE_PAGE_COUNT && sync.findSyncHandler("farmCapacity", IntSyncValue.class)
                             .getIntValue() == 225,
-                        "MV client received 37 species and 225 capacity");
-                    visible(panel, "farm_subsoil");
+                        "MV client received 15 crops and 225 per crop");
+                    require(
+                        !shown(panel, "farm_seed_0") && find(panel, "farm_subsoil") == null,
+                        "stopped farm opens on its controller without a sub-soil slot");
                     capture(mc, "main");
                     clickSlot(mc, panel, 9, 0);
                     clickSlot(mc, panel, 8, 0);
-                    press(panel, "farm_tab_1");
+                    press(panel, "farm_toggle");
                 }
                 case 1 -> {
+                    if (!singlePageChecked) {
+                        require(
+                            rows.size() == SINGLE_PAGE_COUNT && shown(panel, "farm_seed_15")
+                                && !shown(panel, "farm_seed_16")
+                                && !shown(panel, "farm_next")
+                                && !shown(panel, "farm_prev"),
+                            "15 crops use two compact rows with one insert slot and no page controls");
+                        capture(mc, "single");
+                        singlePageChecked = true;
+                        frames = 0;
+                        return;
+                    }
+                    if (count != PLANTED || rows.size() != VISIBLE) return;
                     require(
-                        ItemStack
-                            .areItemStacksEqual(mc.thePlayer.inventory.mainInventory[8], seed(CropsNHCrops.Pumpkin, 4)),
-                        "controller page moved seeds from inventory to hotbar");
+                        ItemStack.areItemStacksEqual(inventory.mainInventory[8], seed(CropsNHCrops.Pumpkin, 4)),
+                        "controller view moved seeds to the hotbar");
                     clickSlot(mc, panel, 8, 0);
                     clickSlot(mc, panel, 9, 0);
                     checkSeedRows(panel, rows, 0);
                     capture(mc, "1");
-                    wheel(panel, "farm_scroll", UpOrDown.UP);
                 }
                 case 2 -> {
+                    var first = initialSeeds.get(0);
                     require(
-                        first == 0 && ItemStack
-                            .areItemStacksEqual(mc.thePlayer.inventory.mainInventory[9], seed(CropsNHCrops.Pumpkin, 4)),
-                        "top edge clamped and seed page moved seeds from hotbar to inventory");
-                    wheel(panel, "farm_seed_0", UpOrDown.DOWN);
+                        drawnTooltip != null && drawnTooltip.contains(first.getDisplayName())
+                            && drawnTooltip.contains(Integer.toString(first.stackSize)),
+                        "hovered crop shows its name and real seed count");
+                    capture(mc, "amount");
+                    press(panel, "farm_next");
                 }
                 case 3 -> {
-                    require(first == 1, "wheel over a seed advanced exactly one group");
-                    checkSeedRows(panel, rows, COLUMNS);
+                    if (page != 1) return;
+                    checkSeedRows(panel, rows, VISIBLE);
                     capture(mc, "2");
-                    wheel(panel, "farm_scroll", UpOrDown.DOWN);
+                    press(panel, "farm_prev");
                 }
                 case 4 -> {
-                    require(first == 1, "bottom edge clamped");
-                    wheel(panel, "farm_soil_0", UpOrDown.UP);
-                }
-                case 5 -> {
-                    require(first == 0, "wheel over sub-soil returned to the first group");
-                    wheel(panel, "farm_scroll", UpOrDown.DOWN);
-                }
-                case 6 -> {
-                    require(first == 1, "scrolled to the final crop");
-                    press(panel, "farm_seed_" + (PLANTED - COLUMNS - 1));
-                }
-                case 7 -> {
-                    if (count != VISIBLE || sync.getCursorItem() == null) return;
-                    require(
-                        first == 0 && rows.size() == VISIBLE
-                            && ItemStack.areItemStacksEqual(sync.getCursorItem(), initialSeeds.get(VISIBLE)),
-                        "taking the last crop reset the viewport without selecting a different stack");
+                    if (page != 0) return;
                     checkSeedRows(panel, rows, 0);
-                    press(panel, "farm_seed_0");
-                }
-                case 8 -> {
-                    if (count != PLANTED || sync.getCursorItem() != null) return;
-                    wheel(panel, "farm_seed_0", UpOrDown.DOWN);
-                }
-                case 9 -> {
-                    require(first == 1, "replanting restored the final scroll group");
                     clickSlot(mc, panel, 9, 1);
                 }
-                case 10 -> {
-                    if (count != PLANTED + 1 || rows.size() != PLANTED + 1 - COLUMNS) return;
-                    int last = rows.size() - 1;
-                    require(
-                        mc.thePlayer.inventory.mainInventory[9] == null && ItemStack
-                            .areItemStacksEqual(((Entry) rows.get(last)).seed(), seed(CropsNHCrops.Pumpkin, 4)),
-                        "seed page shift-click planted the extra pumpkin seeds");
-                    press(panel, "farm_seed_" + last);
+                case 5 -> {
+                    if (count != PLANTED + 1) return;
+                    require(inventory.mainInventory[9] == null, "shift-click planted four pumpkin seeds");
+                    if (page == 0) press(panel, "farm_next");
                 }
-                case 11 -> {
+                case 6 -> {
+                    if (page != 1 || rows.size() != 2) return;
+                    require(
+                        ItemStack.areItemStacksEqual((ItemStack) rows.get(1), seed(CropsNHCrops.Pumpkin, 4)),
+                        "new crop appeared on the last page");
+                    press(panel, "farm_seed_1");
+                }
+                case 7 -> {
                     if (count != PLANTED || sync.getCursorItem() == null) return;
                     require(
                         ItemStack.areItemStacksEqual(sync.getCursorItem(), seed(CropsNHCrops.Pumpkin, 4)),
-                        "took the planted seeds back");
-                    press(panel, "farm_tab_0");
+                        "clicked crop moved four real seeds to the cursor");
+                    press(panel, "farm_seed_1");
                 }
-                case 12 -> press(panel, "farm_insert");
-                case 13 -> {
-                    if (sync.getCursorItem() != null || count != PLANTED + 1) return;
-                    require(true, "controller slot restored all 38 species");
-                    clickSlot(mc, panel, 10, 0);
-                    clickSoil(mc, panel);
+                case 8 -> {
+                    if (count != PLANTED + 1 || sync.getCursorItem() != null || rows.size() != 2) return;
+                    require(
+                        ItemStack.areItemStacksEqual((ItemStack) rows.get(1), seed(CropsNHCrops.Pumpkin, 4)),
+                        "trailing insertion slot replanted the cursor stack");
+                    int revision = sync.findSyncHandler("farmRevision", IntSyncValue.class)
+                        .getIntValue();
+                    // Send the same in-game gesture as a Shift+left click, without using physical keyboard input.
+                    sync.callSyncedAction(
+                        "farmSeedClick",
+                        buffer -> buffer.writeInt(revision)
+                            .writeInt(page)
+                            .writeInt(1)
+                            .writeByte(0)
+                            .writeBoolean(true));
                 }
-                case 14 -> {
-                    if (sync.getCursorItem() != null || mc.thePlayer.inventory.mainInventory[10] != null) return;
-                    var soil = ((ItemSlot) visible(panel, "farm_subsoil")).getSlot()
-                        .getStack();
-                    require(soil != null && soil.stackSize == 3, "manual sub-soil slot received three blocks");
+                case 9 -> {
+                    if (count != PLANTED) return;
+                    require(
+                        sync.getCursorItem() == null && pumpkinSlot(mc) >= 0,
+                        "shift-click returned exactly one pumpkin stack directly to the player");
+                    press(panel, "farm_seed_0");
+                }
+                case 10 -> {
+                    if (count != VISIBLE || page != 0 || sync.getCursorItem() == null) return;
+                    require(
+                        ItemStack.areItemStacksEqual(sync.getCursorItem(), initialSeeds.get(VISIBLE)),
+                        "removing the last crop restored the first page and selected the correct seed");
+                    checkSeedRows(panel, rows, 0);
+                    int empty = inventory.getFirstEmptyStack();
+                    clickSlot(mc, panel, empty, 0);
+                    clickSlot(mc, panel, empty, 1);
+                }
+                case 11 -> {
+                    if (count != PLANTED) return;
+                    clickSlot(mc, panel, pumpkinSlot(mc), 1);
+                }
+                case 12 -> {
+                    if (count != PLANTED + 1) return;
                     clickSlot(mc, panel, 11, 1);
                 }
-                case 15 -> {
-                    if (mc.thePlayer.inventory.mainInventory[11] != null) return;
-                    var soil = ((ItemSlot) visible(panel, "farm_subsoil")).getSlot()
-                        .getStack();
-                    require(soil != null && soil.stackSize == 1, "two planted seeds used two blocks");
-                    clickSoil(mc, panel);
-                    clickSlot(mc, panel, 10, 0);
-                }
-                case 16 -> {
-                    if (sync.getCursorItem() != null) return;
+                case 13 -> {
+                    if (inventory.mainInventory[11] != null) return;
                     require(
-                        ItemStack.areItemStacksEqual(
-                            mc.thePlayer.inventory.mainInventory[10],
-                            new ItemStack(Blocks.iron_block)),
-                        "unused sub-soil returned to player inventory");
-                    checkTooltip();
-                    captured = true;
+                        count == PLANTED + 1 && pumpkinSlot(mc) < 0,
+                        "inventory actions preserved distinct crop count");
+                    press(panel, "farm_toggle");
+                }
+                case 14 -> {
+                    require(!shown(panel, "farm_seed_0"), "toggle returned to controller view");
+                    press(panel, "farm_config");
+                }
+                case 15, 16, 17, 18, 19 -> {
+                    var config = screen.getPanelManager()
+                        .getOpenPanels()
+                        .stream()
+                        .filter(p -> "farmConfigPanel".equals(p.getName()))
+                        .findFirst()
+                        .orElse(null);
+                    if (config == null) return;
+                    int mode = sync.findSyncHandler("machineMode", IntSyncValue.class)
+                        .getIntValue();
+                    int expectedMode = switch (uiStep) {
+                        case 16, 18 -> MTEIndustrialFarm.MODE_OUTPUT;
+                        case 17 -> MTEIndustrialFarm.MODE_FARM;
+                        default -> MTEIndustrialFarm.MODE_INPUT;
+                    };
+                    require(mode == expectedMode, "configuration mode " + mode + " at step " + uiStep);
+                    if (uiStep == 15) capture(mc, "config");
+                    if (uiStep == 19) {
+                        config.closeIfOpen();
+                        checkTooltip();
+                        captured = true;
+                    } else {
+                        ((Interactable) visible(config, "farm_mode")).onMousePressed(uiStep < 17 ? 0 : 1);
+                    }
                 }
             }
             uiStep++;
@@ -605,36 +858,41 @@ public final class MixedIndustrialFarmChecks {
         require(Files.isRegularFile(Path.of("screenshots", file)), "captured " + file);
     }
 
-    private static void wheel(ModularPanel panel, String target, UpOrDown direction) {
-        var hovering = panel.getHovering();
-        hovering.clear();
-        hovering.add(LocatedWidget.of(visible(panel, target)));
-        panel.onMouseScroll(direction, 1);
-        hovering.clear();
+    private static int pumpkinSlot(Minecraft mc) {
+        var inventory = mc.thePlayer.inventory.mainInventory;
+        var pumpkin = seed(CropsNHCrops.Pumpkin, 4);
+        for (int i = 0; i < inventory.length; i++) {
+            if (ItemStack.areItemStacksEqual(inventory[i], pumpkin)) return i;
+        }
+        return -1;
+    }
+
+    private static boolean shown(IWidget panel, String name) {
+        var widget = find(panel, name);
+        return widget != null && widget.areAncestorsEnabled();
     }
 
     private void checkSeedRows(IWidget panel, List<?> rows, int offset) {
         int expectedSize = Math.min(VISIBLE, PLANTED - offset);
         require(rows.size() == expectedSize, "synchronized " + expectedSize + " crops");
+        var first = visible(panel, "farm_seed_0").getArea();
         for (int i = 0; i < VISIBLE; i++) {
-            var entry = i < rows.size() ? (Entry) rows.get(i) : null;
-            if (entry != null && !ItemStack.areItemStacksEqual(entry.seed(), initialSeeds.get(offset + i)))
-                throw new AssertionError("wrong crop at scrolled slot " + i);
-            var seed = (SlotLikeButtonWidget) visible(panel, "farm_seed_" + i);
-            var soil = (SlotLikeButtonWidget) visible(panel, "farm_soil_" + i);
-            if (seed.getArea().x != soil.getArea().x || seed.getArea().y >= soil.getArea().y)
-                throw new AssertionError("sub-soil not below seed " + i);
-            if (!ItemStack.areItemStacksEqual(seed.getStackForRecipeViewer(), entry == null ? null : entry.seed())
-                || !ItemStack
-                    .areItemStacksEqual(soil.getStackForRecipeViewer(), entry == null ? null : entry.subSoil()))
-                throw new AssertionError("mismatched seed or sub-soil at row " + i);
+            if (find(panel, "farm_soil_" + i) != null) throw new AssertionError("obsolete sub-soil slot " + i);
+            var slot = (SlotLikeButtonWidget) find(panel, "farm_seed_" + i);
+            if (i > expectedSize) {
+                if (slot != null && slot.areAncestorsEnabled()) throw new AssertionError("extra insertion slot " + i);
+                continue;
+            }
+            if (slot == null || !slot.areAncestorsEnabled()
+                || slot.getArea().x != first.x + i % COLUMNS * first.width
+                || slot.getArea().y != first.y + i / COLUMNS * first.height)
+                throw new AssertionError("missing or misplaced slot " + i);
+            var expected = i < expectedSize ? initialSeeds.get(offset + i) : null;
+            if (!ItemStack.areItemStacksEqual(slot.getStackForRecipeViewer(), expected)
+                || i < expectedSize && !ItemStack.areItemStacksEqual((ItemStack) rows.get(i), expected))
+                throw new AssertionError("wrong displayed crop at slot " + i);
         }
-        require(true, "36 visible seed and sub-soil pairs, including empty slots");
-    }
-
-    private static void clickSoil(Minecraft mc, IWidget panel) {
-        var slot = ((ItemSlot) visible(panel, "farm_subsoil")).getSlot();
-        mc.playerController.windowClick(mc.thePlayer.openContainer.windowId, slot.slotNumber, 0, 0, mc.thePlayer);
+        require(true, "nine-column seed grid has no sub-soil slots and at most one trailing insertion slot");
     }
 
     private static void clickSlot(Minecraft mc, IWidget panel, int index, int mode) {
