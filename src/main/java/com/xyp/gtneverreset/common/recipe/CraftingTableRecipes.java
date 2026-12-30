@@ -42,6 +42,7 @@ import gregtech.api.util.GTModHandler;
 import tectech.thing.CustomItemList;
 import thaumcraft.common.config.ConfigBlocks;
 import thaumcraft.common.config.ConfigItems;
+import thaumicenergistics.api.ThEApi;
 
 public final class CraftingTableRecipes {
 
@@ -162,6 +163,15 @@ public final class CraftingTableRecipes {
                     new ItemStack(ConfigItems.itemThaumometer), 'C', OrePrefixes.circuit.get(Materials.MV), 'H',
                     ItemList.Hull_MV.get(1), 'W', OrePrefixes.cableGt01.get(Materials.AnyCopper), 'A',
                     ItemList.Robot_Arm_MV.get(1) });
+            if (ModList.ThaumicEnergistics.isModLoaded()) {
+                GTModHandler.addCraftingRecipe(
+                    GTNRItemList.MEEssentiaExtractorHV.get(1),
+                    GTModHandler.RecipeBits.BITS,
+                    new Object[] { "PBP", "CHC", "WFW", 'P', ItemList.Electric_Pump_HV.get(1), 'B', ThEApi.instance()
+                        .parts().Essentia_ImportBus.getStack(), 'C', OrePrefixes.circuit.get(Materials.HV), 'H',
+                        ItemList.Hull_HV.get(1), 'W', OrePrefixes.cableGt01.get(Materials.Gold), 'F',
+                        new ItemStack(ConfigBlocks.blockStoneDevice, 1, 0) });
+            }
         }
     }
 
