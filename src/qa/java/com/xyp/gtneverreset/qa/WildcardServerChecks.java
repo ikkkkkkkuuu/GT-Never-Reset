@@ -12,6 +12,7 @@ import java.util.Map;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.FakePlayer;
@@ -60,6 +61,7 @@ import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gtPlusPlus.core.material.Material;
 import gtPlusPlus.core.material.state.MaterialState;
+import io.netty.buffer.Unpooled;
 
 @Mod(
     modid = "wildcardserverqa",
@@ -465,7 +467,7 @@ public final class WildcardServerChecks {
                 + source.getKey());
     }
 
-    private static void checkPanel(FakePlayer player, String example) {
+    private static void checkPanel(FakePlayer player, String example) throws Exception {
         PropertyFilterComponent property = PropertyFilterComponent.empty();
         SubTagFilterComponent tag = SubTagFilterComponent.empty();
         property.setExampleName(example);
@@ -512,9 +514,51 @@ public final class WildcardServerChecks {
             ModularContainer container = factory.createContainer();
             container.construct(player, manager, settings, panel.getName(), data);
             require(before.equals(stack.getTagCompound()), "opening preserves stored filters: " + example);
+            if (example == null && attempt == 1) checkSaveAfterRightClick(player, sync, stack);
             container.onContainerClosed(player);
         }
         System.out.println("[wildcard-server-qa] PASS build, sync, container and reopen: " + example);
+    }
+
+    private static void checkSaveAfterRightClick(FakePlayer player, PanelSyncManager sync, ItemStack opened)
+        throws Exception {
+        var handler = sync.findSyncHandlerNullable("wildcardConfig", 0);
+        ItemStack draft = opened.copy();
+        WildcardModelState.setFilters(draft, List.of(new StringFilterComponent("Iron", true, true)));
+        for (int amount : new int[] { 1, 64 }) {
+            // Vanilla replaces the stack after the GUI has captured it. The next save must follow the live stack.
+            ItemStack current = player.inventory.getStackInSlot(0)
+                .copy();
+            player.inventory.setInventorySlotContents(0, current);
+            WildcardModelState.setInputs(draft, List.of(new PrefixIOComponent(OrePrefixes.ingot, amount)));
+            WildcardModelState.setOutputs(draft, List.of(new PrefixIOComponent(OrePrefixes.stick, amount * 2)));
+            NBTTagCompound config = WildcardModelState.exportConfig(draft);
+            config.setString(PatternRecipeMap.KEY, RecipeMaps.extruderRecipes.unlocalizedName);
+            PacketBuffer buffer = new PacketBuffer(Unpooled.buffer());
+            try {
+                buffer.writeNBTTagCompoundToBuffer(config);
+                handler.readOnServer(0, buffer);
+                require(
+                    WildcardModelState.getExpandedCount(current) == 1
+                        && ((PrefixIOComponent) WildcardModelState.getOutputs(current)
+                            .get(0)).getAmount() == amount * 2
+                        && RecipeMaps.extruderRecipes.unlocalizedName.equals(PatternRecipeMap.name(current)),
+                    "save reaches the current slot for batch " + amount);
+                ItemStack replacement = opened.copy();
+                replacement.setStackDisplayName("Other pattern");
+                player.inventory.setInventorySlotContents(0, replacement);
+                ItemStack unchanged = replacement.copy();
+                buffer.readerIndex(0);
+                handler.readOnServer(0, buffer);
+                require(
+                    ItemStack.areItemStacksEqual(replacement, unchanged),
+                    "stale save cannot overwrite a different pattern");
+                player.inventory.setInventorySlotContents(0, current);
+            } finally {
+                buffer.release();
+            }
+        }
+        System.out.println("[wildcard-server-qa] PASS copied stack, repeated saves and replacement protection");
     }
 
     private static void collect(IWidget widget, List<ScrollingDropdown> selectors) {

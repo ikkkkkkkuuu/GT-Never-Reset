@@ -802,8 +802,9 @@ public class WildcardPatternGui {
     private void applyConfigOnServer(PlayerInventoryGuiData data, NBTTagCompound parsed) {
         if (data.getPlayer().worldObj.isRemote) return;
         ItemStack stack = data.getUsedItemStack();
-        if (stack != backingStack || !WildcardPatternGenerator.isWildcardPattern(stack) || !stack.hasTagCompound())
-            return;
+        // Vanilla copies the held stack after opening the GUI. Only accept an equivalent stack in the original slot.
+        if (!WildcardPatternGenerator.isWildcardPattern(stack) || !stack.hasTagCompound()
+            || !ItemStack.areItemStacksEqual(backingStack, stack)) return;
         // Older preview exclusions could exceed the editor limit. Keep those lists editable without growing them.
         int oldFilters = stack.getTagCompound()
             .getTagList(WildcardModelState.KEY_FILTER, Constants.NBT.TAG_COMPOUND)
@@ -827,6 +828,7 @@ public class WildcardPatternGui {
         if (recipeMap != null && recipeMap.length() > 256) recipeMap = "";
         WildcardModelState.setExpandedCount(stack, WildcardExpansion.countExpanded(in, out, fil, recipeMap));
         PatternRecipeMap.write(stack, recipeMap);
+        backingStack = stack;
         data.getPlayer().inventory.markDirty();
     }
 
