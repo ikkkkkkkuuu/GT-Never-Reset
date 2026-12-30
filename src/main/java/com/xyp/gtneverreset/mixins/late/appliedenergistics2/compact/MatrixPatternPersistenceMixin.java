@@ -30,7 +30,7 @@ public abstract class MatrixPatternPersistenceMixin {
         if (details != null && stack.hasTagCompound()
             && stack.getTagCompound()
                 .hasKey(DireCraftingPatternDetails.SERIALIZED_MULTIPLIER)) {
-            DireCraftingPatternDetails wrapped = new DireCraftingPatternDetails(details);
+            DireCraftingPatternDetails wrapped = DireCraftingPatternDetails.wrap(details);
             wrapped.setMultiply(
                 stack.getTagCompound()
                     .getInteger(DireCraftingPatternDetails.SERIALIZED_MULTIPLIER));

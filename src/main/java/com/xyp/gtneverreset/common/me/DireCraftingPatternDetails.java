@@ -7,10 +7,14 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
 
+import com.xyp.gtneverreset.compat.ae2thing.AE2ThingCompat;
 import com.xyp.gtnrlib.utils.LongMath;
 
 import appeng.api.networking.crafting.ICraftingPatternDetails;
+import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
+import appeng.helpers.PatternHelper;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
 import appeng.util.item.ItemList;
@@ -80,13 +84,16 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
         baseOutputSizes = captureStackSizes(outputs);
     }
 
+    public static DireCraftingPatternDetails wrap(ICraftingPatternDetails source) {
+        if (!AE2ThingCompat.ownsFluidSubstitution() && FluidSubstitution.hasFluids(source)) {
+            return new FluidPattern(source);
+        }
+        return new DireCraftingPatternDetails(source);
+    }
+
     public void setMultiply(int multiply) {
         this.multiply = Math.max(1, multiply);
-        for (var i = 0; i < inputs.length; i++) {
-            var input = inputs[i];
-            if (input == null) continue;
-            input.setStackSize(multiplyStackSize(baseInputSizes[i], this.multiply));
-        }
+        scaleStacks(inputs, baseInputSizes, this.multiply);
         var list = new ItemList();
         for (var i = 0; i < inputs.length; i++) {
             var ii = inputs[i];
@@ -95,11 +102,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
             list.addStorage(ii);
         }
         condensedInputs = list.toArray(new IAEItemStack[0]);
-        for (var i = 0; i < outputs.length; i++) {
-            var output = outputs[i];
-            if (output == null) continue;
-            output.setStackSize(multiplyStackSize(baseOutputSizes[i], this.multiply));
-        }
+        scaleStacks(outputs, baseOutputSizes, this.multiply);
     }
 
     public static boolean isReusableTool(ItemStack stack) {
@@ -131,7 +134,7 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
         return copy;
     }
 
-    private static long[] captureStackSizes(IAEItemStack[] stacks) {
+    private static long[] captureStackSizes(IAEStack<?>[] stacks) {
         long[] sizes = new long[stacks.length];
         for (var i = 0; i < stacks.length; i++) {
             if (stacks[i] != null) {
@@ -141,9 +144,12 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
         return sizes;
     }
 
-    private static long multiplyStackSize(long stackSize, int multiplier) {
-        if (stackSize <= 0) return stackSize;
-        return LongMath.saturatedMultiply(stackSize, multiplier);
+    private static void scaleStacks(IAEStack<?>[] stacks, long[] baseSizes, int multiplier) {
+        for (int i = 0; i < stacks.length; i++) {
+            if (stacks[i] == null) continue;
+            long size = baseSizes[i];
+            stacks[i].setStackSize(size > 0 ? LongMath.saturatedMultiply(size, multiplier) : size);
+        }
     }
 
     private static AEItemStack fromTagCreateAEItem(final NBTTagCompound i) {
@@ -236,5 +242,52 @@ public class DireCraftingPatternDetails implements ICraftingPatternDetails {
     @Override
     public void setPriority(int priority) {
 
+    }
+
+    /** Keep the original item grid for recipe checks while the ME network requests the liquid itself. */
+    private static final class FluidPattern extends DireCraftingPatternDetails {
+
+        private final IAEStack<?>[] networkInputs;
+        private final long[] baseAmounts;
+        private final IAEStack<?>[] condensed;
+        private final long[] baseCondensedAmounts;
+
+        private FluidPattern(ICraftingPatternDetails source) {
+            super(source);
+            networkInputs = source.getAEInputs()
+                .clone();
+            for (int slot = 0; slot < networkInputs.length; slot++) {
+                if (networkInputs[slot] != null) networkInputs[slot] = networkInputs[slot].copy();
+            }
+            baseAmounts = captureStackSizes(networkInputs);
+            condensed = PatternHelper.convertToCondensedAEList(networkInputs);
+            baseCondensedAmounts = captureStackSizes(condensed);
+        }
+
+        @Override
+        public void setMultiply(int multiply) {
+            super.setMultiply(multiply);
+            scaleStacks(networkInputs, baseAmounts, getMultiply());
+            scaleStacks(condensed, baseCondensedAmounts, getMultiply());
+        }
+
+        @Override
+        public IAEStack<?>[] getAEInputs() {
+            return networkInputs;
+        }
+
+        @Override
+        public IAEStack<?>[] getCondensedAEInputs() {
+            return condensed;
+        }
+
+        @Override
+        public boolean isValidItemForSlot(int slot, IAEStack<?> stack, World world) {
+            if (slot < 0 || slot >= networkInputs.length) return false;
+            if (networkInputs[slot] instanceof IAEFluidStack required) {
+                return FluidSubstitution.matches(required, stack);
+            }
+            return super.isValidItemForSlot(slot, stack, world);
+        }
     }
 }

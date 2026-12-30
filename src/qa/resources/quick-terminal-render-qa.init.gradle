@@ -9,6 +9,8 @@
 // Add -Dgtnr.quick.terminal.render.mode=16 to verify NEI bookmark chain pulls from a live ME drive.
 // Add -Dgtnr.quick.terminal.render.mode=17 to verify hotkey opening, search focus and inventory-key closing.
 // Add -Dgtnr.quick.terminal.render.mode=18 to check arcane workbench pattern encoding and uploads.
+// Mode 19 checks fluid substitution with -PgtnrAe2ThingQaJar=C:/path/ae2thing-1.4.13-dev.jar.
+// Mode 20 checks built-in fluid substitution without AE2Thing or with its older dev jar via the same property.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.16-dev.jar to check upload buttons, circuit routing and undo.
 // Combine with -PpatternProgrammableHatchesTest=true and its dev jar in build/proghatches-qa/dependencies.
@@ -17,6 +19,15 @@ gradle.projectsEvaluated {
     root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
     def sorting = Boolean.getBoolean('gtnr.quick.terminal.sorting.qa')
     def renderMode = System.getProperty('gtnr.quick.terminal.render.mode', '0')
+    def substitution = renderMode in ['19', '20']
+    def ae2ThingPath = substitution ? root.findProperty('gtnrAe2ThingQaJar') : null
+    def ae2ThingJar = ae2ThingPath ? root.file(ae2ThingPath) : null
+    if ((renderMode == '19' || ae2ThingJar != null) && !ae2ThingJar?.isFile()) {
+        throw new GradleException('Provide an AE2Thing dev jar with -PgtnrAe2ThingQaJar')
+    }
+    if (ae2ThingJar != null) {
+        root.dependencies.add('runtimeOnlyNonPublishable', root.extensions.getByName('elytraModpackVersion').gtnhdev('WirelessCraftingTerminal') as String)
+    }
     def neoEcoJarPath = root.findProperty('gtnrNeoEcoQaJar')
     def neoEcoJar = neoEcoJarPath ? root.file(neoEcoJarPath) : null
     if (neoEcoJar != null && !neoEcoJar.isFile()) throw new GradleException("Missing Neo ECO dev JAR: ${neoEcoJar}")
@@ -42,7 +53,10 @@ gradle.projectsEvaluated {
         : renderMode == '15' ? 'quick-terminal-pattern-replacement-qa'
         : renderMode == '16' ? 'quick-terminal-bookmark-qa'
         : renderMode == '17' ? 'quick-terminal-search-focus-qa'
-        : renderMode == '18' ? 'quick-terminal-arcane-provider-qa' : 'quick-terminal-render-qa'
+        : renderMode == '18' ? 'quick-terminal-arcane-provider-qa'
+        : renderMode == '19' ? 'quick-terminal-fluid-substitution-qa'
+        : renderMode == '20' ? (ae2ThingJar ? 'quick-terminal-legacy-ae2thing-qa' : 'quick-terminal-no-ae2thing-qa')
+        : 'quick-terminal-render-qa'
     def marker = neoEcoJar != null ? 'gtnr.quick.terminal.neoeco.qa'
         : sorting ? 'gtnr.quick.terminal.sorting.qa' : 'gtnr.quick.terminal.render.qa'
     def qaDirectory = root.layout.buildDirectory.dir(directoryName)
@@ -80,7 +94,7 @@ gradle.projectsEvaluated {
         systemProperty 'gtnr.quick.terminal.render.mode', renderMode
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
-        if (renderMode == '9') {
+        if (renderMode == '9' || substitution) {
             environment 'SDL_WINDOW_ACTIVATE_WHEN_SHOWN', '0'
             environment 'SDL_WINDOW_ACTIVATE_WHEN_RAISED', '0'
             timeout = java.time.Duration.ofMinutes(8)
@@ -92,13 +106,13 @@ gradle.projectsEvaluated {
             output.mkdirs()
             workingDir.mkdirs()
             java.nio.file.Files.deleteIfExists(new File(workingDir, 'result.txt').toPath())
-            def guarded = neoEcoJar != null || renderMode in ['9', '10', '11', '13', '14', '15', '16', '17', '18']
+            def guarded = substitution || neoEcoJar != null || renderMode in ['9', '10', '11', '13', '14', '15', '16', '17', '18']
             if (guarded) {
                 def config = new File(workingDir, 'config')
                 config.mkdirs()
                 new File(config, 'splash.properties').text = 'enabled=false\n'
                 new File(config, 'DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
-                if (renderMode == '9') {
+                if (renderMode == '9' || substitution) {
                     new File(config, 'lwjgl3ify.cfg').text = 'window {\n    B:focused=false\n    B:showLoadingProgress=false\n}\n'
                 }
             }
@@ -127,6 +141,12 @@ gradle.projectsEvaluated {
             if (sorting) {
                 java.nio.file.Files.deleteIfExists(new File(workingDir, 'config/AppliedEnergistics2/InvTweaksTree.txt').toPath())
             }
+            if (ae2ThingJar != null) {
+                def mods = new File(workingDir, 'mods')
+                mods.mkdirs()
+                java.nio.file.Files.copy(ae2ThingJar.toPath(), new File(mods, 'ae2thing-dev.jar').toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
             if (neoEcoJar != null) {
                 def mods = new File(workingDir, 'mods')
                 mods.mkdirs()
@@ -137,7 +157,7 @@ gradle.projectsEvaluated {
             new File(workingDir, 'options.txt').setText(
                 "lang:zh_CN\nguiScale:${guiScale}\npauseOnLostFocus:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n"
                     + (renderMode == '11' ? 'resourcePacks:["qa-dark-ae2-buttons"]\n' : '')
-                    + (renderMode in ['9', '11', '13', '14', '15', '16', '17', '18'] ? 'showInventoryAchievementHint:false\n' : ''),
+                    + (substitution || renderMode in ['9', '11', '13', '14', '15', '16', '17', '18'] ? 'showInventoryAchievementHint:false\n' : ''),
                 'UTF-8')
             if (System.getProperty('os.name').startsWith('Windows') && guarded) {
                 def ready = new File(output, 'window-helper.ready')

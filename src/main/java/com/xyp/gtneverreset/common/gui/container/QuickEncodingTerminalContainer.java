@@ -612,6 +612,18 @@ public final class QuickEncodingTerminalContainer extends ContainerPatternTerm {
         }
 
         getDualTerminal().batchPatternChanges(() -> {
+            // AE2 has already restored the shaped grid when an inserted pattern changes the terminal mode.
+            // Converting it again as a manual page switch would compact gaps between its ingredients.
+            if (wasCrafting != craftingMode && getDualTerminal().isCraftingRecipe() == craftingMode
+                && isCraftingMode() != craftingMode
+                && encodedPatternSlot.getHasStack()) {
+                applyNativeMode(craftingMode);
+                inputsSync.markDirty();
+                outputsSync.markDirty();
+                patternState.invalidateLink();
+                patternState.rememberActivePattern(craftingMode);
+                return;
+            }
             if (wasCrafting != craftingMode) {
                 IAEStack<?> craftingResult = wasCrafting ? getCraftingResult() : null;
                 boolean canRestoreLinkedView = patternState.rememberBeforeSwitch(wasCrafting);

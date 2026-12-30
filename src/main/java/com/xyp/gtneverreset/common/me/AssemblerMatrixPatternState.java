@@ -27,7 +27,7 @@ public class AssemblerMatrixPatternState {
     public DireCraftingPatternDetails decodePattern(ItemStack stack, World world) {
         if (!(stack.getItem() instanceof ICraftingPatternItem item)) return null;
         ICraftingPatternDetails pattern = item.getPatternForItem(stack, world);
-        if (pattern != null && pattern.isCraftable()) pattern = new DireCraftingPatternDetails(pattern);
+        if (pattern != null && pattern.isCraftable()) pattern = DireCraftingPatternDetails.wrap(pattern);
         if (!(pattern instanceof DireCraftingPatternDetails details)) return null;
         details.setMultiply(patternMultiply);
         return details;
