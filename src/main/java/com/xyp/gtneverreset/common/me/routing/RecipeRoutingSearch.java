@@ -63,7 +63,7 @@ public final class RecipeRoutingSearch {
         if (inventory == null) return false;
         try {
             var contents = PatternContents.of(pattern, player.worldObj);
-            if (contents.hasFluidInputs() && !ProviderCompat.acceptsFluids(provider)) return false;
+            if (!ProviderCompat.acceptsFluidInputs(provider, contents)) return false;
             var map = PatternRecipeMap.resolve(PatternRecipeMap.name(pattern));
             var output = Patterns.storedOutput(pattern, player.worldObj);
             var setup = contents.virtualSetup();
@@ -272,7 +272,7 @@ public final class RecipeRoutingSearch {
                     output,
                     contents,
                     scores.conflictsScanned < MAX_ROWS && conflictLimit > 0);
-                if (contents.hasFluidInputs() && !ProviderCompat.acceptsFluids(provider)) {
+                if (!ProviderCompat.acceptsFluidInputs(provider, contents)) {
                     score.flags = (score.flags & ~ProviderScore.SETUP_FITS) | ProviderScore.SETUP_CONFLICTS
                         | ProviderScore.NO_FLUIDS;
                 }

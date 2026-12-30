@@ -11,6 +11,7 @@
 // Add -Dgtnr.quick.terminal.render.mode=18 to check arcane workbench pattern encoding and uploads.
 // Mode 19 checks fluid substitution with -PgtnrAe2ThingQaJar=C:/path/ae2thing-1.4.13-dev.jar.
 // Mode 20 checks built-in fluid substitution without AE2Thing or with its older dev jar via the same property.
+// Mode 21 uploads a water-based paper recipe to a formed assembler matrix and orders it on a real ME CPU.
 // Add -Dgtnr.quick.terminal.sorting.qa=true to verify bundled sorting rules and existing-file compatibility.
 // Add -PgtnrNeoEcoQaJar=C:/path/neoecoae-7.3.16-dev.jar to check upload buttons, circuit routing and undo.
 // Combine with -PpatternProgrammableHatchesTest=true and its dev jar in build/proghatches-qa/dependencies.
@@ -19,7 +20,7 @@ gradle.projectsEvaluated {
     root.project(':gtnrlib').tasks.named('runClient17').configure { enabled = false }
     def sorting = Boolean.getBoolean('gtnr.quick.terminal.sorting.qa')
     def renderMode = System.getProperty('gtnr.quick.terminal.render.mode', '0')
-    def substitution = renderMode in ['19', '20']
+    def substitution = renderMode in ['19', '20', '21']
     def ae2ThingPath = substitution ? root.findProperty('gtnrAe2ThingQaJar') : null
     def ae2ThingJar = ae2ThingPath ? root.file(ae2ThingPath) : null
     if ((renderMode == '19' || ae2ThingJar != null) && !ae2ThingJar?.isFile()) {
@@ -56,6 +57,7 @@ gradle.projectsEvaluated {
         : renderMode == '18' ? 'quick-terminal-arcane-provider-qa'
         : renderMode == '19' ? 'quick-terminal-fluid-substitution-qa'
         : renderMode == '20' ? (ae2ThingJar ? 'quick-terminal-legacy-ae2thing-qa' : 'quick-terminal-no-ae2thing-qa')
+        : renderMode == '21' ? (ae2ThingJar ? 'quick-terminal-matrix-ae2thing-qa' : 'quick-terminal-matrix-qa')
         : 'quick-terminal-render-qa'
     def marker = neoEcoJar != null ? 'gtnr.quick.terminal.neoeco.qa'
         : sorting ? 'gtnr.quick.terminal.sorting.qa' : 'gtnr.quick.terminal.render.qa'

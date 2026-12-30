@@ -821,6 +821,12 @@ public class AssemblerMatrix extends MTEExtendedPowerMultiBlockBase<AssemblerMat
         return getCrafterIcon() != null ? getCrafterIcon().getDisplayName() : getLocalName();
     }
 
+    @Override
+    public String getRawName() {
+        // The matrix crafts internally. An interface name inferred from adjacent machines can be unrelated or empty.
+        return hasCustomName() ? customName : getLocalNameKey();
+    }
+
     /**
      * Supplies the terminal icon with the matrix name. AE2 also uses this stack's display name when the raw name
      * has no translation, which is normally the case for player-entered names.
