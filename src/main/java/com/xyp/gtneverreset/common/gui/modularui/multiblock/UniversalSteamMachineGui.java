@@ -71,7 +71,7 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
         Map.entry(RecipeMaps.fluidExtractionRecipes, MetaTileEntityIDs.LARGE_FLUID_EXTRACTOR));
 
     private final List<ItemStack> icons;
-    private final IntSyncValue stored, usage, running, capacity, limit;
+    private final IntSyncValue stored, limit;
     private final LongSyncValue required;
 
     public UniversalSteamMachineGui(UniversalSteamMachineController machine) {
@@ -81,10 +81,7 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
             .map(map -> new ItemStack(GregTechAPI.sBlockMachines, 1, CONTROLLERS.get(map).ID))
             .toList();
         stored = new IntSyncValue(machine::getStoredSteam);
-        usage = new IntSyncValue(machine::getSteamUsage);
-        required = new LongSyncValue(machine::getRequiredSteam);
-        running = new IntSyncValue(machine::getRunningParallels);
-        capacity = new IntSyncValue(machine::getMaxParallelRecipes);
+        required = new LongSyncValue(() -> machine.getSteamUsage() == 0 ? machine.getRequiredSteam() : 0L);
         limit = new IntSyncValue(
             machine::getParallelLimit,
             value -> { if (baseMetaTileEntity.isServerSide() && value >= 0) machine.setParallelLimit(value); })
@@ -111,32 +108,13 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
     protected void registerSyncValues(PanelSyncManager sync) {
         super.registerSyncValues(sync);
         sync.syncValue("steamStored", stored);
-        sync.syncValue("steamUsage", usage);
         sync.syncValue("steamRequired", required);
-        sync.syncValue("steamRunningParallels", running);
-        sync.syncValue("steamParallelCapacity", capacity);
         sync.syncValue("steamParallelLimit", limit);
     }
 
     @Override
     protected ListWidget<IWidget, ?> createTerminalTextWidget(PanelSyncManager sync, ModularPanel parent) {
         var enabled = sync.findSyncHandler("powerSwitch", BooleanSyncValue.class);
-        var steam = IKey.dynamic(
-            () -> StatCollector.translateToLocalFormatted(
-                // #tr gtnr.gui.universal_steam_machine.steam
-                // # Steam %s L Usage %s L/t
-                // # zh_CN 蒸汽 %s L 消耗 %s L/t
-                "gtnr.gui.universal_steam_machine.steam",
-                formatNumber(stored.getIntValue()),
-                formatNumber(usage.getIntValue())));
-        var parallels = IKey.dynamic(
-            () -> StatCollector.translateToLocalFormatted(
-                // #tr gtnr.gui.universal_steam_machine.parallels
-                // # Parallels %s / %s
-                // # zh_CN 运行并行 %s / %s
-                "gtnr.gui.universal_steam_machine.parallels",
-                formatNumber(running.getIntValue()),
-                formatNumber(capacity.getIntValue())));
         var shortage = IKey.dynamic(
             () -> StatCollector.translateToLocalFormatted(
                 // #tr gtnr.gui.universal_steam_machine.shortage
@@ -144,32 +122,16 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
                 // # zh_CN 蒸汽不足，需要 %s L/t
                 "gtnr.gui.universal_steam_machine.shortage",
                 formatNumber(required.getLongValue())));
-        // Keep steam and parallels next to the mode, ahead of any scrollable output list.
         return super.createTerminalTextWidget(sync, parent).child(
             1,
-            steam.asWidget()
-                .name("steamStatus")
+            shortage.asWidget()
+                .name("steamShortage")
                 .fullWidth()
-                .color(0xFF55FFFF)
-                .marginBottom(2))
-            .child(
-                2,
-                parallels.asWidget()
-                    .name("steamParallels")
-                    .fullWidth()
-                    .color(0xFFFFFFFF)
-                    .marginBottom(2))
-            .child(
-                3,
-                shortage.asWidget()
-                    .name("steamShortage")
-                    .fullWidth()
-                    .color(0xFFFFBB55)
-                    .marginBottom(2)
-                    .setEnabledIf(
-                        widget -> multiblock.mMachine && enabled.getBoolValue()
-                            && usage.getIntValue() == 0
-                            && required.getLongValue() > stored.getIntValue()));
+                .color(0xFFFFBB55)
+                .marginBottom(2)
+                .setEnabledIf(
+                    widget -> multiblock.mMachine && enabled.getBoolValue()
+                        && required.getLongValue() > stored.getIntValue()));
     }
 
     @Override

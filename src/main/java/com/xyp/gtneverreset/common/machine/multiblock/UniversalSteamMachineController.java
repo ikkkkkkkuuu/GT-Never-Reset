@@ -353,11 +353,6 @@ public final class UniversalSteamMachineController extends CrossRecipeMultiblock
         return getCheckRecipeResult() instanceof ResultInsufficientPower ? startSteam : 0;
     }
 
-    public int getRunningParallels() {
-        var task = getDisplayedRecipeThread();
-        return task == null ? 0 : task.getParallels();
-    }
-
     @Override
     public boolean shouldDisplayCheckRecipeResult() {
         return !(getCheckRecipeResult() instanceof ResultInsufficientPower) && super.shouldDisplayCheckRecipeResult();
@@ -368,6 +363,9 @@ public final class UniversalSteamMachineController extends CrossRecipeMultiblock
         String[] base = super.getInfoData();
         String[] lines = Arrays.copyOf(base, base.length + 1);
         lines[base.length] = StatCollector.translateToLocalFormatted(
+            // #tr gtnr.gui.universal_steam_machine.steam
+            // # Steam %s L Usage %s L/t
+            // # zh_CN 蒸汽 %s L 消耗 %s L/t
             "gtnr.gui.universal_steam_machine.steam",
             formatNumber(getStoredSteam()),
             formatNumber(getSteamUsage()));

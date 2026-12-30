@@ -442,9 +442,13 @@ public final class UniversalSteamMachineChecks {
                 var limit = WidgetTree.findFirstWithName(panel, "steamParallelLimit", TextFieldWidget.class);
                 require(
                     limit.areAncestorsEnabled() && stored == CAPACITY - 300
-                        && sync.findSyncHandler("steamParallelCapacity", IntSyncValue.class)
-                            .getIntValue() == 16_384,
-                    "steam and automatic ceiling synchronized");
+                        && sync.findSyncHandler("steamParallelLimit", IntSyncValue.class)
+                            .getIntValue() == 0,
+                    "steam gauge and automatic parallel limit synchronized");
+                require(
+                    WidgetTree.findFirstWithNameNullable(panel, "steamStatus") == null
+                        && WidgetTree.findFirstWithNameNullable(panel, "steamParallels") == null,
+                    "no extra steam or parallel rows on the controller screen");
                 limit.getContext()
                     .focus(limit);
                 limit.setText("2");
@@ -464,13 +468,10 @@ public final class UniversalSteamMachineChecks {
                 frames = 0;
             } else if (stalled && stored == 15) {
                 require(
-                    sync.findSyncHandler("steamUsage", IntSyncValue.class)
-                        .getIntValue() == 0
-                        && sync.findSyncHandler("steamRequired", LongSyncValue.class)
-                            .getLongValue() == 16
-                        && WidgetTree.findFirstWithName(panel, "steamShortage")
+                    sync.findSyncHandler("steamRequired", LongSyncValue.class)
+                        .getLongValue() == 16 && WidgetTree.findFirstWithName(panel, "steamShortage")
                             .areAncestorsEnabled(),
-                    "GUI reports 16 L/t required, 15 L available and zero consumption while stalled");
+                    "GUI reports 16 L/t required with 15 L available while stalled");
                 capture(mc, "shortage");
                 shortageCaptured = true;
             }
