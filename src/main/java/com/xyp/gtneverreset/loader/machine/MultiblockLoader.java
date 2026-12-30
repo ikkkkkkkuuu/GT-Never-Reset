@@ -52,6 +52,7 @@ import com.xyp.gtneverreset.common.machine.multiblock.SuperBlastSmelter;
 import com.xyp.gtneverreset.common.machine.multiblock.SuperconductingElectromagnetism;
 import com.xyp.gtneverreset.common.machine.multiblock.ThreeRingCollider;
 import com.xyp.gtneverreset.common.machine.multiblock.UniversalJointFactory;
+import com.xyp.gtneverreset.common.machine.multiblock.UniversalSteamMachineController;
 import com.xyp.gtneverreset.common.machine.multiblock.WoodChemicalPlantController;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
@@ -136,6 +137,12 @@ public final class MultiblockLoader {
                 GTNRMachineID.LargeSteelKiln.id,
                 "gtneverreset.large_steel_kiln",
                 StatCollector.translateToLocal("gtnr.machine.large_steel_kiln.name")));
+        register(
+            GTNRItemList.UniversalSteamMachine,
+            new UniversalSteamMachineController(
+                GTNRMachineID.UniversalSteamMachine.id,
+                "gtneverreset.universal_steam_machine",
+                StatCollector.translateToLocal(UniversalSteamMachineController.NAME_KEY)));
         // #tr gtnr.machine.universal_joint_factory.name
         // # Universal Joint Factory
         // # zh_CN 通用联合工厂

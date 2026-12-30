@@ -101,6 +101,27 @@ public final class CraftingTableRecipes {
                 OrePrefixes.circuit.get(Materials.LV), 'F', ItemList.Casing_Firebricks.get(1), 'B',
                 ItemList.Machine_Bricked_BlastFurnace.get(1), 'H', ItemList.Hull_LV.get(1) });
 
+        GameRegistry.addRecipe(
+            GTNRItemList.WorldCore.get(1),
+            "OOO",
+            "OPO",
+            "OOO",
+            'O',
+            Blocks.obsidian,
+            'P',
+            Items.ender_pearl);
+        GameRegistry.addRecipe(
+            GTNRItemList.UniversalSteamMachine.get(1),
+            "BCB",
+            "CHC",
+            "BCB",
+            'B',
+            ItemList.Casing_BronzePlatedBricks.get(1),
+            'C',
+            GTNRItemList.WorldCore.get(1),
+            'H',
+            ItemList.Machine_HP_Hammer.get(1));
+
         GTModHandler.addCraftingRecipe(
             GTNRItemList.PrimitiveMobFarm.get(1),
             new Object[] { "CFC", "PRP", "CDC", 'C', "cobblestone", 'F', new ItemStack(Items.flint), 'P', "plankWood",

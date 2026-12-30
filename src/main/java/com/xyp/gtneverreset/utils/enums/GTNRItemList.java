@@ -53,6 +53,7 @@ public enum GTNRItemList implements IItemContainer {
     StockIOInterface,
     FluxPlug,
     FluxPoint,
+    WorldCore,
 
     LightHunterSpaceStation,
     RoadOfHeaven,
@@ -81,6 +82,7 @@ public enum GTNRItemList implements IItemContainer {
     MegaPresser,
     MegaWiremill,
     MegaElectricBlastFurnace,
+    UniversalSteamMachine,
     UniversalJointFactory,
     ProductionLine,
     IntegratedAssembler,

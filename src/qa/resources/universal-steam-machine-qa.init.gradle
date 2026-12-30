@@ -1,0 +1,79 @@
+// gradlew.bat -I src/qa/resources/universal-steam-machine-qa.init.gradle :runClient17 --no-configuration-cache
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def output = root.file('build/universal-steam-machine-qa')
+    def marker = 'gtnr.universalSteam.qa'
+    def sourceFile = root.file('src/qa/java/com/xyp/gtneverreset/qa/UniversalSteamMachineChecks.java')
+    def fixture = root.tasks.register('compileUniversalSteamQA', JavaCompile) {
+        dependsOn root.tasks.named('classes')
+        source sourceFile
+        classpath = root.sourceSets.test.compileClasspath + root.project(':gtnrlib').sourceSets.main.output
+        destinationDirectory.set(new File(output, 'classes'))
+        javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
+        options.encoding = 'UTF-8'
+        options.release.set(17)
+        options.compilerArgs += ['-proc:none']
+    }
+    root.tasks.named('runClient17', JavaExec).configure {
+        javaLauncher.set(root.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) })
+        classpath += root.configurations.testRuntimeClasspath.filter { it.name.startsWith('jvmdowngrader-java-api-') }
+        dependsOn fixture
+        classpath += root.files(new File(output, 'classes'))
+        workingDir new File(output, 'run')
+        systemProperty marker, 'true'
+        systemProperty 'java.io.tmpdir', new File(output, 'tmp').absolutePath
+        systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
+        systemProperty 'sun.net.client.defaultReadTimeout', '15000'
+        timeout = java.time.Duration.ofMinutes(7)
+        args '--width', '1320', '--height', '840'
+        notCompatibleWithConfigurationCache('isolated universal steam machine QA')
+        doFirst {
+            if (!System.getProperty('os.name').startsWith('Windows')) {
+                throw new GradleException('The background window guard requires Windows')
+            }
+            new File(output, 'tmp').mkdirs()
+            def config = new File(workingDir, 'config')
+            config.mkdirs()
+            root.copy {
+                from root.file(root.findProperty('steamQaDependencyCache') ?: 'run/client/falsepattern')
+                include '*.jar'
+                into new File(workingDir, 'falsepattern')
+            }
+            new File(config, 'splash.properties').text = 'enabled=false\n'
+            new File(config, 'DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+            def language = root.findProperty('steamQaGregTechLang')
+            if (language) {
+                def pack = new File(workingDir, 'resourcepacks/SteamQA')
+                def lang = new File(pack, 'assets/gregtech/lang')
+                lang.mkdirs()
+                new File(pack, 'pack.mcmeta').text = '{"pack":{"pack_format":1,"description":"GT language QA"}}'
+                java.nio.file.Files.copy(root.file(language).toPath(), new File(lang, 'zh_CN.lang').toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            new File(workingDir, 'options.txt').setText(
+                'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nrenderDistance:4\nclouds:false\nshowInventoryAchievementHint:false\n'
+                    + (language ? 'resourcePacks:["SteamQA"]\n' : '')
+                    + 'gamma:1.0\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
+                'UTF-8')
+            ['result.txt', 'report.txt', 'screenshots/steam-washer.png', 'screenshots/steam-furnace.png',
+             'screenshots/steam-shortage.png', 'screenshots/steam-modes.png', 'screenshots/steam-modes-bottom.png'].each {
+                java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
+            }
+            def ready = new File(output, 'window-helper.ready')
+            java.nio.file.Files.deleteIfExists(ready.toPath())
+            def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+                '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
+                '-Workspace', output.absolutePath, '-Marker', "-D${marker}=true".toString(),
+                '-ReadyFile', 'window-helper.ready')
+                .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
+            for (int i = 0; i < 150 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
+            if (!ready.exists() || !helper.isAlive()) throw new GradleException('Background window guard did not start')
+        }
+        doLast {
+            def result = new File(workingDir, 'result.txt')
+            if (!result.isFile() || result.text.trim() != 'PASS') {
+                throw new GradleException("Universal steam machine checks failed. See ${workingDir}.")
+            }
+        }
+    }
+}

@@ -21,6 +21,7 @@ public final class NEIMachineConfig implements IConfigureNEI {
     @Override
     public void loadConfig() {
         API.addRecipeCatalyst(GTNRItemList.LargeFurnace.get(1), new FurnaceRecipeHandler());
+        API.addRecipeCatalyst(GTNRItemList.UniversalSteamMachine.get(1), new FurnaceRecipeHandler());
         API.addRecipeCatalyst(GTNRItemList.UniversalJointFactory.get(1), RecipeMaps.cutterFakeRecipes.unlocalizedName);
         if (GTNRItemList.BloodMeteorHarvester.hasBeenSet()) {
             API.addRecipeCatalyst(GTNRItemList.BloodMeteorHarvester.get(1), "alchemicalwizardry.meteor");
