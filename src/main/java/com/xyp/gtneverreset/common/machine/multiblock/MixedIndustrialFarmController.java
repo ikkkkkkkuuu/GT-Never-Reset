@@ -12,7 +12,6 @@ import com.cleanroommc.modularui.utils.item.IItemHandlerModifiable;
 import com.cleanroommc.modularui.utils.item.RangedWrapper;
 import com.gtnewhorizon.cropsnh.api.IMachineGrowthRequirement;
 import com.gtnewhorizon.cropsnh.api.ISeedData;
-import com.gtnewhorizon.cropsnh.farming.requirements.SubSoilRequirement;
 import com.gtnewhorizon.cropsnh.tileentity.multi.MTEIndustrialFarm;
 import com.gtnewhorizon.cropsnh.utility.CropsNHUtils;
 import com.gtnewhorizon.cropsnh.utility.IFDropTable;
@@ -20,7 +19,6 @@ import com.gtnewhorizon.cropsnh.utility.WorldUtils;
 import com.xyp.gtneverreset.api.machine.MultiblockTooltipSource;
 import com.xyp.gtneverreset.common.gui.modularui.multiblock.MixedIndustrialFarmGui;
 import com.xyp.gtneverreset.common.machine.multiblock.crop.MixedFarmInventory;
-import com.xyp.gtneverreset.common.machine.multiblock.crop.MixedFarmInventory.Entry;
 import com.xyp.gtneverreset.common.machine.tooltip.AutoMultiblockTooltipBuilder;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipHooks;
 
@@ -32,6 +30,7 @@ import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
+import tectech.thing.metaTileEntity.hatch.MTEHatchEnergyTunnel;
 
 @IMetaTileEntity.SkipGenerateName
 public class MixedIndustrialFarmController extends MTEIndustrialFarm implements MultiblockTooltipSource {
@@ -71,10 +70,7 @@ public class MixedIndustrialFarmController extends MTEIndustrialFarm implements 
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         World world = tile.getWorld();
         if (!world.isRemote && !world.captureBlockSnapshots && !world.restoringBlockSnapshots) {
-            for (Entry entry : farmInventory.entries()) {
-                dropStoredStack(tile, entry.seed());
-                dropStoredStack(tile, entry.subSoil());
-            }
+            for (ItemStack entry : farmInventory.entries()) dropStoredStack(tile, entry);
             farmInventory.clear();
         }
         super.onBlockDestroyed();
@@ -94,8 +90,16 @@ public class MixedIndustrialFarmController extends MTEIndustrialFarm implements 
     }
 
     @Override
+    public boolean addMultiAmpEnergyInputToMachineList(IGregTechTileEntity tile, int casingIndex) {
+        if (tile != null && tile.getMetaTileEntity() instanceof MTEHatchEnergyTunnel) {
+            return addExoticEnergyInputToMachineList(tile, casingIndex);
+        }
+        return super.addMultiAmpEnergyInputToMachineList(tile, casingIndex);
+    }
+
+    @Override
     public void collectTooltipStructureRequirements(List<StructureError> errors) {
-        // The farm's structure accepts multi-amp hatches but never laser targets.
+        // CropsNH uses MultiAmpEnergy for this position. Both inputs share its exotic hatch count.
         StructureTooltipHooks
             .onCheckHatches(this, 1, Integer.MAX_VALUE, HatchElement.Energy, HatchElement.MultiAmpEnergy);
         checkHatchMax(errors, HatchElement.MultiAmpEnergy, MAX_MULTIAMP_EHATCH_AMOUNT);
@@ -105,11 +109,23 @@ public class MixedIndustrialFarmController extends MTEIndustrialFarm implements 
     }
 
     @Override
+    public List<String> getTooltipStructureNotes() {
+        // #tr gtnr.machine.mixed_industrial_farm.structure.power
+        // # Multi-amp and laser target hatches: %d total at most. Do not mix with regular energy hatches.
+        // # zh_CN 多安能源仓与激光靶仓合计最多 %d 个，不能与普通能源仓混装。
+        return List.of(
+            StatCollector.translateToLocalFormatted(
+                "gtnr.machine.mixed_industrial_farm.structure.power",
+                MAX_MULTIAMP_EHATCH_AMOUNT));
+    }
+
+    @Override
     public CheckRecipeResult checkProcessing() {
         if (machineMode == MODE_FARM) return growCrops();
         outputTracker.clear();
         CheckRecipeResult result = switch (machineMode) {
-            case MODE_INPUT -> loadCrops();
+            case MODE_INPUT -> seedCapacity > 0 ? farmInventory.insert(this, getStoredInputs())
+                : CheckRecipeResultRegistry.NONE;
             case MODE_OUTPUT -> farmInventory.eject(this);
             default -> CheckRecipeResultRegistry.NO_RECIPE;
         };
@@ -124,38 +140,25 @@ public class MixedIndustrialFarmController extends MTEIndustrialFarm implements 
         return result;
     }
 
-    private CheckRecipeResult loadCrops() {
-        if (seedCapacity <= 0) return CheckRecipeResultRegistry.NONE;
-        List<ItemStack> inputs = getStoredInputs();
-        ItemStack soil = super.getSubSoilStack();
-        if (soil != null) inputs.add(soil);
-        CheckRecipeResult result = farmInventory.insert(this, inputs);
-        if (soil != null && soil.stackSize <= 0) setSubSoilStack(null);
-        return result;
-    }
-
     private CheckRecipeResult growCrops() {
-        List<Entry> entries = farmInventory.entries();
+        List<ItemStack> entries = farmInventory.entries();
         if (entries.isEmpty()) return CheckRecipeResultRegistry.NO_RECIPE;
-        if (entries.get(0)
-            .seed().stackSize > seedCapacity) return CHECK_RECIPE_RESULT_SEED_OVERFLOW;
+        if (entries.get(0).stackSize > seedCapacity) return CHECK_RECIPE_RESULT_SEED_OVERFLOW;
 
         // The original farm checks the first crop, chooses fluids and applies output protection once for the batch.
         List<ISeedData> others = new ArrayList<>(entries.size() - 1);
         for (int i = 1; i < entries.size(); i++) {
-            Entry entry = entries.get(i);
-            if (entry.seed().stackSize > seedCapacity) return CHECK_RECIPE_RESULT_SEED_OVERFLOW;
-            ISeedData data = CropsNHUtils.getSeedData(entry.seed(), false, true);
+            ItemStack entry = entries.get(i);
+            if (entry.stackSize > seedCapacity) return CHECK_RECIPE_RESULT_SEED_OVERFLOW;
+            ISeedData data = CropsNHUtils.getSeedData(entry, false, true);
             if (data == null) return CheckRecipeResultRegistry.NO_RECIPE;
             if (data.getCrop()
                 .getMinSeedBedTier() > upgradeTier) return CHECK_RECIPE_RESULT_SEED_BED_TIER_TOO_LOW;
-            ItemStack[] catalysts = entry.subSoil() == null ? NO_CATALYSTS : new ItemStack[] { entry.subSoil() };
             for (var requirement : data.getCrop()
                 .getGrowthRequirements()) {
                 if (requirement instanceof IMachineGrowthRequirement growth
-                    && !growth.canGrow(data, getBaseMetaTileEntity(), catalysts)) {
-                    return growth instanceof SubSoilRequirement ? CHECK_RECIPE_RESULT_SUB_SOIL_MISMATCH_FARM
-                        : CHECK_RECIPE_RESULT_CANNOT_GROW;
+                    && !growth.canGrow(data, getBaseMetaTileEntity(), NO_CATALYSTS)) {
+                    return CHECK_RECIPE_RESULT_CANNOT_GROW;
                 }
             }
             others.add(data);
@@ -189,17 +192,8 @@ public class MixedIndustrialFarmController extends MTEIndustrialFarm implements 
         if (additionalCrops == null) return null;
         return CropsNHUtils.copyStackWithSize(
             farmInventory.entries()
-                .get(0)
-                .seed(),
+                .get(0),
             seedCapacity);
-    }
-
-    @Override
-    public ItemStack getSubSoilStack() {
-        return additionalCrops == null ? super.getSubSoilStack()
-            : farmInventory.entries()
-                .get(0)
-                .subSoil();
     }
 
     public MixedFarmInventory getFarmInventory() {
@@ -258,5 +252,10 @@ public class MixedIndustrialFarmController extends MTEIndustrialFarm implements 
     public void loadNBTData(NBTTagCompound nbt) {
         super.loadNBTData(nbt);
         farmInventory.load(nbt);
+    }
+
+    @Override
+    public boolean supportsSingleRecipeLocking() {
+        return false;
     }
 }
