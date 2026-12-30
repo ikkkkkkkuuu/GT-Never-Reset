@@ -24,7 +24,6 @@ import com.xyp.gtneverreset.common.machine.multiMachineBase.GTNRMultiBlockBase;
 
 import gregtech.api.metatileentity.implementations.MTEExtendedPowerMultiBlockBase;
 import gregtech.api.modularui2.GTGuiTextures;
-import gregtech.api.modularui2.GTGuiThemes;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 
 public class GTNRMultiBlockBaseGui<T extends MTEExtendedPowerMultiBlockBase<?>> extends MTEMultiBlockBaseGui<T> {
@@ -102,19 +101,21 @@ public class GTNRMultiBlockBaseGui<T extends MTEExtendedPowerMultiBlockBase<?>> 
         return stack;
     }
 
-    protected boolean useStandardGTTheme() {
+    protected boolean useNativeGTTheme() {
         return false;
     }
 
     @Override
     protected ModularPanel getBasePanel(PosGuiData guiData, PanelSyncManager syncManager, UISettings uiSettings) {
-        uiSettings.useTheme(useStandardGTTheme() ? GTGuiThemes.STANDARD.getId() : THEME_ID);
+        uiSettings.useTheme(
+            useNativeGTTheme() ? multiblock.getGuiTheme()
+                .getId() : THEME_ID);
         return super.getBasePanel(guiData, syncManager, uiSettings);
     }
 
     @Override
     protected Widget<? extends Widget<?>> makeLogoWidget(PanelSyncManager syncManager, ModularPanel parent) {
-        if (useStandardGTTheme()) return super.makeLogoWidget(syncManager, parent);
+        if (useNativeGTTheme()) return super.makeLogoWidget(syncManager, parent);
         return MachineGuiTextures.LOGO.asWidget()
             .size(18)
             .marginTop(4);
@@ -122,21 +123,21 @@ public class GTNRMultiBlockBaseGui<T extends MTEExtendedPowerMultiBlockBase<?>> 
 
     @Override
     protected ToggleButton createMuffleButton() {
-        if (useStandardGTTheme()) return super.createMuffleButton();
+        if (useNativeGTTheme()) return super.createMuffleButton();
         return super.createMuffleButton().overlay(false, GTGuiTextures.GODFORGE_SOUND_ON)
             .overlay(true, GTGuiTextures.GODFORGE_SOUND_OFF);
     }
 
     @Override
     protected ToggleButton createPowerSwitchButton() {
-        if (useStandardGTTheme()) return super.createPowerSwitchButton();
+        if (useNativeGTTheme()) return super.createPowerSwitchButton();
         return super.createPowerSwitchButton().overlay(false, GTGuiTextures.TT_OVERLAY_BUTTON_POWER_SWITCH_DISABLED)
             .overlay(true, GTGuiTextures.TT_OVERLAY_BUTTON_POWER_SWITCH_ON);
     }
 
     @Override
     protected IWidget createStructureUpdateButton(PanelSyncManager syncManager) {
-        if (useStandardGTTheme()) return super.createStructureUpdateButton(syncManager);
+        if (useNativeGTTheme()) return super.createStructureUpdateButton(syncManager);
         return ((ToggleButton) super.createStructureUpdateButton(syncManager))
             .overlay(false, GTGuiTextures.TT_OVERLAY_BUTTON_STRUCTURE_CHECK_OFF)
             .overlay(true, GTGuiTextures.TT_OVERLAY_BUTTON_STRUCTURE_CHECK);
@@ -144,7 +145,7 @@ public class GTNRMultiBlockBaseGui<T extends MTEExtendedPowerMultiBlockBase<?>> 
 
     @Override
     protected ButtonWidget<?> createVoidExcessButton(PanelSyncManager syncManager) {
-        if (useStandardGTTheme()) return super.createVoidExcessButton(syncManager);
+        if (useNativeGTTheme()) return super.createVoidExcessButton(syncManager);
         return super.createVoidExcessButton(syncManager).overlay(new DynamicDrawable(() -> {
             return switch (multiblock.getVoidingMode()) {
                 case VOID_NONE -> GTGuiTextures.TT_OVERLAY_BUTTON_VOIDING_OFF;
@@ -157,7 +158,7 @@ public class GTNRMultiBlockBaseGui<T extends MTEExtendedPowerMultiBlockBase<?>> 
 
     @Override
     protected ToggleButton createInputSeparationButton(PanelSyncManager syncManager) {
-        if (useStandardGTTheme()) return super.createInputSeparationButton(syncManager);
+        if (useNativeGTTheme()) return super.createInputSeparationButton(syncManager);
         return super.createInputSeparationButton(syncManager)
             .overlay(false, GTGuiTextures.TT_OVERLAY_BUTTON_INPUT_SEPARATION_OFF)
             .overlay(true, GTGuiTextures.TT_OVERLAY_BUTTON_INPUT_SEPARATION);
@@ -165,14 +166,14 @@ public class GTNRMultiBlockBaseGui<T extends MTEExtendedPowerMultiBlockBase<?>> 
 
     @Override
     protected ToggleButton createBatchModeButton(PanelSyncManager syncManager) {
-        if (useStandardGTTheme()) return super.createBatchModeButton(syncManager);
+        if (useNativeGTTheme()) return super.createBatchModeButton(syncManager);
         return super.createBatchModeButton(syncManager).overlay(false, GTGuiTextures.TT_OVERLAY_BUTTON_BATCH_MODE_OFF)
             .overlay(true, GTGuiTextures.TT_OVERLAY_BUTTON_BATCH_MODE);
     }
 
     @Override
     protected ToggleButton createLockToSingleRecipeButton(PanelSyncManager syncManager) {
-        if (useStandardGTTheme()) return super.createLockToSingleRecipeButton(syncManager);
+        if (useNativeGTTheme()) return super.createLockToSingleRecipeButton(syncManager);
         return super.createLockToSingleRecipeButton(syncManager)
             .overlay(false, GTGuiTextures.TT_OVERLAY_BUTTON_RECIPE_UNLOCKED)
             .overlay(true, GTGuiTextures.TT_OVERLAY_BUTTON_RECIPE_LOCKED);
@@ -180,7 +181,7 @@ public class GTNRMultiBlockBaseGui<T extends MTEExtendedPowerMultiBlockBase<?>> 
 
     @Override
     protected ButtonWidget<?> createPowerPanelButton(PanelSyncManager syncManager, ModularPanel parent) {
-        if (useStandardGTTheme()) return super.createPowerPanelButton(syncManager, parent);
+        if (useNativeGTTheme()) return super.createPowerPanelButton(syncManager, parent);
         return super.createPowerPanelButton(syncManager, parent).overlay(GTGuiTextures.TT_OVERLAY_BUTTON_POWER_PANEL);
     }
 }

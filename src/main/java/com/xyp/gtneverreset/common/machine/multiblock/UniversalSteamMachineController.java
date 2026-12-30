@@ -48,10 +48,13 @@ import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.Textures;
+import gregtech.api.enums.TieredVariant;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.ICasingTextureProvider;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.modularui2.GTGuiTheme;
+import gregtech.api.modularui2.GTGuiThemes;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -260,6 +263,10 @@ public final class UniversalSteamMachineController extends CrossRecipeMultiblock
         return fluid == null || fluid.getFluid() != Materials.Steam.mGas ? 0 : Math.max(0, fluid.amount);
     }
 
+    public int getSteamCapacity() {
+        return steamHatch != null && steamHatch.isValid() ? steamHatch.getRealCapacity() : 0;
+    }
+
     @Override
     public long getMaxInputEu() {
         return isTooltipProbeActive() ? super.getMaxInputEu() : getStoredSteam() / STEAM_PER_EU;
@@ -376,6 +383,16 @@ public final class UniversalSteamMachineController extends CrossRecipeMultiblock
             .getInteger("gtnrSteamUsage");
         if (steam > 0)
             lines.add(StatCollector.translateToLocalFormatted("GTPP.waila.steam.use", formatNumber(steam * 20)));
+    }
+
+    @Override
+    public TieredVariant getTieredVariant() {
+        return TieredVariant.BRONZE;
+    }
+
+    @Override
+    public GTGuiTheme getGuiTheme() {
+        return GTGuiThemes.TIERED_VARIANTS.get(getTieredVariant());
     }
 
     @Override

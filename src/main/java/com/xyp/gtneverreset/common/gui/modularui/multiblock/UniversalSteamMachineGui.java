@@ -4,6 +4,7 @@ import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.fo
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
@@ -16,8 +17,11 @@ import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.drawable.DynamicDrawable;
 import com.cleanroommc.modularui.drawable.GuiTextures;
 import com.cleanroommc.modularui.drawable.Icon;
+import com.cleanroommc.modularui.drawable.Rectangle;
+import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
+import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.ObjectValue;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
@@ -40,6 +44,7 @@ import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.modularui2.GTGuiThemes;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.common.gui.modularui.widget.SteamGaugeWidget;
 import gregtech.common.modularui2.panel.GTPopUpPanel;
 
 public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<UniversalSteamMachineController> {
@@ -47,6 +52,9 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
     private static final String MODE_PANEL = "steamModes";
     private static final int ROW_WIDTH = 142, ROW_HEIGHT = 22;
     private static final int VISIBLE_ROWS = 4, ROW_STEP = ROW_HEIGHT + 2;
+    private static final IDrawable PRESS_SHADE = new Rectangle().color(0x38000000);
+    private static final IDrawable PRESSED = IDrawable.of(GuiTextures.MC_BUTTON_PRESSED, PRESS_SHADE);
+    private static final IDrawable HOVERED_PRESSED = IDrawable.of(GuiTextures.MC_BUTTON_HOVERED_PRESSED, PRESS_SHADE);
     private static final Map<RecipeMap<?>, MetaTileEntityIDs> CONTROLLERS = Map.ofEntries(
         Map.entry(RecipeMaps.hammerRecipes, MetaTileEntityIDs.IndustrialForgeHammer),
         Map.entry(RecipeMaps.compressorRecipes, MetaTileEntityIDs.INDUSTRIAL_COMPRESSOR_CONTROLLER),
@@ -84,8 +92,19 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
     }
 
     @Override
-    protected boolean useStandardGTTheme() {
+    protected boolean useNativeGTTheme() {
         return true;
+    }
+
+    @Override
+    public ModularPanel build(PosGuiData data, PanelSyncManager sync, UISettings settings) {
+        var maxSteam = new IntSyncValue(multiblock::getSteamCapacity);
+        sync.syncValue("maxSteam", maxSteam);
+        return super.build(data, sync, settings).child(
+            new SteamGaugeWidget(stored, maxSteam).name("steamGauge")
+                .rightRel(1)
+                .top(8)
+                .setEnabledIf(widget -> maxSteam.getIntValue() > 0));
     }
 
     @Override
@@ -243,22 +262,24 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
 
     private ButtonWidget<?> modeButton(int index, IntSyncValue mode, IPanelHandler handler) {
         var icon = icons.get(index);
+        BooleanSupplier selected = () -> mode.getIntValue() == index;
         var label = IKey.lang(
             multiblock.getAvailableRecipeMaps()
                 .get(index).unlocalizedName)
             .alignment(Alignment.CenterLeft)
-            .color(() -> mode.getIntValue() == index ? 0xFF55FF55 : 0xFFFFFFFF)
+            .color(() -> selected.getAsBoolean() ? 0xFF55FF55 : 0xFFFFFFFF)
             .shadow(true)
             .scale(0.9F);
         return new ButtonWidget<>().name("steamMode_" + index)
             .size(ROW_WIDTH, ROW_HEIGHT)
-            .background(GuiTextures.MC_BUTTON)
-            .hoverBackground(GuiTextures.MC_BUTTON_HOVERED)
+            .background(new DynamicDrawable(() -> selected.getAsBoolean() ? PRESSED : GuiTextures.MC_BUTTON))
+            .hoverBackground(
+                new DynamicDrawable(() -> selected.getAsBoolean() ? HOVERED_PRESSED : GuiTextures.MC_BUTTON_HOVERED))
             .overlay(
                 new Icon(label).margin(25, 15, 1, 1),
                 new Icon(
                     new DynamicDrawable(
-                        () -> mode.getIntValue() == index ? GTGuiTextures.GREEN_CHECKMARK_11x9 : IDrawable.EMPTY))
+                        () -> selected.getAsBoolean() ? GTGuiTextures.GREEN_CHECKMARK_11x9 : IDrawable.EMPTY))
                             .alignment(Alignment.CenterRight)
                             .size(11)
                             .marginRight(3))
@@ -270,7 +291,7 @@ public final class UniversalSteamMachineGui extends CrossRecipeMultiblockGui<Uni
                     .disableHoverBackground())
             .onMousePressed(button -> {
                 if (button != 0) return false;
-                if (mode.getIntValue() != index) mode.setIntValue(index);
+                if (!selected.getAsBoolean()) mode.setIntValue(index);
                 handler.closePanel();
                 return true;
             })

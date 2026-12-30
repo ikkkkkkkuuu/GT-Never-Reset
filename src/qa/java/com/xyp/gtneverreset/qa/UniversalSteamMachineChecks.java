@@ -27,6 +27,9 @@ import net.minecraft.world.WorldType;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.api.UpOrDown;
+import com.cleanroommc.modularui.drawable.DrawableStack;
+import com.cleanroommc.modularui.drawable.DynamicDrawable;
+import com.cleanroommc.modularui.drawable.GuiTextures;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
@@ -50,11 +53,13 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.MetaTileEntityIDs;
 import gregtech.api.enums.OrePrefixes;
+import gregtech.api.enums.TieredVariant;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.modularui2.GTGuiThemes;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTOreDictUnificator;
+import gregtech.common.gui.modularui.widget.SteamGaugeWidget;
 import gtPlusPlus.xmod.gregtech.api.enums.GregtechItemList;
 import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.base.MTEHatchCustomFluidBase;
 
@@ -489,15 +494,27 @@ public final class UniversalSteamMachineChecks {
             var grid = WidgetTree.findFirstWithName(popup, "steamModeGrid", ScrollWidget.class);
             int firstRow = grid.getScrollY() / 24;
             if (selected == 0 && !scrolledPopup) {
-                var standard = GTGuiThemes.STANDARD.getId();
+                var bronze = GTGuiThemes.TIERED_VARIANTS.get(TieredVariant.BRONZE)
+                    .getId();
                 require(
-                    standard.equals(
+                    bronze.equals(
                         panel.getTheme()
                             .getId())
-                        && standard.equals(
-                            popup.getTheme()
-                                .getId()),
-                    "standard GT theme for controller and selector");
+                        && GTGuiThemes.STANDARD.getId()
+                            .equals(
+                                popup.getTheme()
+                                    .getId()),
+                    "bronze GT steam controller and standard GT selector");
+                var gauge = WidgetTree.findFirstWithName(panel, "steamGauge", SteamGaugeWidget.class);
+                var sync = panel.getScreen()
+                    .getSyncManager()
+                    .getPanelSyncManager(panel.getName());
+                require(
+                    gauge.areAncestorsEnabled() && !gauge.getArea()
+                        .isEmpty()
+                        && sync.findSyncHandler("maxSteam", IntSyncValue.class)
+                            .getIntValue() == CAPACITY,
+                    "native steam gauge connected to the 64,000 L hatch");
                 require(
                     grid.getArea()
                         .h() == 94 && grid.getScrollY() % 24 == 0
@@ -517,6 +534,20 @@ public final class UniversalSteamMachineChecks {
             require(
                 mode == (selected == 0 ? WASHER : selected - 1) && mode == confirmedMode,
                 "browsing keeps the active mode " + mode);
+            var active = WidgetTree.findFirstWithName(popup, "steamMode_" + mode, ButtonWidget.class);
+            var normal = WidgetTree.findFirstWithName(popup, "steamMode_" + selected, ButtonWidget.class);
+            require(
+                ((DynamicDrawable) active.getBackground()).getSupplier()
+                    .get() instanceof DrawableStack pressed
+                    && pressed.getDrawables()[0] == GuiTextures.MC_BUTTON_PRESSED
+                    && ((DynamicDrawable) active.getHoverBackground()).getSupplier()
+                        .get() instanceof DrawableStack hover
+                    && hover.getDrawables()[0] == GuiTextures.MC_BUTTON_HOVERED_PRESSED
+                    && ((DynamicDrawable) normal.getBackground()).getSupplier()
+                        .get() == GuiTextures.MC_BUTTON
+                    && ((DynamicDrawable) normal.getHoverBackground()).getSupplier()
+                        .get() == GuiTextures.MC_BUTTON_HOVERED,
+                "only active mode " + mode + " stays pressed including on hover");
             if (selected / 2 < firstRow || selected / 2 >= firstRow + 4) {
                 var direction = selected / 2 < firstRow ? UpOrDown.UP : UpOrDown.DOWN;
                 require(
