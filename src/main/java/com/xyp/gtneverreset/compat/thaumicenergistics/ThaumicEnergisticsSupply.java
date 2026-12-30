@@ -3,9 +3,11 @@ package com.xyp.gtneverreset.compat.thaumicenergistics;
 import com.xyp.gtneverreset.common.block.blocks.tile.TileEntityPackagedProvider;
 
 import appeng.api.config.Actionable;
+import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.MachineSource;
 import appeng.api.storage.IMEMonitor;
 import appeng.me.GridAccessException;
+import appeng.me.helpers.AENetworkProxy;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
 import thaumicenergistics.common.storage.AEEssentiaStack;
@@ -13,6 +15,31 @@ import thaumicenergistics.common.storage.AEEssentiaStackType;
 
 /** Optional ThE linkage, reached only after the loaded-mod check; never initializes without ThE installed. */
 public final class ThaumicEnergisticsSupply {
+
+    /** Simulation leaves the batch intact. A real insertion removes only what the network accepted. */
+    @SuppressWarnings("unchecked")
+    public static boolean storeEssentia(AENetworkProxy proxy, AspectList batch, Actionable mode) {
+        if (!proxy.isActive() || !(proxy.getMachine() instanceof IActionHost host)) return false;
+        try {
+            IMEMonitor<AEEssentiaStack> monitor = (IMEMonitor<AEEssentiaStack>) proxy.getStorage()
+                .getMEMonitor(AEEssentiaStackType.ESSENTIA_STACK_TYPE);
+            if (monitor == null) return false;
+            MachineSource source = new MachineSource(host);
+            for (Aspect aspect : batch.getAspects()) {
+                int amount = batch.getAmount(aspect);
+                AEEssentiaStack remainder = monitor.injectItems(new AEEssentiaStack(aspect, amount), mode, source);
+                long left = remainder == null ? 0 : remainder.getStackSize();
+                if (mode == Actionable.SIMULATE) {
+                    if (left > 0) return false;
+                } else if (left < amount) {
+                    batch.remove(aspect, amount - (int) left);
+                }
+            }
+            return mode == Actionable.SIMULATE || batch.size() == 0;
+        } catch (GridAccessException ignored) {
+            return false;
+        }
+    }
 
     /**
      * Simulates all missing aspects before extraction. Actual partial extractions remain in a persistent

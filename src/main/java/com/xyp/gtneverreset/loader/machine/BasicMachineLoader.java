@@ -5,6 +5,7 @@ import net.minecraft.util.StatCollector;
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
 import com.xyp.gtneverreset.common.machine.basicMachine.Disassembler;
 import com.xyp.gtneverreset.common.machine.basicMachine.EndCrystalResonator;
+import com.xyp.gtneverreset.common.machine.basicMachine.EssentiaExtractor;
 import com.xyp.gtneverreset.common.machine.basicMachine.FragmentWorldCollector;
 import com.xyp.gtneverreset.common.machine.basicMachine.IndustrialNodeCharger;
 import com.xyp.gtneverreset.common.machine.basicMachine.ModernFluidMachine;
@@ -126,6 +127,14 @@ public final class BasicMachineLoader {
             GTNRItemList.ResearchNoteSolverMV.set(new ResearchNoteSolver(GTNRMachineID.ResearchNoteSolverMV.id));
             AnimatedTooltipHandler
                 .addItemTooltip(GTNRItemList.ResearchNoteSolverMV.get(1), AnimatedText.GT_NEVER_RESET);
+            if (ModList.ThaumicEnergistics.isModLoaded()) {
+                // #tr gt.blockmachines.gtneverreset.me_essentia_extractor.tier.3.name
+                // # ME Essentia Extractor (HV)
+                // # zh_CN ME 源质分解机 (HV)
+                GTNRItemList.MEEssentiaExtractorHV.set(new EssentiaExtractor(GTNRMachineID.MEEssentiaExtractorHV.id));
+                AnimatedTooltipHandler
+                    .addItemTooltip(GTNRItemList.MEEssentiaExtractorHV.get(1), AnimatedText.GT_NEVER_RESET);
+            }
         }
     }
 
