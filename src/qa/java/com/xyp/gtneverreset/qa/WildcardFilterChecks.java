@@ -13,6 +13,7 @@ import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.WorldSettings;
@@ -343,8 +344,12 @@ public final class WildcardFilterChecks {
 
     private static void open(EntityPlayerMP player) {
         ItemStack stack = player.getHeldItem();
-        stack.getItem()
-            .onItemRightClick(stack, player.worldObj, player);
+        // Invoking the item directly would skip vanilla's replacement of the stack after opening the GUI.
+        player.playerNetServerHandler
+            .processPlayerBlockPlacement(new C08PacketPlayerBlockPlacement(-1, -1, -1, 255, stack, 0, 0, 0));
+        require(
+            stack != player.getHeldItem() && ItemStack.areItemStacksEqual(stack, player.getHeldItem()),
+            "right-click leaves an equivalent copy in the selected slot");
     }
 
     @SubscribeEvent
