@@ -53,6 +53,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         }
         if (loadedMods.contains(ModList.ModIds.BLOOD_MAGIC)) {
             mixins.add("bloodmagic.MixinPackagedBloodAltar");
+            mixins.add("bloodmagic.MixinPackagedBloodAlchemy");
             mixins.add("bloodmagic.BloodMeteorImpactMixin");
             mixins.add("bloodmagic.BloodMeteorPlacementMixin");
         }

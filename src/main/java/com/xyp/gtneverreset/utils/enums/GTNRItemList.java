@@ -18,6 +18,7 @@ public enum GTNRItemList implements IItemContainer {
     ItemWirelessConnector,
     BasicPackagedCore,
     BloodAltarCore,
+    BloodAlchemyCore,
     AssemblyLineCore,
     AdvancedAssemblyLineCore,
     CircuitAssemblyLineCore,
