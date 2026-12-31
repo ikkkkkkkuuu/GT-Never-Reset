@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.wireless;
 
+import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.HashSet;
@@ -9,6 +10,11 @@ import java.util.UUID;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.chunk.IChunkProvider;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 import com.xyp.gtneverreset.client.render.WirelessConnectorRenderer;
 import com.xyp.gtneverreset.common.wireless.WirelessPowerSavedData.Connection;
@@ -20,7 +26,7 @@ import gregtech.common.misc.spaceprojects.SpaceProjectManager;
 
 public final class WirelessPowerContracts {
 
-    public static void main(String[] args) throws ReflectiveOperationException {
+    public static void main(String[] args) throws ReflectiveOperationException, IOException {
         UUID first = UUID.randomUUID(), second = UUID.randomUUID();
         GlobalVariableStorage.GlobalEnergy.clear();
         GlobalVariableStorage.GlobalEnergy.put(null, BigInteger.ZERO);
@@ -54,8 +60,60 @@ public final class WirelessPowerContracts {
         checkIndexes();
         checkConnectorScan();
         checkMonitorSamples();
+        checkManipulatorPlacementHooks();
         GlobalVariableStorage.GlobalEnergy.clear();
         System.out.println("Wireless power contracts passed");
+    }
+
+    private static void checkManipulatorPlacementHooks() throws IOException {
+        String placeBlockAtDesc = "(Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/player/EntityPlayer;Lnet/minecraft/world/World;IIIIFFFI)Z";
+        require(
+            invokesMethod(
+                "/com/recursive_pineapple/matter_manipulator/common/building/PendingBuild.class",
+                "tryPlaceBlocks",
+                "net/minecraft/item/ItemBlock",
+                "placeBlockAt",
+                placeBlockAtDesc),
+            "PendingBuild.tryPlaceBlocks must invoke ItemBlock.placeBlockAt for MixinPendingBuildWirelessPower");
+        require(
+            invokesMethod(
+                "/com/recursive_pineapple/matter_manipulator/common/building/fsm/FSMBuild.class",
+                "placeBlock",
+                "net/minecraft/item/ItemBlock",
+                "placeBlockAt",
+                placeBlockAtDesc),
+            "FSMBuild.placeBlock must invoke ItemBlock.placeBlockAt for MixinFSMBuildWirelessPower");
+        require(
+            WirelessPowerContracts.class.getResource(
+                "/com/xyp/gtneverreset/mixins/late/matterManipulator/MixinFSMBuildWirelessPower.class") != null,
+            "MixinFSMBuildWirelessPower must be compiled into the main source set");
+    }
+
+    private static boolean invokesMethod(String classResource, String callerMethod, String owner, String name,
+        String descriptor) throws IOException {
+        try (var input = WirelessPowerContracts.class.getResourceAsStream(classResource)) {
+            if (input == null) return false;
+            boolean[] found = { false };
+            new ClassReader(input).accept(new ClassVisitor(Opcodes.ASM5) {
+
+                @Override
+                public MethodVisitor visitMethod(int access, String methodName, String methodDesc, String signature,
+                    String[] exceptions) {
+                    if (!methodName.equals(callerMethod)) return null;
+                    return new MethodVisitor(Opcodes.ASM5) {
+
+                        @Override
+                        public void visitMethodInsn(int opcode, String targetOwner, String targetName,
+                            String targetDesc, boolean itf) {
+                            if (targetOwner.equals(owner) && targetName.equals(name) && targetDesc.equals(descriptor)) {
+                                found[0] = true;
+                            }
+                        }
+                    };
+                }
+            }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            return found[0];
+        }
     }
 
     private static void checkAccess(WirelessPowerSavedData data, UUID user, UUID leader) {
