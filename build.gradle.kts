@@ -1,5 +1,6 @@
-
 plugins {
-    id("cn.elytra.gradle.conventions") version("1.2.1")
-    id("com.gtnewhorizons.gtnhconvention")
+    id("com.gtnewhorizons.gtnhconvention") apply false
 }
+
+apply(from = "gradle/gtnh-manifest.gradle")
+apply(plugin = "com.gtnewhorizons.gtnhconvention")

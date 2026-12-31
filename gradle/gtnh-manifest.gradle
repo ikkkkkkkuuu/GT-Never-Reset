@@ -1,0 +1,194 @@
+import groovy.json.JsonSlurper
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+
+/**
+ * Resolves GTNH DreamAssemblerXXL release manifests for both the unified {@code mods} schema
+ * (DreamAssemblerXXL #341+) and the legacy {@code github_mods}/{@code external_mods} schema,
+ * exposing the {@code elytraModpackVersion} extension API used by the root and subproject scripts.
+ */
+class GtnhModpackVersionExtension {
+
+    private static final String MANIFEST_URL_TEMPLATE =
+        'https://raw.githubusercontent.com/GTNewHorizons/DreamAssemblerXXL/refs/heads/master/releases/manifests/%s.json'
+    private static final Set<String> FORCE_REFRESH_VERSIONS = ['daily', 'nightly', 'experimental'] as Set
+    private static final List<String> SOURCE_SUFFIXES = ['-curse', '-github', '-modrinth']
+
+    private final File cacheFile
+    private final String manifestVersion
+    private final boolean offline
+    private final boolean noCache
+    private volatile Map<String, String> modVersions
+
+    GtnhModpackVersionExtension(File cacheFile, String manifestVersion, boolean offline, boolean noCache) {
+        this.cacheFile = cacheFile
+        this.manifestVersion = manifestVersion
+        this.offline = offline
+        this.noCache = noCache
+    }
+
+    String getGtnhVersion() {
+        return manifestVersion
+    }
+
+    Map<String, String> getModVersions() {
+        Map<String, String> cached = modVersions
+        if (cached != null) return cached
+        synchronized (this) {
+            if (modVersions == null) {
+                modVersions = loadModVersions()
+            }
+            return modVersions
+        }
+    }
+
+    String getAt(String name) {
+        return lookupVersion(name)
+    }
+
+    String get(String name) {
+        return lookupVersion(name)
+    }
+
+    String gtnh(String name, String classifier = null) {
+        String version = lookupVersion(name)
+        if (version == null) {
+            throw new GradleException("Mod '${name}' not found in GTNH manifest '${manifestVersion}'")
+        }
+        String coordinate = "com.github.GTNewHorizons:${name}:${version}"
+        return classifier ? "${coordinate}:${classifier}" : coordinate
+    }
+
+    String gtnhdev(String name) {
+        return gtnh(name, 'dev')
+    }
+
+    private String lookupVersion(String name) {
+        if (name == null) return null
+        Map<String, String> versions = getModVersions()
+        String direct = versions.get(name)
+        if (direct != null) return direct
+        String slug = toSlug(name)
+        String bySlug = versions.get(slug)
+        if (bySlug != null) return bySlug
+        for (String suffix : SOURCE_SUFFIXES) {
+            String suffixed = versions.get(slug + suffix)
+            if (suffixed != null) return suffixed
+        }
+        return versions.get(name.toLowerCase(Locale.ROOT).replaceAll(/[^a-z0-9]+/, ''))
+    }
+
+    private Map<String, String> loadModVersions() {
+        boolean useCache = !noCache && !FORCE_REFRESH_VERSIONS.contains(manifestVersion)
+        if (useCache && cacheFile.isFile() && cacheFile.length() > 0L) {
+            try {
+                Map<String, String> parsed = parseManifestText(cacheFile.getText('UTF-8'))
+                if (!parsed.isEmpty()) return parsed
+            } catch (Exception ignored) {
+                // Fall through and refresh a stale or corrupted cache file.
+            }
+        }
+        if (offline) {
+            throw new GradleException(
+                "GTNH manifest '${manifestVersion}' is not cached at ${cacheFile} and Gradle is running offline")
+        }
+        String content = fetchManifestFromGithub()
+        Map<String, String> parsed = parseManifestText(content)
+        if (parsed.isEmpty()) {
+            throw new GradleException("GTNH manifest '${manifestVersion}' contained no mod entries")
+        }
+        try {
+            cacheFile.parentFile.mkdirs()
+            cacheFile.setText(content, 'UTF-8')
+        } catch (Exception ignored) {
+            // Caching failure should not abort a valid build.
+        }
+        return parsed
+    }
+
+    private String fetchManifestFromGithub() {
+        System.setProperty('java.net.useSystemProxies', 'true')
+        URI uri = URI.create(String.format(Locale.ROOT, MANIFEST_URL_TEMPLATE, manifestVersion))
+        HttpClient client = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(Duration.ofSeconds(30))
+            .build()
+        HttpRequest request = HttpRequest.newBuilder(uri)
+            .timeout(Duration.ofSeconds(30))
+            .GET()
+            .build()
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() != 200) {
+            throw new GradleException(
+                "Failed to fetch GTNH manifest '${manifestVersion}' from ${uri} (HTTP ${response.statusCode()})")
+        }
+        return response.body()
+    }
+
+    private static Map<String, String> parseManifestText(String text) {
+        Object parsed = new JsonSlurper().parseText(text)
+        if (!(parsed instanceof Map)) {
+            throw new GradleException('GTNH manifest JSON root must be an object')
+        }
+        Map<String, Object> root = (Map<String, Object>) parsed
+        // Standard JDK TreeMap with CASE_INSENSITIVE_ORDER stays serializable for Gradle configuration cache.
+        Map<String, String> result = new TreeMap<>(String.CASE_INSENSITIVE_ORDER)
+        collectSection(result, root.get('mods'))
+        collectSection(result, root.get('github_mods'))
+        collectSection(result, root.get('external_mods'))
+        return result
+    }
+
+    private static void collectSection(Map<String, String> target, Object section) {
+        if (!(section instanceof Map)) return
+        ((Map<?, ?>) section).each { Object rawKey, Object rawValue ->
+            if (rawKey == null || !(rawValue instanceof Map)) return
+            Map<?, ?> mod = (Map<?, ?>) rawValue
+            Object rawVersion = mod.get('version_tag') ?: mod.get('version')
+            if (rawVersion == null) return
+            String key = rawKey.toString()
+            String version = rawVersion.toString()
+            target.put(key, version)
+            registerAliases(target, key, version)
+        }
+    }
+
+    private static void registerAliases(Map<String, String> target, String key, String version) {
+        String lower = key.toLowerCase(Locale.ROOT)
+        if (lower.contains('_')) {
+            target.putIfAbsent(lower.replace('_', '-'), version)
+        }
+        for (String suffix : SOURCE_SUFFIXES) {
+            if (lower.endsWith(suffix) && lower.length() > suffix.length()) {
+                String stripped = lower.substring(0, lower.length() - suffix.length())
+                // External mods (e.g. "mobs-info-curse" -> "Mobs Info") use spaced names rather than
+                // hyphenated GTNH Maven artifact IDs, avoiding overrides of com.github.GTNewHorizons:* deps.
+                target.putIfAbsent(stripped.replace('-', ' '), version)
+                return
+            }
+        }
+        if (lower.contains('-')) {
+            target.putIfAbsent(lower.replace('-', ' '), version)
+        }
+    }
+
+    private static String toSlug(String name) {
+        return name.toLowerCase(Locale.ROOT)
+            .replaceAll(/[^a-z0-9]+/, '-')
+            .replaceAll(/^-|-$/, '')
+    }
+}
+
+def manifestVersion = (project.findProperty('elytra.manifest.version') ?: '2.9.3').toString()
+def manifestNoCache = Boolean.parseBoolean((project.findProperty('elytra.manifest.noCache') ?: 'false').toString())
+def manifestCacheFile = project.layout.buildDirectory.file("gtnh-manifest/${manifestVersion}.json").get().asFile
+project.extensions.add(
+    'elytraModpackVersion',
+    new GtnhModpackVersionExtension(
+        manifestCacheFile,
+        manifestVersion,
+        gradle.startParameter.offline,
+        manifestNoCache))
