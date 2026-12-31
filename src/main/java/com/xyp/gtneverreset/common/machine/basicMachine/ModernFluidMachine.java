@@ -37,6 +37,7 @@ import gregtech.api.metatileentity.implementations.MTEBasicMachineWithRecipe;
 import gregtech.api.recipe.BasicUIProperties;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTUtility;
 
 /** A standard tiered single-block machine with independent direct-fluid input and output tanks. */
 public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
@@ -167,13 +168,7 @@ public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
     private int checkDirectRecipe(boolean skipOC) {
         FluidStack[] fluids = StockIORecipeBridge.fluidInputs(this, inputStacks());
         ItemStack[] items = StockIORecipeBridge.itemInputs(this, getAllInputs());
-        GTRecipe recipe = mRecipes.findRecipeQuery()
-            .items(items)
-            .fluids(fluids)
-            .specialSlot(getSpecialSlot())
-            .voltage(V[mTier])
-            .cachedRecipe(mLastRecipe)
-            .find();
+        GTRecipe recipe = findMatchingRecipe(items, fluids);
         if (recipe == null) return DID_NOT_FIND_RECIPE;
         if (recipe.getMetadataOrDefault(EXPLODE, false)) {
             getBaseMetaTileEntity().doExplosion(V[mTier] * 4);
@@ -414,6 +409,35 @@ public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
         for (int i = 0; i < inputTanks.length; i++) setInput(i, readFluid(tag, "ModernInput", i));
         readFluids(tag, "ModernOutput", outputFluids);
         readFluids(tag, "ModernPending", pendingFluids);
+    }
+
+    private GTRecipe findMatchingRecipe(ItemStack[] items, FluidStack[] fluids) {
+        boolean hasCircuit = hasIntegratedCircuit(items);
+        GTRecipe cached = hasCircuit && mLastRecipe != null && !hasIntegratedCircuit(mLastRecipe.mInputs) ? null
+            : mLastRecipe;
+        GTRecipe fallback = null;
+        var matches = mRecipes.findRecipeQuery()
+            .items(items)
+            .fluids(fluids)
+            .specialSlot(getSpecialSlot())
+            .voltage(V[mTier])
+            .cachedRecipe(cached)
+            .findAll()
+            .iterator();
+        while (matches.hasNext()) {
+            GTRecipe candidate = matches.next();
+            if (!hasCircuit || hasIntegratedCircuit(candidate.mInputs)) return candidate;
+            if (fallback == null) fallback = candidate;
+        }
+        return fallback;
+    }
+
+    private static boolean hasIntegratedCircuit(ItemStack[] items) {
+        if (items == null) return false;
+        for (ItemStack item : items) {
+            if (item != null && GTUtility.isAnyIntegratedCircuit(item)) return true;
+        }
+        return false;
     }
 
     private FluidStackTank[] createTanks(FluidStack[] fluids, boolean input) {
