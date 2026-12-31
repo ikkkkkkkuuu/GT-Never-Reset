@@ -3,6 +3,7 @@ package com.xyp.gtneverreset.loader.machine;
 import net.minecraft.util.StatCollector;
 
 import com.gtnewhorizon.gtnhlib.util.AnimatedTooltipHandler;
+import com.xyp.gtneverreset.common.machine.basicMachine.BasicIndustrialApiary;
 import com.xyp.gtneverreset.common.machine.basicMachine.Disassembler;
 import com.xyp.gtneverreset.common.machine.basicMachine.EndCrystalResonator;
 import com.xyp.gtneverreset.common.machine.basicMachine.EssentiaExtractor;
@@ -119,6 +120,9 @@ public final class BasicMachineLoader {
                 "gtneverreset.end_crystal_resonator.tier.14",
                 VoltageIndex.MAX));
         AnimatedTooltipHandler.addItemTooltip(GTNRItemList.EndCrystalResonatorMAX.get(1), AnimatedText.GT_NEVER_RESET);
+        if (ModList.Forestry.isModLoaded()) {
+            registerBasicIndustrialApiary();
+        }
         if (ModList.Thaumcraft.isModLoaded()) {
             registerIndustrialNodeChargers();
             // #tr gt.blockmachines.gtneverreset.research_note_solver.tier.2.name
@@ -136,6 +140,14 @@ public final class BasicMachineLoader {
                     .addItemTooltip(GTNRItemList.MEEssentiaExtractorHV.get(1), AnimatedText.GT_NEVER_RESET);
             }
         }
+    }
+
+    private static void registerBasicIndustrialApiary() {
+        // #tr gt.blockmachines.gtneverreset.basic_industrial_apiary.tier.3.name
+        // # Basic Industrial Apiary
+        // # zh_CN 基础工业蜂箱
+        GTNRItemList.BasicIndustrialApiaryHV.set(new BasicIndustrialApiary(GTNRMachineID.BasicIndustrialApiaryHV.id));
+        AnimatedTooltipHandler.addItemTooltip(GTNRItemList.BasicIndustrialApiaryHV.get(1), AnimatedText.GT_NEVER_RESET);
     }
 
     private static void registerIndustrialNodeChargers() {
