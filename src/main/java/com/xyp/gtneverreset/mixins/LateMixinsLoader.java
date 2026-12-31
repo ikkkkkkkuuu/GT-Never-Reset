@@ -106,6 +106,10 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             if (loadedMods.contains(ModList.ModIds.MATTER_MANIPULATOR)) {
                 mixins.add("matterManipulator.MixinPendingBlockWirelessPower");
                 mixins.add("matterManipulator.MixinPendingBuildWirelessPower");
+                if (LateMixinsLoader.class.getResource(
+                    "/com/recursive_pineapple/matter_manipulator/common/building/fsm/FSMBuild.class") != null) {
+                    mixins.add("matterManipulator.MixinFSMBuildWirelessPower");
+                }
                 mixins.add("matterManipulator.MixinPendingMoveWirelessPower");
                 mixins.add("matterManipulator.MixinPendingMoveLifeGeneratorCell");
             }
