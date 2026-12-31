@@ -332,7 +332,7 @@ public final class PlatinumProcessingRecipes {
     private static void recoverPlatinumReagents(Route route) {
         FluidStack nitricAcid = Materials.NitricAcid.getFluid(1);
         route.consume(multiblockChemicalReactorRecipes, 24, Materials.NitrogenDioxide.getGas(1), nitricAcid);
-        route.replenish(GTNRRecipeMaps.MODERN_MIXER_RECIPES, 3, nitricAcid, fluid(AquaRegia));
+        route.replenish(GTNRRecipeMaps.MODERN_MIXER_RECIPES, 1, nitricAcid, fluid(AquaRegia));
 
         FluidStack saltWater = Materials.SaltWater.getFluid(1);
         route.replenish(mixerRecipes, 3, Materials.Salt.getDust(1), saltWater);

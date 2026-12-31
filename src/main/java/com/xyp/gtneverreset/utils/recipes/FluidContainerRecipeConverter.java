@@ -4,13 +4,17 @@ import static gregtech.api.util.GTRecipeConstants.SKIP_CELL_RECIPE_GENERATION;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.Fluid;
@@ -28,11 +32,34 @@ import gregtech.api.util.GTUtility;
 
 public final class FluidContainerRecipeConverter {
 
+    private static final int NO_CIRCUIT = -1;
+    private static final int MULTIPLE_CIRCUITS = -2;
+
+    private static final Comparator<StackKey> STACK_KEY_ORDER = Comparator
+        .comparingInt((StackKey key) -> key.type instanceof Fluid ? 1 : 0)
+        .thenComparingInt(key -> key.type instanceof Fluid fluid ? fluid.getID() : Item.getIdFromItem((Item) key.type))
+        .thenComparingInt(StackKey::damage)
+        .thenComparingInt(StackKey::amount)
+        .thenComparing(key -> key.tag == null ? "" : key.tag.toString());
+
+    private static final Comparator<InputKey> INPUT_KEY_ORDER = Comparator.comparing(InputKey::stack, STACK_KEY_ORDER)
+        .thenComparingInt(InputKey::chance)
+        .thenComparingInt(InputKey::oreDictId);
+
+    private static final Comparator<OutputKey> OUTPUT_KEY_ORDER = Comparator
+        .comparing(OutputKey::stack, STACK_KEY_ORDER)
+        .thenComparingInt(OutputKey::chance);
+
     public static void convertRecipes(RecipeMap<?> source, RecipeMap<?> target, int itemInputs, int itemOutputs,
         int fluidInputs, int fluidOutputs) {
-        int converted = 0;
+        convertRecipes(source, target, null, itemInputs, itemOutputs, fluidInputs, fluidOutputs);
+    }
+
+    public static void convertRecipes(RecipeMap<?> source, RecipeMap<?> target, RecipeMap<?> reference, int itemInputs,
+        int itemOutputs, int fluidInputs, int fluidOutputs) {
+        Map<ReferenceKey, Set<Integer>> referenceCircuits = indexReferenceCircuits(reference);
+        Map<ReactionKey, Candidate> selected = new LinkedHashMap<>();
         int duplicates = 0;
-        Set<RecipeKey> seen = new HashSet<>();
         for (GTRecipe recipe : source.getAllRecipes()) {
             if (!recipe.mEnabled || recipe.mFakeRecipe
                 || recipe.getMetadataOrDefault(SKIP_CELL_RECIPE_GENERATION, false)
@@ -45,15 +72,33 @@ public final class FluidContainerRecipeConverter {
                 || inputs.fluids.size() > fluidInputs
                 || outputs.fluids.size() > fluidOutputs) continue;
             GTRecipe_WithAlt adapted = buildConvertedRecipe(recipe, inputs, outputs);
-            if (adapted != null) {
-                if (!seen.add(RecipeKey.of(adapted))) {
-                    duplicates++;
-                    continue;
-                }
-                adapted.setRecipeCategory(target.getDefaultRecipeCategory());
-                target.add(adapted);
-                converted++;
+            if (adapted == null) continue;
+            boolean hadContainers = inputs.convertedContainers || outputs.convertedContainers;
+            Candidate candidate = Candidate.of(adapted, hadContainers, referenceCircuits);
+            Candidate existing = selected.get(candidate.reactionKey);
+            if (existing == null) {
+                selected.put(candidate.reactionKey, candidate);
+            } else {
+                duplicates++;
+                if (isBetterCandidate(candidate, existing)) selected.put(candidate.reactionKey, candidate);
             }
+        }
+        Set<IOKey> circuitedIOs = new HashSet<>();
+        for (Candidate candidate : selected.values()) {
+            if (candidate.circuit >= 0 && (candidate.circuit < 10 || candidate.matchesReference)) {
+                circuitedIOs.add(candidate.reactionKey.io);
+            }
+        }
+        int converted = 0;
+        for (Candidate candidate : selected.values()) {
+            if (candidate.hadContainers && candidate.circuit == NO_CIRCUIT
+                && circuitedIOs.contains(candidate.reactionKey.io)) {
+                duplicates++;
+                continue;
+            }
+            candidate.recipe.setRecipeCategory(target.getDefaultRecipeCategory());
+            target.add(candidate.recipe);
+            converted++;
         }
         GTNeverReset.LOG.info(
             "loaded {} direct-fluid recipes for {} (skipped {} duplicates)",
@@ -68,7 +113,10 @@ public final class FluidContainerRecipeConverter {
         GTRecipe_WithAlt alternatives = recipe instanceof GTRecipe_WithAlt alt ? alt : null;
         for (int index = 0; index < items.length; index++) {
             ItemStack item = items[index];
-            if (item == null) continue;
+            if (item == null) {
+                if (input && hasUnresolvedAlternative(alternatives, index)) return null;
+                continue;
+            }
             // A zero-sized stack is a catalyst, including a fluid container used as a catalyst.
             int chance = input ? recipe.getInputChance(index) : recipe.getOutputChance(index);
             FluidStack fluid = item.stackSize > 0 ? GTUtility.getFluidForFilledItem(item, true) : null;
@@ -100,6 +148,7 @@ public final class FluidContainerRecipeConverter {
                     }
                 }
                 if (!side.addFluid(fluid, chance, choices)) return null;
+                side.convertedContainers = true;
             } else if (item.stackSize <= 0 || !isEmptyContainer(item)) {
                 side.items.add(item.copy());
                 side.itemChances.add(chance);
@@ -111,6 +160,8 @@ public final class FluidContainerRecipeConverter {
                     input && alternatives != null
                         && alternatives.mOreDictIds != null
                         && index < alternatives.mOreDictIds.length ? alternatives.mOreDictIds[index] : -1);
+            } else {
+                side.convertedContainers = true;
             }
         }
         FluidStack[] fluids = input ? recipe.mFluidInputs : recipe.mFluidOutputs;
@@ -125,6 +176,48 @@ public final class FluidContainerRecipeConverter {
                 choices)) return null;
         }
         return side;
+    }
+
+    private static boolean hasUnresolvedAlternative(GTRecipe_WithAlt alternatives, int index) {
+        if (alternatives == null) return false;
+        if (alternatives.mOreDictIds != null && index < alternatives.mOreDictIds.length
+            && alternatives.mOreDictIds[index] >= 0) return true;
+        return alternatives.mOreDictAlt != null && index < alternatives.mOreDictAlt.length
+            && alternatives.mOreDictAlt[index] != null;
+    }
+
+    private static Map<ReferenceKey, Set<Integer>> indexReferenceCircuits(RecipeMap<?> reference) {
+        if (reference == null) return Collections.emptyMap();
+        Map<ReferenceKey, Set<Integer>> indexed = new HashMap<>();
+        for (GTRecipe recipe : reference.getAllRecipes()) {
+            if (recipe == null || !recipe.mEnabled || recipe.mFakeRecipe) continue;
+            ExtractedInputs extracted = extractInputs(recipe, false);
+            ReferenceKey key = new ReferenceKey(
+                extracted.items,
+                extracted.fluids,
+                extractItemOutputs(recipe),
+                extractFluidOutputs(recipe),
+                recipe.mDuration,
+                recipe.mEUt);
+            indexed.computeIfAbsent(key, ignored -> new HashSet<>())
+                .add(extracted.circuit);
+        }
+        return indexed;
+    }
+
+    private static boolean isBetterCandidate(Candidate candidate, Candidate current) {
+        int tierDiff = Integer.compare(circuitTier(candidate.circuit), circuitTier(current.circuit));
+        if (tierDiff != 0) return tierDiff < 0;
+        if (candidate.matchesReference != current.matchesReference) return candidate.matchesReference;
+        if (candidate.hadContainers != current.hadContainers) return !candidate.hadContainers;
+        return candidate.circuit < current.circuit;
+    }
+
+    private static int circuitTier(int circuit) {
+        if (circuit >= 0 && circuit < 10) return 0;
+        if (circuit == NO_CIRCUIT) return 1;
+        if (circuit >= 10) return 2;
+        return 3;
     }
 
     private static GTRecipe_WithAlt buildConvertedRecipe(GTRecipe original, ConvertedSide inputs,
@@ -216,57 +309,122 @@ public final class FluidContainerRecipeConverter {
         return copy;
     }
 
-    private record RecipeKey(List<InputKey> itemInputs, List<InputKey> fluidInputs, List<OutputKey> outputs,
-        int duration, int eut, int specialValue, Object specialItems,
-        Set<Map.Entry<RecipeMetadataKey<?>, Object>> metadata, boolean nbtSensitive, boolean hidden,
-        boolean canBeBuffered, boolean needsEmptyOutput, List<String> neiDesc) {
+    private static ExtractedInputs extractInputs(GTRecipe recipe, boolean includeAlternatives) {
+        GTRecipe_WithAlt alternatives = recipe instanceof GTRecipe_WithAlt alt ? alt : null;
+        int circuitSlot = -1;
+        int circuit = NO_CIRCUIT;
+        int circuitCount = 0;
+        for (int i = 0; i < recipe.mInputs.length; i++) {
+            ItemStack stack = recipe.mInputs[i];
+            if (stack == null || !GTUtility.isAnyIntegratedCircuit(stack)) continue;
+            if (recipe.getInputChance(i) != 10000) continue;
+            if (alternatives != null && alternatives.mOreDictAlt != null
+                && i < alternatives.mOreDictAlt.length
+                && alternatives.mOreDictAlt[i] != null) continue;
+            if (alternatives != null && alternatives.mOreDictIds != null
+                && i < alternatives.mOreDictIds.length
+                && alternatives.mOreDictIds[i] >= 0) continue;
+            circuitCount++;
+            circuitSlot = i;
+            circuit = stack.getItemDamage();
+        }
+        if (circuitCount > 1) {
+            circuitSlot = -1;
+            circuit = MULTIPLE_CIRCUITS;
+        }
+        List<InputKey> items = new ArrayList<>();
+        Set<ItemIdentity> itemIdentities = new HashSet<>();
+        boolean independentItems = true;
+        for (int i = 0; i < recipe.mInputs.length; i++) {
+            if (i == circuitSlot) continue;
+            ItemStack stack = recipe.mInputs[i];
+            if (stack == null) continue;
+            StackKey primary = StackKey.of(stack);
+            List<StackKey> choices = null;
+            int oreDictId = -1;
+            if (includeAlternatives && alternatives != null) {
+                if (alternatives.mOreDictAlt != null && i < alternatives.mOreDictAlt.length
+                    && alternatives.mOreDictAlt[i] != null) {
+                    choices = new ArrayList<>();
+                    for (ItemStack alt : alternatives.mOreDictAlt[i]) {
+                        if (alt != null) choices.add(StackKey.of(alt));
+                    }
+                }
+                if (alternatives.mOreDictIds != null && i < alternatives.mOreDictIds.length) {
+                    oreDictId = alternatives.mOreDictIds[i];
+                }
+            }
+            int chance = recipe.getInputChance(i);
+            items.add(new InputKey(primary, choices, chance, oreDictId));
+            if (choices != null || oreDictId >= 0
+                || chance != 10000
+                || primary.amount <= 0
+                || !itemIdentities
+                    .add(new ItemIdentity(stack.getItem(), stack.getItemDamage(), stack.getTagCompound()))) {
+                independentItems = false;
+            }
+        }
+        if (independentItems) items.sort(INPUT_KEY_ORDER);
 
-        private static RecipeKey of(GTRecipe_WithAlt recipe) {
-            List<InputKey> items = new ArrayList<>();
-            for (int i = 0; i < recipe.mInputs.length; i++) {
-                StackKey primary = StackKey.of(recipe.mInputs[i]);
-                List<StackKey> choices = null;
-                if (recipe.mOreDictAlt[i] != null) {
-                    choices = new ArrayList<>();
-                    for (ItemStack alt : recipe.mOreDictAlt[i]) {
-                        if (alt != null) choices.add(StackKey.of(alt));
-                    }
+        List<InputKey> fluids = new ArrayList<>();
+        Set<Integer> fluidIds = new HashSet<>();
+        boolean independentFluids = true;
+        for (int i = 0; i < recipe.mFluidInputs.length; i++) {
+            FluidStack fluid = recipe.mFluidInputs[i];
+            if (fluid == null) continue;
+            StackKey primary = StackKey.of(fluid);
+            List<StackKey> choices = null;
+            if (includeAlternatives && recipe.mAltFluidInputs != null
+                && i < recipe.mAltFluidInputs.length
+                && recipe.mAltFluidInputs[i] != null) {
+                choices = new ArrayList<>();
+                for (FluidStack alt : recipe.mAltFluidInputs[i]) {
+                    if (alt != null) choices.add(StackKey.of(alt));
                 }
-                items.add(new InputKey(primary, choices, recipe.getInputChance(i), recipe.mOreDictIds[i]));
             }
-            List<InputKey> fluids = new ArrayList<>();
-            Set<Integer> fluidIds = new HashSet<>();
-            boolean independentFluids = true;
-            for (int i = 0; i < recipe.mFluidInputs.length; i++) {
-                StackKey primary = StackKey.of(recipe.mFluidInputs[i]);
-                List<StackKey> choices = null;
-                if (recipe.mAltFluidInputs[i] != null) {
-                    choices = new ArrayList<>();
-                    for (FluidStack alt : recipe.mAltFluidInputs[i]) {
-                        if (alt != null) choices.add(StackKey.of(alt));
-                    }
-                }
-                int chance = recipe.getFluidInputChance(i);
-                fluids.add(new InputKey(primary, choices, chance, -1));
-                if (choices != null || chance != 10000
-                    || primary.amount <= 0
-                    || !fluidIds.add(recipe.mFluidInputs[i].getFluidID())) independentFluids = false;
-            }
-            // Cells can change the order of direct inputs. Only distinct, unconditional fluids commute.
-            if (independentFluids) fluids.sort(Comparator.comparingInt(key -> ((Fluid) key.stack.type).getID()));
-            List<OutputKey> outputs = new ArrayList<>();
-            for (int i = 0; i < recipe.mOutputs.length; i++) {
-                outputs.add(new OutputKey(StackKey.of(recipe.mOutputs[i]), recipe.getOutputChance(i)));
-            }
-            for (int i = 0; i < recipe.mFluidOutputs.length; i++) {
-                outputs.add(new OutputKey(StackKey.of(recipe.mFluidOutputs[i]), recipe.getFluidOutputChance(i)));
-            }
-            return new RecipeKey(
-                items,
-                fluids,
-                outputs,
-                recipe.mDuration,
-                recipe.mEUt,
+            int chance = recipe.getFluidInputChance(i);
+            fluids.add(new InputKey(primary, choices, chance, -1));
+            if (choices != null || chance != 10000 || primary.amount <= 0 || !fluidIds.add(fluid.getFluidID()))
+                independentFluids = false;
+        }
+        // Cells can change the order of direct inputs. Only distinct, unconditional fluids commute.
+        if (independentFluids) fluids.sort(INPUT_KEY_ORDER);
+        return new ExtractedInputs(circuit, items, fluids);
+    }
+
+    private static List<OutputKey> extractItemOutputs(GTRecipe recipe) {
+        List<OutputKey> outputs = new ArrayList<>();
+        for (int i = 0; i < recipe.mOutputs.length; i++) {
+            if (recipe.mOutputs[i] == null) continue;
+            outputs.add(new OutputKey(StackKey.of(recipe.mOutputs[i]), recipe.getOutputChance(i)));
+        }
+        outputs.sort(OUTPUT_KEY_ORDER);
+        return outputs;
+    }
+
+    private static List<OutputKey> extractFluidOutputs(GTRecipe recipe) {
+        List<OutputKey> outputs = new ArrayList<>();
+        for (int i = 0; i < recipe.mFluidOutputs.length; i++) {
+            if (recipe.mFluidOutputs[i] == null) continue;
+            outputs.add(new OutputKey(StackKey.of(recipe.mFluidOutputs[i]), recipe.getFluidOutputChance(i)));
+        }
+        outputs.sort(OUTPUT_KEY_ORDER);
+        return outputs;
+    }
+
+    private record Candidate(GTRecipe_WithAlt recipe, ReactionKey reactionKey, int circuit, boolean hadContainers,
+        boolean matchesReference) {
+
+        private static Candidate of(GTRecipe_WithAlt recipe, boolean hadContainers,
+            Map<ReferenceKey, Set<Integer>> referenceCircuits) {
+            ExtractedInputs extracted = extractInputs(recipe, true);
+            List<OutputKey> itemOutputs = extractItemOutputs(recipe);
+            List<OutputKey> fluidOutputs = extractFluidOutputs(recipe);
+            IOKey io = new IOKey(
+                extracted.items,
+                extracted.fluids,
+                itemOutputs,
+                fluidOutputs,
                 recipe.mSpecialValue,
                 recipe.mSpecialItems,
                 recipe.getMetadataStorage()
@@ -276,8 +434,37 @@ public final class FluidContainerRecipeConverter {
                 recipe.mCanBeBuffered,
                 recipe.mNeedsEmptyOutput,
                 recipe.getNeiDesc() == null ? null : Arrays.asList(recipe.getNeiDesc()));
+            ReactionKey reactionKey = new ReactionKey(io, recipe.mDuration, recipe.mEUt);
+            boolean matchesReference = false;
+            if (!referenceCircuits.isEmpty()) {
+                ExtractedInputs refInputs = extractInputs(recipe, false);
+                ReferenceKey refKey = new ReferenceKey(
+                    refInputs.items,
+                    refInputs.fluids,
+                    itemOutputs,
+                    fluidOutputs,
+                    recipe.mDuration,
+                    recipe.mEUt);
+                matchesReference = referenceCircuits.getOrDefault(refKey, Collections.emptySet())
+                    .contains(extracted.circuit);
+            }
+            return new Candidate(recipe, reactionKey, extracted.circuit, hadContainers, matchesReference);
         }
     }
+
+    private record ExtractedInputs(int circuit, List<InputKey> items, List<InputKey> fluids) {}
+
+    private record IOKey(List<InputKey> itemInputs, List<InputKey> fluidInputs, List<OutputKey> itemOutputs,
+        List<OutputKey> fluidOutputs, int specialValue, Object specialItems,
+        Set<Map.Entry<RecipeMetadataKey<?>, Object>> metadata, boolean nbtSensitive, boolean hidden,
+        boolean canBeBuffered, boolean needsEmptyOutput, List<String> neiDesc) {}
+
+    private record ReactionKey(IOKey io, int duration, int eut) {}
+
+    private record ReferenceKey(List<InputKey> itemInputs, List<InputKey> fluidInputs, List<OutputKey> itemOutputs,
+        List<OutputKey> fluidOutputs, int duration, int eut) {}
+
+    private record ItemIdentity(Item item, int damage, NBTTagCompound tag) {}
 
     private record InputKey(StackKey stack, List<StackKey> alternatives, int chance, int oreDictId) {}
 
@@ -303,6 +490,7 @@ public final class FluidContainerRecipeConverter {
         private final List<FluidStack> fluids = new ArrayList<>();
         private final List<Integer> fluidChances = new ArrayList<>();
         private final List<FluidStack[]> fluidAlternatives = new ArrayList<>();
+        private boolean convertedContainers;
 
         private boolean addFluid(FluidStack fluid, int chance, FluidStack[] alternatives) {
             if (alternatives != null && alternatives.length == 1

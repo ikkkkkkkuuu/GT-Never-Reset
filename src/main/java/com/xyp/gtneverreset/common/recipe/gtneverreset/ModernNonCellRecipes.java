@@ -17,12 +17,30 @@ public final class ModernNonCellRecipes {
     public static void registerLateRecipes() {
         if (recipesConverted) return;
         recipesConverted = true;
-        FluidContainerRecipeConverter
-            .convertRecipes(RecipeMaps.mixerRecipes, GTNRRecipeMaps.MODERN_MIXER_RECIPES, 6, 1, 2, 1);
-        FluidContainerRecipeConverter
-            .convertRecipes(RecipeMaps.electrolyzerRecipes, GTNRRecipeMaps.MODERN_ELECTROLYZER_RECIPES, 2, 6, 1, 6);
-        FluidContainerRecipeConverter
-            .convertRecipes(RecipeMaps.chemicalReactorRecipes, GTNRRecipeMaps.MODERN_CHEMICAL_RECIPES, 6, 6, 6, 6);
+        FluidContainerRecipeConverter.convertRecipes(
+            RecipeMaps.mixerRecipes,
+            GTNRRecipeMaps.MODERN_MIXER_RECIPES,
+            RecipeMaps.mixerNonCellRecipes,
+            6,
+            1,
+            2,
+            1);
+        FluidContainerRecipeConverter.convertRecipes(
+            RecipeMaps.electrolyzerRecipes,
+            GTNRRecipeMaps.MODERN_ELECTROLYZER_RECIPES,
+            RecipeMaps.electrolyzerNonCellRecipes,
+            2,
+            6,
+            1,
+            6);
+        FluidContainerRecipeConverter.convertRecipes(
+            RecipeMaps.chemicalReactorRecipes,
+            GTNRRecipeMaps.MODERN_CHEMICAL_RECIPES,
+            RecipeMaps.multiblockChemicalReactorRecipes,
+            6,
+            6,
+            6,
+            6);
         GTRecipeBuilder.builder()
             .itemInputs(Materials.Sulfur.getDust(1))
             .circuit(24)
@@ -34,6 +52,7 @@ public final class ModernNonCellRecipes {
         FluidContainerRecipeConverter.convertRecipes(
             RecipeMaps.centrifugeRecipes,
             GTNRRecipeMaps.MODERN_CENTRIFUGE_RECIPES,
+            RecipeMaps.centrifugeNonCellRecipes,
             2,
             GTNRRecipeMaps.MODERN_CENTRIFUGE_ITEM_OUTPUTS,
             1,
