@@ -758,16 +758,16 @@ public final class AssemblerRecipes {
             .itemInputs(
                 ItemList.PyrolyzeOven.get(2),
                 ItemList.Distillation_Tower.get(4),
-                new Object[] { OrePrefixes.circuit.get(Materials.LuV), 16 },
-                ItemList.Emitter_LuV.get(4),
+                new Object[] { OrePrefixes.circuit.get(Materials.EV), 16 },
+                ItemList.Emitter_EV.get(4),
                 GTOreDictUnificator.get(OrePrefixes.pipeHuge, Materials.StainlessSteel, 8),
-                ItemList.Electric_Pump_IV.get(8),
+                ItemList.Electric_Pump_EV.get(8),
                 ItemList.Casing_Chemically_Inert.get(16),
                 GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.StainlessSteel, 32))
             .fluidInputs(Materials.SolderingAlloy.getMolten(1_296))
             .itemOutputs(GTNRItemList.WoodChemicalPlant.get(1))
             .duration(20 * SECONDS)
-            .eut(TierEU.RECIPE_LuV)
+            .eut(TierEU.RECIPE_EV)
             .addTo(assemblerRecipes);
     }
 
