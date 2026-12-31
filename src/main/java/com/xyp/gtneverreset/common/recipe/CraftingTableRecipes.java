@@ -154,6 +154,7 @@ public final class CraftingTableRecipes {
         registerFragmentWorldCollectorRecipes();
         registerDisassemblerRecipes();
         if (GTNRItemList.MixedIndustrialFarm.hasBeenSet()) registerMixedIndustrialFarmRecipes();
+        if (GTNRItemList.BasicIndustrialApiaryHV.hasBeenSet()) registerBasicIndustrialApiaryRecipe();
         if (ModList.Thaumcraft.isModLoaded()) {
             if (ModList.Forestry.isModLoaded()) registerIndustrialNodeChargerRecipes();
             GTModHandler.addCraftingRecipe(
@@ -183,6 +184,17 @@ public final class CraftingTableRecipes {
         GameRegistry.addShapelessRecipe(
             CropsNHItemList.IndustrialFarmController.get(1),
             GTNRItemList.MixedIndustrialFarm.get(1));
+    }
+
+    private static void registerBasicIndustrialApiaryRecipe() {
+        ItemStack apiary = ModsItemlist.Apiary.get(1);
+        if (apiary == null) return;
+        GTModHandler.addCraftingRecipe(
+            GTNRItemList.BasicIndustrialApiaryHV.get(1),
+            GTModHandler.RecipeBits.BITS,
+            new Object[] { "RCR", "AHA", "WVW", 'R', ItemList.Robot_Arm_HV.get(1), 'C',
+                OrePrefixes.circuit.get(Materials.HV), 'A', apiary, 'H', ItemList.Hull_HV.get(1), 'W',
+                OrePrefixes.cableGt01.get(Materials.Gold), 'V', ItemList.Conveyor_Module_HV.get(1) });
     }
 
     private static void registerIndustrialNodeChargerRecipes() {

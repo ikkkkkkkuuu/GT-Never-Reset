@@ -231,8 +231,9 @@ public enum GTNRMachineID {
     IndustrialNodeChargerUXV(29669),
 
     ResearchNoteSolverMV(29670),
-    MEEssentiaExtractorHV(29671);
-    // 预留：29672–29899（228 个）。
+    MEEssentiaExtractorHV(29671),
+    BasicIndustrialApiaryHV(29672);
+    // 预留：29673–29899（227 个）。
     // endregion
 
     public final int id;
