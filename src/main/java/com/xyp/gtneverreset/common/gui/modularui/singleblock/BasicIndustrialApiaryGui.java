@@ -9,13 +9,19 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
+import com.cleanroommc.modularui.api.inventory.ClickType;
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.drawable.GuiTextures;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.utils.item.IItemHandler;
 import com.cleanroommc.modularui.utils.serialization.ByteBufAdapters;
@@ -65,6 +71,12 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
             final int slot = i;
             outputCounts[i] = new IntSyncValue(() -> machine.getOutputSlotCount(slot));
         }
+    }
+
+    @Override
+    public ModularPanel build(PosGuiData data, PanelSyncManager sync, UISettings settings) {
+        settings.customContainer(ApiaryContainer::new);
+        return super.build(data, sync, settings);
     }
 
     @Override
@@ -286,6 +298,50 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
         return false;
     }
 
+    private static final class ApiaryContainer extends ModularContainer {
+
+        @Override
+        public ItemStack slotClick(int slotId, int button, int mode, EntityPlayer player) {
+            if (mode == ClickType.SWAP.toNumber() && button >= 0
+                && button < 9
+                && slotId >= 0
+                && slotId < inventorySlots.size()
+                && getSlot(slotId) instanceof OutputModularSlot output) {
+                final ItemStack stack = output.getStack();
+                if (stack != null && stack.stackSize > stack.getMaxStackSize()) {
+                    // Vanilla copies the whole stack to the hotbar and then clears the source.
+                    final Slot hotbar = findPlayerSlot(player, button);
+                    if (hotbar != null && !hotbar.getHasStack()
+                        && output.canTakeStack(player)
+                        && hotbar.isItemValid(stack)) {
+                        final ItemStack taken = output
+                            .decrStackSize(Math.min(stack.getMaxStackSize(), hotbar.getSlotStackLimit()));
+                        if (taken != null) {
+                            hotbar.putStack(taken);
+                            output.onPickupFromSlot(player, taken);
+                        }
+                    }
+                    return null;
+                }
+            }
+            return super.slotClick(slotId, button, mode, player);
+        }
+
+        @Override
+        public void putStackInSlot(int slotId, ItemStack stack) {
+            super.putStackInSlot(slotId, stack);
+            if (isClient() && getSlot(slotId) instanceof OutputModularSlot output) output.restoreCount();
+        }
+
+        @Override
+        public void putStacksInSlots(ItemStack[] stacks) {
+            super.putStacksInSlots(stacks);
+            for (Object slot : inventorySlots) {
+                if (slot instanceof OutputModularSlot output) output.restoreCount();
+            }
+        }
+    }
+
     private static final class OutputModularSlot extends MachineModularSlot {
 
         private final IntSyncValue countSync;
@@ -296,18 +352,20 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
             this.countSync = countSync;
             accessibility(false, true);
             ignoreMaxStackSize(true);
+            if (baseMetaTileEntity.isClientSide()) countSync.changeListener(this::restoreCount);
+            changeListener((stack, onlyAmountChanged, client, init) -> {
+                if (!client && !init) {
+                    baseMetaTileEntity.markInventoryBeenModified();
+                    baseMetaTileEntity.markDirty();
+                }
+            });
         }
 
-        @Override
-        public void putStack(ItemStack stack) {
-            // Guard client-side vanilla slot sync against signed-byte overflow on stacks above 127.
-            if (stack != null && stack.stackSize <= 0
-                && getSyncHandler() != null
-                && getSyncHandler().getSyncManager()
-                    .isClient()) {
-                stack.stackSize = Math.max(1, countSync.getIntValue());
-            }
-            super.putStack(stack);
+        private void restoreCount() {
+            // Vanilla sends a signed byte. Either the slot or the separate integer sync can arrive first.
+            final ItemStack stack = getStack();
+            final int count = countSync.getIntValue();
+            if (stack != null && count > 0) stack.stackSize = count;
         }
     }
 
@@ -337,7 +395,15 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
         @Override
         protected void drawSlotAmountText(int amount, String format) {
             final int synced = countSync.getIntValue();
-            GuiDraw.drawStandardSlotAmountText(synced > 0 ? synced : amount, format, getArea());
+            GuiDraw.drawScaledAmountText(
+                synced > 0 ? synced : amount,
+                format,
+                0,
+                0,
+                getArea().width - 1,
+                getArea().height - 1,
+                Alignment.BottomRight,
+                1);
         }
     }
 }

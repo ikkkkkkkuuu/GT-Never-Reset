@@ -109,7 +109,7 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     private static final int INPUT_SLOT_COUNT = 2;
     private static final int QUEEN_SLOT_OFFSET = 0;
     private static final int DRONE_SLOT_OFFSET = 1;
-    private static final int DEFAULT_POLLINATION_DELAY = 100;
+    private static final int POLLEN_REFRESH_INTERVAL = 5;
     private static final IBeekeepingLogic DUMMY_LOGIC = new DummyBeekeepingLogic();
 
     private final Queue<ItemStack> mOutputQueue = new ArrayDeque<>();
@@ -121,7 +121,8 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     private IEffectData[] effectData = new IEffectData[2];
     private boolean breedingInThisOperation;
     private IIndividual retrievedPollen;
-    private int pollinationDelay = DEFAULT_POLLINATION_DELAY;
+    private int pollinationDelay = BEE_CYCLE_LENGTH;
+    private int pollinationAttempts;
     private float usedBeeLife;
     private GameProfile owner;
     private String flowerType = "";
@@ -248,7 +249,9 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
         usedQueen = tag.hasKey("usedQueen") ? ItemStack.loadItemStackFromNBT(tag.getCompoundTag("usedQueen")) : null;
         usedQueenBee = null;
         breedingInThisOperation = tag.getBoolean("breedingInThisOperation");
-        pollinationDelay = Math.max(20, tag.getInteger("pollinationDelay"));
+        pollinationDelay = perBeeTickMode ? BEE_CYCLE_LENGTH : Math.max(20, tag.getInteger("pollinationDelay"));
+        retrievedPollen = null;
+        pollinationAttempts = 0;
         usedBeeLife = tag.getFloat("usedBeeLife");
 
         mOutputQueue.clear();
@@ -284,6 +287,7 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
         if (bee == null) return DID_NOT_FIND_RECIPE;
         usedQueenBee = bee;
         retrievedPollen = null;
+        pollinationAttempts = 0;
         breedingInThisOperation = false;
         perBeeTickMode = true;
         setQueen(null);
@@ -308,7 +312,7 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     private void beginBeeTickProgress() {
         usedBeeLife = BEE_CYCLE_LENGTH;
         mMaxProgresstime = BEE_CYCLE_LENGTH;
-        pollinationDelay = DEFAULT_POLLINATION_DELAY;
+        pollinationDelay = BEE_CYCLE_LENGTH;
         mProgresstime = 0;
         mEUt = BASE_EUT_USAGE;
     }
@@ -495,8 +499,10 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
                 doEffect();
                 if (!breedingInThisOperation && mProgresstime % pollinationDelay == 0) {
                     if (retrievedPollen == null) retrievedPollen = usedQueenBee.retrievePollen(this);
-                    if (retrievedPollen != null && (usedQueenBee.pollinateRandom(this, retrievedPollen)
-                        || mProgresstime % (pollinationDelay * 5) == 0)) {
+                    // Progress restarts each bee tick, but stale pollen still expires after five attempts.
+                    pollinationAttempts = (pollinationAttempts + 1) % POLLEN_REFRESH_INTERVAL;
+                    if (retrievedPollen != null
+                        && (usedQueenBee.pollinateRandom(this, retrievedPollen) || pollinationAttempts == 0)) {
                         retrievedPollen = null;
                     }
                 }
@@ -525,14 +531,15 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
             doAcceleratedEffects();
             produceSingleBeeTick(usedQueenBee);
 
-            final IBeekeepingMode mode = beeRoot.getBeekeepingMode(getWorld());
-            final float lifespanMod = getLifespanModifier(null, null, 1f) * mode.getBeeModifier()
-                .getLifespanModifier(null, null, 1f);
-            usedQueenBee.age(getWorld(), lifespanMod);
+            // Forestry applies the world's beekeeping mode inside Bee.age.
+            usedQueenBee.age(getWorld(), getLifespanModifier(usedQueenBee.getGenome(), usedQueenBee.getMate(), 1f));
 
             if (usedQueenBee.isAlive()) {
-                final ItemStack agedQueen = beeRoot.getMemberStack(usedQueenBee, EnumBeeType.QUEEN.ordinal());
-                if (agedQueen != null) usedQueen = agedQueen;
+                final ItemStack agedQueen = usedQueen.copy();
+                if (!agedQueen.hasTagCompound()) agedQueen.setTagCompound(new NBTTagCompound());
+                usedQueenBee.writeToNBT(agedQueen.getTagCompound());
+                usedQueen = agedQueen;
+                tile.markDirty();
 
                 final boolean flushed = tryFlushQueue(tile);
                 doTransfer(tile);
@@ -552,23 +559,11 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
 
             enqueueOffspring(usedQueenBee);
         }
-
-        if (mAutoCycle) {
-            recycleBees(tile);
-        }
-        final boolean flushed = tryFlushQueue(tile);
-        doTransfer(tile);
-        clearActiveOperation(tile);
-
-        if (flushed && tile.isAllowedToWork()
-            && hasEnoughEnergyToCheckRecipe()
-            && checkRecipe() == FOUND_AND_SUCCESSFULLY_USED_RECIPE) {
-            tile.setActive(true);
-        }
+        finishCycle(tile);
     }
 
     private void finishCycle(IGregTechTileEntity tile) {
-        if (usedQueenBee != null && !breedingInThisOperation) {
+        if (!perBeeTickMode && usedQueenBee != null && !breedingInThisOperation) {
             doAcceleratedEffects();
         }
         if (mAutoCycle) {
