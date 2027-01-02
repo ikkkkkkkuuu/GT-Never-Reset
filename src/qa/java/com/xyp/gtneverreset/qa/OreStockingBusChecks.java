@@ -126,6 +126,13 @@ public final class OreStockingBusChecks {
                 return;
             }
             for (var rig : rigs) if (!rig.link()) return;
+            if (scenario == 2 * (warmupRounds + measuredRounds)) {
+                if (!rigs.get(0)
+                    .checkPassthrough()) return;
+                reports.append(checkOreClassification());
+                finish(server, "PASS\n" + reports);
+                return;
+            }
             if (rigs.get(0).trial == null) {
                 boolean mixed = scenario % 2 == 0;
                 int roundIndex = scenario / 2;
@@ -187,10 +194,7 @@ public final class OreStockingBusChecks {
                 rig.trial = null;
             }
             running = false;
-            if (++scenario >= 2 * (warmupRounds + measuredRounds)) {
-                reports.append(checkOreClassification());
-                finish(server, "PASS\n" + reports);
-            }
+            scenario++;
         } catch (Throwable failure) {
             failure.printStackTrace();
             finish(server, "FAIL\n" + reports + failure);
@@ -432,8 +436,11 @@ public final class OreStockingBusChecks {
         private final MaxCapacityMEOutputBus products;
         private final MTEHatchEnergyDebug power;
         private final TileCreativeEnergyCell aePower;
+        private final Ore unhandled = new Ore("unhandled", new ItemStack(Items.paper, 37));
         private boolean linked;
         private Trial trial;
+        private int passthroughTicks;
+        private long completedBeforeToggle;
 
         Rig(World world, int index, List<Ore> ores) {
             this.index = index;
@@ -557,6 +564,66 @@ public final class OreStockingBusChecks {
             linked = input.getProxy()
                 .isActive();
             return linked;
+        }
+
+        private void checkPassthroughSave() {
+            var tag = new NBTTagCompound();
+            machine.saveNBTData(tag);
+            var tile = new BaseMetaTileEntity();
+            tile.setWorldObj(controller.getWorld());
+            tile.setInitialValuesAsNBT(null, (short) GTNRMachineID.LargeOreProcessor.id);
+            var restored = (LargeOreProcessor) tile.getMetaTileEntity();
+            restored.loadNBTData(tag);
+            require(!restored.isPassthroughEnabled(), "disabled passthrough did not survive reload");
+            tag.removeTag("orePassthrough");
+            restored.loadNBTData(tag);
+            require(restored.isPassthroughEnabled(), "legacy ore processor did not default to passthrough");
+            require(!machine.isPassthroughEnabled(), "passthrough leaked between controllers");
+        }
+
+        // Run after the timed trials so the extra ME stock never affects their throughput measurements.
+        private boolean checkPassthrough() throws Exception {
+            require(++passthroughTicks < WAIT_TICKS, "passthrough toggle stalled");
+            if (passthroughTicks == 1) {
+                require(machine.isPassthroughEnabled(), "new ore processor should forward by default");
+                machine.setPassthroughEnabled(false);
+                checkPassthroughSave();
+                completedBeforeToggle = machine.recipesDone;
+                input.setAutoPullItemList(false);
+                var inventory = input.getProxy()
+                    .getStorage()
+                    .getItemInventory();
+                for (var item : List.of(ores.get(0), unhandled, ores.get(1))) {
+                    require(
+                        inventory.injectItems(AEItemStack.create(item.input), Actionable.MODULATE, source) == null,
+                        "ME cells rejected " + item.name);
+                }
+                input.setAutoPullItemList(true);
+                require(offers().size() == 3, "missing mixed ME inputs");
+                controller.enableWorking();
+                return false;
+            }
+            long forwarded = actualOutput().getOrDefault(key(unhandled.input), 0L);
+            if (!machine.isPassthroughEnabled()) {
+                require(
+                    stock(unhandled) == unhandled.input.stackSize && forwarded == 0,
+                    "extracted unhandled ME items");
+                if (stock(ores.get(0)) != 0 || stock(ores.get(1)) != 0
+                    || !machine.getRecipeThreadTasks()
+                        .isEmpty())
+                    return false;
+                require(machine.recipesDone == completedBeforeToggle + 2, "unexpected task while passthrough was off");
+                machine.setPassthroughEnabled(true);
+                return false;
+            }
+            if (forwarded == 0) return false;
+            require(
+                stock(unhandled) == 0 && forwarded == unhandled.input.stackSize
+                    && machine.recipesDone == completedBeforeToggle + 3,
+                "passthrough did not resume exactly once");
+            reports.append(
+                "passthrough PASS: legacy and saved settings, two ores processed, 37 paper retained then forwarded\n");
+            return true;
         }
 
         private final class Trial {
