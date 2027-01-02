@@ -44,8 +44,7 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
     private long lookupRevision;
     private final ItemStack[] preferredOreInput = new ItemStack[1];
     private int nextOreInput;
-    private int selectedOreInput;
-    private boolean rotateOreInputs;
+    private int selectedOreInput = -1;
     private CircuitSlot pendingDelivery;
 
     @Override
@@ -71,7 +70,7 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
 
     @Override
     public OreRecipeThreadProcessingLogic setInputItems(ItemStack... items) {
-        // The ore processor processes or ejects every offered stack, including unrelated shared filters.
+        // Shared filters must never be processed or forwarded as part of a pattern delivery.
         var delivery = pendingDelivery;
         pendingDelivery = null;
         super.setInputItems(delivery == null ? items : delivery.deliveredItems());
@@ -131,6 +130,9 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
     protected CheckRecipeResult processRecipe() {
         RecipeMap<?> map = getCurrentRecipeMap();
         if (map != GTNRRecipeMaps.ORE_PROCESSING_RECIPES || inputItems == null) return super.processRecipe();
+        boolean passthrough = !(machine instanceof LargeOreProcessor processor) || processor.isPassthroughEnabled();
+        boolean rotate = filling && inputItems.length > 1 && !isRecipeLocked && activeDualInv == null;
+        if (!passthrough && !rotate) return super.processRecipe();
         if (filling) {
             var version = (RecipeLookupVersion) (Object) ((RecipeMapLookupAccessor) map.getBackend())
                 .gtnr$getRecipeLookup();
@@ -145,27 +147,33 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
             lookupRevision = revision;
         }
         List<ItemStack> outputs = null;
+        int start = rotate ? nextOreInput % inputItems.length : 0;
+        int preferred = -1;
         int usableOres = 0;
-        for (ItemStack input : inputItems) {
+        for (int i = 0; i < inputItems.length; i++) {
+            ItemStack input = inputItems[i];
             if (!isOreCandidate(input)) continue;
             if (isProcessableOre(map, input)) {
                 usableOres++;
+                // Keep the first ore as a wraparound choice until we reach the rotation cursor.
+                if (preferred < 0 || preferred < start && i >= start) preferred = i;
+                if (!passthrough && usableOres >= 2 && preferred >= start) break;
                 continue;
             }
+            if (!passthrough) continue;
             if (outputs == null) outputs = new ArrayList<>();
             outputs.add(input.copy());
             input.stackSize = 0;
         }
         if (outputs == null) {
-            if (!filling || usableOres < 2 || isRecipeLocked || activeDualInv != null) return super.processRecipe();
-            rotateOreInputs = true;
-            selectedOreInput = -1;
+            if (!rotate || usableOres < 2) return super.processRecipe();
+            selectedOreInput = preferred;
             try {
                 CheckRecipeResult result = super.processRecipe();
-                if (result.wasSuccessful() && selectedOreInput >= 0) nextOreInput = selectedOreInput + 1;
+                if (result.wasSuccessful()) nextOreInput = selectedOreInput + 1;
                 return result;
             } finally {
-                rotateOreInputs = false;
+                selectedOreInput = -1;
             }
         }
         // Use the existing input transaction and persistent output ledger for the entire batch.
@@ -180,20 +188,12 @@ public final class OreRecipeThreadProcessingLogic extends RecipeThreadProcessing
     @Override
     @Nonnull
     protected Stream<GTRecipe> findRecipeMatches(@Nullable RecipeMap<?> map) {
-        if (!rotateOreInputs || map == null) return super.findRecipeMatches(map);
-        ItemStack[] ores = inputItems;
-        int start = nextOreInput % ores.length;
-        for (int offset = 0; offset < ores.length; offset++) {
-            int index = (start + offset) % ores.length;
-            if (!isOreCandidate(ores[index])) continue;
-            selectedOreInput = index;
-            // GT calculates and debits the recipe against the full inputs. Scan those inputs if the preference fails.
-            return Stream.concat(
-                findPreferredRecipes(map, ores[index]),
-                Stream.of(map)
-                    .flatMap(super::findRecipeMatches));
-        }
-        return super.findRecipeMatches(map);
+        if (selectedOreInput < 0 || map == null) return super.findRecipeMatches(map);
+        // GT calculates and debits the recipe against the full inputs. Scan those inputs if the preference fails.
+        return Stream.concat(
+            findPreferredRecipes(map, inputItems[selectedOreInput]),
+            Stream.of(map)
+                .flatMap(super::findRecipeMatches));
     }
 
     private Stream<GTRecipe> findPreferredRecipes(RecipeMap<?> map, ItemStack ore) {
