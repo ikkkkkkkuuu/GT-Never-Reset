@@ -19,6 +19,8 @@ public final class MaxCapacityMEOutputFilters {
     private final ItemStack[] items = new ItemStack[SLOT_COUNT];
     private final FluidStack[] fluids = new FluidStack[SLOT_COUNT];
     private final Runnable changed;
+    private boolean hasItems;
+    private boolean hasFluids;
 
     public MaxCapacityMEOutputFilters(Runnable changed) {
         this.changed = changed;
@@ -35,33 +37,37 @@ public final class MaxCapacityMEOutputFilters {
     public void setItem(int slot, ItemStack stack) {
         items[slot] = stack == null ? null : stack.copy();
         if (items[slot] != null) items[slot].stackSize = 1;
+        hasItems = stack != null || hasSample(items);
         changed.run();
     }
 
     public void setFluid(int slot, FluidStack stack) {
         fluids[slot] = stack == null ? null : stack.copy();
         if (fluids[slot] != null) fluids[slot].amount = 1;
+        hasFluids = stack != null || hasSample(fluids);
         changed.run();
     }
 
-    public boolean hasItems() {
-        for (ItemStack item : items) if (item != null) return true;
+    private static boolean hasSample(Object[] samples) {
+        for (Object sample : samples) if (sample != null) return true;
         return false;
+    }
+
+    public boolean hasItems() {
+        return hasItems;
     }
 
     public boolean hasFluids() {
-        for (FluidStack fluid : fluids) if (fluid != null) return true;
-        return false;
+        return hasFluids;
     }
 
     boolean acceptsItem(ItemId id) {
-        boolean filtered = false;
+        if (!hasItems()) return true;
         for (ItemStack sample : items) {
             if (sample == null) continue;
-            filtered = true;
             if (id.matches(sample)) return true;
         }
-        return !filtered;
+        return false;
     }
 
     /** Matches item, damage and NBT, ignoring count; no configured samples means unrestricted input. */
@@ -124,5 +130,7 @@ public final class MaxCapacityMEOutputFilters {
             if (items[slot] != null) items[slot].stackSize = 1;
             if (fluids[slot] != null) fluids[slot].amount = 1;
         }
+        hasItems = hasSample(items);
+        hasFluids = hasSample(fluids);
     }
 }

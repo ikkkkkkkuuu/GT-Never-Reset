@@ -446,7 +446,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
             }
             updateItemUsage(size, size + accepted);
             markDirty();
-            if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), accepted);
+            if (hasBoundPort()) portHatch.postUpdateAEItem(aItem, accepted);
         }
         return doVoidExcess ? aItem.getStackSize() : accepted;
     }
@@ -507,7 +507,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
                 aeItem.setStackSize(storedSize - requestSize);
                 updateItemUsage(storedSize, storedSize - requestSize);
                 markDirty();
-                if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), -requestSize);
+                if (hasBoundPort()) portHatch.postUpdateAEItem(aItem, -requestSize);
             }
             return requestSize;
         } else {
@@ -515,7 +515,7 @@ public class SingularityDataHub extends MTEExtendedPowerMultiBlockBase<Singulari
                 aeItem.setStackSize(0);
                 updateItemUsage(storedSize, 0);
                 markDirty();
-                if (hasBoundPort()) portHatch.postUpdateItem(aItem.getItemStack(), -storedSize);
+                if (hasBoundPort()) portHatch.postUpdateAEItem(aItem, -storedSize);
             }
             return storedSize;
         }

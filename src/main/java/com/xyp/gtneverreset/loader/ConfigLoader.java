@@ -22,6 +22,8 @@ public final class ConfigLoader implements IContentLoader {
     }
 
     public static void ensureLoaded() {
+        if (commonRegistered && (clientRegistered || !FMLLaunchHandler.side()
+            .isClient())) return;
         register(new File(Launch.minecraftHome, "config"));
     }
 

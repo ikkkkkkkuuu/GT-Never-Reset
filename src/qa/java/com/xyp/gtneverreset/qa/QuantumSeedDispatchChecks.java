@@ -2,6 +2,7 @@ package com.xyp.gtneverreset.qa;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Future;
 
 import net.minecraft.block.Block;
@@ -19,6 +20,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingCpuCluster;
 import com.xyp.gtneverreset.common.crafting.quantum.ae2.QuantumCraftingJob;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
+import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
 import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 
 import appeng.api.AEApi;
@@ -33,8 +35,11 @@ import appeng.api.networking.security.MachineSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
 import appeng.api.util.WorldCoord;
+import appeng.helpers.PatternHelper;
 import appeng.me.cache.CraftingGridCache;
+import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.tile.misc.TileInterface;
 import appeng.tile.storage.TileDrive;
 import appeng.util.item.AEItemStack;
@@ -44,7 +49,11 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.Materials;
+import gregtech.api.items.MetaGeneratedTool;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.common.items.IDMetaTool01;
+import gregtech.common.items.MetaGeneratedTool01;
 
 /** A blocked grower must retain the only redstone even though the paper machine is ready to consume it. */
 @Mod(
@@ -169,6 +178,7 @@ public final class QuantumSeedDispatchChecks {
         if (cpu == null || !crafting.getCpus()
             .contains(cpu)) return;
         checkLimits(world);
+        checkToolLookup(world);
         storage = grid.<IStorageGrid>getCache(IStorageGrid.class)
             .getItemInventory();
         inject(Items.redstone, 1);
@@ -199,6 +209,152 @@ public final class QuantumSeedDispatchChecks {
         probe.finishPattern(grow);
         require(probe.allowed(use, 5), "completed cycle held a stale reservation");
         report.append("single, bulk, merged and exhausted seed limits passed\n");
+    }
+
+    private void checkToolLookup(World world) {
+        var wrench = MetaGeneratedTool01.INSTANCE
+            .getToolWithStats(IDMetaTool01.WRENCH.ID, 1, Materials.TungstenSteel, Materials.Steel, null);
+        var ingredient = AEItemStack.create(wrench);
+        var encoded = pattern(Items.paper, 1);
+        var inputs = new NBTTagList();
+        inputs.appendTag(ingredient.toNBTGeneric());
+        encoded.getTagCompound()
+            .setTag("in", inputs);
+        // Keep the fuzzy search, tool tags and inventory real. Count slot checks without registering a world recipe.
+        var source = new PatternHelper(encoded, world) {
+
+            int validations;
+
+            @Override
+            public boolean isCraftable() {
+                return true;
+            }
+
+            @Override
+            public boolean canSubstitute() {
+                return true;
+            }
+
+            @Override
+            public boolean isValidItemForSlot(int slot, ItemStack candidate, World context) {
+                validations++;
+                return slot == 0 && context == world
+                    && wrench.isItemEqual(candidate)
+                    && !candidate.getTagCompound()
+                        .getBoolean("rejected");
+            }
+        };
+        var details = new DireCraftingPatternDetails(source);
+        require(details.canSubstitute(), "tool substitution disabled");
+        var baseline = new CraftingCPUCluster(new WorldCoord(0, 0, 0), new WorldCoord(0, 0, 0)) {
+
+            @Override
+            protected World getWorld() {
+                return world;
+            }
+
+            List<IAEStack<?>> select() {
+                return getExtractItems(ingredient, details);
+            }
+        };
+        var probe = new Probe(computer);
+        var original = baseline.getInventory();
+        var optimized = probe.getInventory();
+        var requested = stack(Items.redstone, 0);
+        requested.setCountRequestable(7);
+        var craftable = stack(Items.coal, 0);
+        craftable.setCraftable(true);
+        for (var inventory : List.of(original, optimized)) {
+            inventory.injectItems(requested, Actionable.MODULATE);
+            inventory.injectItems(craftable, Actionable.MODULATE);
+            inventory.injectItems(ingredient, Actionable.MODULATE);
+        }
+        for (int i = 0; i < 32; i++) {
+            require(
+                baseline.select()
+                    .equals(probe.select(ingredient, details)),
+                "initial wrench lookup");
+        }
+        original.extractItems(ingredient, Actionable.MODULATE);
+        optimized.extractItems(ingredient, Actionable.MODULATE);
+        int nativeChecks = 0, quantumChecks = 0;
+        long nativeNs = 0, quantumNs = 0;
+        for (int wear = 1; wear <= 256; wear++) {
+            var damaged = wrench.copy();
+            require(MetaGeneratedTool.setToolDamage(damaged, wear), "no tool stats");
+            var current = AEItemStack.create(damaged);
+            original.injectItems(current, Actionable.MODULATE);
+            optimized.injectItems(current, Actionable.MODULATE);
+            source.validations = 0;
+            long start = System.nanoTime();
+            var expected = baseline.select();
+            nativeNs += System.nanoTime() - start;
+            nativeChecks += source.validations;
+            source.validations = 0;
+            start = System.nanoTime();
+            var actual = probe.select(ingredient, details);
+            quantumNs += System.nanoTime() - start;
+            quantumChecks += source.validations;
+            require(
+                expected.size() == 1 && expected.equals(actual)
+                    && actual.get(0)
+                        .equals(current)
+                    && actual.get(0)
+                        .getStackSize() == 1,
+                "wrong wear choice " + wear);
+            require(
+                original.extractItems(current, Actionable.MODULATE) != null
+                    && optimized.extractItems(current, Actionable.MODULATE) != null,
+                "lookup debited a tool");
+            if (wear % 8 == 0) {
+                source.validations = 0;
+                require(
+                    baseline.select()
+                        .isEmpty(),
+                    "empty native lookup");
+                nativeChecks += source.validations;
+                source.validations = 0;
+                require(
+                    probe.select(ingredient, details)
+                        .isEmpty(),
+                    "exhausted variant returned");
+                quantumChecks += source.validations;
+            }
+        }
+        require(quantumChecks < nativeChecks, "spent variants were still validated");
+        require(
+            optimized.findPrecise(requested)
+                .getCountRequestable() == 7 && optimized.findPrecise(craftable)
+                    .isCraftable(),
+            "request or craftable record lost");
+        for (int wear : new int[] { 2, 10, 12 }) {
+            var tool = wrench.copy();
+            MetaGeneratedTool.setToolDamage(tool, wear);
+            if (wear == 12) tool.getTagCompound()
+                .setBoolean("rejected", true);
+            original.injectItems(AEItemStack.create(tool), Actionable.MODULATE);
+            optimized.injectItems(AEItemStack.create(tool), Actionable.MODULATE);
+        }
+        var selected = probe.select(ingredient, details);
+        require(
+            selected.size() == 1 && baseline.select()
+                .equals(selected),
+            "fuzzy order changed");
+        var chosen = (IAEItemStack) selected.get(0);
+        require(
+            !chosen.getItemStack()
+                .getTagCompound()
+                .getBoolean("rejected"),
+            "rejected tag selected");
+        report.append("256 tool returns and 32 misses, native/quantum validations=")
+            .append(nativeChecks)
+            .append('/')
+            .append(quantumChecks)
+            .append(", 256 live lookups ns=")
+            .append(nativeNs)
+            .append('/')
+            .append(quantumNs)
+            .append('\n');
     }
 
     private void submit() throws Exception {
@@ -342,6 +498,10 @@ public final class QuantumSeedDispatchChecks {
 
         boolean allowed(ICraftingPatternDetails details, int amount) {
             return !getExtractItems(stack(Items.redstone, amount), details).isEmpty();
+        }
+
+        List<IAEStack<?>> select(IAEItemStack input, ICraftingPatternDetails details) {
+            return getExtractItems(input, details);
         }
 
         void finishPattern(ICraftingPatternDetails details) {
