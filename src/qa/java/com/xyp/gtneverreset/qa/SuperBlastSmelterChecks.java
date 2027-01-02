@@ -25,8 +25,11 @@ import com.xyp.gtneverreset.common.machine.tooltip.MultiblockPerformanceReader;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureSummary;
 import com.xyp.gtneverreset.common.machine.tooltip.StructureTooltipReader;
 import com.xyp.gtneverreset.common.me.routing.machine.MachineLimits;
+import com.xyp.gtneverreset.common.projector.ProjectorPlan;
+import com.xyp.gtneverreset.common.projector.ProjectorSimulation;
 import com.xyp.gtneverreset.loader.MaterialLoader;
 import com.xyp.gtneverreset.utils.enums.GTNRItemList;
+import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -60,6 +63,7 @@ import tectech.thing.CustomItemList;
 public final class SuperBlastSmelterChecks {
 
     private static final int Y = 128;
+    private static final int PANEL_PORTS = 10 * 14 - 1;
     private static final UUID OWNER = UUID.fromString("ba4cf0ee-8e09-4dc3-9245-9aae87b20d2f");
     private final List<ChunkCoordinates> ports = new ArrayList<>();
     private final List<ChunkCoordinates> coils = new ArrayList<>();
@@ -90,6 +94,7 @@ public final class SuperBlastSmelterChecks {
             var item = GTNRItemList.SuperBlastSmelter.get(1);
             verifyAssemblyLine(item);
             construct(world, item);
+            verifyProjection();
             verifyTooltip();
             verifyCoils(world);
             registerTestRecipes();
@@ -103,7 +108,8 @@ public final class SuperBlastSmelterChecks {
             verifyModules(world);
             Files.writeString(
                 result,
-                "PASS\nUHV assembly line and research, 136 x 93 x 121, 133618 blocks, 24 ports and 468 coils\n"
+                "PASS\nUHV assembly line and research, 136 x 93 x 121, 133618 blocks and 468 coils\n"
+                    + "Original 24 ports, expanded 139-port panel and projection, four and six mufflers rejected\n"
                     + "All eight coil grades, missing, mixed and low coil rejection and repair\n"
                     + "Three simultaneous recipe maps with item and fluid delivery, insufficient heat rejection\n"
                     + "EV and naquadah: EBF 1024 EU/t for 20 ticks, both alloy maps 925 EU/t for 10 ticks\n"
@@ -149,7 +155,7 @@ public final class SuperBlastSmelterChecks {
     private void construct(World world, ItemStack item) {
         var shape = MultiblockStructureLoader.load("super_blast_smelter");
         require(shape.length == 93 && shape[73][3].charAt(47) == '~', "controller origin");
-        int blocks = 0;
+        int blocks = 0, panelPorts = 0;
         for (int row = 0; row < shape.length; row++) {
             require(shape[row].length == 121, "depth");
             for (int z = 0; z < shape[row].length; z++) {
@@ -159,13 +165,20 @@ public final class SuperBlastSmelterChecks {
                     char symbol = line.charAt(x);
                     if (symbol == ' ') continue;
                     blocks++;
-                    if (symbol == '#') ports.add(new ChunkCoordinates(47 - x, Y + 73 - row, z - 3));
+                    if (symbol == '#') {
+                        require(z == 3 && x >= 43 && x <= 52 && row >= 67 && row <= 80, "port outside iridium frame");
+                        panelPorts++;
+                        var port = new ChunkCoordinates(47 - x, Y + 73 - row, z - 3);
+                        world.setBlockToAir(port.posX, port.posY, port.posZ);
+                        // Start with the original 5 x 5 layout before moving hatches to the new corners.
+                        if (Math.abs(port.posX) <= 2 && Math.abs(port.posY - Y) <= 2) ports.add(port);
+                    }
                     if (symbol == 'G') coils.add(new ChunkCoordinates(47 - x, Y + 73 - row, z - 3));
                 }
             }
         }
-        require(blocks == 133_618 && ports.size() == 24 && coils.size() == 468, "block, port or coil count");
-        for (var port : ports) world.setBlockToAir(port.posX, port.posY, port.posZ);
+        require(blocks == 133_618 && coils.size() == 468, "block or coil count");
+        require(ports.size() == 24 && panelPorts == PANEL_PORTS, "original or expanded hatch panel");
         for (var coil : coils) world.setBlockToAir(coil.posX, coil.posY, coil.posZ);
         world.setBlockToAir(0, Y, 0);
         controller = place(world, new ChunkCoordinates(0, Y, 0), item);
@@ -183,13 +196,39 @@ public final class SuperBlastSmelterChecks {
         require(!machine.checkStructure(true, controller), "formed without power");
         power = place(world, ports.get(0), ItemList.Hatch_Energy_EV.get(1));
         form();
-        var vent = ports.get(17);
-        world.setBlockToAir(vent.posX, vent.posY, vent.posZ);
-        world.setBlock(vent.posX, vent.posY, vent.posZ, GregTechAPI.sBlockCasings1, 11, 3);
+        restoreCasing(world, ports.get(17));
         require(!machine.checkStructure(true, controller), "formed with only four mufflers");
-        place(world, vent, ItemList.Hatch_Muffler_LV.get(1));
+        place(world, new ChunkCoordinates(4, Y + 6, 0), ItemList.Hatch_Muffler_LV.get(1));
+        form();
+        var lowerCorner = new ChunkCoordinates(-5, Y - 7, 0);
+        place(world, lowerCorner, ItemList.Hatch_Muffler_LV.get(1));
+        require(!machine.checkStructure(true, controller), "formed with six mufflers");
+        restoreCasing(world, ports.get(1));
+        world.setBlockToAir(lowerCorner.posX, lowerCorner.posY, lowerCorner.posZ);
+        input = place(world, lowerCorner, ItemList.Hatch_Input_Bus_IV.get(1));
+        var outside = new ChunkCoordinates(6, Y, 0);
+        place(world, outside, ItemList.Hatch_Input_IV.get(1));
+        require(!machine.checkStructure(true, controller), "accepted a hatch outside the iridium frame");
+        restoreCasing(world, outside);
         form();
         require(machine.getHeatingCapacity() == 7_401, "default construction must use naquadah coils");
+    }
+
+    private static void restoreCasing(World world, ChunkCoordinates pos) {
+        world.setBlockToAir(pos.posX, pos.posY, pos.posZ);
+        world.setBlock(pos.posX, pos.posY, pos.posZ, GregTechAPI.sBlockCasings1, 11, 3);
+    }
+
+    private static void verifyProjection() {
+        var plan = new ProjectorPlan();
+        plan.selectMachine(GTNRMachineID.SuperBlastSmelter.id);
+        var shape = ProjectorSimulation.run(plan.settings());
+        require(shape.failure.isEmpty() && shape.limit.isEmpty(), "incomplete projection " + shape.failure);
+        int slots = 0;
+        for (int i = 0; i < shape.size; i++) {
+            if (shape.slotAt(i) != null) slots++;
+        }
+        require(slots == PANEL_PORTS, "projected hatch slots " + slots);
     }
 
     private static BaseMetaTileEntity place(World world, ChunkCoordinates pos, ItemStack stack) {
