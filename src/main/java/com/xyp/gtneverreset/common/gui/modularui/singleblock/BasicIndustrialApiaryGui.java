@@ -30,7 +30,6 @@ import com.cleanroommc.modularui.value.sync.DoubleSyncValue;
 import com.cleanroommc.modularui.value.sync.EnumSyncValue;
 import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
 import com.cleanroommc.modularui.value.sync.GenericSyncValue;
-import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.InteractionSyncHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
@@ -61,30 +60,17 @@ import gregtech.common.gui.modularui.util.MachineModularSlot;
 
 public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<BasicIndustrialApiary> {
 
-    private final IntSyncValue[] outputCounts = new IntSyncValue[BasicIndustrialApiary.OUTPUT_SLOT_COUNT];
     private Widget<?> errorWidget;
 
     public BasicIndustrialApiaryGui(BasicIndustrialApiary machine, BasicUIProperties properties) {
         super(machine, properties);
         useGregTechLogo(true);
-        for (int i = 0; i < outputCounts.length; i++) {
-            final int slot = i;
-            outputCounts[i] = new IntSyncValue(() -> machine.getOutputSlotCount(slot));
-        }
     }
 
     @Override
     public ModularPanel build(PosGuiData data, PanelSyncManager sync, UISettings settings) {
         settings.customContainer(ApiaryContainer::new);
         return super.build(data, sync, settings);
-    }
-
-    @Override
-    protected void registerSyncValues(PanelSyncManager syncManager) {
-        super.registerSyncValues(syncManager);
-        for (int i = 0; i < outputCounts.length; i++) {
-            syncManager.syncValue("outputCount" + i, outputCounts[i]);
-        }
     }
 
     @Override
@@ -133,15 +119,11 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
     private Grid createOutputGrid() {
         final int outputStart = machine.getOutputSlot();
         return new Grid().coverChildren()
-            .gridOfWidthHeight(3, 3, (x, y, index) -> {
-                final IntSyncValue countSync = outputCounts[index];
-                final OutputModularSlot slot = new OutputModularSlot(
-                    machine.inventoryHandler,
-                    outputStart + index,
-                    baseMetaTileEntity,
-                    countSync);
-                return new OutputSlot(slot, countSync);
-            });
+            .gridOfWidthHeight(
+                3,
+                3,
+                (x, y, index) -> new OutputSlot(
+                    new OutputModularSlot(machine.inventoryHandler, outputStart + index, baseMetaTileEntity)));
     }
 
     private ToggleButton createAutoCycleToggleButton() {
@@ -326,33 +308,14 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
             }
             return super.slotClick(slotId, button, mode, player);
         }
-
-        @Override
-        public void putStackInSlot(int slotId, ItemStack stack) {
-            super.putStackInSlot(slotId, stack);
-            if (isClient() && getSlot(slotId) instanceof OutputModularSlot output) output.restoreCount();
-        }
-
-        @Override
-        public void putStacksInSlots(ItemStack[] stacks) {
-            super.putStacksInSlots(stacks);
-            for (Object slot : inventorySlots) {
-                if (slot instanceof OutputModularSlot output) output.restoreCount();
-            }
-        }
     }
 
     private static final class OutputModularSlot extends MachineModularSlot {
 
-        private final IntSyncValue countSync;
-
-        private OutputModularSlot(IItemHandler itemHandler, int index, IGregTechTileEntity baseMetaTileEntity,
-            IntSyncValue countSync) {
+        private OutputModularSlot(IItemHandler itemHandler, int index, IGregTechTileEntity baseMetaTileEntity) {
             super(itemHandler, index, baseMetaTileEntity);
-            this.countSync = countSync;
             accessibility(false, true);
             ignoreMaxStackSize(true);
-            if (baseMetaTileEntity.isClientSide()) countSync.changeListener(this::restoreCount);
             changeListener((stack, onlyAmountChanged, client, init) -> {
                 if (!client && !init) {
                     baseMetaTileEntity.markInventoryBeenModified();
@@ -360,33 +323,22 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
                 }
             });
         }
-
-        private void restoreCount() {
-            // Vanilla sends a signed byte. Either the slot or the separate integer sync can arrive first.
-            final ItemStack stack = getStack();
-            final int count = countSync.getIntValue();
-            if (stack != null && count > 0) stack.stackSize = count;
-        }
     }
 
     private static final class OutputSlot extends ItemSlot {
 
-        private final IntSyncValue countSync;
-
-        private OutputSlot(OutputModularSlot slot, IntSyncValue countSync) {
-            this.countSync = countSync;
+        private OutputSlot(OutputModularSlot slot) {
             slot(slot);
             itemTooltip().tooltipBuilder(tooltip -> {
                 final ItemStack stack = getSlot().getStack();
-                final int count = countSync.getIntValue();
-                if (stack != null && count > 1) {
+                if (stack != null && stack.stackSize > 1) {
                     // #tr gui.gtnr.basic_industrial_apiary.output_amount
                     // # Stored: %s / %s
                     // # zh_CN 存量：%s / %s
                     tooltip.addLine(
                         EnumChatFormatting.GRAY + StatCollector.translateToLocalFormatted(
                             "gui.gtnr.basic_industrial_apiary.output_amount",
-                            formatNumber(count),
+                            formatNumber(stack.stackSize),
                             formatNumber(BasicIndustrialApiary.OUTPUT_SLOT_STACK_LIMIT)));
                 }
             });
@@ -394,9 +346,8 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
 
         @Override
         protected void drawSlotAmountText(int amount, String format) {
-            final int synced = countSync.getIntValue();
             GuiDraw.drawScaledAmountText(
-                synced > 0 ? synced : amount,
+                amount,
                 format,
                 0,
                 0,

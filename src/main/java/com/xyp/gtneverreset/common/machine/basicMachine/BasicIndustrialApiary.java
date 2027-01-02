@@ -102,11 +102,11 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     public static final int BEE_CYCLE_LENGTH = 550;
     public static final int BREEDING_DURATION_TICKS = 100;
     public static final int BASE_EUT_USAGE = 128;
-    public static final int OUTPUT_SLOT_COUNT = 9;
     public static final int OUTPUT_SLOT_STACK_LIMIT = 65_536;
     public static final float PRODUCTION_MODIFIER = 1f;
     public static final float HOUSING_TIME_MODIFIER = 4f;
     private static final int INPUT_SLOT_COUNT = 2;
+    private static final int OUTPUT_SLOT_COUNT = 9;
     private static final int QUEEN_SLOT_OFFSET = 0;
     private static final int DRONE_SLOT_OFFSET = 1;
     private static final int POLLEN_REFRESH_INTERVAL = 5;
@@ -190,15 +190,9 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
         return getInputSlot() + DRONE_SLOT_OFFSET;
     }
 
-    public boolean isOutputSlot(int slotIndex) {
+    private boolean isOutputSlot(int slotIndex) {
         final int start = getOutputSlot();
         return slotIndex >= start && slotIndex < start + OUTPUT_SLOT_COUNT;
-    }
-
-    public int getOutputSlotCount(int relativeIndex) {
-        if (relativeIndex < 0 || relativeIndex >= OUTPUT_SLOT_COUNT) return 0;
-        final ItemStack stack = getOutputAt(relativeIndex);
-        return GTUtility.isStackInvalid(stack) ? 0 : stack.stackSize;
     }
 
     public static boolean acceptsQueenSlot(ItemStack stack) {
