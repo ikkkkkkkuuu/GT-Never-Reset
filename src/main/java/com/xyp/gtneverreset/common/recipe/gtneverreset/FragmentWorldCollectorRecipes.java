@@ -30,6 +30,7 @@ import com.xyp.gtnrlib.mod.ModList;
 
 import bwcrossmod.galacticgreg.VoidMinerUtility;
 import bwcrossmod.galacticgreg.VoidMinerUtility.DropMap;
+import galacticgreg.api.enums.DimensionDef;
 import galacticgreg.api.enums.DimensionDef.DimNames;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.Mods;
@@ -44,6 +45,7 @@ import gregtech.api.util.GTRecipeBuilder;
 import gregtech.api.util.GTUtility;
 import gregtech.common.WorldgenGTOreLayer;
 import gregtech.common.WorldgenGTOreSmallPieces;
+import gregtech.common.ores.OreManager;
 import gtPlusPlus.core.fluids.GTPPFluids;
 import gtneioreplugin.plugin.block.ModBlocks;
 import gtneioreplugin.util.DimensionHelper;
@@ -102,9 +104,8 @@ public final class FragmentWorldCollectorRecipes {
 
             String name = dimension.internalName();
             DropMap dropMap = VoidMinerUtility.dropMapsByDimName.get(name);
-            if (dropMap == null) dropMap = collectWorldgenDrops(dimension);
             Map<GTUtility.ItemId, Float> weights = new LinkedHashMap<>();
-            mergeWeights(weights, dropMap);
+            mergeWeights(weights, dropMap == null ? collectWorldgenDrops(dimension) : dropMap);
             mergeWeights(weights, VoidMinerUtility.extraDropsByDimName.get(name));
             if (weights.isEmpty()) continue;
 
@@ -119,6 +120,14 @@ public final class FragmentWorldCollectorRecipes {
                     .thenComparingInt(
                         entry -> entry.getKey()
                             .metaData()));
+            if (dropMap == null) {
+                // Resolve hosts after sorting so equal-weight ores stay on their existing circuits.
+                weights = new LinkedHashMap<>();
+                for (var drop : drops) {
+                    weights.merge(worldgenOutput(dimension, drop.getKey()), drop.getValue(), Float::sum);
+                }
+                drops = new ArrayList<>(weights.entrySet());
+            }
             float totalWeight = 0;
             for (var drop : drops) totalWeight += drop.getValue();
             OreWeights oreWeights = new OreWeights(Map.copyOf(weights), totalWeight);
@@ -186,6 +195,28 @@ public final class FragmentWorldCollectorRecipes {
     private static void addWorldgenDrop(DropMap drops, List<StoneType> stones, IOreMaterial material, float weight) {
         if (stones.isEmpty()) drops.addDrop(material, weight);
         else drops.addDrop(material, stones, weight);
+    }
+
+    private static GTUtility.ItemId worldgenOutput(DimensionHelper.Dimension dimension, GTUtility.ItemId ore) {
+        try (var info = OreManager.getOreInfo(ore.getItemStack())) {
+            if (info == null || !(info.material instanceof Materials material)
+                || material.isValidForStone(info.stoneType)) return ore;
+
+            // The dimension display lists only rock for Asteroids and only ice for the Kuiper Belt.
+            var definition = DimensionDef.getDefByName(dimension.internalName());
+            var hosts = definition == null ? material.getValidStones()
+                : definition.getAsteroidMaterials()
+                    .stream()
+                    .filter(stone -> stone.isEnabled() && material.isValidForStone(stone))
+                    .toList();
+            int index = dimension.stoneTypes()
+                .indexOf(info.stoneType);
+            info.stoneType = index >= 0 && index < hosts.size() ? hosts.get(index)
+                : material.getValidStones()
+                    .get(0);
+            ItemStack output = OreManager.getStack(info, 1);
+            return output == null ? ore : GTUtility.ItemId.createNoCopy(output);
+        }
     }
 
     private static void addFluidRecipes(Data data, int dimension) {

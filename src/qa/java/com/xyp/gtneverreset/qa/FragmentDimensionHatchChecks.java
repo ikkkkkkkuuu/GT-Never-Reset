@@ -56,6 +56,8 @@ import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
+import gregtech.api.enums.StoneType;
+import gregtech.api.enums.SubTag;
 import gregtech.api.enums.VoidingMode;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
@@ -92,6 +94,7 @@ public final class FragmentDimensionHatchChecks {
     private static final String NEI_SCREENSHOT = "fragment-deep-dark-nei.png";
     private static final String GROUPED_NEI_SCREENSHOT = "fragment-overworld-group-nei.png";
     private static final String METEORIC_IRON_SCREENSHOT = "fragment-moon-meteoric-iron-nei.png";
+    private static final String ICE_SCREENSHOT = "fragment-asteroid-ice-nei.png";
     private static final String MACHINE_SCREENSHOT = "fragment-singleblock.png";
 
     private final StringBuilder report = new StringBuilder();
@@ -113,6 +116,7 @@ public final class FragmentDimensionHatchChecks {
     private ItemStack overworld;
     private ItemStack moon;
     private ItemStack moonMeteoricIron;
+    private ItemStack asteroidHydrogen;
     private ItemStack drill;
     private List<GTRecipe> steelFluidRecipes;
     private int normalWearChance;
@@ -125,6 +129,7 @@ public final class FragmentDimensionHatchChecks {
     private boolean openedNei;
     private boolean capturedDeepDark;
     private boolean capturedOverworld;
+    private boolean capturedMoon;
     private volatile boolean smallCaptured;
     private volatile boolean ready;
     private volatile boolean finished;
@@ -418,7 +423,18 @@ public final class FragmentDimensionHatchChecks {
                 frames = 0;
                 return;
             }
-            screenshot(mc, METEORIC_IRON_SCREENSHOT);
+            if (!capturedMoon) {
+                screenshot(mc, METEORIC_IRON_SCREENSHOT);
+                selectLargestOreRecipe(
+                    (GuiCraftingRecipe) mc.currentScreen,
+                    ModsItemlist.DimensionAsteroids.get(1),
+                    "Asteroids hydrogen ice",
+                    asteroidHydrogen);
+                capturedMoon = true;
+                frames = 0;
+                return;
+            }
+            screenshot(mc, ICE_SCREENSHOT);
             finish(null);
         } catch (Throwable error) {
             finish(error);
@@ -458,14 +474,16 @@ public final class FragmentDimensionHatchChecks {
             int baseOutput = Arrays.stream(cachedRecipe.mRecipe.mOutputs)
                 .mapToInt(stack -> stack.stackSize)
                 .sum();
-            report.append("Moon NEI page base output: ")
+            report.append(name)
+                .append(" NEI page base output: ")
                 .append(baseOutput)
                 .append('\n');
-            String expected = StatCollector.translateToLocalFormatted(key, "8");
+            String weight = output == moonMeteoricIron ? "8" : "150";
+            String expected = StatCollector.translateToLocalFormatted(key, weight);
             require(
                 tooltip.stream()
                     .anyMatch(line -> line.endsWith(expected)),
-                "NEI shows meteoric iron weight 8");
+                "NEI shows " + name + " weight " + weight);
         }
         var outputs = cachedRecipe.mOutputs;
         require(
@@ -598,6 +616,15 @@ public final class FragmentDimensionHatchChecks {
             .findFirst()
             .orElseThrow();
         verifyNobleGasBoosts(ordinaryInput, recipe);
+        var iceRecipe = oreRecipes(ModsItemlist.DimensionAsteroids.get(1)).stream()
+            .filter(candidate -> contains(candidate.mOutputs, asteroidHydrogen))
+            .findFirst()
+            .orElseThrow();
+        var iceTask = verifyGasTrial(ordinaryInput, iceRecipe, null, null, null, 1);
+        var iceOutputs = new ArrayList<ItemStack>();
+        iceTask.getOutputs()
+            .appendDisplayItems(iceOutputs);
+        require(contains(iceOutputs, asteroidHydrogen), "the large collector produces extractable hydrogen ice");
         clearGasTrial();
         setManualInputs(ordinaryInput, recipe, null);
         controller.enableWorking();
@@ -607,7 +634,7 @@ public final class FragmentDimensionHatchChecks {
 
     private void setManualInputs(BaseMetaTileEntity ordinaryInput, GTRecipe recipe, ItemStack tool) {
         var inputBus = (MTEHatchInputBus) ordinaryInput.getMetaTileEntity();
-        ordinaryInput.setInventorySlotContents(0, overworld.copy());
+        ordinaryInput.setInventorySlotContents(0, GTUtility.copyAmount(1, recipe.mInputs[0]));
         ordinaryInput.setInventorySlotContents(1, tool == null ? null : tool.copy());
         ordinaryInput
             .setInventorySlotContents(inputBus.getCircuitSlot(), GTUtility.copyAmount(1, recipeCircuit(recipe)));
@@ -995,9 +1022,8 @@ public final class FragmentDimensionHatchChecks {
                 .flatMap(recipe -> Arrays.stream(recipe.mOutputs))
                 .noneMatch(FragmentDimensionHatchChecks::isNormalMeteoricIron),
             "the Moon's meteoric iron is not collected from the Overworld");
-        require(
-            !oreRecipes(ModsItemlist.DimensionAsteroids.get(1)).isEmpty(),
-            "Asteroids retain collection recipes although the Void Miner omits this dimension");
+        verifyIceOres(ModsItemlist.DimensionAsteroids, 1);
+        verifyIceOres(ModsItemlist.DimensionKuiperBelt, 2);
 
         require(
             GTNRRecipeMaps.FRAGMENT_WORLD_COLLECTION_RECIPES.getAllRecipes()
@@ -1008,6 +1034,59 @@ public final class FragmentDimensionHatchChecks {
                         .anyMatch(input::isFluidEqual)),
             "noble gas remains optional for every registered recipe");
         verifyCircuitRanges();
+    }
+
+    private void verifyIceOres(ModsItemlist dimension, int variants) {
+        Map<Materials, Set<GTUtility.ItemId>> variantsByMaterial = new HashMap<>();
+        for (var recipe : oreRecipes(dimension.get(1))) {
+            var weights = (OreWeights) recipe.mSpecialItems;
+            for (var output : recipe.mOutputs) {
+                try (var info = OreManager.getOreInfo(output)) {
+                    if (info == null || !(info.material instanceof Materials material)) continue;
+                    require(material.isValidForStone(info.stoneType), dimension + " invalid host for " + output, false);
+                    var weight = weights.weights()
+                        .get(GTUtility.ItemId.createNoCopy(output));
+                    require(weight != null && weight > 0, dimension + " missing weight for " + output, false);
+                    if (!material.contains(SubTag.ICE_ORE)) continue;
+                    variantsByMaterial.computeIfAbsent(material, ignored -> new HashSet<>())
+                        .add(GTUtility.ItemId.createNoCopy(output));
+                    var raw = material.getPart(OrePrefixes.rawOre, 1);
+                    require(contains(OreManager.getPotentialDrops(info), raw), output + " drops " + raw, false);
+                    verifyExtraction(output, raw);
+                    if (dimension == ModsItemlist.DimensionAsteroids) {
+                        if (material == Materials.Hydrogen) {
+                            asteroidHydrogen = output;
+                            require(
+                                weight == 150 && output.stackSize == 25 && recipeCircuit(recipe).getItemDamage() == 1,
+                                "Asteroids circuit 1 retains 25 hydrogen ice at weight 150");
+                        }
+                        info.stoneType = StoneType.Asteroid;
+                        verifyExtraction(OreManager.getStack(info, 1), raw);
+                    }
+                }
+            }
+        }
+        require(
+            variantsByMaterial.size() == 7 && variantsByMaterial.values()
+                .stream()
+                .allMatch(items -> items.size() == variants),
+            dimension + " has " + variants + " extractable variants for each of the seven ice ores");
+    }
+
+    private void verifyExtraction(ItemStack block, ItemStack raw) {
+        var expected = RecipeMaps.fluidExtractionRecipes.findRecipeQuery()
+            .items(raw)
+            .find();
+        var actual = RecipeMaps.fluidExtractionRecipes.findRecipeQuery()
+            .items(GTUtility.copyAmount(1, block))
+            .find();
+        require(
+            expected != null && actual != null
+                && actual.mDuration == expected.mDuration
+                && actual.mEUt == expected.mEUt
+                && actual.getFluidOutput(0)
+                    .isFluidStackIdentical(expected.getFluidOutput(0)),
+            block + " extracts like " + raw);
     }
 
     private void verifyVoidMinerTable(GTRecipe table) {

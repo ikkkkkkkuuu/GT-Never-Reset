@@ -102,6 +102,7 @@ public final class RecipeLoader implements IContentLoader {
         if (GTNRItemList.CrossRecipeElementReplicator.hasBeenSet()) CrossRecipeElementReplicatorRecipes.register();
         BenderRecipes.registerImplosionRecipes();
         ExtruderRecipes.register();
+        FluidExtractionRecipes.registerIceOres();
         OreProcessingRecipes.register();
         ModernNonCellRecipes.registerLateRecipes();
         MicrobialDominatorRecipes.register();
