@@ -1,15 +1,19 @@
 package com.xyp.gtneverreset.qa;
 
+import static com.xyp.gtneverreset.qa.WildcardPatternGuiChecks.click;
+import static com.xyp.gtneverreset.qa.WildcardPatternGuiChecks.dialog;
+import static com.xyp.gtneverreset.qa.WildcardPatternGuiChecks.preview;
+
 import java.io.File;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -21,8 +25,8 @@ import net.minecraft.world.WorldType;
 
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.ModularScreen;
+import com.cleanroommc.modularui.widget.WidgetTree;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
-import com.cleanroommc.modularui.widgets.PageButton;
 import com.cleanroommc.modularui.widgets.menu.AbstractMenuButton;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.glodblock.github.common.item.ItemFluidDrop;
@@ -62,7 +66,8 @@ import gtPlusPlus.core.material.state.MaterialState;
 @Mod(modid = "wildcardfilterqa", name = "Wildcard Filter QA", version = "1", dependencies = "after:gtneverreset")
 public final class WildcardFilterChecks {
 
-    private boolean launched, initialized, opened, finished;
+    private boolean launched, initialized, opened;
+    private volatile boolean finished;
     private int ticks, serverTicks, stage, frames;
     private volatile int request, acknowledged;
     private volatile Throwable failure;
@@ -71,6 +76,7 @@ public final class WildcardFilterChecks {
     private ItemStack bwSample;
     private String bwName;
     private ModularScreen previousScreen;
+    private final WildcardPatternGuiChecks editor = new WildcardPatternGuiChecks();
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
@@ -148,6 +154,7 @@ public final class WildcardFilterChecks {
                         new SimpleIOComponent(ItemList.Shape_Extruder_Rod.get(1), 1)));
                 WildcardModelState.setOutputs(stack, List.of(new PrefixIOComponent(OrePrefixes.stick, 128)));
                 PatternRecipeMap.write(stack, RecipeMaps.extruderRecipes.unlocalizedName);
+                stockExamples(player);
                 player.inventoryContainer.detectAndSendChanges();
                 open(player);
                 acknowledged = 5;
@@ -169,9 +176,37 @@ public final class WildcardFilterChecks {
                     acknowledged = 7;
                 }
             }
+            if (acknowledged == 7) editor.serverTick(player);
         } catch (Throwable error) {
             failure = error;
         }
+    }
+
+    private static void stockExamples(EntityPlayerMP player) {
+        Materials[] metals = { Materials.Copper, Materials.Iron, Materials.Gold, Materials.Aluminium, Materials.Steel,
+            Materials.Titanium };
+        int[] ingots = { 64, 48, 16, 64, 32, 16 };
+        int[] plates = { 16, 8, 32, 4 };
+        for (int i = 0; i < metals.length; i++) {
+            player.inventory.setInventorySlotContents(
+                9 + i,
+                WildcardMaterials.makePrefixStack(OrePrefixes.ingot, metals[i], ingots[i]));
+            if (i < plates.length) player.inventory.setInventorySlotContents(
+                18 + i,
+                WildcardMaterials.makePrefixStack(OrePrefixes.plate, metals[i], plates[i]));
+        }
+        player.inventory.setInventorySlotContents(16, ItemList.Shape_Extruder_Rod.get(1));
+        player.inventory.setInventorySlotContents(17, ItemList.Shape_Mold_Ingot.get(1));
+        player.inventory.setInventorySlotContents(25, ItemList.Shape_Extruder_Plate.get(1));
+        player.inventory.setInventorySlotContents(26, ItemList.Shape_Mold_Plate.get(1));
+        player.inventory
+            .setInventorySlotContents(27, WildcardMaterials.makePrefixStack(OrePrefixes.stick, Materials.Copper, 32));
+        player.inventory
+            .setInventorySlotContents(28, WildcardMaterials.makePrefixStack(OrePrefixes.gearGt, Materials.Steel, 4));
+        player.inventory
+            .setInventorySlotContents(29, WildcardMaterials.makePrefixStack(OrePrefixes.ring, Materials.Gold, 12));
+        player.inventory
+            .setInventorySlotContents(30, WildcardMaterials.makePrefixStack(OrePrefixes.dust, Materials.Silver, 16));
     }
 
     private void checkModel() {
@@ -342,7 +377,7 @@ public final class WildcardFilterChecks {
             "BW tags are in native global choices");
     }
 
-    private static void open(EntityPlayerMP player) {
+    static void open(EntityPlayerMP player) {
         ItemStack stack = player.getHeldItem();
         // Invoking the item directly would skip vanilla's replacement of the stack after opening the GUI.
         player.playerNetServerHandler
@@ -369,20 +404,44 @@ public final class WildcardFilterChecks {
             }
             if (failure != null) throw new AssertionError("server verification failed", failure);
             if (mc.thePlayer == null) return;
-            if (++ticks > 1800) throw new AssertionError("timeout at stage " + stage);
+            if (++ticks > 2400) throw new AssertionError("timeout at stage " + stage + " / " + editor.stage());
             ModularScreen screen = ModularScreen.getCurrent();
             if (screen == null) return;
-            var panel = screen.getMainPanel();
+            if (stage >= 16) {
+                if (editor.clientTick(screen)) finish(null);
+                return;
+            }
             if (stage >= 11) {
                 checkRodPattern(screen);
                 return;
             }
-            var selectors = find(panel, ScrollingDropdown.class);
-            if (selectors.size() != 2) return;
-            ScrollingDropdown property = selectors.get(0);
+            if (screen == previousScreen || stage == 3 && acknowledged < 2 || stage == 9 && acknowledged < 4) return;
+            if (stage == 2 || stage == 8) {
+                if (++frames <= 8) return;
+                int save = stage == 2 ? 1 : 3;
+                if (request < save) {
+                    click(screen.getMainPanel(), "save");
+                    request = save;
+                } else if (acknowledged == save) {
+                    shot(stage == 2 ? "gtplusplus-saved.png" : "native-filter-saved.png");
+                    previousScreen = screen;
+                    request = save + 1;
+                    stage++;
+                    frames = 0;
+                }
+                return;
+            }
+            if ((stage == 0 || stage == 3 || stage == 9) && frames < 16) {
+                if (++frames == 8) {
+                    if (stage == 0) shot("editor-empty.png");
+                    click(screen.getMainPanel(), "filters");
+                }
+                return;
+            }
+            var panel = dialog(screen, "filters_dialog");
+            var property = WidgetTree.findFirstWithName(panel, "wildcard_property_0", ScrollingDropdown.class);
+            var tag = WidgetTree.findFirstWithName(panel, "wildcard_subtag_1", ScrollingDropdown.class);
             if (stage == 0 && ++frames > 10) {
-                find(panel, PageButton.class).get(3)
-                    .onMousePressed(0);
                 require(
                     property.getCandidates()
                         .contains(Property.GTPlusPlus.displayName()),
@@ -398,8 +457,7 @@ public final class WildcardFilterChecks {
                                 Property.Electrolysis.displayName())),
                     "native properties available without an example");
                 require(
-                    selectors.get(1)
-                        .getCandidates()
+                    tag.getCandidates()
                         .containsAll(
                             List.of(SubTag.METAL.mName, SubTag.NO_SMELTING.mName, WerkstoffLoader.NOBLE_GAS.mName)),
                     "GT and BW tags available without an example");
@@ -412,8 +470,7 @@ public final class WildcardFilterChecks {
                         .contains("ingot"),
                     "GT++ drag populates form dropdown");
                 require(
-                    selectors.get(1)
-                        .getCandidates()
+                    tag.getCandidates()
                         .equals(List.of("无标记")),
                     "GT++ flag fallback remains localized in the Chinese client");
                 for (DropWidget drop : drops)
@@ -423,29 +480,15 @@ public final class WildcardFilterChecks {
                 frames = 0;
             } else if (stage == 1 && ++frames > 8) {
                 shot("gtplusplus-dropdown.png");
-                Method menu = AbstractMenuButton.class.getDeclaredMethod("getMenu");
-                menu.setAccessible(true);
-                var buttons = find((IWidget) menu.invoke(property), ButtonWidget.class);
-                buttons.get(
-                    property.getCandidates()
-                        .indexOf(Property.GTPlusPlus.displayName()))
-                    .onMousePressed(0);
+                choose(property, Property.GTPlusPlus.displayName());
                 require(
                     Property.GTPlusPlus.displayName()
                         .equals(property.getSelectedValue()),
                     "selecting origin updates dropdown");
-                save(panel);
-                request = 1;
+                click(panel, "filters_save");
                 stage = 2;
-            } else if (stage == 2 && acknowledged == 1) {
-                shot("gtplusplus-saved.png");
-                previousScreen = screen;
-                request = 2;
-                stage = 3;
                 frames = 0;
-            } else if (stage == 3 && acknowledged == 2 && screen != previousScreen && ++frames > 10) {
-                find(panel, PageButton.class).get(3)
-                    .onMousePressed(0);
+            } else if (stage == 3 && ++frames > 10) {
                 require(
                     Property.GTPlusPlus.displayName()
                         .equals(property.getSelectedValue()),
@@ -469,12 +512,11 @@ public final class WildcardFilterChecks {
                                 .toList()),
                     "BW drag offers native properties");
                 require(
-                    selectors.get(1)
-                        .getCandidates()
+                    tag.getCandidates()
                         .equals(
                             WildcardMaterials.subTagsOf(bwName)
                                 .stream()
-                                .map(tag -> tag.mName)
+                                .map(subTag -> subTag.mName)
                                 .toList()),
                     "BW drag offers native tags");
                 stage = 5;
@@ -486,8 +528,7 @@ public final class WildcardFilterChecks {
                 require(
                     property.getCandidates()
                         .contains(Property.BlastFurnace.displayName())
-                        && selectors.get(1)
-                            .getCandidates()
+                        && tag.getCandidates()
                             .contains(SubTag.METAL.mName),
                     "clearing examples restores global choices");
                 property.onMousePressed(0);
@@ -495,29 +536,19 @@ public final class WildcardFilterChecks {
                 frames = 0;
             } else if (stage == 6 && ++frames > 8) {
                 choose(property, Property.BlastFurnace.displayName());
-                selectors.get(1)
-                    .onMousePressed(0);
+                tag.onMousePressed(0);
                 stage = 7;
                 frames = 0;
             } else if (stage == 7 && ++frames > 8) {
-                choose(selectors.get(1), SubTag.METAL.mName);
-                save(panel);
-                request = 3;
+                choose(tag, SubTag.METAL.mName);
+                click(panel, "filters_save");
                 stage = 8;
-            } else if (stage == 8 && acknowledged == 3) {
-                shot("native-filter-saved.png");
-                previousScreen = screen;
-                request = 4;
-                stage = 9;
                 frames = 0;
-            } else if (stage == 9 && acknowledged == 4 && screen != previousScreen && ++frames > 10) {
-                find(panel, PageButton.class).get(3)
-                    .onMousePressed(0);
+            } else if (stage == 9 && ++frames > 10) {
                 require(
                     property.getSelectedValue()
                         .equals(Property.BlastFurnace.displayName())
-                        && selectors.get(1)
-                            .getSelectedValue()
+                        && tag.getSelectedValue()
                             .equals(SubTag.METAL.mName),
                     "native property and tag survive reopening");
                 stage = 10;
@@ -552,48 +583,29 @@ public final class WildcardFilterChecks {
         if (screen == previousScreen || ++frames <= 8) return;
         var panel = screen.getMainPanel();
         if (stage == 11 && acknowledged == 5) {
-            find(panel, TextFieldWidget.class).stream()
-                .filter(IWidget::areAncestorsEnabled)
-                .findFirst()
-                .orElseThrow()
+            WidgetTree.findFirstWithName(panel, "wildcard_search", TextFieldWidget.class)
                 .getStringValue()
                 .setStringValue(MaterialsElements.STANDALONE.BLACK_METAL.getLocalizedName());
         } else if (stage == 12) {
             shot("gtplusplus-rod-preview.png");
             checkRodPreview(panel);
-            find(panel, PageButton.class).get(1)
-                .onMousePressed(0);
         } else if (stage == 13) {
             DropWidget slot = fixedSlot(panel);
             require(slot.handleDragAndDrop(taggedDie(), 0), "drop a fixed ingredient with nested NBT");
             require(ItemStack.areItemStacksEqual(taggedDie(), displayStack(slot)), "fixed slot holds the edited die");
             request = 6;
         } else if (stage == 14 && acknowledged == 6) {
-            save(panel);
+            click(panel, "save");
             previousScreen = screen;
             request = 7;
         } else if (stage == 15 && acknowledged == 7) {
-            find(panel, PageButton.class).get(1)
-                .onMousePressed(0);
-        } else if (stage == 16) {
             shot("fixed-item-nbt-reopened.png");
             require(
                 ItemStack.areItemStacksEqual(taggedDie(), displayStack(fixedSlot(panel))),
                 "fixed input retains quotes, backslash and byte array after reopening");
-            finish(null);
         } else return;
         stage++;
         frames = 0;
-    }
-
-    private static void save(IWidget panel) {
-        // The add-fluid button has the same dimensions. Save is the rightmost button on the active page.
-        find(panel, ButtonWidget.class).stream()
-            .filter(IWidget::areAncestorsEnabled)
-            .filter(button -> button.getArea().width == 30 && button.getArea().height == 20)
-            .max(Comparator.comparingInt(button -> button.getArea().x))
-            .orElseThrow()
-            .onMousePressed(0);
     }
 
     private static DropWidget fixedSlot(IWidget panel) throws ReflectiveOperationException {
@@ -604,24 +616,20 @@ public final class WildcardFilterChecks {
         throw new AssertionError("fixed rod die slot missing");
     }
 
-    private static ItemStack displayStack(ItemStackSlot slot) throws ReflectiveOperationException {
+    static ItemStack displayStack(ItemStackSlot slot) throws ReflectiveOperationException {
         Method display = ItemStackSlot.class.getDeclaredMethod("displayStack");
         display.setAccessible(true);
         return (ItemStack) display.invoke(slot);
     }
 
     private static void checkRodPreview(IWidget panel) throws ReflectiveOperationException {
-        var slots = find(panel, ItemStackSlot.class).stream()
-            .filter(IWidget::areAncestorsEnabled)
-            .toList();
         Material material = MaterialsElements.STANDALONE.BLACK_METAL;
         ItemStack rods = material.getRod(1);
         rods.stackSize = 128;
-        // Preview slots alternate between input and output.
         require(
-            ItemStack.areItemStacksEqual(material.getIngot(64), displayStack(slots.get(0)))
-                && ItemStack.areItemStacksEqual(rods, displayStack(slots.get(1)))
-                && ItemStack.areItemStacksEqual(ItemList.Shape_Extruder_Rod.get(1), displayStack(slots.get(2))),
+            ItemStack.areItemStacksEqual(material.getIngot(64), preview(panel, "in_0"))
+                && ItemStack.areItemStacksEqual(rods, preview(panel, "out_0"))
+                && ItemStack.areItemStacksEqual(ItemList.Shape_Extruder_Rod.get(1), preview(panel, "in_1")),
             "localized search finds 64 Black Metal ingots, one extruder die and 128 rods");
     }
 
@@ -642,12 +650,24 @@ public final class WildcardFilterChecks {
         return result;
     }
 
-    private static void shot(String name) {
+    static void shot(String name) {
         Minecraft mc = Minecraft.getMinecraft();
+        var size = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
+        var area = ModularScreen.getCurrent()
+            .getPanelManager()
+            .getTopMostPanel()
+            .getArea();
+        require(
+            !area.isEmpty() && area.x >= 0
+                && area.y >= 0
+                && area.x + area.width <= size.getScaledWidth()
+                && area.y + area.height <= size.getScaledHeight(),
+            name + " fits " + size.getScaledWidth() + " x " + size.getScaledHeight());
         ScreenShotHelper.saveScreenshot(new File("."), name, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        require(Files.isRegularFile(Path.of("screenshots", name)), "captured " + name);
     }
 
-    private static void require(boolean condition, String message) {
+    static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
         System.out.println("[wildcard-filter-qa] PASS " + message);
     }
@@ -655,25 +675,32 @@ public final class WildcardFilterChecks {
     private void finish(Throwable error) {
         if (finished) return;
         finished = true;
+        Minecraft mc = Minecraft.getMinecraft();
+        try {
+            if (error != null) ScreenShotHelper.saveScreenshot(
+                new File("."),
+                "failure-" + stage + "-" + editor.stage() + ".png",
+                mc.displayWidth,
+                mc.displayHeight,
+                mc.getFramebuffer());
+            if (mc.theWorld != null) {
+                var server = mc.getIntegratedServer();
+                mc.theWorld.sendQuittingDisconnectingPacket();
+                // Forge waits for the integrated server to finish saving during world unload.
+                mc.loadWorld(null);
+                mc.displayGuiScreen(new GuiMainMenu());
+                require(server != null && server.isServerStopped(), "integrated server stopped before client shutdown");
+            }
+        } catch (Throwable shutdown) {
+            if (error == null) error = shutdown;
+            else error.addSuppressed(shutdown);
+        }
         if (error != null) error.printStackTrace();
         try {
             Files.writeString(Path.of("result.txt"), error == null ? "PASS" : "FAIL " + error);
         } catch (Exception io) {
             io.printStackTrace();
         }
-        Thread exit = new Thread(() -> {
-            try {
-                Thread.sleep(5000);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread()
-                    .interrupt();
-            }
-            FMLCommonHandler.instance()
-                .exitJava(error == null ? 0 : 1, true);
-        }, "wildcard-filter-qa-exit");
-        exit.setDaemon(true);
-        exit.start();
-        Minecraft.getMinecraft()
-            .shutdown();
+        mc.shutdown();
     }
 }

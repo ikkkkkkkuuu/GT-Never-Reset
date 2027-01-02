@@ -1,14 +1,27 @@
 // gradlew.bat -I src/qa/resources/wildcard-filter-qa.init.gradle :runClient25 --no-configuration-cache
 // -PwildcardFalsePatternDir=<cache directory> can supply the FalsePattern dependency jars for a fresh worktree.
+// To test pinyin in both material search fields, supply -PwildcardNeiGuess=<NEI Guess release jar>
+// and -PwildcardGtLanguage=<path to the pack's GregTech_zh_CN.lang>.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     def clientTask = gradle.startParameter.taskNames.any { it.endsWith('runClient17') } ? 'runClient17' : 'runClient25'
+    root.project(':gtnrlib').tasks.named(clientTask).configure { enabled = false }
     def output = root.file('build/wildcard-filter-qa')
     def marker = 'gtnr.wildcard.filter.qa'
     def cacheDir = root.file(root.findProperty('wildcardFalsePatternDir') ?: 'run/client/falsepattern')
+    def neiGuess = root.findProperty('wildcardNeiGuess')
+    if (neiGuess) {
+        def jar = root.file(neiGuess)
+        if (!jar.isFile()) throw new GradleException("Missing NEI Guess jar ${jar}")
+        root.dependencies.add('runtimeOnlyNonPublishable', root.dependencies.rfg.deobf(root.files(jar)))
+    }
+    def fixtureSources = root.files(
+        'src/qa/java/com/xyp/gtneverreset/qa/WildcardFilterChecks.java',
+        'src/qa/java/com/xyp/gtneverreset/qa/WildcardPatternGuiChecks.java')
+    root.spotless.java { target fixtureSources }
     def fixture = root.tasks.register('compileWildcardFilterQA', JavaCompile) {
         dependsOn root.tasks.named('classes')
-        source root.file('src/qa/java/com/xyp/gtneverreset/qa/WildcardFilterChecks.java')
+        source fixtureSources
         classpath = root.sourceSets.test.compileClasspath + root.project(':gtnrlib').sourceSets.main.output
         destinationDirectory.set(new File(output, 'classes'))
         javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
@@ -25,22 +38,54 @@ gradle.projectsEvaluated {
         classpath += root.files(new File(output, 'classes'))
         workingDir new File(output, 'run')
         systemProperty marker, 'true'
+        systemProperty 'gtnr.wildcard.qaRoot', root.projectDir.absolutePath
+        systemProperty 'gtnr.wildcard.requireNech', Boolean.toString(neiGuess != null)
         systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
         systemProperty 'sun.net.client.defaultReadTimeout', '15000'
-        args '--width', '1240', '--height', '840'
+        args '--width', '1440', '--height', '960'
         timeout = java.time.Duration.ofMinutes(8)
         notCompatibleWithConfigurationCache('Isolated wildcard filter verification')
         doFirst {
             if (!System.getProperty('os.name').startsWith('Windows')) {
                 throw new GradleException('The background window guard requires Windows')
             }
+            if (workingDir.canonicalFile != new File(output, 'run').canonicalFile) {
+                throw new GradleException("Expected an isolated wildcard QA directory, got ${workingDir}")
+            }
             workingDir.mkdirs()
+            if (root.hasProperty('wildcardGtLanguage')) {
+                def lang = root.file(root.property('wildcardGtLanguage'))
+                if (!lang.isFile() || lang.name != 'GregTech_zh_CN.lang') {
+                    throw new GradleException('Provide GregTech_zh_CN.lang from the matching GTNH release')
+                }
+                root.copy {
+                    from lang
+                    into workingDir
+                }
+                // The pack ships the localized prefix and die names separately from the material names.
+                def itemNames = new File(lang.parentFile, 'config/txloader/load/GregTech[gregtech]/lang/zh_CN.lang')
+                if (itemNames.isFile()) {
+                    root.copy {
+                        from itemNames
+                        into new File(output, 'classes/assets/gregtech/lang')
+                    }
+                }
+            }
             root.copy {
                 from cacheDir
                 include '*.jar'
                 into new File(workingDir, 'falsepattern')
             }
             new File(workingDir, 'config').mkdirs()
+            // Clear just the QA instance's display preferences before checking the default column order.
+            java.nio.file.Files.deleteIfExists(new File(workingDir, 'config/GTNeverReset/client.cfg').toPath())
+            // AE2's optional CSV exporter enumerates unrelated GT placeholders without a valid display stack.
+            def recipeConfig = new File(workingDir, 'config/AppliedEnergistics2/CustomRecipes.cfg')
+            recipeConfig.parentFile.mkdirs()
+            def recipeSettings = recipeConfig.isFile()
+                ? recipeConfig.getText('UTF-8').replace('B:exportItemNames=true', 'B:exportItemNames=false')
+                : 'general {\n    B:exportItemNames=false\n}\n'
+            recipeConfig.setText(recipeSettings, 'UTF-8')
             new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
             new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
             new File(workingDir, 'options.txt').setText(
@@ -60,6 +105,9 @@ gradle.projectsEvaluated {
             if (!ready.exists() || !helper.isAlive()) throw new GradleException('Background window guard did not start')
         }
         doLast {
+            if (!new File(output, 'window-helper.log').text.contains('Hidden QA window for process')) {
+                throw new GradleException('The background window guard did not confirm the wildcard client')
+            }
             def result = new File(workingDir, 'result.txt')
             if (!result.isFile() || result.text.trim() != 'PASS') {
                 throw new GradleException('Wildcard filter QA failed. See build/wildcard-filter-qa/run.')

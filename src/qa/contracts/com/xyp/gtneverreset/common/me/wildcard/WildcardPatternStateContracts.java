@@ -9,6 +9,12 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.xyp.gtneverreset.common.me.wildcard.model.IWildcardIOComponent;
+import com.xyp.gtneverreset.common.me.wildcard.model.WildcardBatchScale;
+import com.xyp.gtneverreset.common.me.wildcard.model.io.FluidIOComponent;
+import com.xyp.gtneverreset.common.me.wildcard.model.io.PrefixIOComponent;
+import com.xyp.gtneverreset.common.me.wildcard.model.io.SimpleIOComponent;
+
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 
 public final class WildcardPatternStateContracts {
@@ -21,7 +27,76 @@ public final class WildcardPatternStateContracts {
         register.invoke(Item.itemRegistry, 32001, "gtnr_contract:wildcard_pattern", item);
         checkOccupiedSlot(item);
         checkPersistence(item);
-        System.out.println("Wildcard active-pattern isolation, legacy NBT restoration and empty-slot contracts passed");
+        checkBatchSelection(item);
+        checkBatchLimits();
+        checkBatchHistory();
+        System.out.println("Wildcard pattern isolation, legacy NBT, empty-slot and batch scale contracts passed");
+    }
+
+    private static void checkBatchSelection(Item item) {
+        FluidIOComponent feed = FluidIOComponent.empty();
+        FluidIOComponent product = FluidIOComponent.empty();
+        feed.setAmount(64);
+        product.setAmount(128);
+        SimpleIOComponent fixed = new SimpleIOComponent(new ItemStack(item), 1);
+        PrefixIOComponent empty = PrefixIOComponent.empty();
+        WildcardBatchScale batch = new WildcardBatchScale(List.of(feed, fixed, empty), List.of(product));
+        batch.setLinked(fixed, false);
+        require(!batch.isLinked(empty) && batch.eligibleCount() == 3, "empty rows do not participate");
+        require(batch.isLinked(feed) && batch.isLinked(product) && batch.linkedCount() == 2, "linked by default");
+        var preview = batch.preview(2);
+        require(
+            preview.equals(List.of(new WildcardBatchScale.Change(feed, 64, 128), new WildcardBatchScale.Change(product, 128, 256)))
+                && feed.getAmount() == 64 && !batch.canUndo(),
+            "preview is ordered, read-only and excludes unlinked rows");
+        require(batch.scale(2) && batch.scale(16), "multiple scales");
+        require(feed.getAmount() == 2048 && product.getAmount() == 4096 && fixed.getAmount() == 1, "fixed quantity");
+        batch.toggleAll();
+        require(batch.linkedCount() == 3 && !batch.canScale(-2) && !batch.scale(-2), "indivisible row blocks group");
+        require(feed.getAmount() == 2048 && product.getAmount() == 4096, "no partial writes on failed division");
+        require(batch.undoPreview().get(0).after() == 128 && batch.undo() && batch.undo(), "undo follows original rows");
+        require(feed.getAmount() == 64 && product.getAmount() == 128 && !batch.canUndo(), "restored both quantities");
+        require(batch.scale(4) && fixed.getAmount() == 4 && batch.undo(), "a fixed item may opt in");
+        batch.toggleAll();
+        require(batch.linkedCount() == 0 && !batch.canScale(2) && !batch.scale(2), "no linked rows");
+    }
+
+    private static void checkBatchLimits() {
+        FluidIOComponent first = FluidIOComponent.empty();
+        FluidIOComponent last = FluidIOComponent.empty();
+        WildcardBatchScale batch = new WildcardBatchScale(List.of(first), List.of(last));
+        last.setAmount(Integer.MAX_VALUE / 2);
+        require(batch.scale(2) && last.getAmount() == Integer.MAX_VALUE - 1L, "largest double");
+        require(!batch.canScale(2) && !batch.scale(2) && first.getAmount() == 288, "overflow blocks all writes");
+        require(!batch.preview(2).get(1).valid() && batch.undo(), "failure identifies the row without consuming undo");
+        last.setAmount(Long.MAX_VALUE);
+        require(!batch.scale(16) && last.getAmount() == Long.MAX_VALUE, "oversized legacy amount cannot wrap");
+        last.setAmount(8);
+        require(batch.scale(-4) && batch.scale(-2) && last.getAmount() == 1, "exact divisions");
+        require(!batch.scale(0) && !batch.scale(3) && !batch.scale(Integer.MIN_VALUE), "only configured factors");
+    }
+
+    private static void checkBatchHistory() {
+        FluidIOComponent feed = FluidIOComponent.empty();
+        FluidIOComponent product = FluidIOComponent.empty();
+        List<IWildcardIOComponent> outputs = new ArrayList<>(List.of(product));
+        WildcardBatchScale batch = new WildcardBatchScale(List.of(feed), outputs);
+        for (int i = 0; i < 33; i++) require(batch.scale(2) && batch.scale(-2), "repeated scaling");
+        for (int i = 0; i < 64; i++) require(batch.undo(), "undo capacity");
+        require(!batch.undo(), "old history is bounded");
+        batch.scale(2);
+        batch.setLinked(feed, false);
+        batch.scale(4);
+        feed.setAmount(11);
+        batch.amountEdited(feed);
+        require(batch.undo() && !batch.canUndo() && !batch.isLinked(feed), "edits keep newer independent changes");
+        require(product.getAmount() == 288 && feed.getAmount() == 11, "undo preserves manual edits");
+        batch.scale(2);
+        outputs.clear();
+        require(!batch.undo() && product.getAmount() == 576, "detached rows cannot be changed by undo");
+        batch.forget(product);
+        batch.reset();
+        require(batch.isLinked(feed) && !batch.canUndo(), "import resets selections and history");
     }
 
     private static void checkOccupiedSlot(Item item) {

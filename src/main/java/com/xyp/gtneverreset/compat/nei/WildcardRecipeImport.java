@@ -17,6 +17,7 @@ import com.xyp.gtneverreset.common.me.PatternRecipeMap;
 import com.xyp.gtneverreset.compat.ae2fc.FluidDropCompat;
 
 import codechicken.nei.PositionedStack;
+import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiOverlayButton;
 import codechicken.nei.recipe.GuiRecipeButton;
 import codechicken.nei.recipe.IRecipeHandler;
@@ -27,6 +28,10 @@ import gregtech.nei.GTNEIDefaultHandler;
 public final class WildcardRecipeImport {
 
     private static final int MAX_COMPONENTS = 6;
+
+    public static boolean openRecipes(ItemStack target) {
+        return target != null && GuiCraftingRecipe.openRecipeGui("item", target.copy());
+    }
 
     @SubscribeEvent
     public void onRecipeButtons(GuiRecipeButton.UpdateRecipeButtonsEvent.Post event) {
