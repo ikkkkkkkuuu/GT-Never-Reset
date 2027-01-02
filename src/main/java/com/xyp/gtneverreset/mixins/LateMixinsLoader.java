@@ -227,6 +227,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                     "appliedenergistics2.ItemEncodedPatternMixin",
                     "appliedenergistics2.ExtractItemTaskMixin",
                     "appliedenergistics2.FuzzyItemListMixin",
+                    "appliedenergistics2.StockIOCellSaveMixin",
                     "appliedenergistics2.WirelessCraftingPreviewMixin",
                     "appliedenergistics2.PatternMultiplierHelperMixin",
                     "appliedenergistics2.MatrixWildcardPatternOptimizationMixin"));
@@ -259,6 +260,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                     mixins.add("gregtech.MEOutputAssemblyGTPPMixin");
                 }
                 mixins.add("gregtech.BasicMachineStockIOMixin");
+                mixins.add("gregtech.BufferedRecipeQueryMixin");
                 mixins.add("gregtech.BasicGeneratorStockIOMixin");
                 mixins.add("appliedenergistics2.MTEHatchCraftingInputMEMixin");
                 mixins.add("gregtech.PatternAssemblyDispatchMixin");

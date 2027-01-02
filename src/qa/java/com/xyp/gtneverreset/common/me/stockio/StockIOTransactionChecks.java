@@ -16,6 +16,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.sun.management.ThreadMXBean;
+import com.xyp.gtneverreset.common.machine.hatch.MaxCapacityMEOutputFilters;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.energy.IEnergyGrid;
@@ -24,6 +25,7 @@ import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
+import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
@@ -63,9 +65,10 @@ public final class StockIOTransactionChecks {
         checkSlots();
         checkRollback();
         checkOutputs();
+        checkFilters();
         Files.writeString(
             Path.of(System.getProperty("gtnr.bench.output"), "result.txt"),
-            "PASS\nSparse item and fluid inputs, fuel, rollback, escrow reload and sided output recycling\n"
+            "PASS\nSparse inputs, fuel, reentrancy, rollback, escrow reload, disconnection, sided recycling and output filters\n"
                 + compareTransactions());
         MinecraftServer.getServer()
             .initiateShutdown();
@@ -89,6 +92,19 @@ public final class StockIOTransactionChecks {
     private static void checkSlots() {
         Grid network = new Grid();
         StockIOLogic logic = configured(network);
+        StockIOSnapshot supplied = logic.startMachineRecipe();
+        var emptyLocal = new StockIORecipeBridge.LocalInputs(supplied);
+        var emptySlots = new ItemStack[4];
+        var items = emptyLocal.items(emptySlots);
+        var fluids = emptyLocal.fluids(new FluidStack[2]);
+        require(
+            items.length == 6 && items[4] == supplied.items[0] && items[5] == supplied.items[1],
+            "empty physical item slot offsets");
+        require(fluids.length == 3 && fluids[2] == supplied.fluids[1], "empty physical tank offsets");
+        items[0] = new ItemStack(Items.redstone);
+        require(emptyLocal.valid() && emptySlots[0] == null, "virtual inputs escaped into physical slots");
+        emptyLocal.commit();
+        logic.abortRecipe(supplied);
         StockIOSnapshot full = logic.startRecipe();
         require(
             full.items.length == 900 && full.items[3].stackSize == 5
@@ -130,7 +146,10 @@ public final class StockIOTransactionChecks {
         StockIOSnapshot solid = logic.startFuelRecipe(false, LAST);
         require(solid.items[0].stackSize == 8 && solid.fluids[0] == null, "item fuel reserve");
         solid.items[0].stackSize--;
-        require(logic.endRecipe(solid) && network.iron == 61, "solid fuel debit");
+        require(logic.endRecipe(solid, () -> {
+            require(!logic.endRecipe(solid), "nested commit");
+            return true;
+        }) && network.iron == 61, "solid fuel debit");
     }
 
     private static void checkRollback() {
@@ -199,6 +218,62 @@ public final class StockIOTransactionChecks {
         network.energy = 7;
         restored.tick();
         require(network.iron == 74 && network.energy == 0 && !restored.hasPending(), "replayed product amount");
+
+        network.energy = 10;
+        network.dirty = 0;
+        machine.mOutputItems[0] = new ItemStack(Items.iron_ingot, 3);
+        restored.acceptMachineOutputs(machine, tile);
+        require(!StockIOLogic.isRecyclingMachineOutputs(), "recycling scope leaked after insertion");
+        require(
+            network.iron == 77 && network.energy == 7 && !restored.hasPending() && network.dirty == 1,
+            "successful output transfer did not notify once");
+
+        network.rejectReturns = true;
+        network.dirty = 0;
+        machine.mOutputItems[0] = new ItemStack(Items.iron_ingot, 4);
+        restored.acceptMachineOutputs(machine, tile);
+        require(
+            network.iron == 77 && network.energy == 7 && restored.hasPending() && network.dirty == 1,
+            "rejected batch lost its dirty flag or consumed power");
+        network.rejectReturns = false;
+        StockIOLogic retry = reload(restored, network);
+        retry.tick();
+        require(network.iron == 81 && network.energy == 3 && !retry.hasPending(), "rejected batch after reload");
+
+        network.disconnected = true;
+        network.dirty = 0;
+        machine.mOutputItems[0] = new ItemStack(Items.iron_ingot, 2);
+        retry.acceptMachineOutputs(machine, tile);
+        require(!StockIOLogic.isRecyclingMachineOutputs(), "recycling scope leaked on disconnect");
+        require(network.dirty == 1 && retry.hasPending() && network.energy == 3, "lost disconnected output");
+        network.disconnected = false;
+        StockIOLogic online = reload(retry, network);
+        online.tick();
+        require(network.iron == 83 && network.energy == 1 && !online.hasPending(), "reconnection replay");
+    }
+
+    private static void checkFilters() {
+        int[] changes = { 0 };
+        var filters = new MaxCapacityMEOutputFilters(() -> changes[0]++);
+        ItemStack iron = new ItemStack(Items.iron_ingot);
+        FluidStack water = new FluidStack(FluidRegistry.WATER, 1000);
+        int last = MaxCapacityMEOutputFilters.SLOT_COUNT - 1;
+        filters.setItem(0, new ItemStack(Items.stick));
+        filters.setItem(last, iron);
+        filters.setFluid(last, water);
+        filters.setItem(0, null);
+        NBTTagCompound saved = new NBTTagCompound();
+        filters.save(saved);
+        filters.setItem(last, null);
+        filters.setFluid(last, null);
+        require(!filters.hasItems() && !filters.hasFluids(), "last sample cleared");
+        filters.load(saved);
+        require(filters.accepts(iron) && !filters.accepts(new ItemStack(Items.stick)), "item filter reload");
+        require(
+            filters.accepts(water) && !filters.accepts(new FluidStack(FluidRegistry.LAVA, 1)),
+            "fluid filter reload");
+        filters.load(new NBTTagCompound());
+        require(!filters.hasItems() && !filters.hasFluids() && changes[0] == 6, "empty load or spurious callback");
     }
 
     private static String compareTransactions() {
@@ -309,8 +384,10 @@ public final class StockIOTransactionChecks {
         private double energy = 1000;
         private int simulations;
         private int extractions;
+        private int dirty;
         private boolean shortFluid;
         private boolean rejectReturns;
+        private boolean disconnected;
         private final BaseActionSource source = new BaseActionSource();
         private final IMEMonitor<?> monitor = proxy(IMEMonitor.class, (self, method, args) -> {
             IAEStack<?> stack = (IAEStack<?>) args[0];
@@ -367,7 +444,8 @@ public final class StockIOTransactionChecks {
         }
 
         @Override
-        public IStorageGrid getStorage() {
+        public IStorageGrid getStorage() throws GridAccessException {
+            if (disconnected) throw new GridAccessException();
             return storage;
         }
 
@@ -383,7 +461,11 @@ public final class StockIOTransactionChecks {
                 case "getActionSource" -> source;
                 case "getTargetSide" -> ForgeDirection.NORTH;
                 case "isServerSide" -> true;
-                case "markDirty", "getTarget", "setTargetSide" -> null;
+                case "markDirty" -> {
+                    dirty++;
+                    yield null;
+                }
+                case "getTarget", "setTargetSide" -> null;
                 default -> throw new AssertionError(method);
             });
         }

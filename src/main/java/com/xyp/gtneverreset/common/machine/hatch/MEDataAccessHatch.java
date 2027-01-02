@@ -58,6 +58,7 @@ public class MEDataAccessHatch extends MTEHatchDataAccess
     private final ItemStackHandler automationInventory = new ItemStackHandler(0);
     private AENetworkProxy proxy;
     private IMEMonitor<IAEItemStack> monitor;
+    private ItemStack dataStickTemplate;
     private boolean refreshPending = true;
     private boolean refreshing;
     private boolean ready;
@@ -140,8 +141,10 @@ public class MEDataAccessHatch extends MTEHatchDataAccess
                 getProxy().getStorage()
                     .getItemInventory());
             if (!refreshPending) return;
-            refreshPending = false;
+            // The monitor broadcasts every ME item transfer. Resolve the template once per research refresh.
             ItemStack dataStick = ItemList.Tool_DataStick.get(1);
+            dataStickTemplate = dataStick;
+            refreshPending = false;
             List<ItemStack> contents = new ArrayList<>();
             for (IAEItemStack stack : monitor.getStorageList()
                 .findFuzzy(AEItemStack.create(dataStick), FuzzyMode.IGNORE_ALL)) {
@@ -165,6 +168,7 @@ public class MEDataAccessHatch extends MTEHatchDataAccess
         if (monitor == next) return;
         if (monitor != null) monitor.removeListener(this);
         monitor = next;
+        dataStickTemplate = null;
         refreshPending = true;
         if (monitor != null) monitor.addListener(this, monitor);
     }
@@ -172,15 +176,23 @@ public class MEDataAccessHatch extends MTEHatchDataAccess
     @Override
     public void postChange(IBaseMonitor<IAEItemStack> source, Iterable<IAEItemStack> changes,
         BaseActionSource actionSource) {
-        if (source != monitor || refreshPending) return;
-        ItemStack dataStick = ItemList.Tool_DataStick.get(1);
-        if (dataStick == null) return;
+        ItemStack dataStick = dataStickTemplate;
+        if (source != monitor || refreshPending || dataStick == null) return;
+        // AE2 broadcasts each insertion/extraction as a singleton list. Avoid one iterator per hatch.
+        if (changes instanceof List<IAEItemStack>list && list.size() == 1) {
+            if (matchesDataStick(list.get(0), dataStick)) refreshPending = true;
+            return;
+        }
         for (IAEItemStack stack : changes) {
-            if (stack.getItem() == dataStick.getItem() && stack.getItemDamage() == dataStick.getItemDamage()) {
+            if (matchesDataStick(stack, dataStick)) {
                 refreshPending = true;
                 return;
             }
         }
+    }
+
+    private static boolean matchesDataStick(IAEItemStack stack, ItemStack dataStick) {
+        return stack.getItem() == dataStick.getItem() && stack.getItemDamage() == dataStick.getItemDamage();
     }
 
     @Override

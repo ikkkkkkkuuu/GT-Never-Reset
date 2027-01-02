@@ -13,11 +13,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.xyp.gtneverreset.api.mixinHelper.BufferedRecipeQuery;
 import com.xyp.gtneverreset.common.machine.basicMachine.FragmentWorldCollector;
 import com.xyp.gtneverreset.common.me.stockio.StockIORecipeBridge;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.recipe.FindRecipeQuery;
 import gregtech.api.util.GTRecipe;
 
 /** Keeps the native recipe checks while committing one adjacent ME interface's simulated inputs. */
@@ -53,6 +55,18 @@ public abstract class BasicMachineStockIOMixin {
     private int gtnr$stockIORecipe(boolean skipOC, Operation<Integer> original) {
         MTEBasicMachine machine = (MTEBasicMachine) (Object) this;
         return StockIORecipeBridge.checkRecipe(machine, () -> original.call(skipOC));
+    }
+
+    @WrapOperation(
+        method = "checkRecipe(Z)I",
+        at = @At(value = "INVOKE", target = "Lgregtech/api/recipe/FindRecipeQuery;find()Lgregtech/api/util/GTRecipe;"))
+    private GTRecipe gtnr$stockIOBufferedRecipe(FindRecipeQuery query, Operation<GTRecipe> original) {
+        if (StockIORecipeBridge.isChecking((MTEBasicMachine) (Object) this)
+            && (Object) query instanceof BufferedRecipeQuery buffered) {
+            GTRecipe match = buffered.gtnr$matchBufferedRecipe();
+            if (match != null) return match;
+        }
+        return original.call(query);
     }
 
     @WrapOperation(

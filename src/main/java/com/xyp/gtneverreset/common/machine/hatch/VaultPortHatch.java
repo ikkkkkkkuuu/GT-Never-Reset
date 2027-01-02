@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.machine.hatch;
 
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -249,6 +250,18 @@ public class VaultPortHatch extends MTEHatch
         // This is handled by host itself.
     }
 
+    public void postUpdateAEItem(IAEItemStack stack, long amount) {
+        if (stack == null || amount == 0) return;
+        // Preserve custom ports' callbacks and foreign stack conversion. Native getItemStack snapshots NBT
+        // before any listener can change the request. AEItemStack.copy() would share the mutable definition.
+        ItemStack item = stack.getItemStack();
+        if (getClass() != VaultPortHatch.class || !(stack instanceof AEItemStack)) {
+            postUpdateItem(item, amount);
+            return;
+        }
+        postInventoryChanges(StorageChannel.ITEMS, new ItemChange(item, amount));
+    }
+
     public void postUpdateItem(ItemStack itemStack, long amt) {
         if (itemStack == null || amt == 0) return;
         AENetworkProxy proxy = getProxy();
@@ -404,6 +417,33 @@ public class VaultPortHatch extends MTEHatch
     @Override
     public boolean isInfinite() {
         return true;
+    }
+
+    // AE ignores reentrant changes on the same monitor before iteration. Only construct the AE definition
+    // for delivered changes, sharing one signed delta across all listeners and stack watchers.
+    private static final class ItemChange extends AbstractList<IAEStack<?>> {
+
+        private final ItemStack item;
+        private final long amount;
+        private IAEItemStack change;
+
+        private ItemChange(ItemStack item, long amount) {
+            this.item = item;
+            this.amount = amount;
+        }
+
+        @Override
+        public IAEItemStack get(int index) {
+            if (index != 0) throw new IndexOutOfBoundsException(Integer.toString(index));
+            if (change == null) change = AEItemStack.create(item)
+                .setStackSize(amount);
+            return change;
+        }
+
+        @Override
+        public int size() {
+            return 1;
+        }
     }
 
     private final class ItemMEInventory implements IMEInventoryHandler<IAEItemStack> {

@@ -75,7 +75,8 @@ public final class StockIORecipeBridge {
         } finally {
             if (!committed) attempt.restoreOutputs();
             logic.cancelRecipe(snapshot);
-            active.remove();
+            // Drop all transaction references without recreating a ThreadLocal entry for each short recipe.
+            active.set(null);
         }
     }
 
@@ -83,6 +84,11 @@ public final class StockIORecipeBridge {
     public static ItemStack[] itemInputs(MTEBasicMachine machine, ItemStack[] local) {
         Attempt attempt = active.get();
         return attempt != null && attempt.machine == machine ? attempt.inputs.items(local) : local;
+    }
+
+    public static boolean isChecking(MTEBasicMachine machine) {
+        Attempt attempt = active.get();
+        return attempt != null && attempt.machine == machine;
     }
 
     /** Adds all configured fluid types to both lookup and consumption, without staging a physical tank. */
@@ -139,18 +145,24 @@ public final class StockIORecipeBridge {
         private Attempt(MTEBasicMachine machine, StockIOSnapshot snapshot) {
             this.machine = machine;
             inputs = new LocalInputs(snapshot);
-            outputs = copyItems(machine.mOutputItems);
+            outputs = hasStacks(machine.mOutputItems) ? copyItems(machine.mOutputItems) : null;
             outputFluid = machine.mOutputFluid == null ? null : machine.mOutputFluid.copy();
             duration = machine.mMaxProgresstime;
             eut = machine.mEUt;
         }
 
         private void restoreOutputs() {
-            System.arraycopy(outputs, 0, machine.mOutputItems, 0, outputs.length);
+            if (outputs == null) Arrays.fill(machine.mOutputItems, null);
+            else System.arraycopy(outputs, 0, machine.mOutputItems, 0, outputs.length);
             machine.mOutputFluid = outputFluid;
             machine.mMaxProgresstime = duration;
             machine.mEUt = eut;
         }
+    }
+
+    private static boolean hasStacks(Object[] slots) {
+        if (slots != null) for (Object stack : slots) if (stack != null) return true;
+        return false;
     }
 
     /** Tracks local ownership separately from the network's independently validated consumption ledger. */
@@ -170,26 +182,36 @@ public final class StockIORecipeBridge {
 
         ItemStack[] items(ItemStack[] local) {
             if (items != null) return items;
-            itemOwners = local == null ? new ItemStack[0] : local.clone();
-            itemCopies = copyItems(itemOwners);
-            int count = itemCopies.length;
+            int localSlots = local == null ? 0 : local.length;
+            int count = localSlots;
             for (ItemStack stack : snapshot.items) if (stack != null) count++;
-            items = Arrays.copyOf(itemCopies, count);
-            int next = itemCopies.length;
+            if (hasStacks(local)) {
+                itemOwners = local.clone();
+                itemCopies = copyItems(itemOwners);
+                items = Arrays.copyOf(itemCopies, count);
+            } else {
+                // Preserve the physical slot offsets even on machines supplied entirely by ME.
+                items = new ItemStack[count];
+            }
+            int next = localSlots;
             for (ItemStack stack : snapshot.items) if (stack != null) items[next++] = stack;
             return items;
         }
 
         FluidStack[] fluids(FluidStack[] local) {
             if (fluids != null) return fluids;
-            fluidOwners = local == null ? new FluidStack[0] : local.clone();
-            fluidCopies = new FluidStack[fluidOwners.length];
-            for (int i = 0; i < fluidOwners.length; i++)
-                if (fluidOwners[i] != null) fluidCopies[i] = fluidOwners[i].copy();
-            int count = fluidCopies.length;
+            int localSlots = local == null ? 0 : local.length;
+            int count = localSlots;
             for (FluidStack stack : snapshot.fluids) if (stack != null) count++;
-            fluids = Arrays.copyOf(fluidCopies, count);
-            int next = fluidCopies.length;
+            if (hasStacks(local)) {
+                fluidOwners = local.clone();
+                fluidCopies = new FluidStack[localSlots];
+                for (int i = 0; i < localSlots; i++) if (fluidOwners[i] != null) fluidCopies[i] = fluidOwners[i].copy();
+                fluids = Arrays.copyOf(fluidCopies, count);
+            } else {
+                fluids = new FluidStack[count];
+            }
+            int next = localSlots;
             for (FluidStack stack : snapshot.fluids) if (stack != null) fluids[next++] = stack;
             return fluids;
         }

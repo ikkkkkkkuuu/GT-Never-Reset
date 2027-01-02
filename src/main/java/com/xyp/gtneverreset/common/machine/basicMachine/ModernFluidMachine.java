@@ -21,6 +21,7 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.gtnewhorizons.modularui.common.fluid.FluidStackTank;
+import com.xyp.gtneverreset.api.mixinHelper.BufferedRecipeQuery;
 import com.xyp.gtneverreset.common.gui.modularui.singleblock.ModernFluidMachineGui;
 import com.xyp.gtneverreset.common.me.stockio.StockIORecipeBridge;
 import com.xyp.gtneverreset.common.recipe.GTNRRecipeMaps;
@@ -153,10 +154,17 @@ public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
 
     @Override
     public int checkRecipe(boolean skipOC) {
-        FluidStack[] previousPending = copyFluids(pendingFluids);
+        FluidStack[] previousPending = null;
+        for (FluidStack pending : pendingFluids) {
+            if (pending != null) {
+                previousPending = copyFluids(pendingFluids);
+                break;
+            }
+        }
         int result = StockIORecipeBridge.checkRecipe(this, () -> checkDirectRecipe(skipOC));
         if (result != FOUND_AND_SUCCESSFULLY_USED_RECIPE) {
-            System.arraycopy(previousPending, 0, pendingFluids, 0, pendingFluids.length);
+            if (previousPending == null) Arrays.fill(pendingFluids, null);
+            else System.arraycopy(previousPending, 0, pendingFluids, 0, pendingFluids.length);
         } else {
             for (int i = 0; i < inputTanks.length; i++) {
                 if (inputTanks[i].getFluidAmount() <= 0) setInput(i, null);
@@ -226,9 +234,11 @@ public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
             if (item != null && item.stackSize > Math.min(64, item.getMaxStackSize())) return false;
         }
         if (recipe.mNeedsEmptyOutput && (!isOutputEmpty() || getDrainableStack() != null)) return false;
-        FluidStack[] simulated = copyFluids(outputFluids);
+        FluidStack[] simulated = null;
         int capacity = getCapacity();
         for (FluidStack fluid : recipe.mFluidOutputs) {
+            if (fluid == null || fluid.amount <= 0) continue;
+            if (simulated == null) simulated = copyFluids(outputFluids);
             if (!insertOutput(simulated, fluid, capacity)) return false;
         }
         return canOutput(recipe.mOutputs);
@@ -416,13 +426,17 @@ public final class ModernFluidMachine extends MTEBasicMachineWithRecipe {
         GTRecipe cached = hasCircuit && mLastRecipe != null && !hasIntegratedCircuit(mLastRecipe.mInputs) ? null
             : mLastRecipe;
         GTRecipe fallback = null;
-        var matches = mRecipes.findRecipeQuery()
+        var query = mRecipes.findRecipeQuery()
             .items(items)
             .fluids(fluids)
             .specialSlot(getSpecialSlot())
             .voltage(V[mTier])
-            .cachedRecipe(cached)
-            .findAll()
+            .cachedRecipe(cached);
+        if (cached != null && (Object) query instanceof BufferedRecipeQuery buffered) {
+            GTRecipe match = buffered.gtnr$matchBufferedRecipe();
+            if (match != null) return match;
+        }
+        var matches = query.findAll()
             .iterator();
         while (matches.hasNext()) {
             GTRecipe candidate = matches.next();

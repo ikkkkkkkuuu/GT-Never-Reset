@@ -16,6 +16,7 @@ import com.xyp.gtneverreset.GTNeverReset;
 import com.xyp.gtneverreset.common.crafting.quantum.api.crafting.IPatternDetails;
 import com.xyp.gtneverreset.common.crafting.quantum.crafting.CraftingSeedReservations;
 import com.xyp.gtneverreset.common.machine.multiblock.QuantumComputer;
+import com.xyp.gtneverreset.common.me.DireCraftingPatternDetails;
 import com.xyp.gtneverreset.mixins.late.appliedenergistics2.compact.AccessorTaskProgress;
 import com.xyp.gtnrlib.utils.LongMath;
 
@@ -40,6 +41,7 @@ import appeng.api.util.WorldCoord;
 import appeng.me.cache.CraftingGridCache;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.tile.crafting.TileCraftingTile;
+import appeng.util.item.ItemList;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 
 /**
@@ -58,6 +60,7 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
     private boolean seedsDirty;
     @Nullable
     private DispatchSeeds dispatchSeeds;
+    private int lastToolInventorySize;
     private long lastOperationTick = Long.MIN_VALUE;
     private boolean removing;
 
@@ -210,9 +213,8 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
     // Falls back to AE2's choice once the budget is used up, so an unforeseen inventory never stalls the job
     @Override
     protected ArrayList<IAEStack<?>> getExtractItems(IAEStack ingredient, ICraftingPatternDetails patternDetails) {
-        final IItemList<IAEStack<?>> budget = patternDetails.canSubstitute() && ingredient instanceof IAEItemStack
-            ? this.variantBudgets.get(patternDetails, ingredient)
-            : null;
+        final boolean substituting = patternDetails.canSubstitute() && ingredient instanceof IAEItemStack;
+        final IItemList<IAEStack<?>> budget = substituting ? this.variantBudgets.get(patternDetails, ingredient) : null;
         if (budget != null) {
             final ArrayList<IAEStack<?>> planned = getBudgetedExtractItems(
                 (IAEItemStack) ingredient,
@@ -230,7 +232,24 @@ public class QuantumCraftingCpuCluster extends CraftingCPUCluster {
                 && getBudgetedAvailable(patternDetails, ingredient) < ingredient.getStackSize())
                 return new ArrayList<>();
         }
+        if (substituting && patternDetails.getClass() == DireCraftingPatternDetails.class) {
+            pruneSpentTools((IAEItemStack) ingredient);
+        }
         return super.getExtractItems(ingredient, patternDetails);
+    }
+
+    private void pruneSpentTools(IAEItemStack ingredient) {
+        IItemList<?> list = this.inventory.getInventoryMap()
+            .get(ingredient.getStackType());
+        if (!(list instanceof ItemList items)) return;
+        // Each tool wear value can leave an empty NBT variant. AE checks even those variants against the recipe
+        // in findFuzzy. Its normal item iterator removes spent entries from both indexes and retains requests.
+        int size = items.size();
+        if (size < lastToolInventorySize) lastToolInventorySize = size;
+        // Require growth between sweeps, also bounding the amortized scan cost for large inventories.
+        if (size - lastToolInventorySize < Math.max(8, size / 64)) return;
+        items.forEach(ignored -> {});
+        lastToolInventorySize = items.size();
     }
 
     private ArrayList<IAEStack<?>> getBudgetedExtractItems(final IAEItemStack ingredient,

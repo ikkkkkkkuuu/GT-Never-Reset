@@ -1,5 +1,6 @@
 package com.xyp.gtneverreset.common.me.stockio;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -43,6 +44,7 @@ public final class StockIOLogic {
     public static final int SLOT_COUNT = 900;
     private static final long ITEM_IMPORT_LIMIT = 1_048_584;
     private static final long FLUID_IMPORT_LIMIT = 1_048_584_000;
+    private static final ThreadLocal<Boolean> recycling = new ThreadLocal<>();
 
     public final ItemStack[] itemFilters = new ItemStack[SLOT_COUNT];
     public final FluidStack[] fluidFilters = new FluidStack[SLOT_COUNT];
@@ -52,7 +54,11 @@ public final class StockIOLogic {
     public final long[] offeredFluids = new long[SLOT_COUNT];
     private final StockIOPolicy[] itemPolicies = new StockIOPolicy[SLOT_COUNT];
     private final StockIOPolicy[] fluidPolicies = new StockIOPolicy[SLOT_COUNT];
-    private final List<Pending> pending = new ArrayList<>();
+    // Successful batches drain in order, without shifting every remaining product after each insert.
+    private final ArrayDeque<Pending> pending = new ArrayDeque<>();
+    // Only one transaction may commit at a time. Do not retain references to ME contents between commits.
+    private final List<IAEStack<?>> requests = new ArrayList<>();
+    private final List<IAEStack<?>> extracted = new ArrayList<>();
     private final Host host;
     private boolean enabled = true;
     private boolean limitedMode;
@@ -306,8 +312,8 @@ public final class StockIOLogic {
                 && queueOutput(AEFluidStack.create(fluid))) machine.mOutputFluid = null;
             if (pending.size() == previousTransfers) return;
             refreshRequested = true;
-            host.markDirty();
-            if (previousTransfers == 0 && isOnline()) flushPending();
+            if (previousTransfers == 0 && isOnline()) flushPending(true);
+            else host.markDirty();
         } catch (GridAccessException ignored) {
             // The remaining products stay in escrow for the interface's regular retry.
         } finally {
@@ -624,21 +630,20 @@ public final class StockIOLogic {
     public boolean endRecipe(StockIOSnapshot snapshot, BooleanSupplier commitEffect) {
         Objects.requireNonNull(commitEffect, "commitEffect");
         if (!isServerSide() || snapshot == null
+            || transferring
             || snapshot.closed
             || snapshot != activeRecipe
             || snapshot.owner != this) return false;
-        List<IAEStack<?>> requests = new ArrayList<>();
-        List<IAEStack<?>> extracted = new ArrayList<>();
         transferring = true;
         try {
             if (!enabled || !isOnline() || !pending.isEmpty()) return false;
             for (int index = 0; index < snapshot.items.length; index++) {
                 int slot = snapshot.slot(index);
-                if (!consumption(requests, snapshot.originalItems[index], snapshot.items[index], slot)
-                    || !consumption(requests, snapshot.originalFluids[index], snapshot.fluids[index], slot))
-                    return false;
+                if (!consumption(snapshot.originalItems[index], snapshot.items[index], slot)
+                    || !consumption(snapshot.originalFluids[index], snapshot.fluids[index], slot)) return false;
             }
-            for (IAEStack<?> request : requests) {
+            for (int index = 0; index < requests.size(); index++) {
+                IAEStack<?> request = requests.get(index);
                 IAEStack actual = Platform.poweredExtraction(
                     host.getProxy()
                         .getEnergy(),
@@ -647,28 +652,29 @@ public final class StockIOLogic {
                     host.getActionSource());
                 if (actual != null && actual.getStackSize() > 0) extracted.add(actual);
                 if (actual == null || actual.getStackSize() != request.getStackSize()) {
-                    rollback(extracted);
+                    rollback();
                     return false;
                 }
             }
             if (!commitEffect.getAsBoolean()) {
-                rollback(extracted);
+                rollback();
                 return false;
             }
             refreshRequested = true;
             return true;
         } catch (GridAccessException ignored) {
-            rollback(extracted);
+            rollback();
             return false;
         } finally {
+            requests.clear();
+            extracted.clear();
             snapshot.closed = true;
             activeRecipe = null;
             transferring = false;
         }
     }
 
-    private boolean consumption(List<IAEStack<?>> requests, ItemStack original, ItemStack remaining, int slot)
-        throws GridAccessException {
+    private boolean consumption(ItemStack original, ItemStack remaining, int slot) throws GridAccessException {
         if (original == null) return remaining == null;
         if (remaining != null
             && (!sameItem(original, remaining) || remaining.stackSize < 0 || remaining.stackSize > original.stackSize))
@@ -681,8 +687,7 @@ public final class StockIOLogic {
         return true;
     }
 
-    private boolean consumption(List<IAEStack<?>> requests, FluidStack original, FluidStack remaining, int slot)
-        throws GridAccessException {
+    private boolean consumption(FluidStack original, FluidStack remaining, int slot) throws GridAccessException {
         if (original == null) return remaining == null;
         if (remaining != null
             && (!sameFluid(original, remaining) || remaining.amount < 0 || remaining.amount > original.amount))
@@ -695,7 +700,7 @@ public final class StockIOLogic {
         return true;
     }
 
-    private void rollback(List<IAEStack<?>> extracted) {
+    private void rollback() {
         for (IAEStack<?> stack : extracted) pending.add(new Pending(stack.copy(), true));
         if (extracted.isEmpty()) return;
         host.markDirty();
@@ -797,12 +802,23 @@ public final class StockIOLogic {
         return Math.max(0, stack.getStackSize() - keep);
     }
 
-    @SuppressWarnings({ "rawtypes", "unchecked" })
     private boolean flushPending() throws GridAccessException {
-        boolean changed = false;
+        return flushPending(false);
+    }
+
+    public static boolean isRecyclingMachineOutputs() {
+        return recycling.get() == Boolean.TRUE;
+    }
+
+    // A new batch is already in escrow. Notify once after the insertion attempt, including on rejection
+    // or disconnect, while transferring still prevents nested recipes from taking ownership.
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    private boolean flushPending(boolean changed) throws GridAccessException {
+        boolean enter = changed && !isRecyclingMachineOutputs();
+        if (enter) recycling.set(Boolean.TRUE);
         try {
-            for (int index = 0; index < pending.size();) {
-                Pending transfer = pending.get(index);
+            for (var iterator = pending.iterator(); iterator.hasNext();) {
+                Pending transfer = iterator.next();
                 IMEInventory network = inventory(transfer.stack);
                 // poweredInsert copies the amount to insert before handing it to the network. Direct refunds must copy
                 // here.
@@ -815,18 +831,16 @@ public final class StockIOLogic {
                         (IAEStack) transfer.stack,
                         host.getActionSource());
                 if (remainder == null || remainder.getStackSize() <= 0) {
-                    pending.remove(index);
+                    iterator.remove();
                     changed = true;
-                } else {
-                    if (remainder.getStackSize() < transfer.stack.getStackSize()) {
-                        transfer.stack = remainder;
-                        changed = true;
-                    }
-                    index++;
+                } else if (remainder.getStackSize() < transfer.stack.getStackSize()) {
+                    transfer.stack = remainder;
+                    changed = true;
                 }
             }
             return pending.isEmpty();
         } finally {
+            if (enter) recycling.set(null);
             if (changed) host.markDirty();
         }
     }
