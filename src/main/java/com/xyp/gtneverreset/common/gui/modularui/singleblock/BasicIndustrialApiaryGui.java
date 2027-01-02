@@ -13,15 +13,18 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
+import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.drawable.GuiTextures;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.utils.item.IItemHandler;
 import com.cleanroommc.modularui.utils.serialization.ByteBufAdapters;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.DoubleSyncValue;
 import com.cleanroommc.modularui.value.sync.EnumSyncValue;
 import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
 import com.cleanroommc.modularui.value.sync.GenericSyncValue;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.InteractionSyncHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
@@ -30,6 +33,7 @@ import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ProgressWidget;
 import com.cleanroommc.modularui.widgets.ToggleButton;
 import com.cleanroommc.modularui.widgets.layout.Flow;
+import com.cleanroommc.modularui.widgets.layout.Grid;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.xyp.gtneverreset.common.machine.basicMachine.BasicIndustrialApiary;
 
@@ -42,20 +46,33 @@ import forestry.api.core.EnumTemperature;
 import forestry.api.core.ForestryAPI;
 import forestry.api.core.IErrorState;
 import forestry.api.genetics.AlleleManager;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.recipe.BasicUIProperties;
 import gregtech.api.util.GTTooltipDataCache;
 import gregtech.common.gui.modularui.singleblock.base.MTEBasicMachineBaseGui;
 import gregtech.common.gui.modularui.util.MachineModularSlot;
-import gregtech.common.modularui2.widget.builder.ItemSlotGridBuilder;
 
 public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<BasicIndustrialApiary> {
 
+    private final IntSyncValue[] outputCounts = new IntSyncValue[BasicIndustrialApiary.OUTPUT_SLOT_COUNT];
     private Widget<?> errorWidget;
 
     public BasicIndustrialApiaryGui(BasicIndustrialApiary machine, BasicUIProperties properties) {
         super(machine, properties);
         useGregTechLogo(true);
+        for (int i = 0; i < outputCounts.length; i++) {
+            final int slot = i;
+            outputCounts[i] = new IntSyncValue(() -> machine.getOutputSlotCount(slot));
+        }
+    }
+
+    @Override
+    protected void registerSyncValues(PanelSyncManager syncManager) {
+        super.registerSyncValues(syncManager);
+        for (int i = 0; i < outputCounts.length; i++) {
+            syncManager.syncValue("outputCount" + i, outputCounts[i]);
+        }
     }
 
     @Override
@@ -96,16 +113,23 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
                         .backgroundOverlay(GTGuiTextures.OVERLAY_SLOT_BEE_DRONE)));
 
         mainRow.child(createProgressBar(panel, syncManager));
-
-        mainRow.child(
-            new ItemSlotGridBuilder(machine.inventoryHandler, syncManager).size(3)
-                .indexOffset(machine.getOutputSlot())
-                .modularSlotSupplier(MachineModularSlot.supplier(baseMetaTileEntity))
-                .canPut(false)
-                .hasSlotGroup(false)
-                .build());
+        mainRow.child(createOutputGrid());
 
         return getEmptyContent().child(mainRow);
+    }
+
+    private Grid createOutputGrid() {
+        final int outputStart = machine.getOutputSlot();
+        return new Grid().coverChildren()
+            .gridOfWidthHeight(3, 3, (x, y, index) -> {
+                final IntSyncValue countSync = outputCounts[index];
+                final OutputModularSlot slot = new OutputModularSlot(
+                    machine.inventoryHandler,
+                    outputStart + index,
+                    baseMetaTileEntity,
+                    countSync);
+                return new OutputSlot(slot, countSync);
+            });
     }
 
     private ToggleButton createAutoCycleToggleButton() {
@@ -260,5 +284,60 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
     @Override
     protected boolean doesAddSpecialSlot() {
         return false;
+    }
+
+    private static final class OutputModularSlot extends MachineModularSlot {
+
+        private final IntSyncValue countSync;
+
+        private OutputModularSlot(IItemHandler itemHandler, int index, IGregTechTileEntity baseMetaTileEntity,
+            IntSyncValue countSync) {
+            super(itemHandler, index, baseMetaTileEntity);
+            this.countSync = countSync;
+            accessibility(false, true);
+            ignoreMaxStackSize(true);
+        }
+
+        @Override
+        public void putStack(ItemStack stack) {
+            // Guard client-side vanilla slot sync against signed-byte overflow on stacks above 127.
+            if (stack != null && stack.stackSize <= 0
+                && getSyncHandler() != null
+                && getSyncHandler().getSyncManager()
+                    .isClient()) {
+                stack.stackSize = Math.max(1, countSync.getIntValue());
+            }
+            super.putStack(stack);
+        }
+    }
+
+    private static final class OutputSlot extends ItemSlot {
+
+        private final IntSyncValue countSync;
+
+        private OutputSlot(OutputModularSlot slot, IntSyncValue countSync) {
+            this.countSync = countSync;
+            slot(slot);
+            itemTooltip().tooltipBuilder(tooltip -> {
+                final ItemStack stack = getSlot().getStack();
+                final int count = countSync.getIntValue();
+                if (stack != null && count > 1) {
+                    // #tr gui.gtnr.basic_industrial_apiary.output_amount
+                    // # Stored: %s / %s
+                    // # zh_CN 存量：%s / %s
+                    tooltip.addLine(
+                        EnumChatFormatting.GRAY + StatCollector.translateToLocalFormatted(
+                            "gui.gtnr.basic_industrial_apiary.output_amount",
+                            formatNumber(count),
+                            formatNumber(BasicIndustrialApiary.OUTPUT_SLOT_STACK_LIMIT)));
+                }
+            });
+        }
+
+        @Override
+        protected void drawSlotAmountText(int amount, String format) {
+            final int synced = countSync.getIntValue();
+            GuiDraw.drawStandardSlotAmountText(synced > 0 ? synced : amount, format, getArea());
+        }
     }
 }

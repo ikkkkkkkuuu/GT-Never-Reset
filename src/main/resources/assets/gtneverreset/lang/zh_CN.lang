@@ -1843,6 +1843,7 @@ gtnr.gui.universal_steam_machine.limit=并行上限
 gtnr.gui.universal_steam_machine.limit_hint=限制下一轮的并行数。输入 0 自动分配并行。
 gui.gtnr.basic_industrial_apiary.auto_cycle=自动循环回填蜂后、公主蜂与雄蜂
 gui.gtnr.basic_industrial_apiary.cancel=取消当前蜂后周期并返还蜂后
+gui.gtnr.basic_industrial_apiary.output_amount=存量：%s / %s
 gui.gtnr.essentia_extractor.offline=ME 网络离线
 gui.gtnr.essentia_extractor.blocked=等待 ME 源质存储空间
 gui.gtnr.essentia_extractor.running=分解中 · 剩余 %s 秒
@@ -2026,9 +2027,11 @@ gtnr.power.card.limits=消耗实际 EU，保留电压与安培限制，不加载
 gtnr.power.card.approval=使用其他 GT 队伍的供电源需要对方同意。
 gtnr.basic_industrial_apiary.tagline=无升级槽的 HV 级基础工业蜂箱
 gtnr.basic_industrial_apiary.formula_header=有效产出概率（百分比）：2.8 * b^0.52 * (p + t)^0.52 * s^0.37
-gtnr.basic_industrial_apiary.formula_params=固定参数：p = 1，t = 4；基础耗电：%s EU/t
+gtnr.basic_industrial_apiary.formula_params=固定参数：p = 1，t = 4；每蜜蜂刻（27.5 秒）实时产出，耗电 %s EU/t
+gtnr.basic_industrial_apiary.output_stack=每个输出槽最高堆叠 %s 个物品
 gtnr.basic_industrial_apiary.specialty=允许无视气候与喜悦限制产出所有特殊产物（含巨型蜂箱专属蜜蜂）
 gtnr.basic_industrial_apiary.automation=内置完整自动循环（自动回填蜂后、公主蜂与雄蜂）
+gtnr.waila.basic_industrial_apiary.queen_life=蜂后寿命：%s / %s
 gtnr.disassembler.tier.1.description=最高可拆解%sLV§r机器
 gtnr.disassembler.tier.2.description=最高可拆解%sMV§r机器
 gtnr.disassembler.tier.3.description=最高可拆解%sHV§r机器
