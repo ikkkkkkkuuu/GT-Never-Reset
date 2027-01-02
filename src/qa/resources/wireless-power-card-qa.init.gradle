@@ -1,0 +1,68 @@
+// gradlew.bat -I src/qa/resources/wireless-power-card-qa.init.gradle :runClient25 --no-configuration-cache
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def output = root.file('build/wireless-power-card-qa')
+    def sourceFile = root.file('src/qa/java/com/xyp/gtneverreset/qa/WirelessPowerCardChecks.java')
+    def marker = 'gtnr.wireless.power.card.qa'
+    root.spotless.java { target sourceFile }
+    def fixture = root.tasks.register('compileWirelessPowerCardQA', JavaCompile) {
+        dependsOn root.tasks.named('classes')
+        source sourceFile
+        classpath = root.sourceSets.test.compileClasspath
+        destinationDirectory.set(new File(output, 'classes'))
+        javaCompiler.set(root.javaToolchains.compilerFor(root.java.toolchain))
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-proc:none']
+    }
+    root.tasks.named('runClient25', JavaExec).configure {
+        dependsOn fixture
+        classpath += root.files(new File(output, 'classes'))
+        workingDir new File(output, 'run')
+        systemProperty marker, 'true'
+        systemProperty 'gtnr.wireless.power.card.workspace', root.projectDir.absolutePath
+        systemProperty 'sun.net.client.defaultConnectTimeout', '15000'
+        systemProperty 'sun.net.client.defaultReadTimeout', '15000'
+        args '--width', '1280', '--height', '960'
+        timeout = java.time.Duration.ofMinutes(9)
+        notCompatibleWithConfigurationCache('isolated wireless power card client verification')
+        doFirst {
+            if (!System.getProperty('os.name').startsWith('Windows')) {
+                throw new GradleException('The background window guard requires Windows')
+            }
+            workingDir.mkdirs()
+            root.copy {
+                from root.file(root.findProperty('qaFalsePatternDir') ?: 'run/client/falsepattern')
+                include '*.jar'
+                into new File(workingDir, 'falsepattern')
+            }
+            new File(workingDir, 'config').mkdirs()
+            new File(workingDir, 'config/splash.properties').text = 'enabled=false\n'
+            new File(workingDir, 'config/DreamCoreMod.properties').text = 'showConfirmExitWindow=false\n'
+            new File(workingDir, 'options.txt').setText(
+                'lang:zh_CN\nguiScale:2\npauseOnLostFocus:false\nrenderDistance:5\nclouds:false\n' +
+                'showInventoryAchievementHint:false\nsoundCategory_master:0.0\nsoundCategory_music:0.0\nmusic:0.0\nsound:0.0\n',
+                'UTF-8')
+            ['report.txt', 'result.txt', 'config/GTNeverReset/client.cfg'].each {
+                java.nio.file.Files.deleteIfExists(new File(workingDir, it).toPath())
+            }
+            def ready = new File(output, 'window-helper.ready')
+            java.nio.file.Files.deleteIfExists(ready.toPath())
+            def helper = new ProcessBuilder('powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+                '-ExecutionPolicy', 'Bypass', '-File', root.file('gtnrlib/scripts/qa/HideTestClient.ps1').absolutePath,
+                '-Workspace', root.projectDir.absolutePath, '-Marker', "-D${marker}=true".toString(),
+                '-ReadyFile', 'build/wireless-power-card-qa/window-helper.ready')
+                .redirectErrorStream(true).redirectOutput(new File(output, 'window-helper.log')).start()
+            for (int i = 0; i < 100 && !ready.exists() && helper.isAlive(); i++) Thread.sleep(100)
+            if (!ready.exists() || !helper.isAlive()) throw new GradleException('Background window guard did not start')
+        }
+        doLast {
+            def result = new File(workingDir, 'result.txt')
+            if (!result.isFile() || result.text.trim() != 'PASS') {
+                throw new GradleException('Wireless power card QA failed. See build/wireless-power-card-qa/run/report.txt.')
+            }
+            if (!new File(output, 'window-helper.log').text.contains('Hidden QA window for process')) {
+                throw new GradleException('No QA client window protection recorded')
+            }
+        }
+    }
+}
