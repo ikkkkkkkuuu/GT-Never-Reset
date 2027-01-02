@@ -38,6 +38,7 @@ public final class ConfigRegistry {
         CATEGORIES.put(PackagedProviderConfig.class, false);
         CATEGORIES.put(WirelessMonitorConfig.class, true);
         CATEGORIES.put(WirelessPowerCardConfig.class, true);
+        CATEGORIES.put(WildcardPatternConfig.class, true);
         CATEGORIES.put(ScreenThemeConfig.class, true);
     }
 
