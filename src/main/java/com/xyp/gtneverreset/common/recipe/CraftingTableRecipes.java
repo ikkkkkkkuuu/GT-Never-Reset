@@ -523,9 +523,8 @@ public final class CraftingTableRecipes {
                 'C', GTNRItemList.FragmentWorldCollector.get(1), 'X', ItemList.Casing_Gearbox_TungstenSteel.get(1) });
         GTModHandler.addCraftingRecipe(
             GTNRItemList.FragmentDimensionHatch.get(1),
-            new Object[] { " W ", "SHQ", " C ", 'W', OrePrefixes.circuit.get(Materials.IV), 'S',
-                ItemList.Sensor_LV.get(1), 'Q', ItemList.Emitter_LV.get(1), 'H', ItemList.Hull_EV.get(1), 'C',
-                ItemList.Casing_Gearbox_TungstenSteel.get(1) });
+            new Object[] { " C ", "SBE", 'C', OrePrefixes.circuit.get(Materials.LV), 'S', ItemList.Sensor_LV.get(1),
+                'B', ItemList.Hatch_Input_Bus_LV.get(1), 'E', ItemList.Emitter_LV.get(1) });
     }
 
     private static final class WirelessTerminalUpgradeRecipe extends ShapelessRecipes {
