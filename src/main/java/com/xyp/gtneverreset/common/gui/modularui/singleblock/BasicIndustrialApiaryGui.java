@@ -9,13 +9,21 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
+import com.cleanroommc.modularui.api.inventory.ClickType;
+import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.drawable.GuiTextures;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.utils.item.IItemHandler;
 import com.cleanroommc.modularui.utils.serialization.ByteBufAdapters;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.DoubleSyncValue;
@@ -30,6 +38,7 @@ import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ProgressWidget;
 import com.cleanroommc.modularui.widgets.ToggleButton;
 import com.cleanroommc.modularui.widgets.layout.Flow;
+import com.cleanroommc.modularui.widgets.layout.Grid;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.xyp.gtneverreset.common.machine.basicMachine.BasicIndustrialApiary;
 
@@ -42,12 +51,12 @@ import forestry.api.core.EnumTemperature;
 import forestry.api.core.ForestryAPI;
 import forestry.api.core.IErrorState;
 import forestry.api.genetics.AlleleManager;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.recipe.BasicUIProperties;
 import gregtech.api.util.GTTooltipDataCache;
 import gregtech.common.gui.modularui.singleblock.base.MTEBasicMachineBaseGui;
 import gregtech.common.gui.modularui.util.MachineModularSlot;
-import gregtech.common.modularui2.widget.builder.ItemSlotGridBuilder;
 
 public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<BasicIndustrialApiary> {
 
@@ -56,6 +65,12 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
     public BasicIndustrialApiaryGui(BasicIndustrialApiary machine, BasicUIProperties properties) {
         super(machine, properties);
         useGregTechLogo(true);
+    }
+
+    @Override
+    public ModularPanel build(PosGuiData data, PanelSyncManager sync, UISettings settings) {
+        settings.customContainer(ApiaryContainer::new);
+        return super.build(data, sync, settings);
     }
 
     @Override
@@ -96,16 +111,19 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
                         .backgroundOverlay(GTGuiTextures.OVERLAY_SLOT_BEE_DRONE)));
 
         mainRow.child(createProgressBar(panel, syncManager));
-
-        mainRow.child(
-            new ItemSlotGridBuilder(machine.inventoryHandler, syncManager).size(3)
-                .indexOffset(machine.getOutputSlot())
-                .modularSlotSupplier(MachineModularSlot.supplier(baseMetaTileEntity))
-                .canPut(false)
-                .hasSlotGroup(false)
-                .build());
+        mainRow.child(createOutputGrid());
 
         return getEmptyContent().child(mainRow);
+    }
+
+    private Grid createOutputGrid() {
+        final int outputStart = machine.getOutputSlot();
+        return new Grid().coverChildren()
+            .gridOfWidthHeight(
+                3,
+                3,
+                (x, y, index) -> new OutputSlot(
+                    new OutputModularSlot(machine.inventoryHandler, outputStart + index, baseMetaTileEntity)));
     }
 
     private ToggleButton createAutoCycleToggleButton() {
@@ -260,5 +278,83 @@ public final class BasicIndustrialApiaryGui extends MTEBasicMachineBaseGui<Basic
     @Override
     protected boolean doesAddSpecialSlot() {
         return false;
+    }
+
+    private static final class ApiaryContainer extends ModularContainer {
+
+        @Override
+        public ItemStack slotClick(int slotId, int button, int mode, EntityPlayer player) {
+            if (mode == ClickType.SWAP.toNumber() && button >= 0
+                && button < 9
+                && slotId >= 0
+                && slotId < inventorySlots.size()
+                && getSlot(slotId) instanceof OutputModularSlot output) {
+                final ItemStack stack = output.getStack();
+                if (stack != null && stack.stackSize > stack.getMaxStackSize()) {
+                    // Vanilla copies the whole stack to the hotbar and then clears the source.
+                    final Slot hotbar = findPlayerSlot(player, button);
+                    if (hotbar != null && !hotbar.getHasStack()
+                        && output.canTakeStack(player)
+                        && hotbar.isItemValid(stack)) {
+                        final ItemStack taken = output
+                            .decrStackSize(Math.min(stack.getMaxStackSize(), hotbar.getSlotStackLimit()));
+                        if (taken != null) {
+                            hotbar.putStack(taken);
+                            output.onPickupFromSlot(player, taken);
+                        }
+                    }
+                    return null;
+                }
+            }
+            return super.slotClick(slotId, button, mode, player);
+        }
+    }
+
+    private static final class OutputModularSlot extends MachineModularSlot {
+
+        private OutputModularSlot(IItemHandler itemHandler, int index, IGregTechTileEntity baseMetaTileEntity) {
+            super(itemHandler, index, baseMetaTileEntity);
+            accessibility(false, true);
+            ignoreMaxStackSize(true);
+            changeListener((stack, onlyAmountChanged, client, init) -> {
+                if (!client && !init) {
+                    baseMetaTileEntity.markInventoryBeenModified();
+                    baseMetaTileEntity.markDirty();
+                }
+            });
+        }
+    }
+
+    private static final class OutputSlot extends ItemSlot {
+
+        private OutputSlot(OutputModularSlot slot) {
+            slot(slot);
+            itemTooltip().tooltipBuilder(tooltip -> {
+                final ItemStack stack = getSlot().getStack();
+                if (stack != null && stack.stackSize > 1) {
+                    // #tr gui.gtnr.basic_industrial_apiary.output_amount
+                    // # Stored: %s / %s
+                    // # zh_CN 存量：%s / %s
+                    tooltip.addLine(
+                        EnumChatFormatting.GRAY + StatCollector.translateToLocalFormatted(
+                            "gui.gtnr.basic_industrial_apiary.output_amount",
+                            formatNumber(stack.stackSize),
+                            formatNumber(BasicIndustrialApiary.OUTPUT_SLOT_STACK_LIMIT)));
+                }
+            });
+        }
+
+        @Override
+        protected void drawSlotAmountText(int amount, String format) {
+            GuiDraw.drawScaledAmountText(
+                amount,
+                format,
+                0,
+                0,
+                getArea().width - 1,
+                getArea().height - 1,
+                Alignment.BottomRight,
+                1);
+        }
     }
 }

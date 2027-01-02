@@ -45,6 +45,8 @@ import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
@@ -100,23 +102,27 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     public static final int BEE_CYCLE_LENGTH = 550;
     public static final int BREEDING_DURATION_TICKS = 100;
     public static final int BASE_EUT_USAGE = 128;
+    public static final int OUTPUT_SLOT_STACK_LIMIT = 65_536;
     public static final float PRODUCTION_MODIFIER = 1f;
     public static final float HOUSING_TIME_MODIFIER = 4f;
     private static final int INPUT_SLOT_COUNT = 2;
     private static final int OUTPUT_SLOT_COUNT = 9;
     private static final int QUEEN_SLOT_OFFSET = 0;
     private static final int DRONE_SLOT_OFFSET = 1;
+    private static final int POLLEN_REFRESH_INTERVAL = 5;
     private static final IBeekeepingLogic DUMMY_LOGIC = new DummyBeekeepingLogic();
 
     private final Queue<ItemStack> mOutputQueue = new ArrayDeque<>();
     private final HashSet<IErrorState> mErrorStates = new HashSet<>();
     private boolean mAutoCycle = true;
+    private boolean perBeeTickMode;
     private ItemStack usedQueen;
     private IBee usedQueenBee;
     private IEffectData[] effectData = new IEffectData[2];
     private boolean breedingInThisOperation;
     private IIndividual retrievedPollen;
-    private int pollinationDelay = 100;
+    private int pollinationDelay = BEE_CYCLE_LENGTH;
+    private int pollinationAttempts;
     private float usedBeeLife;
     private GameProfile owner;
     private String flowerType = "";
@@ -184,6 +190,11 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
         return getInputSlot() + DRONE_SLOT_OFFSET;
     }
 
+    private boolean isOutputSlot(int slotIndex) {
+        final int start = getOutputSlot();
+        return slotIndex >= start && slotIndex < start + OUTPUT_SLOT_COUNT;
+    }
+
     public static boolean acceptsQueenSlot(ItemStack stack) {
         return stack != null && (beeRoot.isMember(stack, EnumBeeType.QUEEN.ordinal())
             || beeRoot.isMember(stack, EnumBeeType.PRINCESS.ordinal()));
@@ -198,9 +209,25 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     }
 
     @Override
+    public int getSlotLimit(int slot) {
+        if (isOutputSlot(slot)) return OUTPUT_SLOT_STACK_LIMIT;
+        return super.getSlotLimit(slot);
+    }
+
+    @Override
+    public int getStackSizeLimit(int slot, @Nullable ItemStack stack) {
+        if (isOutputSlot(slot)) {
+            if (stack != null && stack.getMaxStackSize() <= 1) return 1;
+            return OUTPUT_SLOT_STACK_LIMIT;
+        }
+        return super.getStackSizeLimit(slot, stack);
+    }
+
+    @Override
     public void saveNBTData(NBTTagCompound tag) {
         super.saveNBTData(tag);
         tag.setBoolean("mAutoCycle", mAutoCycle);
+        tag.setBoolean("perBeeTickMode", perBeeTickMode);
         if (usedQueen != null) tag.setTag("usedQueen", usedQueen.writeToNBT(new NBTTagCompound()));
         tag.setBoolean("breedingInThisOperation", breedingInThisOperation);
         tag.setInteger("pollinationDelay", pollinationDelay);
@@ -212,10 +239,13 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
         if (tag.hasKey("mAutoCycle")) mAutoCycle = tag.getBoolean("mAutoCycle");
+        perBeeTickMode = tag.getBoolean("perBeeTickMode");
         usedQueen = tag.hasKey("usedQueen") ? ItemStack.loadItemStackFromNBT(tag.getCompoundTag("usedQueen")) : null;
         usedQueenBee = null;
         breedingInThisOperation = tag.getBoolean("breedingInThisOperation");
-        pollinationDelay = Math.max(20, tag.getInteger("pollinationDelay"));
+        pollinationDelay = perBeeTickMode ? BEE_CYCLE_LENGTH : Math.max(20, tag.getInteger("pollinationDelay"));
+        retrievedPollen = null;
+        pollinationAttempts = 0;
         usedBeeLife = tag.getFloat("usedBeeLife");
 
         mOutputQueue.clear();
@@ -233,6 +263,9 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
 
     @Override
     public int checkRecipe() {
+        if (perBeeTickMode && !breedingInThisOperation && usedQueen != null) {
+            return resumeQueenBeeTick();
+        }
         if (!canWork()) return DID_NOT_FIND_RECIPE;
 
         final ItemStack queen = getQueen();
@@ -248,13 +281,39 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
         if (bee == null) return DID_NOT_FIND_RECIPE;
         usedQueenBee = bee;
         retrievedPollen = null;
+        pollinationAttempts = 0;
         breedingInThisOperation = false;
+        perBeeTickMode = true;
+        setQueen(null);
 
+        beginBeeTickProgress();
+        return FOUND_AND_SUCCESSFULLY_USED_RECIPE;
+    }
+
+    private int resumeQueenBeeTick() {
+        if (!canWork(usedQueen)) return DID_NOT_FIND_RECIPE;
+        if (usedQueenBee == null) usedQueenBee = beeRoot.getMember(usedQueen);
+        if (usedQueenBee == null || !usedQueenBee.isAlive()) {
+            usedQueen = null;
+            usedQueenBee = null;
+            perBeeTickMode = false;
+            return DID_NOT_FIND_RECIPE;
+        }
+        beginBeeTickProgress();
+        return FOUND_AND_SUCCESSFULLY_USED_RECIPE;
+    }
+
+    private void beginBeeTickProgress() {
+        usedBeeLife = BEE_CYCLE_LENGTH;
+        mMaxProgresstime = BEE_CYCLE_LENGTH;
+        pollinationDelay = BEE_CYCLE_LENGTH;
+        mProgresstime = 0;
+        mEUt = BASE_EUT_USAGE;
+    }
+
+    private void produceSingleBeeTick(IBee bee) {
         final IBeekeepingMode mode = beeRoot.getBeekeepingMode(getWorld());
         final IBeeModifier beeModifier = mode.getBeeModifier();
-        float lifespanModifier = getLifespanModifier(null, null, 1f) * beeModifier.getLifespanModifier(null, null, 1f);
-        final float cycles = bee.getHealth() / (1f / lifespanModifier);
-
         final IBeeGenome genome = bee.getGenome();
         final IAlleleBeeSpecies primary = genome.getPrimary();
         final IAlleleBeeSpecies secondary = genome.getSecondary();
@@ -263,13 +322,10 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
 
         final HashMap<GTUtility.ItemId, Float> drops = new HashMap<>();
         final HashMap<GTUtility.ItemId, ItemStack> dropStacks = new HashMap<>();
-        accumulateDrops(drops, dropStacks, primary.getProductChances(), 1f, speed, prodMod, cycles);
-        accumulateDrops(drops, dropStacks, secondary.getProductChances(), 0.5f, speed, prodMod, cycles);
+        accumulateDrops(drops, dropStacks, primary.getProductChances(), 1f, speed, prodMod);
+        accumulateDrops(drops, dropStacks, secondary.getProductChances(), 0.5f, speed, prodMod);
         // Specialty products are always allowed here regardless of climate or jubilance checks.
-        accumulateDrops(drops, dropStacks, primary.getSpecialtyChances(), 1f, speed, prodMod, cycles);
-
-        enqueueOffspring(bee);
-        setQueen(null);
+        accumulateDrops(drops, dropStacks, primary.getSpecialtyChances(), 1f, speed, prodMod);
 
         for (Map.Entry<GTUtility.ItemId, Float> entry : drops.entrySet()) {
             final float expected = entry.getValue();
@@ -282,23 +338,16 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
                 mOutputQueue.add(stack);
             }
         }
-
-        usedBeeLife = cycles * BEE_CYCLE_LENGTH;
-        mMaxProgresstime = Math.max(1, (int) usedBeeLife);
-        pollinationDelay = Math.max((int) (mMaxProgresstime / Math.max(1f, cycles)), 20);
-        mProgresstime = 0;
-        mEUt = BASE_EUT_USAGE;
-        return FOUND_AND_SUCCESSFULLY_USED_RECIPE;
     }
 
     private void accumulateDrops(HashMap<GTUtility.ItemId, Float> drops, HashMap<GTUtility.ItemId, ItemStack> stacks,
-        Map<ItemStack, Float> chances, float chanceScale, float speed, float prodMod, float cycles) {
+        Map<ItemStack, Float> chances, float chanceScale, float speed, float prodMod) {
         for (Map.Entry<ItemStack, Float> entry : chances.entrySet()) {
             final ItemStack product = entry.getKey();
             if (product == null || product.stackSize <= 0) continue;
             final GTUtility.ItemId id = GTUtility.ItemId.createNoCopy(product);
             final float effective = effectiveProductionChance(entry.getValue() * chanceScale, speed, prodMod);
-            drops.merge(id, effective * product.stackSize * cycles, Float::sum);
+            drops.merge(id, effective * product.stackSize, Float::sum);
             stacks.computeIfAbsent(id, k -> product);
         }
     }
@@ -341,6 +390,7 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
         if (princess == null || drone == null) return DID_NOT_FIND_RECIPE;
 
         breedingInThisOperation = true;
+        perBeeTickMode = false;
         retrievedPollen = null;
         usedQueenBee = princess;
         usedBeeLife = 0f;
@@ -404,7 +454,9 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
             if (!mOutputQueue.isEmpty()) return;
 
             if (tile.isAllowedToWork()
-                && (tile.hasInventoryBeenModified() || tick % 600 == 0 || tile.hasWorkJustBeenEnabled())
+                && (tile.hasInventoryBeenModified() || tick % 600 == 0
+                    || tile.hasWorkJustBeenEnabled()
+                    || (perBeeTickMode && usedQueen != null && tick % 100 == 0))
                 && hasEnoughEnergyToCheckRecipe()) {
                 if (checkRecipe() == FOUND_AND_SUCCESSFULLY_USED_RECIPE) {
                     tile.setActive(true);
@@ -441,8 +493,10 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
                 doEffect();
                 if (!breedingInThisOperation && mProgresstime % pollinationDelay == 0) {
                     if (retrievedPollen == null) retrievedPollen = usedQueenBee.retrievePollen(this);
-                    if (retrievedPollen != null && (usedQueenBee.pollinateRandom(this, retrievedPollen)
-                        || mProgresstime % (pollinationDelay * 5) == 0)) {
+                    // Progress restarts each bee tick, but stale pollen still expires after five attempts.
+                    pollinationAttempts = (pollinationAttempts + 1) % POLLEN_REFRESH_INTERVAL;
+                    if (retrievedPollen != null
+                        && (usedQueenBee.pollinateRandom(this, retrievedPollen) || pollinationAttempts == 0)) {
                         retrievedPollen = null;
                     }
                 }
@@ -455,12 +509,55 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
         }
 
         if (mProgresstime >= mMaxProgresstime) {
-            finishCycle(tile);
+            if (perBeeTickMode && !breedingInThisOperation) {
+                finishBeeTick(tile);
+            } else {
+                finishCycle(tile);
+            }
         }
     }
 
+    private void finishBeeTick(IGregTechTileEntity tile) {
+        if (usedQueenBee == null && usedQueen != null) {
+            usedQueenBee = beeRoot.getMember(usedQueen);
+        }
+        if (usedQueenBee != null) {
+            doAcceleratedEffects();
+            produceSingleBeeTick(usedQueenBee);
+
+            // Forestry applies the world's beekeeping mode inside Bee.age.
+            usedQueenBee.age(getWorld(), getLifespanModifier(usedQueenBee.getGenome(), usedQueenBee.getMate(), 1f));
+
+            if (usedQueenBee.isAlive()) {
+                final ItemStack agedQueen = usedQueen.copy();
+                if (!agedQueen.hasTagCompound()) agedQueen.setTagCompound(new NBTTagCompound());
+                usedQueenBee.writeToNBT(agedQueen.getTagCompound());
+                usedQueen = agedQueen;
+                tile.markDirty();
+
+                final boolean flushed = tryFlushQueue(tile);
+                doTransfer(tile);
+                mOutputBlocked = 0;
+                mStuttering = false;
+
+                if (flushed && tile.isAllowedToWork() && hasEnoughEnergyToCheckRecipe() && canWork(usedQueen)) {
+                    beginBeeTickProgress();
+                } else {
+                    mEUt = 0;
+                    mProgresstime = 0;
+                    mMaxProgresstime = 0;
+                    tile.setActive(false);
+                }
+                return;
+            }
+
+            enqueueOffspring(usedQueenBee);
+        }
+        finishCycle(tile);
+    }
+
     private void finishCycle(IGregTechTileEntity tile) {
-        if (usedQueenBee != null && !breedingInThisOperation) {
+        if (!perBeeTickMode && usedQueenBee != null && !breedingInThisOperation) {
             doAcceleratedEffects();
         }
         if (mAutoCycle) {
@@ -469,21 +566,27 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
 
         final boolean flushed = tryFlushQueue(tile);
         doTransfer(tile);
-        mOutputBlocked = 0;
-        mEUt = 0;
-        mProgresstime = 0;
-        mMaxProgresstime = 0;
-        mStuttering = false;
-        usedQueen = null;
-        usedQueenBee = null;
-        retrievedPollen = null;
-        tile.setActive(false);
+        clearActiveOperation(tile);
 
         if (flushed && tile.isAllowedToWork()
             && hasEnoughEnergyToCheckRecipe()
             && checkRecipe() == FOUND_AND_SUCCESSFULLY_USED_RECIPE) {
             tile.setActive(true);
         }
+    }
+
+    private void clearActiveOperation(IGregTechTileEntity tile) {
+        mOutputBlocked = 0;
+        mEUt = 0;
+        mProgresstime = 0;
+        mMaxProgresstime = 0;
+        mStuttering = false;
+        perBeeTickMode = false;
+        breedingInThisOperation = false;
+        usedQueen = null;
+        usedQueenBee = null;
+        retrievedPollen = null;
+        tile.setActive(false);
     }
 
     private void recycleBees(IGregTechTileEntity tile) {
@@ -498,18 +601,18 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
             }
             if (beeRoot.isMember(stack, EnumBeeType.QUEEN.ordinal())
                 || beeRoot.isMember(stack, EnumBeeType.PRINCESS.ordinal())) {
-                if (tryInsertIntoSlot(tile, queenSlot, stack)) {
+                if (tryInsertIntoInputSlot(tile, queenSlot, stack)) {
                     iterator.remove();
                 }
             } else if (beeRoot.isMember(stack, EnumBeeType.DRONE.ordinal())) {
-                if (tryInsertIntoSlot(tile, droneSlot, stack)) {
+                if (tryInsertIntoInputSlot(tile, droneSlot, stack)) {
                     iterator.remove();
                 }
             }
         }
     }
 
-    private boolean tryInsertIntoSlot(IGregTechTileEntity tile, int slotIndex, ItemStack source) {
+    private boolean tryInsertIntoInputSlot(IGregTechTileEntity tile, int slotIndex, ItemStack source) {
         final int maxStack = Math.min(source.getMaxStackSize(), getInventoryStackLimit());
         final ItemStack existing = getStackInSlot(slotIndex);
         if (GTUtility.isStackInvalid(existing)) {
@@ -528,47 +631,81 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     }
 
     private boolean tryFlushQueue(IGregTechTileEntity tile) {
-        for (int i = 0; i < mOutputItems.length; ++i) {
-            if (getOutputAt(i) != null) continue;
-
-            final ItemStack itemStack = mOutputQueue.peek();
-            if (itemStack == null) break;
-
-            final int qty = Math.min(itemStack.getMaxStackSize(), itemStack.stackSize);
-            final ItemStack split = itemStack.splitStack(qty);
-            if (tile.addStackToSlot(getOutputSlot() + i, split)) {
-                if (itemStack.stackSize < 1) mOutputQueue.remove();
-            } else {
-                itemStack.stackSize += qty;
+        boolean changed = false;
+        final Iterator<ItemStack> iterator = mOutputQueue.iterator();
+        while (iterator.hasNext()) {
+            final ItemStack stack = iterator.next();
+            if (GTUtility.isStackInvalid(stack)) {
+                iterator.remove();
+                continue;
+            }
+            if (insertIntoOutputSlots(stack)) {
+                changed = true;
+            }
+            if (stack.stackSize <= 0) {
+                iterator.remove();
             }
         }
+        if (changed) {
+            tile.markDirty();
+            tile.markInventoryBeenModified();
+        }
         return mOutputQueue.isEmpty();
+    }
+
+    private boolean insertIntoOutputSlots(ItemStack source) {
+        boolean moved = false;
+        final int outputStart = getOutputSlot();
+
+        for (int i = 0; i < OUTPUT_SLOT_COUNT && source.stackSize > 0; ++i) {
+            final int slotIndex = outputStart + i;
+            final int limit = getStackSizeLimit(slotIndex, source);
+            final ItemStack existing = getStackInSlot(slotIndex);
+            if (!GTUtility.isStackInvalid(existing) && GTUtility.areStacksEqual(existing, source)
+                && existing.stackSize < limit) {
+                final int move = Math.min(limit - existing.stackSize, source.stackSize);
+                existing.stackSize += move;
+                source.stackSize -= move;
+                moved = true;
+            }
+        }
+
+        for (int i = 0; i < OUTPUT_SLOT_COUNT && source.stackSize > 0; ++i) {
+            final int slotIndex = outputStart + i;
+            final int limit = getStackSizeLimit(slotIndex, source);
+            final ItemStack existing = getStackInSlot(slotIndex);
+            if (GTUtility.isStackInvalid(existing)) {
+                final int move = Math.min(limit, source.stackSize);
+                setInventorySlotContents(slotIndex, source.splitStack(move));
+                moved = true;
+            }
+        }
+
+        return moved;
     }
 
     private void doTransfer(IGregTechTileEntity tile) {
         if (doesAutoOutput() && !isOutputEmpty() && tile.getFrontFacing() != mMainFacing) {
             final GTItemTransfer transfer = new GTItemTransfer();
             transfer.outOfMachine(this, tile.getFrontFacing());
-            transfer.setStacksToTransfer(mOutputItems.length);
+            transfer.setStacksToTransfer(OUTPUT_SLOT_COUNT);
+            transfer.setMaxItemsPerTransfer(OUTPUT_SLOT_STACK_LIMIT);
             transfer.transfer();
         }
     }
 
     public void cancelProcess() {
         final IGregTechTileEntity tile = getBaseMetaTileEntity();
-        if (tile == null || !tile.isServerSide() || !tile.isActive()) return;
+        if (tile == null || !tile.isServerSide()) return;
         if (usedQueen == null || !beeRoot.isMember(usedQueen, EnumBeeType.QUEEN.ordinal())) return;
+        if (!tile.isActive() && !perBeeTickMode) return;
+        if (!GTUtility.isStackInvalid(getQueen())) return;
 
         final ItemStack returnedQueen = usedQueen;
-        mOutputQueue.clear();
-        mEUt = 0;
-        mProgresstime = 0;
-        mMaxProgresstime = 0;
-        mStuttering = false;
-        usedQueen = null;
-        usedQueenBee = null;
-        retrievedPollen = null;
-        tile.setActive(false);
+        if (!perBeeTickMode) {
+            mOutputQueue.clear();
+        }
+        clearActiveOperation(tile);
         setQueen(returnedQueen);
         tile.disableWorking();
     }
@@ -654,18 +791,31 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
     public void onBlockDestroyed() {
         final IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (tile != null && tile.isServerSide()) {
-            if (!tile.isActive()) {
-                GTUtility.dropItemsOrClusters(
-                    tile.getWorld(),
-                    tile.getXCoord(),
-                    tile.getYCoord(),
-                    tile.getZCoord(),
-                    new ArrayList<>(mOutputQueue));
-            } else if (usedQueen != null) {
-                GTUtility.dropItem(tile.getWorld(), tile.getXCoord(), tile.getYCoord(), tile.getZCoord(), usedQueen);
+            final List<ItemStack> drops = new ArrayList<>();
+            final int outputStart = getOutputSlot();
+            for (int i = 0; i < OUTPUT_SLOT_COUNT; ++i) {
+                final ItemStack stack = getStackInSlot(outputStart + i);
+                if (!GTUtility.isStackInvalid(stack)) {
+                    drops.add(stack.copy());
+                    setInventorySlotContents(outputStart + i, null);
+                }
+            }
+            if (perBeeTickMode || !tile.isActive()) {
+                for (ItemStack queued : mOutputQueue) {
+                    if (!GTUtility.isStackInvalid(queued)) drops.add(queued.copy());
+                }
+            }
+            if (usedQueen != null && (tile.isActive() || perBeeTickMode)) {
+                drops.add(usedQueen.copy());
+            }
+            if (!drops.isEmpty()) {
+                GTUtility
+                    .dropItemsOrClusters(tile.getWorld(), tile.getXCoord(), tile.getYCoord(), tile.getZCoord(), drops);
             }
         }
         mOutputQueue.clear();
+        usedQueen = null;
+        usedQueenBee = null;
         super.onBlockDestroyed();
     }
 
@@ -681,9 +831,14 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
             // # zh_CN 有效产出概率（百分比）：2.8 * b^0.52 * (p + t)^0.52 * s^0.37
             StatCollector.translateToLocal("gtnr.basic_industrial_apiary.formula_header"),
             // #tr gtnr.basic_industrial_apiary.formula_params
-            // # Fixed parameters: p = 1, t = 4; base power usage: %s EU/t
-            // # zh_CN 固定参数：p = 1，t = 4；基础耗电：%s EU/t
+            // # Fixed parameters: p = 1, t = 4; outputs every bee tick (27.5s) at %s EU/t
+            // # zh_CN 固定参数：p = 1，t = 4；每蜜蜂刻（27.5 秒）实时产出，耗电 %s EU/t
             StatCollector.translateToLocalFormatted("gtnr.basic_industrial_apiary.formula_params", BASE_EUT_USAGE),
+            // #tr gtnr.basic_industrial_apiary.output_stack
+            // # Each output slot stacks up to %s items
+            // # zh_CN 每个输出槽最高堆叠 %s 个物品
+            StatCollector
+                .translateToLocalFormatted("gtnr.basic_industrial_apiary.output_stack", OUTPUT_SLOT_STACK_LIMIT),
             // #tr gtnr.basic_industrial_apiary.specialty
             // # Allows all specialty products regardless of climate or jubilance restrictions
             // # zh_CN 允许无视气候与喜悦限制产出所有特殊产物（含巨型蜂箱专属蜜蜂）
@@ -715,6 +870,16 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
                     "GT5U.waila.industrial_apiary.current_queen",
                     StatCollector.translateToLocal(tag.getString("queen"))));
         }
+        if (tag.hasKey("queenHealth") && tag.hasKey("queenMaxHealth")) {
+            // #tr gtnr.waila.basic_industrial_apiary.queen_life
+            // # Queen Life: %s / %s
+            // # zh_CN 蜂后寿命：%s / %s
+            currenttip.add(
+                StatCollector.translateToLocalFormatted(
+                    "gtnr.waila.basic_industrial_apiary.queen_life",
+                    tag.getInteger("queenHealth"),
+                    tag.getInteger("queenMaxHealth")));
+        }
         if (tag.hasKey("dummyProduction")) {
             currenttip.add(
                 StatCollector.translateToLocalFormatted(
@@ -744,6 +909,10 @@ public final class BasicIndustrialApiary extends MTEBasicMachine
                     "queen",
                     genome.getPrimary()
                         .getUnlocalizedName());
+                if (beeRoot.isMember(usedQueen, EnumBeeType.QUEEN.ordinal())) {
+                    tag.setInteger("queenHealth", bee.getHealth());
+                    tag.setInteger("queenMaxHealth", bee.getMaxHealth());
+                }
                 float prodModifier = getProductionModifier(genome, 0f);
                 prodModifier += beeRoot.getBeekeepingMode(world)
                     .getBeeModifier()

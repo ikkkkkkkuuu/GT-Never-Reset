@@ -1843,6 +1843,7 @@ gtnr.gui.universal_steam_machine.limit=Limit
 gtnr.gui.universal_steam_machine.limit_hint=Parallel limit for the next cycle. Enter 0 for automatic control.
 gui.gtnr.basic_industrial_apiary.auto_cycle=Auto-cycle queens, princesses, and drones
 gui.gtnr.basic_industrial_apiary.cancel=Cancel current queen cycle and return the queen
+gui.gtnr.basic_industrial_apiary.output_amount=Stored: %s / %s
 gui.gtnr.essentia_extractor.offline=ME network offline
 gui.gtnr.essentia_extractor.blocked=Waiting for essentia storage
 gui.gtnr.essentia_extractor.running=Extracting · %s s left
@@ -2026,9 +2027,11 @@ gtnr.power.card.limits=Uses real EU, respects voltage and amperage limits, and d
 gtnr.power.card.approval=Power sources outside your GT team require approval from their owner.
 gtnr.basic_industrial_apiary.tagline=HV Industrial Apiary without upgrade slots
 gtnr.basic_industrial_apiary.formula_header=Effective production chance (percent): 2.8 * b^0.52 * (p + t)^0.52 * s^0.37
-gtnr.basic_industrial_apiary.formula_params=Fixed parameters: p = 1, t = 4; base power usage: %s EU/t
+gtnr.basic_industrial_apiary.formula_params=Fixed parameters: p = 1, t = 4; outputs every bee tick (27.5s) at %s EU/t
+gtnr.basic_industrial_apiary.output_stack=Each output slot stacks up to %s items
 gtnr.basic_industrial_apiary.specialty=Allows all specialty products regardless of climate or jubilance restrictions
 gtnr.basic_industrial_apiary.automation=Built-in full auto-cycling for queens, princesses, and drones
+gtnr.waila.basic_industrial_apiary.queen_life=Queen Life: %s / %s
 gtnr.disassembler.tier.1.description=Disassembles Machines up to %sLow Voltage
 gtnr.disassembler.tier.2.description=Disassembles Machines up to %sMedium Voltage
 gtnr.disassembler.tier.3.description=Disassembles Machines up to %sHigh Voltage
