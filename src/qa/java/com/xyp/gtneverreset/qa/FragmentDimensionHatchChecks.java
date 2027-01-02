@@ -20,8 +20,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
+import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.CraftingManager;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ScreenShotHelper;
@@ -43,6 +45,7 @@ import com.xyp.gtneverreset.utils.enums.GTNRMachineID;
 import com.xyp.gtneverreset.utils.enums.ModsItemlist;
 import com.xyp.gtneverreset.utils.structure.MultiblockStructureLoader;
 
+import appeng.container.ContainerNull;
 import bwcrossmod.galacticgreg.VoidMinerRecipes;
 import bwcrossmod.galacticgreg.VoidMinerUtility;
 import codechicken.nei.recipe.GuiCraftingRecipe;
@@ -538,6 +541,7 @@ public final class FragmentDimensionHatchChecks {
         require(
             collector.checkStructure(true, controller),
             "dimension hatches at both the dedicated input and casing ports form together");
+        verifyHatchCrafting(world);
         require(
             dimensionTile.getSizeInventory() == 1 && hatch.getDimensionMarker() == null
                 && secondDimensionTile.getSizeInventory() == 1
@@ -576,6 +580,29 @@ public final class FragmentDimensionHatchChecks {
         idleCollector = new NBTTagCompound();
         collector.saveNBTData(idleCollector);
         controller.enableWorking();
+    }
+
+    private void verifyHatchCrafting(World world) {
+        var grid = new InventoryCrafting(new ContainerNull(), 3, 3);
+        var crafting = CraftingManager.getInstance();
+        var expected = hatch.getStackForm(1);
+        grid.setInventorySlotContents(3, ItemList.Sensor_LV.get(1));
+        grid.setInventorySlotContents(4, ItemList.Hatch_Input_Bus_LV.get(1));
+        grid.setInventorySlotContents(5, ItemList.Emitter_LV.get(1));
+        for (var circuit : List.of(ItemList.Circuit_BasicElectronic, ItemList.Circuit_Microprocessor)) {
+            grid.setInventorySlotContents(1, circuit.get(1));
+            var result = crafting.findMatchingRecipe(grid, world);
+            require(
+                result != null && result.stackSize == 1 && result.isItemEqual(expected),
+                "an LV input bus with " + circuit.name() + " and LV sensor/emitter crafts one dimension hatch");
+        }
+        grid.setInventorySlotContents(1, ItemList.Circuit_Quantumcomputer.get(1));
+        grid.setInventorySlotContents(4, ItemList.Hull_EV.get(1));
+        grid.setInventorySlotContents(7, ItemList.Casing_Gearbox_TungstenSteel.get(1));
+        var oldResult = crafting.findMatchingRecipe(grid, world);
+        require(
+            oldResult == null || !oldResult.isItemEqual(expected),
+            "the old IV circuit, EV hull and tungstensteel gearbox recipe no longer crafts a dimension hatch");
     }
 
     private void prepareManualTrial(World world) {
